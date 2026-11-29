@@ -1024,6 +1024,8 @@ impl<'a> TxBuilder<'a> {
         Ok(self.actor_type_template_in_artifact(artifact, &actor.actor, state)?.hash.to_vec())
     }
 
+    /// Look up the exported template for `actor_type<state>` in the actor's
+    /// defining artifact. Callers use it for both the hash and the witnesses.
     fn actor_type_template_in_artifact(
         &self,
         artifact: &'a Artifact,
@@ -1036,6 +1038,8 @@ impl<'a> TxBuilder<'a> {
             .iter()
             .find(|candidate| candidate.name == actor)
             .ok_or_else(|| BuilderError::UnknownActor(actor.to_string()))?;
+        // An expanded actor supports both the authored and base state names.
+        // Its handle leaves only the base layout open between prefix and suffix.
         let expanded_base = artifact
             .argent
             .state_expansions
@@ -1107,6 +1111,9 @@ impl<'a> TxBuilder<'a> {
         self.contract_ref_in_artifact(self.bundle.app(app)?, name)
     }
 
+    /// Resolve the target actor for a hidden parameter and choose the template
+    /// the generated check expects. Fixed targets in this app use the Sil
+    /// template. Linked and open targets use the exported actor template.
     fn hidden_template(
         &self,
         primary_artifact: &'a Artifact,
@@ -1127,6 +1134,7 @@ impl<'a> TxBuilder<'a> {
             _ => None,
         };
         if let Some(imported_app) = imported_app {
+            // An explicit app name can still refer to the current app.
             if imported_app == primary_artifact.app {
                 return Ok(TemplateRef::Sil(contract_ref.contract));
             }
@@ -1141,6 +1149,8 @@ impl<'a> TxBuilder<'a> {
                 .ok_or_else(|| BuilderError::MissingActorTypeHandle { actor: contract_ref.name.to_string(), state: actor_state })?;
             return Ok(TemplateRef::ActorType(&template.actor_type_handle.template));
         }
+        // For an open target, the transaction supplies the actor, but the
+        // entry declaration says which state view that actor must expose.
         let open_state = match &hidden.subject {
             HiddenParamSubjectArtifact::ObservedActor { observe, side, handle, .. } => {
                 match &self.observed_actor(entry, observe, *side, handle)?.target {
@@ -1159,8 +1169,9 @@ impl<'a> TxBuilder<'a> {
         let Some(open_state) = open_state else {
             return Ok(TemplateRef::Sil(contract_ref.contract));
         };
-        // Open targets use the exported cut, even when the state name matches:
-        // the handle can move compiler-owned fields into its fixed prefix.
+        // Witnesses for an `actor_type<State>` target must match its exported template hash.
+        // The exported template fixes compiler-owned route fields in its prefix;
+        // the canonical Sil template leaves them in the state span.
         let template = self.actor_type_template_in_artifact(contract_ref.artifact, contract_ref.name, open_state)?;
         Ok(TemplateRef::ActorType(template))
     }
