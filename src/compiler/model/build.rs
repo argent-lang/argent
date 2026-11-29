@@ -118,7 +118,7 @@ impl<'a> AppCompilationContext<'a> {
             actor_names: linked_actor_names,
             actor_enums: linked_actor_enums,
             origins: declaration_origins,
-        } = LinkedContext::new(dependencies, &reserved_names, &states, &local_state_ids, &all_actors, resolution, &declaration_names)?;
+        } = LinkedContext::new(dependencies, &reserved_names, &states, &local_state_ids, &app_actors, resolution, &declaration_names)?;
         let mut state_names_by_source = BTreeMap::new();
         for name in states.keys().chain(linked_states.keys()) {
             let origin = declaration_origins
@@ -268,16 +268,18 @@ fn build_actor_enums(
         }
         let mut seen = BTreeSet::new();
         let mut state = None::<DeclId>;
+        let mut member_names = Vec::with_capacity(variants.len());
         for (variant, variant_id) in actor_enum.variants.iter().zip(variants) {
             if !seen.insert(*variant_id) {
                 return Err(ArgentError::new(format!("actor enum `{}` repeats variant `{variant}`", actor_enum.name)));
             }
-            if app_actors.name(*variant_id).is_none() {
+            let Some(member_name) = app_actors.name(*variant_id) else {
                 return Err(ArgentError::new(format!(
                     "actor enum `{}` references actor `{variant}` outside the app",
                     actor_enum.name
                 )));
-            }
+            };
+            member_names.push(member_name.to_string());
             let actor_state = types
                 .actor_states
                 .get(variant_id)
@@ -298,7 +300,7 @@ fn build_actor_enums(
             ActorEnumInfo {
                 name: actor_enum.name.clone(),
                 state: types.display_names[&state.expect("non-empty actor enum has a state")].clone(),
-                variants: actor_enum.variants.clone(),
+                variants: member_names,
             },
         );
     }

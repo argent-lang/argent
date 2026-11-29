@@ -6,12 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::artifact::*;
 use crate::compiler::loader::SymbolKind;
+use crate::compiler::naming::is_identifier;
 use crate::compiler::resolve::{AppMember, ResolvedModules, ResolvedName};
 use crate::compiler::syntax::node::DeclId;
 use crate::compiler::syntax::*;
 use crate::error::{ArgentError, Result};
 
-use super::{SourceFieldId, SourceStateId};
+use super::{AppActors, SourceFieldId, SourceStateId};
 
 #[derive(Debug, Clone)]
 pub(crate) struct LinkedActor {
@@ -53,6 +54,49 @@ pub(crate) enum DeclarationOrigin {
     Dependency { app: String, name: String, kind: SymbolKind },
 }
 
+/// Project a published enum only when its variants denote this app's exported actors.
+///
+/// Local variants are recorded as bare members. Older leaf artifacts may have
+/// producer module aliases, which can be discarded after checking membership.
+/// In a nonleaf artifact a qualified variant could refer to another app.
+pub(crate) fn published_actor_enums(artifact: &Artifact) -> impl Iterator<Item = (&ActorEnumArtifact, Vec<&str>)> {
+    let members = artifact
+        .argent
+        .interfaces
+        .exports
+        .iter()
+        .filter(|interface| interface.app == artifact.app)
+        .filter_map(|interface| {
+            artifact
+                .argent
+                .actors
+                .iter()
+                .find(|actor| actor.name == interface.actor && actor.state == interface.state)
+                .map(|actor| (actor.name.as_str(), actor.state.as_str()))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let allow_legacy_aliases = artifact.dependencies.is_empty();
+    artifact.argent.actor_enums.iter().filter_map(move |item| {
+        let mut seen = BTreeSet::new();
+        let variants = item
+            .variants
+            .iter()
+            .map(|reference| {
+                let name = if let Some((namespace, name)) = reference.rsplit_once("::") {
+                    if !allow_legacy_aliases || !namespace.split("::").all(is_identifier) {
+                        return None;
+                    }
+                    name
+                } else {
+                    reference.as_str()
+                };
+                (is_identifier(name) && members.get(name) == Some(&item.state.as_str()) && seen.insert(name)).then_some(name)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        (variants.len() >= 2).then_some((item, variants))
+    })
+}
+
 /// Declaration identities of a pinned artifact import, keyed by the artifact's own names.
 ///
 /// The artifact is declared as a source module (states, actor enums and exported actors, each in artifact order), so these are
@@ -60,7 +104,7 @@ pub(crate) enum DeclarationOrigin {
 /// state links it to the same declaration the artifact reports.
 pub(crate) fn artifact_origins(path: &std::path::Path, artifact: &Artifact) -> BTreeMap<String, DeclarationOrigin> {
     let states = artifact.argent.states.iter().map(|state| (&state.name, SymbolKind::State));
-    let actor_enums = artifact.argent.actor_enums.iter().map(|item| (&item.name, SymbolKind::ActorEnum));
+    let actor_enums = published_actor_enums(artifact).map(|(item, _)| (&item.name, SymbolKind::ActorEnum));
     let actors = artifact.argent.interfaces.exports.iter().map(|interface| (&interface.actor, SymbolKind::Actor));
     let mut indexes = BTreeMap::<SymbolKind, usize>::new();
     states
@@ -78,6 +122,8 @@ pub(crate) fn artifact_origins(path: &std::path::Path, artifact: &Artifact) -> B
 pub(crate) struct LinkedDependency<'a> {
     pub artifact: &'a Artifact,
     pub origins: &'a BTreeMap<String, DeclarationOrigin>,
+    /// This dependency was imported as a binary publication, not compiled from source.
+    pub published: bool,
 }
 
 type LocalStateSource<'a, 'src> = (&'a BTreeMap<String, DeclId>, &'a ResolvedModules<'src>, &'a BTreeMap<DeclId, String>);
@@ -97,7 +143,7 @@ impl LinkedContext {
         reserved_names: &BTreeSet<String>,
         local_states: &BTreeMap<String, &StateDecl>,
         local_state_ids: &BTreeMap<String, DeclId>,
-        local_actors: &BTreeMap<String, &ActorDecl>,
+        app_actors: &AppActors,
         resolution: &ResolvedModules<'_>,
         display_names: &BTreeMap<DeclId, String>,
     ) -> Result<Self> {
@@ -136,13 +182,21 @@ impl LinkedContext {
                 .check_consistency()
                 .map_err(|err| ArgentError::new(format!("linked app `{app}` has an invalid artifact: {err}")))?;
 
+            let published_members = dependency.published.then(|| {
+                published_actor_enums(artifact).map(|(item, members)| (item.name.as_str(), members)).collect::<BTreeMap<_, _>>()
+            });
+            let actor_enums = artifact
+                .argent
+                .actor_enums
+                .iter()
+                .filter(|item| published_members.as_ref().is_none_or(|members| members.contains_key(item.name.as_str())));
             let mut names = BTreeMap::new();
             for (name, kind) in artifact
                 .argent
                 .states
                 .iter()
                 .map(|state| (&state.name, SymbolKind::State))
-                .chain(artifact.argent.actor_enums.iter().map(|item| (&item.name, SymbolKind::ActorEnum)))
+                .chain(actor_enums.clone().map(|item| (&item.name, SymbolKind::ActorEnum)))
             {
                 let origin = dependency.origins.get(name).cloned().unwrap_or_else(|| DeclarationOrigin::Dependency {
                     app: app.clone(),
@@ -170,7 +224,7 @@ impl LinkedContext {
                     return Err(ArgentError::new(format!("app `{app}` has no exported interface for actor `{actor_name}`")));
                 }
                 let reference = format!("{app}::{actor_name}");
-                if local_actors.contains_key(&reference) {
+                if app_actors.contains(&reference) {
                     return Err(ArgentError::new(format!(
                         "imported actor reference `{reference}` conflicts with a local actor declaration"
                     )));
@@ -212,7 +266,7 @@ impl LinkedContext {
                     },
                 );
             }
-            for actor_enum in &artifact.argent.actor_enums {
+            for actor_enum in actor_enums {
                 let name = names[&actor_enum.name].clone();
                 let state = names.get(&actor_enum.state).cloned().ok_or_else(|| {
                     ArgentError::new(format!("linked app `{app}` does not describe enum state `{}`", actor_enum.state))
@@ -220,22 +274,29 @@ impl LinkedContext {
                 if !context.states.contains_key(&state) && !local_states.contains_key(&state) {
                     continue;
                 }
-                let variants = actor_enum
-                    .variants
-                    .iter()
-                    .map(|actor| {
-                        // Imported enum variants already carry their defining app.
-                        if actor.contains("::") {
-                            return actor.clone();
-                        }
-                        dependency
-                            .origins
-                            .get(actor)
-                            .and_then(|origin| names_by_origin.get(origin))
-                            .cloned()
-                            .unwrap_or_else(|| format!("{app}::{actor}"))
-                    })
-                    .collect();
+                let variants =
+                    if let Some(members) = published_members.as_ref().and_then(|members| members.get(actor_enum.name.as_str())) {
+                        // A declaration stub does not make a binary actor local.
+                        members.iter().map(|member| format!("{app}::{member}")).collect()
+                    } else {
+                        actor_enum
+                            .variants
+                            .iter()
+                            .map(|actor| {
+                                // Imported enum variants already carry their defining app.
+                                if actor.contains("::") {
+                                    return actor.clone();
+                                }
+                                dependency
+                                    .origins
+                                    .get(actor)
+                                    .and_then(|origin| names_by_origin.get(origin))
+                                    .filter(|name| app_actors.contains(name))
+                                    .cloned()
+                                    .unwrap_or_else(|| format!("{app}::{actor}"))
+                            })
+                            .collect()
+                    };
                 let linked = LinkedActorEnum { name: name.clone(), state, variants };
                 let previous_app = actor_enum_apps.entry(name.clone()).or_insert(app);
                 if let Some(previous) = context.actor_enums.insert(name.clone(), linked.clone())

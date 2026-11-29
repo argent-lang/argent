@@ -191,7 +191,11 @@ fn build_app_graph(apps: compiler::app_graph::AppGraphPlan<'_>, app_name: &str, 
                     .map(|artifact| {
                         (
                             dependency.app.clone(),
-                            compiler::model::link::LinkedDependency { artifact, origins: &origins[&dependency.app] },
+                            compiler::model::link::LinkedDependency {
+                                artifact,
+                                origins: &origins[&dependency.app],
+                                published: program.module_id_for_path(&dependency.source).and_then(|id| program.publication(id)).is_some(),
+                            },
                         )
                     })
                     // shouldn't happen as ordered by dependency order

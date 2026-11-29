@@ -12,7 +12,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::artifact::Artifact;
-use crate::compiler::model::link::linked_field_decl;
+use crate::compiler::model::link::{linked_field_decl, published_actor_enums};
 use crate::compiler::naming::is_identifier;
 use crate::compiler::syntax::FieldDecl;
 use crate::error::{ArgentError, Result};
@@ -93,9 +93,9 @@ pub(super) fn declaration_source(path: &Path, artifact: &Artifact) -> Result<Str
         source.push_str("}\n");
     }
 
-    for item in &argent.actor_enums {
+    for (item, variants) in published_actor_enums(artifact) {
         writeln!(source, "actor enum {} {{", name(&item.name)?).unwrap();
-        for variant in &item.variants {
+        for variant in variants {
             writeln!(source, "    {};", name(variant)?).unwrap();
         }
         source.push_str("}\n");
