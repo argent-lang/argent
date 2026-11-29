@@ -36,22 +36,14 @@ type, invalid exported fingerprint, missing dependency, and wrong dependency.
 
 **Area:** Compiler inputs, project configuration, and bundle builds.
 
-**Context:** An app import now names an Argent source file. The bundle builder
-compiles each source app and passes its artifact to dependent apps. A project
-can also depend on a published app without its source code.
-
-**Status:** A module import of a `.json` path loads a published app artifact
-without compilation (`import "./asset/artifact.json" with id "<artifact id>";`, see
-`docs/icc-semantics.md`, "Published app artifacts"). The import must pin the
-artifact id; the artifact must be self-consistent and have that id. Its
-declarations become a declaration-only module, and the bundle builder passes the
-artifact itself to the importing app.
+**Status:** [Published app imports](artifact-imports.md) link artifacts by ID
+without recompiling them. The build includes the runtime dependencies of each
+linked app.
 
 **Follow-up:** Let project configuration map an app import to source code or an
 artifact, so that one source can build against either.
 
-Apply all linked actor receipt checks to an artifact dependency. An artifact
-dependency is linked as a leaf: its own app dependencies are not loaded.
+Apply all linked actor receipt checks to artifact dependencies.
 
 ## Reject runtime app-name collisions
 

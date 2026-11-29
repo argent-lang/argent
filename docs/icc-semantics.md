@@ -154,27 +154,9 @@ specific known app or protocol.
 
 ### Published app artifacts
 
-A closed ICC dependency does not need its source. An import of a published app
-artifact names the artifact and the artifact id the importer reviewed:
-
-```rust
-import "./kcc20_asset/artifact.json" with id "<artifact id>";
-```
-
-The compiler loads the artifact, checks that it is self-consistent, and requires
-its id to be the pinned one. The artifact's states, actor enums, exported actors
-and app become a declaration-only module, so `KCC20Asset::KCC20` and the asset's
-state names resolve as for a source import. The bundle builder links the
-artifact as it is and never compiles the app again.
-
-The pin is required. Self-consistency only shows that the id is the hash of the
-artifact's content; anyone can publish a consistent artifact with the same app
-name, states and entries but other templates. With a source import the importer
-compiles the dependency and derives the actor handles itself; with an artifact
-import the handles come from the artifact, so the pinned id is what ties the
-importer to the reviewed templates. Put any `as` alias after the `with id`
-clause. A pin on a source import, an artifact import without a pin, and an
-artifact with another id are rejected.
+A closed ICC dependency can link to a published app without its source. See
+[Published app imports](artifact-imports.md) for the import syntax, dependency
+bundle layout, and the rules for using published types.
 
 Closed ICC rules:
 
