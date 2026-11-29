@@ -542,8 +542,8 @@ impl<'artifact> TxBuilder<'artifact> {
                 actor.contract.contract.compiled.template_hash == expected.compiled.template_hash
             } else {
                 let expected = dynamic_spawn_actor_type_handle(input, &output.actor)?;
-                let found = match self.actor_type_handle_in_artifact(actor.contract.artifact, actor_name, &output.state) {
-                    Ok(handle) => handle,
+                let found = match self.actor_type_template_in_artifact(actor.contract.artifact, actor_name, &output.state) {
+                    Ok(template) => template.hash,
                     Err(BuilderError::MissingActorTypeHandle { .. }) => {
                         return Err(BuilderError::InvalidSpawnGroup(
                             spawn.name.clone(),
@@ -557,7 +557,7 @@ impl<'artifact> TxBuilder<'artifact> {
                     }
                     Err(error) => return Err(error),
                 };
-                found == expected
+                found == expected.as_slice()
             };
             if !target_matches {
                 return Err(BuilderError::InvalidSpawnGroup(

@@ -1,0 +1,25 @@
+import "./foreign.ag" as foreign;
+
+state LauncherState {
+    actor_type<foreign::ForeignState> expected;
+}
+
+actor Launcher owns LauncherState {
+    entry launch(int amount)
+    spawns children by child_id {
+        outputs {
+            child: self.expected,
+        }
+    }
+    emits none {
+        foreign::ForeignState child_state = { amount: amount };
+        unrestricted(children.outputs.child.value);
+        require children.outputs become {
+            child <- self.expected(child_state),
+        };
+    }
+}
+
+app LauncherApp {
+    actor Launcher;
+}

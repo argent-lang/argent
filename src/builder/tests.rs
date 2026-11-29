@@ -2497,6 +2497,36 @@ fn static_cross_app_actor_values_bind_spawn_to_the_exported_handle() {
 }
 
 #[test]
+fn dynamic_spawn_uses_the_routed_actors_exported_template() {
+    let fixture = "tests/fixtures/runtime/context_static_actor_values";
+    let launcher = selected_app_artifact(&format!("{fixture}/dynamic_launcher.ag"), "LauncherApp", "dynamic-spawn-launcher");
+    let foreign = selected_app_artifact(&format!("{fixture}/foreign.ag"), "ForeignApp", "dynamic-spawn-foreign");
+    let receipt = foreign.argent.template_plan.templates.iter().find(|template| template.actor == "Foreign").unwrap();
+
+    let bundle = ArtifactBundle::new(&launcher).unwrap().with_app("foreign_app", &foreign).unwrap();
+    let builder = TxBuilder::from_bundle(&bundle).unwrap();
+    let child = "foreign_app::Foreign";
+    let exported = builder.actor_type_handle(child, "ForeignState").unwrap();
+    let canonical = receipt.sil_template_hash.to_vec();
+    assert_ne!(exported, canonical, "the child's route context changes the exported template cut");
+
+    let launcher_id = Hash::from_bytes([0x98; 32]);
+    let outpoint = TransactionOutpoint::new(TransactionId::from_bytes([0x99; 32]), 0);
+    let build = |expected| {
+        let state = state! { expected: expected };
+        let utxo = builder.covenant_utxo("Launcher", state.clone(), 5_000, 0, false, Some(launcher_id)).unwrap();
+        let context = TxContext::new()
+            .actor_input("Launcher", state, EntryCall::new("launch").args(args![42]), outpoint, utxo, 0)
+            .actor_genesis_output(0, "spawn::children", child, state! { amount: 42 }, 4_500);
+        builder.build(&context)
+    };
+
+    build(exported).expect("the dynamic spawn uses the exported cut for the template witnesses");
+    let error = build(canonical).expect_err("the canonical Sil template hash is not an actor-type handle");
+    assert!(matches!(error, BuilderError::InvalidSpawnGroup(ref spawn, _) if spawn == "children"), "{error}");
+}
+
+#[test]
 fn context_orders_multiple_spawn_groups_and_rejects_invalid_witnesses() {
     let source = "tests/fixtures/runtime/context_multiple_genesis_spawns/app.ag";
     let controller_artifact = selected_app_artifact(source, "ControllerApp", "context-multiple-spawns-controller");
