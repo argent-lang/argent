@@ -1,0 +1,97 @@
+state ObserverState {
+    cov_id remote_id;
+    actor_type<ItemState> item_type;
+}
+
+state ItemState { int amount; }
+state SeedState { int marker; }
+state ArchiveState { int amount; }
+
+actor Observer owns ObserverState {
+    entry inspect(ItemState[] states)
+    observes remote by self.remote_id {
+        inputs { seed: Seed, items: self . item_type[0..=2], }
+        outputs { kept: self.item_type[0..=2], }
+    }
+    emits none {
+        for (i, 0, remote.inputs.items.length, 2) {
+            require(remote.inputs.items[i].amount == 11 + i);
+        }
+        require remote.outputs become { kept <- self.item_type[](states), };
+    }
+
+    entry infer(ItemState[] states)
+    observes remote by self.remote_id {
+        inputs { seed: Seed, items: actor_type<ItemState> as observed_item[1..=2], }
+        outputs { kept: observed_item[0..=2], }
+    }
+    emits none {
+        require(remote.inputs.items[0].amount == 11);
+        require remote.outputs become { kept <- observed_item[](states), };
+    }
+
+    entry absent()
+    observes remote by self.remote_id {
+        inputs { items: self.item_type[0..=2], }
+    }
+    emits none {
+        require(remote.inputs.items.length == 0);
+    }
+
+    entry launch(actor_type<ItemState> chosen, ItemState[] leading, ItemState[] trailing)
+    spawns first by first_id {
+        outputs { items: chosen[0..=2], end: Seed, }
+    }
+    spawns second by second_id {
+        outputs { items: chosen[1..=2], }
+    }
+    emits none {
+        unrestricted(first.outputs.items[0].value);
+        unrestricted(first.outputs.end.value);
+        require first.outputs become {
+            items <- chosen[](leading),
+            end <- Seed(SeedState { marker: 1 }),
+        };
+        unrestricted(second.outputs.items[0].value);
+        require second.outputs become { items <- chosen[](trailing), };
+    }
+}
+
+actor Item owns ItemState {
+    entry keep() emits next: Item {
+        require(next.value == self.value);
+        become next <- self;
+    }
+
+    entry close() emits none { require(amount > 0); }
+
+    entry archive() emits saved: Archive {
+        unrestricted(saved.value);
+        become saved <- Archive(ArchiveState { amount: amount });
+    }
+}
+
+actor Seed owns SeedState {
+    entry close() emits none { require(marker == 1); }
+
+    entry issue() emits issued: Item {
+        unrestricted(issued.value);
+        become issued <- Item(ItemState { amount: 17 });
+    }
+}
+
+actor Archive owns ArchiveState {
+    entry close() emits none { require(amount > 1); }
+}
+
+actor Other owns ItemState {
+    entry close() emits none { require(amount != -17); }
+}
+
+app Test {
+    actor Observer;
+    actor Item;
+    actor Seed;
+    actor Archive;
+    actor Other;
+}

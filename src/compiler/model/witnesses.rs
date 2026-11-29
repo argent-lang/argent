@@ -4,13 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::compiler::resolve::{ActorSourceBinding, LocalId};
 use crate::compiler::syntax::node::{DeclId, EntryId, RootSlot};
-use crate::compiler::syntax::{ActorDecl, EntryDecl, ObserveDecl, ObservedActorDecl};
+use crate::compiler::syntax::{ActorDecl, Cardinality, EntryDecl, ObserveDecl, ObservedActorDecl};
 use crate::error::{ArgentError, Result};
 
 use super::link::LinkedActorId;
 use super::{
-    AppCompilationContext, ClauseActorTypeRef, InteractionId, InteractionSource, SourceFieldId, SourceStateId, StaticActorId,
-    StaticActorTarget, clause_actor_type_ref, observed_is_dynamic_binding, observed_open_state_for_decl, packed_field_len,
+    AppCompilationContext, ClauseActorTypeRef, InputReferenceOrigin, InteractionId, InteractionSource, OutputProofRequirement,
+    SourceFieldId, SourceStateId, StaticActorId, StaticActorTarget, clause_actor_type_ref, observed_is_dynamic_binding,
+    observed_open_state_for_decl, packed_field_len,
 };
 
 #[cfg(test)]
@@ -110,7 +111,7 @@ impl ObservedActorWitnessSpec {
             observe: observe.name.clone(),
             side,
             handle: observed.name.clone(),
-            actor: observed.actor.clone(),
+            actor: source.as_ref().map_or_else(|| observed.actor.clone(), ClauseActorTypeRef::artifact_reference),
             source,
             dynamic_binding,
             template_source,
@@ -383,31 +384,33 @@ impl WitnessPlan {
             .collect::<Result<Vec<_>>>()?;
         let mut observed_actors = Vec::new();
         let mut actor_type_observed = Vec::new();
-        for observe in &entry.observes {
+        let output_plan = model.entry_output_plan_by_id(entry_id)?;
+        for group in entry_model.existing_groups() {
+            // Preserve output-first provider order. An output that uses an
+            // authenticated input shares that input's witness, without bytes.
+            let output_sites = group.outputs().iter().map(|output| {
+                let id = output.id();
+                let OutputProofRequirement::BoundObserved(input) = output_plan.observed(id)? else { return Ok(id) };
+                match input_plan.reference(*input).map(|reference| &reference.origin) {
+                    Some(InputReferenceOrigin::Observed(id)) => Ok(*id),
+                    _ => Err(ArgentError::new("observed output witness has no bound input")),
+                }
+            });
+            let input_sites = group.inputs().iter().map(|input| Ok(input.id()));
             let mut seen = BTreeSet::new();
-            for (side, observed) in observe.outputs.iter().map(|output| (ObservedActorSide::Output, output)).chain(
-                observe
-                    .inputs
-                    .iter()
-                    .filter(|input| !observe.outputs.iter().any(|output| output.actor == input.actor))
-                    .map(|input| (ObservedActorSide::Input, input)),
-            ) {
-                let (side, observed) = if side == ObservedActorSide::Output {
-                    if let Some(input) = observe.inputs.iter().find(|input| input.actor == observed.actor) {
-                        (ObservedActorSide::Input, input)
-                    } else {
-                        (side, observed)
-                    }
-                } else {
-                    (side, observed)
+            for interaction in output_sites.chain(input_sites) {
+                let interaction = interaction?;
+                let spec = match interaction {
+                    InteractionId::ObservedInput { .. } => input_plan
+                        .observed(interaction)?
+                        .observed_witness
+                        .as_ref()
+                        .ok_or_else(|| ArgentError::new("observed input has no planned witness descriptor"))?,
+                    InteractionId::ObservedOutput { .. } => output_plan.observed_witness(interaction)?,
+                    _ => unreachable!("observed witness sites come from observe groups"),
                 };
-                let spec = ObservedActorWitnessSpec::for_decl(entry_id, actor, entry, observe, side, observed, model)?;
-                let interaction = entry_model.observed_interaction_id(observe, observed)?;
                 let key = match &spec.template_source {
                     ObservedTemplateSource::DynamicBinding => {
-                        if !matches!(interaction, InteractionId::ObservedInput { .. } | InteractionId::ObservedOutput { .. }) {
-                            return Err(ArgentError::new("observed witness has no observed actor site"));
-                        }
                         let site = interaction.actor_target_site(entry_id, model.resolution)?;
                         let binding = model
                             .resolution
@@ -425,13 +428,13 @@ impl WitnessPlan {
                     ObservedTemplateSource::FixedLinked(id) => ObservedWitnessKey::Actor(StaticActorId::Linked(id.clone())),
                     ObservedTemplateSource::Witness => ObservedWitnessKey::Unbound(interaction),
                 };
-                if !seen.insert((side, key)) {
+                if !seen.insert((spec.side, key)) {
                     continue;
                 }
                 match &spec.template_source {
                     ObservedTemplateSource::FixedInApp(_) | ObservedTemplateSource::FixedLinked(_) => {}
-                    ObservedTemplateSource::ActorTypeValue => actor_type_observed.push(spec),
-                    ObservedTemplateSource::DynamicBinding | ObservedTemplateSource::Witness => observed_actors.push(spec),
+                    ObservedTemplateSource::ActorTypeValue => actor_type_observed.push(spec.clone()),
+                    ObservedTemplateSource::DynamicBinding | ObservedTemplateSource::Witness => observed_actors.push(spec.clone()),
                 }
             }
         }
@@ -447,17 +450,21 @@ impl WitnessPlan {
                 } else {
                     None
                 };
-                spawn_outputs.push(SpawnActorWitnessSpec {
-                    id: interaction.id(),
-                    spawn: spawn.name.clone(),
-                    handle: output.name.clone(),
-                    ranged: interaction.cardinality().is_range(),
-                    actor: interaction
+                let actor = match &source {
+                    Some(source) => source.artifact_reference(),
+                    None => interaction
                         .target()
                         .artifact_references(model)?
                         .into_iter()
                         .next()
                         .ok_or_else(|| ArgentError::new("spawn output has no actor reference"))?,
+                };
+                spawn_outputs.push(SpawnActorWitnessSpec {
+                    id: interaction.id(),
+                    spawn: spawn.name.clone(),
+                    handle: output.name.clone(),
+                    ranged: interaction.cardinality().is_range(),
+                    actor,
                     source,
                 });
             }
@@ -490,6 +497,10 @@ impl WitnessPlan {
         let mut seen_fields = BTreeSet::new();
         for observe in &entry.observes {
             for output in &observe.outputs {
+                if matches!(output.cardinality, Cardinality::Range { .. }) {
+                    // Each authored array item supplies all of its fields.
+                    continue;
+                }
                 let Some(state_id) = observed_open_state_for_decl(entry_id, actor, entry, observe, output, model)? else {
                     continue;
                 };

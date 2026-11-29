@@ -1,8 +1,8 @@
 # Ranges in entry clauses
 
 > This document defines the shared range model and its staged implementation.
-> The compiler supports leader consumes, current-entry emits, and fixed-actor
-> ranges in observes and spawns.
+> The compiler supports leader consumes, current-entry emits, and ranges in
+> observes and spawns.
 
 ## Purpose
 
@@ -191,15 +191,15 @@ not show where the first range ends. A later version can add named partition
 lengths to the transaction context and hidden ABI. Do not add that mechanism
 before a use case needs it.
 
-The first version must also require one fixed actor type for all items in a
-range. Defer these forms:
+A range declares one actor template for all of its items. Observes and spawns
+can get that template from one shared `actor_type<State>` value. These forms
+are not supported:
 
 - one actor-enum selector for each item;
 - one open `actor_type` value for each item;
 - different actor types inside one range.
 
-A later version can support one shared selector or one shared open actor type
-for the complete range. Per-item selectors are a separate feature.
+A shared actor-enum selector for the complete range is also not supported.
 
 ## Compile-time bounds
 
@@ -329,10 +329,11 @@ can read from the authenticated state. For example, use
 `state(assets.inputs.previous[i])`. Whole-state reconstruction still requires
 validated openings for all expanded fields.
 
-An observed range must name a fixed actor, in this app or a linked app. An
-input range with a positive minimum guarantees a first member. A range with
-a zero minimum does not supply a template proof, even if it has members in
-a particular transaction. Open ranged targets are not yet supported.
+An observed range can name a fixed actor or use one `actor_type<State>` handle
+for every member. A handle in state or an entry argument can be used with a
+zero minimum. A range that introduces a handle, for example
+`items: actor_type<ItemState> as observed_item[1..=3]`, must have a positive
+minimum: the first member supplies the template identity.
 
 An observed output range uses `OpCovOutputCount(observed_id)` minus the number
 of singleton outputs. The count includes continuations of the observed covenant
@@ -343,6 +344,11 @@ reuse the template from a matching authenticated input anywhere in the entry
 if the input is guaranteed to exist. Otherwise, outputs that need that
 template share one prefix and suffix byte witness. Reads of the same actor
 use the lengths of those bytes.
+
+For an open range, an observed input of the same handle can supply the output
+template in its group if the input is guaranteed to exist. Otherwise the
+output uses a template witness. The bulk route takes a complete authored
+state array. There are no per-item virtual-field witnesses.
 
 Either minimum can be zero. With no input members, the read loop does not
 run. With no output members, the `require ... outputs become` block still
@@ -358,8 +364,9 @@ and has no observed outputs, so the results do not include output validation.
 
 ### Spawns
 
-A spawn output range must name one fixed actor in this app or a linked app.
-The builder partitions the named `spawn::<clause>` group in transaction order.
+A spawn output range can name a fixed actor in this app or a linked app, or
+use one explicit `actor_type<State>` value for every member. The builder
+partitions the named `spawn::<clause>` group in transaction order.
 It supplies one `int[]` of global output indices for the range and a scalar
 index for each singleton. The builder API does not change.
 
@@ -382,10 +389,10 @@ Use `batch.outputs.items.length` for the count and
 ## Current implementation boundary
 
 The compiler and runtime support leader `consumes` ranges, current `emits`
-ranges, and fixed-actor ranges in observed inputs, observed outputs, and
-spawn outputs. Singleton items can appear before and after a range. Delegate
-consume ranges and open actor ranges are not yet supported. Artifact checks
-reject unsupported shapes rather than interpreting them as singletons.
+ranges, and fixed or open actor ranges in observed inputs, observed outputs,
+and spawn outputs. Singleton items can appear before and after a range.
+Delegate consume ranges are not supported. Artifact checks reject unsupported
+shapes rather than interpreting them as singletons.
 
 Ranged output-value policy is currently handle-level. One indexed
 `next[i].value` reference, including `unrestricted(next[i].value)`, satisfies

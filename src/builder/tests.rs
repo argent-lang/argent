@@ -58,6 +58,7 @@ fn fixture_ast(source: &str) -> serde_json::Value {
 
 mod genesis_proof;
 mod observed_ranges;
+mod open_ranges;
 mod spawn_ranges;
 mod template_omissions;
 

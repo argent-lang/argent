@@ -1288,6 +1288,14 @@ impl ClauseActorTypeRef {
             Self::StateField { state, .. } | Self::EntryArgument { state, .. } => state,
         }
     }
+
+    /// Name the bound value in metadata used for runtime handle lookup.
+    pub(crate) fn artifact_reference(&self) -> String {
+        match self {
+            Self::StateField { field, .. } => format!("{}.{}", word::SELF, field.field()),
+            Self::EntryArgument { name, .. } => name.clone(),
+        }
+    }
 }
 
 /// A source value supplying an observed covenant ID.

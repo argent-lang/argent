@@ -322,16 +322,16 @@ fn observed_input_ranges_authenticate_members_and_reuse_the_first_template() {
 }
 
 #[test]
-fn observed_input_ranges_reject_nonstatic_targets_and_invalid_uses() {
-    let compile = |target, body| {
+fn observed_input_ranges_reject_invalid_uses() {
+    let compile = |body| {
         emit_inline_error(&format!(
             r#"
         state ReaderState {{ cov_id asset_id; }}
         state AccountState {{ int amount; }}
         actor Reader owns ReaderState {{
-            entry inspect(actor_type<AccountState> account_type)
+            entry inspect()
             observes asset by self.asset_id {{
-                inputs {{ accounts: {target}[0..=2], }}
+                inputs {{ accounts: Account[0..=2], }}
             }}
             emits none {{ {body} }}
         }}
@@ -340,16 +340,32 @@ fn observed_input_ranges_reject_nonstatic_targets_and_invalid_uses() {
     "#
         ))
     };
-    for (target, body, diagnostic) in [
-        ("account_type", "", "must use one fixed actor target"),
-        ("Account", "require(asset.inputs.accounts[-1].value >= 0);", "index `-1` is outside"),
-        ("Account", "require(asset.inputs.accounts[2].value >= 0);", "index `2` is outside"),
-        ("Account", "AccountState item = asset.inputs.accounts[0];", "is an input reference; use `state("),
-        ("Account", "AccountState item = state(asset.inputs.accounts);", "input range `asset.inputs.accounts` requires an index"),
-        ("Account", "byte[32] hash = digest(state(asset.inputs.accounts));", "input range `asset.inputs.accounts` requires an index"),
+    for (body, diagnostic) in [
+        ("require(asset.inputs.accounts[-1].value >= 0);", "index `-1` is outside"),
+        ("require(asset.inputs.accounts[2].value >= 0);", "index `2` is outside"),
+        ("AccountState item = asset.inputs.accounts[0];", "is an input reference; use `state("),
+        ("AccountState item = state(asset.inputs.accounts);", "input range `asset.inputs.accounts` requires an index"),
+        ("byte[32] hash = digest(state(asset.inputs.accounts));", "input range `asset.inputs.accounts` requires an index"),
     ] {
-        let err = compile(target, body);
+        let err = compile(body);
         assert!(err.to_string().contains(diagnostic), "missing `{diagnostic}`: {err}");
+    }
+}
+
+#[test]
+fn inferred_open_observed_range_requires_a_first_member() {
+    let source = include_str!("../../../../tests/fixtures/runtime/context_open_ranges/app.ag");
+    let err = emit_inline_error(&source.replace("as observed_item[1..=2]", "as observed_item[0..=2]"));
+    assert!(err.to_string().contains("with an inferred actor handle must have a positive minimum"), "{err}");
+}
+
+#[test]
+fn open_bulk_routes_require_the_handles_authored_state_array() {
+    let source = include_str!("../../../../tests/fixtures/runtime/context_open_ranges/app.ag");
+    for signature in ["inspect(ItemState[] states)", "infer(ItemState[] states)", "ItemState[] trailing"] {
+        let wrong = signature.replace("ItemState[]", "ArchiveState[]");
+        let err = emit_inline_error(&source.replace(signature, &wrong));
+        assert!(err.to_string().contains("is not a proven authored `ItemState` value"), "{err}");
     }
 }
 
@@ -390,12 +406,6 @@ fn observed_output_ranges_reject_scalar_and_unproven_successors() {
         let err = emit_inline_error(&source.replace(from, to));
         assert!(err.to_string().contains(diagnostic), "missing `{diagnostic}`: {err}");
     }
-    let dynamic = source
-        .replace("MarkerState head_state,", "actor_type<AssetState> dynamic_target, MarkerState head_state,")
-        .replace("assets: Asset[0..=3]", "assets: dynamic_target[0..=3]")
-        .replace("Asset[](next_assets)", "dynamic_target[](next_assets)");
-    let err = emit_inline_error(&dynamic);
-    assert!(err.to_string().contains("observed output range `remote.outputs.assets` must use one fixed actor target"), "{err}");
 }
 
 #[test]
@@ -417,7 +427,7 @@ fn spawn_ranges_pin_mixed_and_range_only_lowering() {
 }
 
 #[test]
-fn spawn_ranges_require_a_fixed_actor_and_a_proven_nonempty_group() {
+fn spawn_ranges_require_a_proven_nonempty_group_and_authored_array() {
     let source = include_str!("../../../../tests/fixtures/emit/spawn_ranges/app.ag");
     for (from, to, diagnostic) in [
         ("Item[1..=3]", "Item[0..=3]", "spawn `batch` must guarantee at least one output"),
@@ -434,12 +444,6 @@ fn spawn_ranges_require_a_fixed_actor_and_a_proven_nonempty_group() {
         let err = emit_inline_error(&source.replace(from, to));
         assert!(err.to_string().contains(diagnostic), "missing `{diagnostic}`: {err}");
     }
-    let dynamic = source
-        .replace("launch_only(ItemState[] initial_items)", "launch_only(actor_type<ItemState> item_type, ItemState[] initial_items)")
-        .replace("Item[1..=3]", "item_type[1..=3]")
-        .replace("items <- Item[](initial_items)", "items <- item_type[](initial_items)");
-    let err = emit_inline_error(&dynamic);
-    assert!(err.to_string().contains("spawn output range `batch.items` must use one fixed actor target"), "{err}");
 }
 
 #[test]

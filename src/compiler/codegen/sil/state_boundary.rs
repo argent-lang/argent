@@ -623,21 +623,7 @@ pub(in crate::compiler::codegen) fn plan_output_validation(
                         None => return Err(ArgentError::new("consumed output proof has no input location")),
                     }
                 }
-                InputReferenceOrigin::Observed(_) => {
-                    let path = reference.origin.source_path(entry)?;
-                    let [observe, _, handle] = path.as_slice() else {
-                        return Err(ArgentError::new("observed output proof has no input handle"));
-                    };
-                    if let Some(position) = reference.ranged_proof_input_position {
-                        // A ranged proof may use its first member only when the plan guarantees one exists.
-                        SilExpr::call(
-                            "OpCovInputIdx",
-                            vec![SilExpr::identifier(hidden_observe_cov_id_name(observe)), SilExpr::int(position as i64)],
-                        )
-                    } else {
-                        SilExpr::identifier(hidden_observed_input_idx_name(observe, handle))
-                    }
-                }
+                InputReferenceOrigin::Observed(_) => observed_proof_input_index(reference, entry)?,
                 InputReferenceOrigin::Active => return Err(ArgentError::new("active input cannot prove a foreign output template")),
             };
             OutputTemplateProof::BoundInput {
@@ -670,16 +656,12 @@ pub(in crate::compiler::codegen) fn plan_output_validation(
             let InputReferenceOrigin::Observed(_) = reference.origin else {
                 return Err(ArgentError::new("observed output proof references the wrong input"));
             };
-            let path = reference.origin.source_path(entry)?;
-            let [observe, _, handle] = path.as_slice() else {
-                return Err(ArgentError::new("observed output proof has no input handle"));
-            };
             let input_spec = reference
                 .observed_witness
                 .as_ref()
                 .ok_or_else(|| ArgentError::new("observed output proof has no planned observed input witness"))?;
             OutputTemplateProof::BoundInput {
-                input_index_ast: SilExpr::identifier(hidden_observed_input_idx_name(observe, handle)),
+                input_index_ast: observed_proof_input_index(reference, entry)?,
                 prefix_len: hidden_observed_actor_prefix_len_name(input_spec),
                 suffix_len: hidden_observed_actor_suffix_len_name(input_spec),
             }
@@ -706,6 +688,21 @@ pub(in crate::compiler::codegen) fn plan_output_validation(
         }
     };
     Ok(PlannedOutputValidation { state_binding: state_binding.into(), proof, template_ast })
+}
+
+fn observed_proof_input_index(reference: &InputReferenceRequirement, entry: &EntryDecl) -> Result<SilExpr<'static>> {
+    let path = reference.origin.source_path(entry)?;
+    let [observe, _, handle] = path.as_slice() else {
+        return Err(ArgentError::new("observed output proof has no input handle"));
+    };
+    if !reference.guaranteed {
+        return Err(ArgentError::new("observed output proof requires a guaranteed input"));
+    }
+    Ok(if let Some(position) = reference.ranged_proof_input_position {
+        SilExpr::call("OpCovInputIdx", vec![SilExpr::identifier(hidden_observe_cov_id_name(observe)), SilExpr::int(position as i64)])
+    } else {
+        SilExpr::identifier(hidden_observed_input_idx_name(observe, handle))
+    })
 }
 
 struct InputReferenceSpec {

@@ -943,12 +943,6 @@ impl AppCompilationContext<'_> {
                         actor.name, entry.name, spawn.name, output.name
                     )));
                 }
-                if interaction.location().is_range() && self.resolve_static_actor_target(interaction.target()).is_none() {
-                    return Err(ArgentError::new(format!(
-                        "entry `{}::{}` spawn output range `{}.{}` must use one fixed actor target",
-                        actor.name, entry.name, spawn.name, output.name
-                    )));
-                }
                 if spawn_target_state(entry_id, interaction.id(), interaction.target(), &output.actor, actor, entry, self)?.is_none() {
                     return Err(ArgentError::new(format!(
                         "entry `{}::{}` spawn `{}.{}` target `{}` must be an actor_type value or a selected-app or linked actor",

@@ -274,10 +274,10 @@ impl EntryInputPlan {
                 };
                 let open_state = observed_open_state_for_decl(entry_id, actor, entry, observe, input, model)?;
                 let static_target = if open_state.is_none() { model.resolve_static_actor_target(interaction.target()) } else { None };
-                if interaction.location().is_range() && static_target.is_none() {
+                if input.open_state.is_some() && interaction.cardinality().range_bounds().is_some_and(|(minimum, _)| minimum == 0) {
                     let path = format!("{}.inputs.{}", observe.name, input.name);
                     return Err(ArgentError::new(format!(
-                        "entry `{}::{}` observed input range `{path}` must use one fixed actor target",
+                        "entry `{}::{}` observed input range `{path}` with an inferred actor handle must have a positive minimum",
                         actor.name, entry.name
                     )));
                 }
