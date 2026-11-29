@@ -41,7 +41,16 @@ impl std::fmt::Display for Span {
 }
 
 pub fn lex_argent_source(source: &str) -> Result<Vec<Token>> {
-    let mut lexer = Lexer { source, bytes: source.as_bytes(), pos: 0, tokens: Vec::new() };
+    lex(source, false)
+}
+
+/// Artifact declarations can contain module names assigned by the compiler.
+pub(crate) fn lex_artifact_declarations(source: &str) -> Result<Vec<Token>> {
+    lex(source, true)
+}
+
+fn lex(source: &str, allow_generated_module_names: bool) -> Result<Vec<Token>> {
+    let mut lexer = Lexer { source, bytes: source.as_bytes(), pos: 0, tokens: Vec::new(), allow_generated_module_names };
     lexer.run()?;
     Ok(lexer.tokens)
 }
@@ -65,6 +74,7 @@ struct Lexer<'a> {
     bytes: &'a [u8],
     pos: usize,
     tokens: Vec<Token>,
+    allow_generated_module_names: bool,
 }
 
 impl Lexer<'_> {
@@ -189,7 +199,9 @@ impl Lexer<'_> {
         }
         let generated_prefix =
             [RESERVED_GENERATED_PREFIX, RESERVED_GENERATED_TYPE_PREFIX].into_iter().find(|prefix| ident.starts_with(prefix));
-        if let Some(generated_prefix) = generated_prefix {
+        if let Some(generated_prefix) = generated_prefix
+            && !(self.allow_generated_module_names && ident.starts_with(RESERVED_GENERATED_MODULE_NAME_PREFIX))
+        {
             return Err(self.error_at(start, format!("identifier `{ident}` uses reserved generated namespace `{generated_prefix}`")));
         }
         self.push(TokenKind::Ident(ident), start, self.pos);

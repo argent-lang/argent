@@ -35,6 +35,18 @@ fn rejects_reserved_generated_namespace_identifier() {
 }
 
 #[test]
+fn artifact_declarations_allow_only_the_generated_module_namespace() {
+    let source = "state gen__module__1__S {}";
+    let tokens = lex_artifact_declarations(source).expect("compiler-assigned module names are allowed in artifact declarations");
+    assert_eq!(tokens[1].kind, TokenKind::Ident("gen__module__1__S".to_string()));
+    for name in ["gen__state", "Gen__State"] {
+        let error =
+            lex_artifact_declarations(&format!("state {name} {{}}")).expect_err("other generated namespaces are still reserved");
+        assert!(error.to_string().contains("reserved generated namespace"), "unexpected error: {error}");
+    }
+}
+
+#[test]
 fn rejects_legacy_covenant_id_keyword() {
     let err = lex_argent_source("covid value;").expect_err("the legacy covenant id keyword must be rejected");
     assert!(err.to_string().contains("`covid` was renamed to `cov_id`"), "unexpected error: {err}");

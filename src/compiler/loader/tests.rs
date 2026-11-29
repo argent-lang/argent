@@ -31,6 +31,39 @@ fn symlinked_sources_resolve_imports_from_the_canonical_parent() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn file_aliases_do_not_share_cache_entries_across_import_kinds() {
+    let temp = tempfile::tempdir().expect("test source directory exists");
+    let source = temp.path().join("asset.ag");
+    fs::write(
+        &source,
+        r#"
+state AssetState { int amount; }
+actor Asset owns AssetState { entry hold() emits none { require(amount >= 0); } }
+app AssetApp { actor Asset; }
+"#,
+    )
+    .unwrap();
+    let build = temp.path().join("asset-build");
+    let artifact = crate::build_file(&source, &build).expect("asset source compiles");
+    let root = temp.path().join("root.ag");
+
+    std::os::unix::fs::symlink(&source, temp.path().join("source.json")).unwrap();
+    fs::write(&root, format!(r#"import "./asset.ag" as asset; import "./source.json" as alias id "{}";"#, artifact.id)).unwrap();
+    let err = load_program(&root).expect_err("an artifact import must read JSON even when the file is cached as source");
+    assert!(err.to_string().contains("invalid app artifact"), "{err}");
+
+    std::os::unix::fs::symlink(build.join("artifact.json"), temp.path().join("artifact.ag")).unwrap();
+    fs::write(
+        &root,
+        format!(r#"import "./asset-build/artifact.json" as asset id "{}"; import "./artifact.ag" as alias;"#, artifact.id),
+    )
+    .unwrap();
+    let err = load_program(&root).expect_err("a source import must parse source even when the file is cached as an artifact");
+    assert!(err.to_string().contains("artifact.ag"), "{err}");
+}
+
 #[test]
 fn selected_apps_reject_duplicate_actor_exports_instead_of_renaming_them() {
     let temp = temp_dir("duplicate-selected-exports");
