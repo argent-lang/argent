@@ -733,7 +733,11 @@ fn hidden_params_for_entry(
             }
             WitnessRole::SpawnIndex { index } => {
                 let spec = &plan.spawn_outputs[index];
-                let purpose = HiddenParamPurposeArtifact::SpawnOutputIndex;
+                let purpose = if spec.ranged {
+                    HiddenParamPurposeArtifact::SpawnOutputIndices
+                } else {
+                    HiddenParamPurposeArtifact::SpawnOutputIndex
+                };
                 (
                     HiddenParamSubjectArtifact::SpawnActor {
                         spawn: spec.spawn.clone(),
@@ -788,6 +792,7 @@ fn hidden_params_for_entry(
         let ty = match plan.role_type(role) {
             WitnessAbiType::Bytes => TypeArtifact::Bytes,
             WitnessAbiType::Int => TypeArtifact::Int,
+            WitnessAbiType::IntArray => TypeArtifact::dynamic_array(TypeArtifact::Int),
             WitnessAbiType::FixedBytes(len) => TypeArtifact::FixedBytes { len },
         };
         hidden_params.push(HiddenParamArtifact {
@@ -1217,6 +1222,7 @@ fn observed_output_field_witness_recipe_id(spec: &ObservedOutputFieldWitnessSpec
 fn hidden_param_purpose_id(purpose: HiddenParamPurposeArtifact) -> &'static str {
     match purpose {
         HiddenParamPurposeArtifact::SpawnOutputIndex => "spawn_output_index",
+        HiddenParamPurposeArtifact::SpawnOutputIndices => "spawn_output_indices",
         HiddenParamPurposeArtifact::TemplatePrefixBytes => "template_prefix_bytes",
         HiddenParamPurposeArtifact::TemplateSuffixBytes => "template_suffix_bytes",
         HiddenParamPurposeArtifact::TemplatePrefixLen => "template_prefix_len",

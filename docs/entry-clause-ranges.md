@@ -2,7 +2,7 @@
 
 > This document defines the shared range model and its staged implementation.
 > The compiler supports leader consumes, current-entry emits, and fixed-actor
-> observed ranges. Spawned ranges are a follow-up stage below.
+> ranges in observes and spawns.
 
 ## Purpose
 
@@ -84,8 +84,7 @@ require assets.outputs become {
 };
 ```
 
-Spawned outputs reserve the same source form, but the compiler does not yet
-support them:
+Spawned outputs use the same range and bulk route syntax:
 
 ```rust
 spawns batch by batch_id {
@@ -93,6 +92,10 @@ spawns batch by batch_id {
         items: Item[1..=MAX_ITEMS],
     }
 }
+```
+
+```rust
+require batch.outputs become { items <- Item[](initial_states), };
 ```
 
 ## Terms
@@ -117,10 +120,11 @@ The following rules apply to each range:
 2. The generated script requires `minimum <= actual length <= maximum`.
 3. The generated script covers every item exactly once and in transaction
    order.
-4. Every input and every output in `emits` has an actor type permitted by its
-   declaration.
+4. Every input and every output in `emits` or `spawns` has an actor type
+   permitted by its declaration.
 5. Every input state read uses the required template check.
-6. Every output in `emits` is checked against its successor state and template.
+6. Every output in `emits` or `spawns` is checked against its successor state
+   and template.
 7. The upper bound is part of the actor template. State cannot change it.
 8. A bulk route state array has the same length as its output range.
 
@@ -354,32 +358,34 @@ and has no observed outputs, so the results do not include output validation.
 
 ### Spawns
 
-A future ranged-spawn stage needs one dynamic array of global output indices.
-The runtime already knows the complete named `spawn::<clause>` group, so it can
-supply this array without a new user-facing group API.
+A spawn output range must name one fixed actor in this app or a linked app.
+The builder partitions the named `spawn::<clause>` group in transaction order.
+It supplies one `int[]` of global output indices for the range and a scalar
+index for each singleton. The builder API does not change.
 
 The generated script must:
 
 1. Check the index array length against the range bounds.
-2. Check that the indices are in strictly increasing order.
-3. Rebuild the canonical genesis covenant-ID preimage in a bounded loop.
-4. Check the derived covenant ID against a selected group output.
+2. Check that indices increase across the complete group, including singletons.
+3. Rebuild the canonical genesis covenant-ID preimage with the actual group
+   count and a bounded loop for the range.
+4. Check the derived covenant ID against the group's first output.
 5. Validate the actor state and template at every selected output.
 
-This preserves the current complete-group proof. It also supports unrelated
-transaction outputs between spawn group members.
+Unrelated transaction outputs can occur between group members. An empty range
+is valid if a singleton keeps the group nonempty. If the range is first and
+empty, the first singleton supplies the covenant-ID check.
 
-Before enabling ranged spawns, require the resolved minimum cardinality of the
-complete genesis group to be positive. A group with no output cannot carry the
-covenant-ID proof.
+Use `batch.outputs.items.length` for the count and
+`batch.outputs.items[i].value` for a member's value.
 
 ## Current implementation boundary
 
 The compiler and runtime support leader `consumes` ranges, current `emits`
-ranges, and fixed-actor observed input and output ranges. Singleton items can
-appear before and after a range. Delegate consume ranges, open observed
-ranges, and spawned ranges are not yet supported. Artifact checks reject
-unsupported shapes rather than interpreting them as singleton declarations.
+ranges, and fixed-actor ranges in observed inputs, observed outputs, and
+spawn outputs. Singleton items can appear before and after a range. Delegate
+consume ranges and open actor ranges are not yet supported. Artifact checks
+reject unsupported shapes rather than interpreting them as singletons.
 
 Ranged output-value policy is currently handle-level. One indexed
 `next[i].value` reference, including `unrestricted(next[i].value)`, satisfies

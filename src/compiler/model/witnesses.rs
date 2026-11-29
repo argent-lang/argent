@@ -124,6 +124,7 @@ pub(crate) struct SpawnActorWitnessSpec {
     pub(crate) spawn: String,
     pub(crate) handle: String,
     pub(crate) actor: String,
+    pub(crate) ranged: bool,
     pub(crate) source: Option<ClauseActorTypeRef>,
 }
 
@@ -219,6 +220,7 @@ pub(crate) enum WitnessRole {
 pub(crate) enum WitnessAbiType {
     Bytes,
     Int,
+    IntArray,
     FixedBytes(usize),
 }
 
@@ -449,6 +451,7 @@ impl WitnessPlan {
                     id: interaction.id(),
                     spawn: spawn.name.clone(),
                     handle: output.name.clone(),
+                    ranged: interaction.cardinality().is_range(),
                     actor: interaction
                         .target()
                         .artifact_references(model)?
@@ -595,6 +598,7 @@ impl WitnessPlan {
                 ObservedActorSide::Input => WitnessAbiType::Int,
                 ObservedActorSide::Output => WitnessAbiType::Bytes,
             },
+            WitnessRole::SpawnIndex { index } if self.spawn_outputs[index].ranged => WitnessAbiType::IntArray,
             WitnessRole::SpawnIndex { .. } => WitnessAbiType::Int,
             WitnessRole::ActorType { index, .. } => match self.actor_type_source_templates[index].form {
                 TemplateWitnessForm::Bytes => WitnessAbiType::Bytes,

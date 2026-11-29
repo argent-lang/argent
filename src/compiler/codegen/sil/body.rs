@@ -168,6 +168,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
             let type_ref = match witness_specs.role_type(role) {
                 WitnessAbiType::Bytes => SilTypeRef { base: SilTypeBase::Byte, array_dims: vec![SilArrayDim::Dynamic] },
                 WitnessAbiType::Int => SilTypeRef { base: SilTypeBase::Int, array_dims: Vec::new() },
+                WitnessAbiType::IntArray => SilTypeRef { base: SilTypeBase::Int, array_dims: vec![SilArrayDim::Dynamic] },
                 WitnessAbiType::FixedBytes(len) => SilTypeRef { base: SilTypeBase::Byte, array_dims: vec![SilArrayDim::Fixed(len)] },
             };
             let name = witness_role_name(witness_specs, role);
@@ -768,66 +769,88 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
     pub(in crate::compiler::codegen) fn spawn_prelude(&self, entry_id: EntryId) -> Result<Vec<SilStatement<'static>>> {
         let span = SilSpan::default();
         let active_input = || SilExpr::new(SilExprKind::Introspection(SilIntrospectionKind::ActiveInputIndex), span);
-        let as_byte8 = |value| SilExpr::call("__as_cast_byte[8]", vec![value]);
-        let slice4 = |source| {
-            SilExpr::new(
-                SilExprKind::Slice {
-                    source: Box::new(source),
-                    start: Box::new(SilExpr::int(0)),
-                    end: Box::new(SilExpr::int(4)),
-                    span,
-                },
-                span,
-            )
-        };
         let mut statements = Vec::new();
         let mut previous_first_output_idx = None;
         for group in self.model.entry_model_by_id(entry_id)?.genesis_groups() {
             let spawn = group.spawn().expect("genesis group has a spawn declaration");
             let outputs = group.outputs();
             let preimage = hidden_spawn_preimage_name(&spawn.name);
+            let ranged = outputs.iter().find_map(|output| {
+                let (minimum, maximum) = output.cardinality().range_bounds()?;
+                Some((output, SpawnedOutputRange::new(output, minimum), maximum))
+            });
+            let count = if let Some((_, range, maximum)) = &ranged {
+                statements.extend(Self::ranged_output_count(
+                    range.location.count.clone(),
+                    SilExpr::new(
+                        SilExprKind::UnarySuffix {
+                            source: Box::new(SilExpr::identifier(&range.indices)),
+                            kind: SilUnarySuffixKind::Length,
+                            span,
+                        },
+                        span,
+                    ),
+                    (range.location.minimum, *maximum, 0),
+                ));
+                let range_count = SilExpr::identifier(&range.location.count);
+                if outputs.len() == 1 {
+                    range_count
+                } else {
+                    spawn_binary(SilBinaryOp::Add, SilExpr::int((outputs.len() - 1) as i64), range_count)
+                }
+            } else {
+                SilExpr::int(outputs.len() as i64)
+            };
             let mut parts = vec![
                 SilExpr::call("OpOutpointTxId", vec![active_input()]),
-                slice4(as_byte8(SilExpr::call("OpOutpointIndex", vec![active_input()]))),
-                as_byte8(SilExpr::int(outputs.len() as i64)),
+                spawn_index_bytes(SilExpr::call("OpOutpointIndex", vec![active_input()])),
+                spawn_int_bytes(count),
             ];
-            for output in outputs {
-                let output_idx = hidden_spawn_output_idx_name(&spawn.name, output.handle());
-                parts.push(slice4(as_byte8(SilExpr::identifier(output_idx.clone()))));
-                parts.push(as_byte8(SilExpr::new(
-                    SilExprKind::IndexedIntrospection {
-                        kind: SilIndexedIntrospectionKind::OutputValue,
-                        index: Box::new(SilExpr::identifier(output_idx.clone())),
-                        field_span: span,
-                    },
-                    span,
-                )));
-                parts.push(SilExpr::bytes(P2SH_SPK_VERSION.to_vec()));
-                parts.push(as_byte8(SilExpr::int(P2SH_SCRIPT_LEN as i64)));
-                parts.push(SilExpr::call(
-                    "OpTxOutputSpkSubstr",
-                    vec![
-                        SilExpr::identifier(output_idx),
-                        SilExpr::int(SPK_VERSION_LEN as i64),
-                        SilExpr::int((SPK_VERSION_LEN + P2SH_SCRIPT_LEN) as i64),
-                    ],
-                ));
+            if ranged.is_none() {
+                for output in outputs {
+                    let output_idx = hidden_spawn_output_idx_name(&spawn.name, output.handle());
+                    parts.extend(spawn_preimage_output(&output_idx));
+                }
             }
-            let mut parts = parts.into_iter();
-            let first = parts.next().expect("spawn preimage starts with its active input outpoint");
-            let preimage_value = parts.fold(first, |left, right| {
-                SilExpr::new(SilExprKind::Binary { op: SilBinaryOp::Add, left: Box::new(left), right: Box::new(right) }, span)
-            });
             statements.push(SilStatement::VariableDefinition {
                 type_ref: SilTypeRef { base: SilTypeBase::Byte, array_dims: vec![SilArrayDim::Dynamic] },
                 modifiers: Vec::new(),
                 name: preimage.clone(),
-                expr: Some(preimage_value),
+                expr: Some(spawn_concat(parts)),
                 span,
                 type_span: span,
                 modifier_spans: Vec::new(),
                 name_span: span,
             });
+            let first_output = outputs.first().expect("spawn outputs checked during model validation");
+            let first_output_idx = if let Some((output, range, maximum)) = ranged {
+                statements.extend(Self::ranged_spawn_records(&spawn.name, &preimage, outputs, output, &range, maximum));
+                let name = hidden_spawn_first_index_name(&spawn.name);
+                let value = if output.id() != first_output.id() {
+                    SilExpr::identifier(hidden_spawn_output_idx_name(&spawn.name, first_output.handle()))
+                } else if range.location.minimum > 0 {
+                    range.index(SilExpr::int(0))
+                } else {
+                    let fallback = outputs.get(1).expect("spawn with optional leading range has a singleton");
+                    // The empty array branch must not evaluate the ranged element access.
+                    SilExpr::new(
+                        SilExprKind::Ternary {
+                            condition: Box::new(spawn_binary(
+                                SilBinaryOp::Gt,
+                                SilExpr::identifier(&range.location.count),
+                                SilExpr::int(0),
+                            )),
+                            then_expr: Box::new(range.index(SilExpr::int(0))),
+                            else_expr: Box::new(SilExpr::identifier(hidden_spawn_output_idx_name(&spawn.name, fallback.handle()))),
+                        },
+                        span,
+                    )
+                };
+                statements.push(spawn_index_definition(name.clone(), value));
+                name
+            } else {
+                hidden_spawn_output_idx_name(&spawn.name, first_output.handle())
+            };
             statements.push(SilStatement::VariableDefinition {
                 type_ref: SilTypeRef { base: SilTypeBase::Byte, array_dims: vec![SilArrayDim::Fixed(32)] },
                 modifiers: Vec::new(),
@@ -841,8 +864,6 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                 modifier_spans: Vec::new(),
                 name_span: span,
             });
-            let first_output = outputs.first().expect("spawn outputs checked during model validation");
-            let first_output_idx = hidden_spawn_output_idx_name(&spawn.name, first_output.handle());
             if let Some(previous_first_output_idx) = &previous_first_output_idx {
                 statements.push(SilStatement::Require {
                     expr: SilExpr::new(
@@ -878,11 +899,68 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         Ok(statements)
     }
 
+    fn ranged_spawn_records(
+        spawn: &str,
+        preimage: &str,
+        outputs: &[EntryInteraction<'_>],
+        ranged: &EntryInteraction<'_>,
+        range: &SpawnedOutputRange,
+        maximum: i64,
+    ) -> Vec<SilStatement<'static>> {
+        let span = SilSpan::default();
+        let previous = hidden_spawn_previous_index_name(spawn);
+        // Carry the previous global index across both singleton records and range iterations.
+        let mut statements = vec![spawn_index_definition(previous.clone(), SilExpr::int(-1))];
+        let append_record = |output_index: &str| {
+            let mut parts = vec![SilExpr::identifier(preimage)];
+            parts.extend(spawn_preimage_output(output_index));
+            [
+                SilStatement::Require {
+                    expr: spawn_binary(SilBinaryOp::Lt, SilExpr::identifier(&previous), SilExpr::identifier(output_index)),
+                    message: None,
+                    span,
+                    message_span: None,
+                },
+                SilStatement::Assign { name: preimage.to_string(), expr: spawn_concat(parts), span, name_span: span },
+                SilStatement::Assign { name: previous.clone(), expr: SilExpr::identifier(output_index), span, name_span: span },
+            ]
+        };
+        for output in outputs {
+            if output.id() != ranged.id() {
+                statements.extend(append_record(&hidden_spawn_output_idx_name(spawn, output.handle())));
+                continue;
+            }
+            let stem = range_output_stem(output.id(), output.handle());
+            let position = hidden_output_position_name(&stem);
+            let index = hidden_output_idx_name(&stem);
+            let mut body = vec![spawn_index_definition(index.clone(), range.index(SilExpr::identifier(&position)))];
+            body.extend(append_record(&index));
+            statements.push(SilStatement::For {
+                ident: position,
+                start: SilExpr::int(0),
+                end: SilExpr::identifier(&range.location.count),
+                max_iterations: SilExpr::int(maximum),
+                body,
+                span,
+                ident_span: span,
+                body_span: span,
+            });
+        }
+        statements
+    }
+
     /// Generate the checked range index function when an entry needs it.
     pub(in crate::compiler::codegen) fn checked_range_index_helper(&self) -> Result<Option<FunctionAst<'static>>> {
         let mut uses_ranges = false;
         for (index, _) in self.actor.entries.iter().enumerate() {
-            uses_ranges = self.model.input_plan_by_id(EntryId { actor: self.actor_id, index })?.requires_checked_range_index();
+            let id = EntryId { actor: self.actor_id, index };
+            uses_ranges = self.model.input_plan_by_id(id)?.requires_checked_range_index()
+                || self
+                    .model
+                    .entry_model_by_id(id)?
+                    .genesis_groups()
+                    .flat_map(CovenantGroup::outputs)
+                    .any(|output| output.location().is_range());
             if uses_ranges {
                 break;
             }
@@ -928,6 +1006,71 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
             body_span: span,
         }))
     }
+}
+
+fn spawn_binary(op: SilBinaryOp, left: SilExpr<'static>, right: SilExpr<'static>) -> SilExpr<'static> {
+    SilExpr::new(SilExprKind::Binary { op, left: Box::new(left), right: Box::new(right) }, SilSpan::default())
+}
+
+fn spawn_index_definition(name: String, expr: SilExpr<'static>) -> SilStatement<'static> {
+    let span = SilSpan::default();
+    SilStatement::VariableDefinition {
+        type_ref: SilTypeRef { base: SilTypeBase::Int, array_dims: Vec::new() },
+        modifiers: Vec::new(),
+        name,
+        expr: Some(expr),
+        span,
+        type_span: span,
+        modifier_spans: Vec::new(),
+        name_span: span,
+    }
+}
+
+fn spawn_concat(parts: Vec<SilExpr<'static>>) -> SilExpr<'static> {
+    parts.into_iter().reduce(|left, right| spawn_binary(SilBinaryOp::Add, left, right)).expect("genesis preimage has a header")
+}
+
+fn spawn_int_bytes(value: SilExpr<'static>) -> SilExpr<'static> {
+    SilExpr::call("__as_cast_byte[8]", vec![value])
+}
+
+fn spawn_index_bytes(value: SilExpr<'static>) -> SilExpr<'static> {
+    let span = SilSpan::default();
+    SilExpr::new(
+        SilExprKind::Slice {
+            source: Box::new(spawn_int_bytes(value)),
+            start: Box::new(SilExpr::int(0)),
+            end: Box::new(SilExpr::int(4)),
+            span,
+        },
+        span,
+    )
+}
+
+/// One canonical KIP-20 genesis output record. Successor validation checks the version-0 P2SH.
+fn spawn_preimage_output(index: &str) -> [SilExpr<'static>; 5] {
+    let span = SilSpan::default();
+    [
+        spawn_index_bytes(SilExpr::identifier(index)),
+        spawn_int_bytes(SilExpr::new(
+            SilExprKind::IndexedIntrospection {
+                kind: SilIndexedIntrospectionKind::OutputValue,
+                index: Box::new(SilExpr::identifier(index)),
+                field_span: span,
+            },
+            span,
+        )),
+        SilExpr::bytes(P2SH_SPK_VERSION.to_vec()),
+        spawn_int_bytes(SilExpr::int(P2SH_SCRIPT_LEN as i64)),
+        SilExpr::call(
+            "OpTxOutputSpkSubstr",
+            vec![
+                SilExpr::identifier(index),
+                SilExpr::int(SPK_VERSION_LEN as i64),
+                SilExpr::int((SPK_VERSION_LEN + P2SH_SCRIPT_LEN) as i64),
+            ],
+        ),
+    ]
 }
 
 pub(in crate::compiler::codegen) fn lower_entry_body<'src>(
@@ -1001,6 +1144,16 @@ impl EntryInputStateAstLowerer<'_, '_, '_, '_> {
     fn input_range(&self, expr: &SilExpr<'_>) -> Option<(&PlannedEntryInputReference, &InputRangeLocation)> {
         let reference = self.references.reference_ast(expr)?;
         Some((reference, self.bindings.input_ranges.get(&reference.id())?))
+    }
+
+    fn spawned_output_range(&self, expr: &SilExpr<'_>) -> Option<&SpawnedOutputRange> {
+        let SilExprKind::FieldAccess { source, field: handle, .. } = &expr.kind else { return None };
+        let SilExprKind::FieldAccess { source: root, field, .. } = &source.kind else { return None };
+        if field != word::OUTPUTS || !matches!(root.kind, SilExprKind::Identifier(_)) {
+            return None;
+        }
+        let Some(Binding::Local(id)) = self.names.binding(root.span) else { return None };
+        self.bindings.spawned_output_ranges.get(id)?.get(handle)
     }
 
     fn input_range_requires_index(reference: &PlannedEntryInputReference) -> ArgentError {
@@ -1225,6 +1378,7 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
         if let SilExprKind::FieldAccess { source, .. } = &mut expr.kind
             && let SilExprKind::ArrayIndex { source: array, index } = &mut source.kind
             && (self.input_range(array).is_some()
+                || self.spawned_output_range(array).is_some()
                 || (matches!(array.kind, SilExprKind::Identifier(_))
                     && self.bindings.output_range(self.names.binding(array.span)).is_some()))
         {
@@ -1413,6 +1567,12 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             *expr = SilExpr::identifier(range.count.clone());
             return;
         }
+        if let SilExprKind::UnarySuffix { source, kind: SilUnarySuffixKind::Length, .. } = &expr.kind
+            && let Some(range) = self.spawned_output_range(source)
+        {
+            *expr = SilExpr::identifier(&range.location.count);
+            return;
+        }
         if let SilExprKind::FieldAccess { source, field, .. } = &expr.kind
             && let SilExprKind::ArrayIndex { source: array, index } = &source.kind
             && let Some((reference, InputRangeLocation { covenant_id, range, stem })) = self.input_range(array)
@@ -1487,6 +1647,23 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             );
             return;
         }
+        if let SilExprKind::FieldAccess { source, field, .. } = &expr.kind
+            && field == word::VALUE
+            && let SilExprKind::ArrayIndex { source: array, index } = &source.kind
+            && let Some(range) = self.spawned_output_range(array)
+        {
+            let span = SilSpan::default();
+            let checked = self.checked_range_index((**index).clone(), &range.location);
+            *expr = SilExpr::new(
+                SilExprKind::IndexedIntrospection {
+                    kind: SilIndexedIntrospectionKind::OutputValue,
+                    index: Box::new(range.index(checked)),
+                    field_span: span,
+                },
+                span,
+            );
+            return;
+        }
         if let SilExprKind::FieldAccess { field, .. } = &expr.kind
             && field == word::VALUE
         {
@@ -1554,6 +1731,28 @@ struct RangeValueLocation {
     minimum: i64,
 }
 
+struct SpawnedOutputRange {
+    location: RangeValueLocation,
+    indices: String,
+}
+
+impl SpawnedOutputRange {
+    fn new(output: &EntryInteraction<'_>, minimum: i64) -> Self {
+        let stem = range_output_stem(output.id(), output.handle());
+        Self {
+            location: RangeValueLocation { first_index: 0, count: hidden_output_count_name(&stem), minimum },
+            indices: hidden_spawn_output_indices_name(output.id(), output.handle()),
+        }
+    }
+
+    fn index<'i>(&self, position: SilExpr<'i>) -> SilExpr<'i> {
+        SilExpr::new(
+            SilExprKind::ArrayIndex { source: Box::new(SilExpr::identifier(&self.indices)), index: Box::new(position) },
+            SilSpan::default(),
+        )
+    }
+}
+
 #[derive(Clone, Debug)]
 struct InputRangeLocation {
     covenant_id: String,
@@ -1565,11 +1764,12 @@ struct InputRangeLocation {
 struct BodyBindings {
     input_ranges: BTreeMap<EntryInputReferenceId, InputRangeLocation>,
     output_ranges: BTreeMap<LocalId, RangeValueLocation>,
+    spawned_output_ranges: BTreeMap<LocalId, BTreeMap<String, SpawnedOutputRange>>,
 }
 
 impl BodyBindings {
     fn new() -> Self {
-        Self { input_ranges: BTreeMap::new(), output_ranges: BTreeMap::new() }
+        Self { input_ranges: BTreeMap::new(), output_ranges: BTreeMap::new(), spawned_output_ranges: BTreeMap::new() }
     }
 
     fn output_range(&self, binding: Option<&Binding>) -> Option<&RangeValueLocation> {
@@ -1652,8 +1852,23 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         for group in entry_model.genesis_groups() {
             let spawn = group.spawn().expect("genesis group retains its spawn declaration");
             for interaction in group.outputs() {
-                let output_index = hidden_spawn_output_idx_name(&spawn.name, interaction.handle());
-                output_values.insert(interaction.id(), output_index);
+                if let Some((minimum, _)) = interaction.cardinality().range_bounds() {
+                    let InteractionId::SpawnedOutput { spawn: spawn_index, .. } = interaction.id() else {
+                        unreachable!("genesis output has a spawn identity")
+                    };
+                    let root = *declaration_bindings
+                        .entry_spawns
+                        .get(&(entry_model.id.index, spawn_index))
+                        .ok_or_else(|| ArgentError::new("spawn group has no bound local identity"))?;
+                    bindings
+                        .spawned_output_ranges
+                        .entry(root)
+                        .or_default()
+                        .insert(interaction.handle().to_string(), SpawnedOutputRange::new(interaction, minimum));
+                } else {
+                    let output_index = hidden_spawn_output_idx_name(&spawn.name, interaction.handle());
+                    output_values.insert(interaction.id(), output_index);
+                }
             }
         }
 
@@ -2063,7 +2278,8 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         }];
         let lowering = self.model.state_lowering_by_id(self.entry_id.actor).ok()?;
         let physical_ast = target.materialize_authored_ast(SilExpr::identifier(source_name), lowering, self.model)?;
-        let index = if start == 0 {
+        // Spawn witnesses already contain only this range's global output indices.
+        let index = if start == 0 || matches!(output.id(), InteractionId::SpawnedOutput { .. }) {
             SilExpr::identifier(&position)
         } else {
             SilExpr::new(
@@ -2176,11 +2392,19 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         )
         .ok()?;
         if output.location().is_range() {
-            let CovenantOutputContext::Existing { observe, .. } = context else { return None };
-            let cov_id = hidden_observe_cov_id_name(&observe.name);
-            return self.ranged_output_route_ast(output, route, &target, validation, |index| {
-                SilExpr::call("OpCovOutputIdx", vec![SilExpr::identifier(cov_id), index])
-            });
+            return match context {
+                CovenantOutputContext::Existing { observe, .. } => {
+                    let cov_id = hidden_observe_cov_id_name(&observe.name);
+                    self.ranged_output_route_ast(output, route, &target, validation, |index| {
+                        SilExpr::call("OpCovOutputIdx", vec![SilExpr::identifier(cov_id), index])
+                    })
+                }
+                CovenantOutputContext::Genesis { .. } => {
+                    let (minimum, _) = output.cardinality().range_bounds()?;
+                    let range = SpawnedOutputRange::new(output, minimum);
+                    self.ranged_output_route_ast(output, route, &target, validation, |index| range.index(index))
+                }
+            };
         }
         let AuthoredSuccessor::Constructed { state, many: false, .. } = &route.successor else {
             return None;

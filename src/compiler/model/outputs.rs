@@ -254,7 +254,8 @@ impl EntryOutputPlan {
         let entry_model = model.entry_model_by_id(entry_id)?;
         let body = model.resolution.entry_body(entry_model.id)?;
         let bindings = model.resolution.bindings(entry_model.id.actor);
-        type RequiredOutputValue = ((LocalId, Vec<String>), String, InteractionId);
+        type OutputPath = (LocalId, Vec<String>);
+        type RequiredOutputValue = (OutputPath, String, InteractionId);
         let mut required = Vec::<RequiredOutputValue>::new();
         let mut range_maxima = BTreeMap::new();
         for (index, output) in entry_model.current().outputs().iter().enumerate() {
@@ -264,7 +265,7 @@ impl EntryOutputPlan {
                 .ok_or_else(|| ArgentError::new(format!("entry `{}::{}` has an unbound emitted output", actor.name, entry.name)))?;
             if let Some((_, maximum)) = output.cardinality().range_bounds() {
                 if maximum > 0 {
-                    range_maxima.insert(root, (output.handle().to_string(), maximum));
+                    range_maxima.insert((root, Vec::new()), (output.handle().to_string(), maximum));
                     required.push((
                         (root, vec!["[]".to_string(), word::VALUE.to_string()]),
                         format!("{}[i].{}", output.handle(), word::VALUE),
@@ -275,17 +276,25 @@ impl EntryOutputPlan {
                 required.push(((root, vec![word::VALUE.to_string()]), format!("{}.{}", output.handle(), word::VALUE), output.id()));
             }
         }
-        for (spawn_index, spawn) in entry.spawns.iter().enumerate() {
+        for (spawn_index, group) in entry_model.genesis_groups().enumerate() {
+            let spawn = group.spawn().expect("genesis group retains its spawn declaration");
             let root = *bindings
                 .entry_spawns
                 .get(&(entry_model.id.index, spawn_index))
                 .ok_or_else(|| ArgentError::new(format!("entry `{}::{}` has an unbound spawn group", actor.name, entry.name)))?;
-            for (output_index, output) in spawn.outputs.iter().enumerate() {
-                required.push((
-                    (root, vec![word::OUTPUTS.to_string(), output.name.clone(), word::VALUE.to_string()]),
-                    format!("{}.{}.{}.{}", spawn.name, word::OUTPUTS, output.name, word::VALUE),
-                    InteractionId::SpawnedOutput { spawn: spawn_index, output: output_index },
-                ));
+            for output in group.outputs() {
+                let mut path = vec![word::OUTPUTS.to_string(), output.handle().to_string()];
+                let mut name = format!("{}.{}.{}", spawn.name, word::OUTPUTS, output.handle());
+                if let Some((_, maximum)) = output.cardinality().range_bounds() {
+                    if maximum == 0 {
+                        continue;
+                    }
+                    range_maxima.insert((root, path.clone()), (name.clone(), maximum));
+                    path.push("[]".to_string());
+                    name.push_str("[i]");
+                }
+                path.push(word::VALUE.to_string());
+                required.push(((root, path), format!("{name}.{}", word::VALUE), output.id()));
             }
         }
         if required.is_empty() {
@@ -309,16 +318,16 @@ impl EntryOutputPlan {
 
         struct OutputValueUses<'a> {
             required: &'a [RequiredOutputValue],
-            range_maxima: &'a BTreeMap<LocalId, (String, i64)>,
+            range_maxima: &'a BTreeMap<OutputPath, (String, i64)>,
             references: &'a BTreeMap<(usize, usize), LocalId>,
-            paths: BTreeSet<(LocalId, Vec<String>)>,
+            paths: BTreeSet<OutputPath>,
             value_uses: BTreeMap<(usize, usize), InteractionId>,
             invalid_unrestricted: Option<String>,
             invalid_range_index: Option<(String, i64, i64)>,
         }
 
         impl OutputValueUses<'_> {
-            fn path(&self, expr: &Expr<'_>) -> Option<(LocalId, Vec<String>)> {
+            fn path(&self, expr: &Expr<'_>) -> Option<OutputPath> {
                 let mut segments = Vec::new();
                 let mut current = expr;
                 loop {
@@ -363,8 +372,8 @@ impl EntryOutputPlan {
                     }
                     if let ExprKind::FieldAccess { source, .. } = &expr.kind
                         && let ExprKind::ArrayIndex { source, index } = &source.kind
-                        && let Some((root, _)) = self.path(source)
-                        && let Some((handle, maximum)) = self.range_maxima.get(&root)
+                        && let Some(path) = self.path(source)
+                        && let Some((handle, maximum)) = self.range_maxima.get(&path)
                         && let Some(value) = (match &index.kind {
                             ExprKind::Int(value) => Some(*value),
                             ExprKind::Unary { op: UnaryOp::Neg, expr } => match &expr.kind {

@@ -19,6 +19,8 @@ pub enum ArtifactCardinalityError {
     InvalidRange { actor: String, entry: String, section: &'static str, handle: String, minimum: i64, maximum: i64 },
     #[error("entry `{actor}::{entry}` uses unsupported ranged {section} interaction `{handle}`")]
     UnsupportedRange { actor: String, entry: String, section: &'static str, handle: String },
+    #[error("entry `{actor}::{entry}` spawn `{spawn}` must require at least one output")]
+    ZeroMinimumSpawnGroup { actor: String, entry: String, spawn: String },
 }
 
 impl Artifact {
@@ -28,7 +30,9 @@ impl Artifact {
     /// A leader entry may have at most one ranged consume and at most one
     /// ranged emit. A ranged emit must resolve to one actor, not an actor union
     /// or actor-enum domain. Each observe section may have one range with a
-    /// static actor. Delegate consumes and spawn outputs must be singletons.
+    /// static actor. Each spawn may have one fixed-actor range and must require
+    /// at least one output across all declarations. Delegate consumes must be
+    /// singletons.
     ///
     /// Transaction-specific input and output counts are checked when a runtime
     /// context is bound.
@@ -105,8 +109,34 @@ impl Artifact {
                     }
                 }
                 for spawn in &entry.spawns {
+                    let mut has_range = false;
+                    let mut requires_output = false;
                     for output in &spawn.outputs {
-                        reject_unsupported_range("spawn output", &format!("{}.{}", spawn.name, output.name), output.cardinality)?;
+                        let handle = format!("{}.{}", spawn.name, output.name);
+                        check("spawn output", &handle, output.cardinality)?;
+                        let CardinalityArtifact::Range { minimum, .. } = output.cardinality else {
+                            requires_output = true;
+                            continue;
+                        };
+                        let fixed_actor = match &output.target {
+                            Some(ActorTargetArtifact::StaticActor { app, actor }) => {
+                                app != &self.app && output.actor == format!("{app}::{actor}")
+                            }
+                            None => self.argent.actors.iter().any(|actor| actor.name == output.actor),
+                            Some(ActorTargetArtifact::DynamicActor { .. }) => false,
+                        };
+                        if has_range || !fixed_actor {
+                            reject_unsupported_range("spawn output", &handle, output.cardinality)?;
+                        }
+                        has_range = true;
+                        requires_output |= minimum > 0;
+                    }
+                    if !requires_output {
+                        return Err(ArtifactCardinalityError::ZeroMinimumSpawnGroup {
+                            actor: actor.name.clone(),
+                            entry: entry.name.clone(),
+                            spawn: spawn.name.clone(),
+                        });
                     }
                 }
             }
@@ -137,6 +167,15 @@ mod tests {
         first.outputs.push(ranged_observed_actor("next", 0));
         entry.observes.push(first);
         entry.observes.push(observe("other", vec![ranged_observed_actor("accounts", 1)]));
+        let singleton = SpawnOutputArtifact { cardinality: CardinalityArtifact::One, ..ranged_spawn_output("lead", 0) };
+        entry.spawns.push(spawn(vec![singleton, ranged_spawn_output("items", 0)]));
+        let linked = SpawnOutputArtifact {
+            actor: "External::Token".to_string(),
+            state: "TokenState".to_string(),
+            target: Some(ActorTargetArtifact::StaticActor { app: "External".to_string(), actor: "Token".to_string() }),
+            ..ranged_spawn_output("members", 1)
+        };
+        entry.spawns.push(SpawnArtifact { name: "external".to_string(), covenant: "token_id".to_string(), ..spawn(vec![linked]) });
 
         artifact.check_cardinality_consistency().expect("supported input and output ranges are consistent");
     }
@@ -208,20 +247,40 @@ mod tests {
             assert_unsupported(artifact, "observed output", handle);
         }
 
-        let mut spawn = artifact_with_entry();
-        spawn.argent.actors[0].entries[0].spawns.push(SpawnArtifact {
-            name: "children".to_string(),
-            covenant: "child_id".to_string(),
-            outputs: vec![SpawnOutputArtifact {
-                name: "items".to_string(),
+        let dynamic = SpawnOutputArtifact { actor: "selected_type".to_string(), ..ranged_spawn_output("items", 1) };
+        let noncanonical = SpawnOutputArtifact {
+            actor: "Alias::Token".to_string(),
+            target: Some(ActorTargetArtifact::StaticActor { app: "External".to_string(), actor: "Token".to_string() }),
+            ..ranged_spawn_output("items", 1)
+        };
+        let dynamic_target = SpawnOutputArtifact {
+            target: Some(ActorTargetArtifact::DynamicActor { state: "CounterState".to_string() }),
+            ..dynamic.clone()
+        };
+        for outputs in [
+            vec![dynamic],
+            vec![dynamic_target],
+            vec![noncanonical],
+            vec![ranged_spawn_output("first", 1), ranged_spawn_output("items", 1)],
+        ] {
+            let mut artifact = artifact_with_entry();
+            artifact.argent.actors[0].entries[0].spawns.push(spawn(outputs));
+            assert_unsupported(artifact, "spawn output", "children.items");
+        }
+    }
+
+    #[test]
+    fn rejects_spawn_group_without_required_outputs() {
+        let mut artifact = artifact_with_entry();
+        artifact.argent.actors[0].entries[0].spawns.push(spawn(vec![ranged_spawn_output("items", 0)]));
+        assert_eq!(
+            artifact.check_cardinality_consistency().expect_err("the genesis group must require at least one output"),
+            ArtifactCardinalityError::ZeroMinimumSpawnGroup {
                 actor: "Counter".to_string(),
-                state: "CounterState".to_string(),
-                group_index: 0,
-                cardinality: CardinalityArtifact::Range { minimum: 1, maximum: 3 },
-                target: Some(static_actor_target()),
-            }],
-        });
-        assert_unsupported(spawn, "spawn output", "children.items");
+                entry: "merge".to_string(),
+                spawn: "children".to_string(),
+            }
+        );
     }
 
     fn artifact_with_entry() -> Artifact {
@@ -307,6 +366,24 @@ mod tests {
 
     fn static_actor_target() -> ActorTargetArtifact {
         ActorTargetArtifact::StaticActor { app: "Tiny".to_string(), actor: "Counter".to_string() }
+    }
+
+    fn spawn(mut outputs: Vec<SpawnOutputArtifact>) -> SpawnArtifact {
+        for (group_index, output) in outputs.iter_mut().enumerate() {
+            output.group_index = group_index;
+        }
+        SpawnArtifact { name: "children".to_string(), covenant: "child_id".to_string(), outputs }
+    }
+
+    fn ranged_spawn_output(name: &str, minimum: i64) -> SpawnOutputArtifact {
+        SpawnOutputArtifact {
+            name: name.to_string(),
+            actor: "Counter".to_string(),
+            state: "CounterState".to_string(),
+            group_index: 0,
+            cardinality: CardinalityArtifact::Range { minimum, maximum: 3 },
+            target: None,
+        }
     }
 
     fn assert_unsupported(artifact: Artifact, section: &'static str, handle: &str) {

@@ -925,6 +925,12 @@ impl AppCompilationContext<'_> {
                     actor.name, entry.name, spawn.name
                 )));
             }
+            if !group.outputs().iter().any(|output| output.cardinality().range_bounds().is_none_or(|(minimum, _)| minimum > 0)) {
+                return Err(ArgentError::new(format!(
+                    "entry `{}::{}` spawn `{}` must guarantee at least one output",
+                    actor.name, entry.name, spawn.name
+                )));
+            }
 
             let mut output_names = BTreeSet::new();
             for interaction in group.outputs() {
@@ -934,6 +940,12 @@ impl AppCompilationContext<'_> {
                 if !output_names.insert(output.name.as_str()) {
                     return Err(ArgentError::new(format!(
                         "entry `{}::{}` spawn `{}` declares output `{}` more than once",
+                        actor.name, entry.name, spawn.name, output.name
+                    )));
+                }
+                if interaction.location().is_range() && self.resolve_static_actor_target(interaction.target()).is_none() {
+                    return Err(ArgentError::new(format!(
+                        "entry `{}::{}` spawn output range `{}.{}` must use one fixed actor target",
                         actor.name, entry.name, spawn.name, output.name
                     )));
                 }
@@ -1029,9 +1041,9 @@ impl AppCompilationContext<'_> {
                                 "{label} `{name}` singleton output `{handle}` must use scalar become syntax `{handle} <- Actor(state)`"
                             )));
                         }
-                        if covenant.observe().is_some() && output.cardinality().is_range() && !*many {
+                        if output.cardinality().is_range() && !*many {
                             return Err(ArgentError::new(format!(
-                                "observe `{name}` range output `{handle}` must use bulk become syntax `{handle} <- Actor[](states)`"
+                                "{label} `{name}` range output `{handle}` must use bulk become syntax `{handle} <- Actor[](states)`"
                             )));
                         }
                         let expected = match output.source() {

@@ -597,6 +597,7 @@ pub struct SpawnOutputArtifact {
     /// Source actor expression; dynamic targets use it for actor-type lookup.
     pub actor: String,
     pub state: String,
+    /// Declaration position within the spawn, not an offset into transaction outputs.
     pub group_index: usize,
     #[serde(default, skip_serializing_if = "CardinalityArtifact::is_one")]
     pub cardinality: CardinalityArtifact,
@@ -727,6 +728,8 @@ pub enum ObservedActorSideArtifact {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum HiddenParamPurposeArtifact {
     SpawnOutputIndex,
+    /// Ordered global transaction output indices for a ranged spawn handle.
+    SpawnOutputIndices,
     TemplatePrefixBytes,
     TemplateSuffixBytes,
     TemplatePrefixLen,

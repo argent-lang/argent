@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use argent_artifact::{
     ActorArtifact, ActorTargetArtifact, CardinalityArtifact, CovenantIdSourceArtifact, EntryArtifact, EntryKindArtifact,
     HiddenParamPurposeArtifact, HiddenParamSubjectArtifact, HiddenParamUsage, ObserveArtifact, ObservedActorArtifact,
-    SilContractArtifact, SilEntryArtifact, SpawnArtifact,
+    SilContractArtifact, SilEntryArtifact, SpawnArtifact, SpawnOutputArtifact,
 };
 use kaspa_consensus_core::{
     Hash,
@@ -18,12 +18,11 @@ use silverscript_abi::encode_entry_sig_script;
 use crate::{
     ActorInput, ActorPath, Artifact, ArtifactValue, BuilderError, BuilderResult, ContextInput, ContextOutput, ContractRef, EntryArgs,
     HiddenArgContexts, InputSigScript, ObservedCovenantContext, ObservedInput, ObservedOutput, OrdinaryInput, OutputCovenant,
-    OutputOwner, OutputState, Side, SpawnedActorContext, StateContext, TxBuilder, TxContext, artifact_app_alias,
-    covenant_engine_flags, execute_transaction_with_covenants,
+    OutputOwner, OutputState, ResolvedSpawnOutputs, Side, SpawnedOutputContext, StateContext, TxBuilder, TxContext,
+    artifact_app_alias, covenant_engine_flags, execute_transaction_with_covenants,
 };
 
 type ResolvedObservations = BTreeMap<String, ObservedCovenantContext>;
-type ResolvedSpawnActors = BTreeMap<(String, String), SpawnedActorContext>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ResolvedEntryArgs {
@@ -105,7 +104,7 @@ struct ResolveActorInput<'artifact, 'context, 'args> {
     sil_entry: &'artifact SilEntryArtifact,
     args: Option<ResolvedEntryArgs>,
     observations: Option<ResolvedObservations>,
-    spawned_actors: Option<ResolvedSpawnActors>,
+    spawned_outputs: Option<ResolvedSpawnOutputs>,
     hidden_args: Option<Vec<ArtifactValue>>,
 }
 
@@ -190,7 +189,7 @@ impl<'artifact> TxBuilder<'artifact> {
                         sil_entry,
                         args: None,
                         observations: None,
-                        spawned_actors: None,
+                        spawned_outputs: None,
                         hidden_args: None,
                     }));
                 }
@@ -476,7 +475,7 @@ impl<'artifact> TxBuilder<'artifact> {
                 continue;
             };
 
-            let mut spawned_actors = BTreeMap::new();
+            let mut spawned_outputs = BTreeMap::new();
             let mut previous_first_output = None;
             for spawn in &input.artifact_entry.spawns {
                 let authorizing_input =
@@ -493,93 +492,129 @@ impl<'artifact> TxBuilder<'artifact> {
                     ));
                 }
                 previous_first_output = Some(first_output);
-                spawned_actors.extend(self.resolve_spawn_group(context, input, spawn, &group)?);
+                spawned_outputs.extend(self.resolve_spawn_group(context, input, spawn, &group)?);
             }
 
             let ResolveInput::Actor(input) = &mut context.inputs[input_index] else { unreachable!() };
-            input.spawned_actors = Some(spawned_actors);
+            input.spawned_outputs = Some(spawned_outputs);
         }
         Ok(())
     }
 
     /// Validate one explicitly named genesis group against a spawn declaration.
     ///
-    /// Validation requires the exact declared output count and, in declaration
-    /// order, actor output metadata whose concrete actors expose the declared
-    /// `actor_type<State>` handles. State values remain the generated script's
-    /// responsibility.
+    /// Partition the genesis outputs in transaction order. Each singleton
+    /// takes one output; the range takes the rest at its declared position.
     fn resolve_spawn_group(
         &self,
         context: &ResolveContext<'artifact, '_, '_>,
         input: &ResolveActorInput<'artifact, '_, '_>,
         spawn: &SpawnArtifact,
         group: &GenesisGroup,
-    ) -> BuilderResult<ResolvedSpawnActors> {
-        if group.output_indices.len() != spawn.outputs.len() {
-            return Err(BuilderError::InvalidSpawnGroup(
-                spawn.name.clone(),
-                format!("expected {} outputs, found {}", spawn.outputs.len(), group.output_indices.len()),
-            ));
-        }
-
-        let mut spawned_actors = BTreeMap::new();
-        for (output, &output_index) in spawn.outputs.iter().zip(&group.output_indices) {
-            let resolved_output = &context.outputs[output_index];
-            let ResolvedOutputOwner::Actor(actor) = &resolved_output.owner else {
+    ) -> BuilderResult<ResolvedSpawnOutputs> {
+        let found = group.output_indices.len();
+        let range_len = if let Some(range) = spawn.outputs.iter().find(|output| !output.cardinality.is_one()) {
+            let (minimum, maximum) = cardinality_bounds(range.cardinality).expect("checked spawn cardinality");
+            let singletons = spawn.outputs.len() - 1;
+            let (minimum, maximum) = (minimum + singletons, maximum + singletons);
+            if !(minimum..=maximum).contains(&found) {
                 return Err(BuilderError::InvalidSpawnGroup(
                     spawn.name.clone(),
-                    format!("output `{}` at transaction index {output_index} has no actor metadata", output.name),
-                ));
-            };
-            let actor_name = actor.contract.name;
-            let target_matches = if let Some(ActorTargetArtifact::StaticActor { app, actor: target_actor }) = &output.target {
-                let expected = self.observed_contract_ref(input.artifact, app, target_actor)?;
-                actor.contract.artifact.app == expected.artifact.app
-                    && actor_name == expected.name
-                    && actor.contract.contract.compiled.template_hash == expected.contract.compiled.template_hash
-            } else if input.artifact.argent.actors.iter().any(|actor| actor.name == output.actor) {
-                let expected = self.contract_in_artifact(input.artifact, &output.actor)?;
-                actor.contract.contract.compiled.template_hash == expected.compiled.template_hash
-            } else {
-                let expected = dynamic_spawn_actor_type_handle(input, &output.actor)?;
-                let found = match self.actor_type_template_in_artifact(actor.contract.artifact, actor_name, &output.state) {
-                    Ok(template) => template.hash,
-                    Err(BuilderError::MissingActorTypeHandle { .. }) => {
-                        return Err(BuilderError::InvalidSpawnGroup(
-                            spawn.name.clone(),
-                            format!(
-                                "output `{}` actor `{}::{actor_name}` does not expose actor_type<{}>",
-                                output.name,
-                                artifact_app_alias(&actor.contract.artifact.app),
-                                output.state
-                            ),
-                        ));
-                    }
-                    Err(error) => return Err(error),
-                };
-                found == expected.as_slice()
-            };
-            if !target_matches {
-                return Err(BuilderError::InvalidSpawnGroup(
-                    spawn.name.clone(),
-                    format!(
-                        "output `{}` actor `{}::{actor_name}` does not match `{}`",
-                        output.name,
-                        artifact_app_alias(&actor.contract.artifact.app),
-                        output.actor
-                    ),
+                    format!("range `{}` requires {minimum}..={maximum} total genesis outputs, found {found}", range.name),
                 ));
             }
-            spawned_actors.insert(
-                (spawn.name.clone(), output.name.clone()),
-                SpawnedActorContext {
+            found - singletons
+        } else if found != spawn.outputs.len() {
+            return Err(BuilderError::InvalidSpawnGroup(
+                spawn.name.clone(),
+                format!("expected {} outputs, found {found}", spawn.outputs.len()),
+            ));
+        } else {
+            0
+        };
+
+        let mut spawned_outputs = BTreeMap::new();
+        let mut remaining = group.output_indices.as_slice();
+        for output in &spawn.outputs {
+            let count = if output.cardinality.is_one() { 1 } else { range_len };
+            let (indices, rest) = remaining.split_at(count);
+            remaining = rest;
+            let resolved = if output.cardinality.is_one() {
+                let output_index = indices[0];
+                let actor = self.resolve_spawn_output(input, spawn, output, output_index, &context.outputs[output_index])?;
+                SpawnedOutputContext::One {
                     app: artifact_app_alias(&actor.contract.artifact.app),
-                    actor: actor_name.to_string(),
+                    actor: actor.contract.name.to_string(),
                     output_index,
-                },
-            );
+                }
+            } else {
+                for &output_index in indices {
+                    self.resolve_spawn_output(input, spawn, output, output_index, &context.outputs[output_index])?;
+                }
+                SpawnedOutputContext::Range(indices.to_vec())
+            };
+            spawned_outputs.insert((spawn.name.clone(), output.name.clone()), resolved);
         }
-        Ok(spawned_actors)
+        Ok(spawned_outputs)
+    }
+
+    fn resolve_spawn_output<'output>(
+        &self,
+        input: &ResolveActorInput<'artifact, '_, '_>,
+        spawn: &SpawnArtifact,
+        output: &SpawnOutputArtifact,
+        output_index: usize,
+        resolved_output: &'output ResolvedOutput<'artifact>,
+    ) -> BuilderResult<&'output ResolvedActor<'artifact>> {
+        let ResolvedOutputOwner::Actor(actor) = &resolved_output.owner else {
+            return Err(BuilderError::InvalidSpawnGroup(
+                spawn.name.clone(),
+                format!("output `{}` at transaction index {output_index} has no actor metadata", output.name),
+            ));
+        };
+        let actor_name = actor.contract.name;
+        let target_matches = if let Some(ActorTargetArtifact::StaticActor { app, actor: target_actor }) = &output.target {
+            let expected = self.observed_contract_ref(input.artifact, app, target_actor)?;
+            actor.contract.artifact.app == expected.artifact.app
+                && actor_name == expected.name
+                && actor.contract.contract.compiled.template_hash == expected.contract.compiled.template_hash
+        } else if input.artifact.argent.actors.iter().any(|actor| actor.name == output.actor) {
+            let expected = self.contract_in_artifact(input.artifact, &output.actor)?;
+            // Ranges bind a fixed actor, not another actor with equal bytecode.
+            let same_target = actor.contract.artifact.app == input.artifact.app && actor_name == output.actor;
+            (output.cardinality.is_one() || same_target)
+                && actor.contract.contract.compiled.template_hash == expected.compiled.template_hash
+        } else {
+            let expected = dynamic_spawn_actor_type_handle(input, &output.actor)?;
+            let found = match self.actor_type_template_in_artifact(actor.contract.artifact, actor_name, &output.state) {
+                Ok(template) => template.hash,
+                Err(BuilderError::MissingActorTypeHandle { .. }) => {
+                    return Err(BuilderError::InvalidSpawnGroup(
+                        spawn.name.clone(),
+                        format!(
+                            "output `{}` actor `{}::{actor_name}` does not expose actor_type<{}>",
+                            output.name,
+                            artifact_app_alias(&actor.contract.artifact.app),
+                            output.state
+                        ),
+                    ));
+                }
+                Err(error) => return Err(error),
+            };
+            found == expected.as_slice()
+        };
+        if !target_matches {
+            return Err(BuilderError::InvalidSpawnGroup(
+                spawn.name.clone(),
+                format!(
+                    "output `{}` actor `{}::{actor_name}` does not match `{}`",
+                    output.name,
+                    artifact_app_alias(&actor.contract.artifact.app),
+                    output.actor
+                ),
+            ));
+        }
+        Ok(actor)
     }
 
     /// Omit only static bytes the compiler marks as used by current outputs alone.
@@ -635,7 +670,7 @@ impl<'artifact> TxBuilder<'artifact> {
             let omitted_template_actors = Self::unused_output_template_actors(&context.outputs, input_index, input);
             let args = input.args.as_ref().expect("argument resolution precedes hidden-argument resolution");
             let observations = input.observations.as_ref().expect("observation resolution precedes hidden-argument resolution");
-            let spawned_actors = input.spawned_actors.as_ref().expect("spawn resolution precedes hidden-argument resolution");
+            let spawned_outputs = input.spawned_outputs.as_ref().expect("spawn resolution precedes hidden-argument resolution");
             input.hidden_args = Some(self.resolve_hidden_args_in_artifact(
                 input.contract_ref(),
                 input.artifact_entry,
@@ -643,7 +678,7 @@ impl<'artifact> TxBuilder<'artifact> {
                 &args.template_selectors,
                 HiddenArgContexts {
                     observed: Some(observations),
-                    spawned: Some(spawned_actors),
+                    spawned: Some(spawned_outputs),
                     omitted_template_actors: &omitted_template_actors,
                 },
             )?);

@@ -1,0 +1,73 @@
+state LauncherState {
+    cov_id latest_batch;
+}
+
+state ItemState {
+    int amount;
+}
+
+state MarkerState {
+    int tag;
+}
+
+actor Launcher owns LauncherState {
+    entry launch(ItemState[] leading_items, ItemState[] mixed_items)
+    spawns leading by leading_id {
+        outputs {
+            items: Item[0..=2],
+            tail: Marker,
+        }
+    }
+    spawns mixed by mixed_id {
+        outputs {
+            head: Marker,
+            items: Item[0..=3],
+            tail: Marker,
+        }
+    }
+    emits next: Launcher {
+        unrestricted(leading.outputs.items[0].value);
+        unrestricted(leading.outputs.tail.value);
+        require leading.outputs become {
+            items <- Item[](leading_items),
+            tail <- Marker(MarkerState { tag: 11 }),
+        };
+
+        require(mixed.outputs.head.value == 500);
+        for (i, 0, mixed.outputs.items.length, 3) {
+            require(mixed.outputs.items[i].value == 1_000 + i);
+        }
+        require(mixed.outputs.tail.value == 600);
+        require mixed.outputs become {
+            head <- Marker(MarkerState { tag: 21 }),
+            items <- Item[](mixed_items),
+            tail <- Marker(MarkerState { tag: 22 }),
+        };
+
+        require(next.value == self.value);
+        become next <- Launcher(LauncherState { latest_batch: leading_id });
+    }
+
+    entry launch_only(ItemState[] initial_items)
+    spawns batch by batch_id {
+        outputs { items: Item[1..=3], }
+    }
+    emits none {
+        unrestricted(batch.outputs.items[0].value);
+        require batch.outputs become { items <- Item[](initial_items), };
+    }
+}
+
+actor Item owns ItemState {
+    entry inspect() emits none { require(amount >= 0); }
+}
+
+actor Marker owns MarkerState {
+    entry inspect() emits none { require(tag > 0); }
+}
+
+app Test {
+    actor Launcher;
+    actor Item;
+    actor Marker;
+}

@@ -55,7 +55,11 @@ pub(in crate::compiler::codegen) fn witness_role_name(plan: &WitnessPlan, role: 
         }
         WitnessRole::SpawnIndex { index } => {
             let spec = &plan.spawn_outputs[index];
-            hidden_spawn_output_idx_name(&spec.spawn, &spec.handle)
+            if spec.ranged {
+                hidden_spawn_output_indices_name(spec.id, &spec.handle)
+            } else {
+                hidden_spawn_output_idx_name(&spec.spawn, &spec.handle)
+            }
         }
         WitnessRole::ActorType { index, component } => {
             let spec = &plan.actor_type_source_templates[index];
@@ -681,8 +685,20 @@ pub(in crate::compiler::codegen) fn hidden_spawn_output_idx_name(spawn: &str, ha
     format!("{RESERVED_GENERATED_PREFIX}{spawn}_{handle}_output_idx")
 }
 
+pub(super) fn hidden_spawn_output_indices_name(id: InteractionId, handle: &str) -> String {
+    format!("{RESERVED_GENERATED_PREFIX}{}_output_indices", range_output_stem(id, handle))
+}
+
 pub(in crate::compiler::codegen) fn hidden_spawn_preimage_name(spawn: &str) -> String {
     format!("{RESERVED_GENERATED_PREFIX}{spawn}_genesis_preimage")
+}
+
+pub(super) fn hidden_spawn_first_index_name(spawn: &str) -> String {
+    format!("{RESERVED_GENERATED_PREFIX}{spawn}_genesis_first_index")
+}
+
+pub(super) fn hidden_spawn_previous_index_name(spawn: &str) -> String {
+    format!("{RESERVED_GENERATED_PREFIX}{spawn}_genesis_previous_index")
 }
 
 pub(super) fn hidden_observed_input_state_name(observe: &str, handle: &str) -> String {
@@ -702,11 +718,12 @@ pub(super) fn range_input_stem(id: InteractionId, handle: &str) -> String {
     }
 }
 
-/// Include the observed group and output IDs; source labels may repeat across groups.
+/// Include foreign group and output IDs; source labels may repeat across groups.
 pub(super) fn range_output_stem(id: InteractionId, handle: &str) -> String {
     match id {
         InteractionId::CurrentOutput(_) => handle.to_string(),
         InteractionId::ObservedOutput { observe, output } => format!("{observe}_observed_output_{output}_{handle}"),
+        InteractionId::SpawnedOutput { spawn, output } => format!("{spawn}_spawned_output_{output}_{handle}"),
         _ => unreachable!("only supported output interactions have output range names"),
     }
 }

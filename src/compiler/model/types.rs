@@ -1321,12 +1321,13 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
             .ok_or_else(|| ArgentError::new("foreign route has no bound output"))?;
         if output.cardinality().is_range() {
             // Unsupported targets and arity mismatches receive their clause diagnostics.
-            if group.spawn().is_some() || output.target().single_static_actor().is_none() || arity != RouteArity::Many {
+            if output.target().single_static_actor().is_none() || arity != RouteArity::Many {
                 return Ok(());
             }
             if !matches!(expr.kind, SilExprKind::Identifier(_)) {
+                let clause = if group.spawn().is_some() { "spawn" } else { "observe" };
                 return Err(ArgentError::new(format!(
-                    "observe range output `{}` requires a named authored state array; bind the state array before calling `Actor[](...)`",
+                    "{clause} range output `{}` requires a named authored state array; bind the state array before calling `Actor[](...)`",
                     output.handle()
                 )));
             }
