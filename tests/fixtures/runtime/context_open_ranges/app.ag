@@ -55,6 +55,19 @@ actor Observer owns ObserverState {
         unrestricted(second.outputs.items[0].value);
         require second.outputs become { items <- chosen[](trailing), };
     }
+
+    entry observe_and_launch(ItemState[] observed_states, ItemState[] initial_states)
+    observes remote by self.remote_id {
+        outputs { kept: self.item_type[0..=2], }
+    }
+    spawns batch by batch_id {
+        outputs { items: self.item_type[1..=2], }
+    }
+    emits none {
+        require remote.outputs become { kept <- self.item_type[](observed_states), };
+        unrestricted(batch.outputs.items[0].value);
+        require batch.outputs become { items <- self.item_type[](initial_states), };
+    }
 }
 
 actor Item owns ItemState {

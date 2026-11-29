@@ -117,3 +117,38 @@ fn empty_open_spawn_range_does_not_remove_a_shared_witness() {
     let error = builder.build(&context_for(&[], "Other")).expect_err("a later member cannot choose a different actor template");
     assert!(matches!(error, BuilderError::InvalidSpawnGroup(ref group, _) if group == "second"), "{error}");
 }
+
+#[test]
+fn empty_open_observation_supplies_the_shared_spawn_witness() {
+    let artifact = inline_artifact("open-observe-and-spawn-ranges", SOURCE);
+    let entry = entry_artifact(&artifact, "Observer", "observe_and_launch");
+    let template_witnesses = entry
+        .hidden_params
+        .iter()
+        .filter(|param| {
+            matches!(param.purpose, HiddenParamPurposeArtifact::TemplatePrefixBytes | HiddenParamPurposeArtifact::TemplateSuffixBytes)
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(template_witnesses.len(), 2, "observation and spawn share one witness pair");
+    assert!(template_witnesses.iter().all(|param| {
+        matches!(&param.subject, HiddenParamSubjectArtifact::ObservedActor { observe, handle, .. } if observe == "remote" && handle == "kept")
+    }));
+
+    let builder = TxBuilder::new(&artifact).unwrap();
+    let state = state! {
+        remote_id: Hash::from_bytes([0xb4; 32]),
+        item_type: builder.actor_type_handle("Item", "ItemState").unwrap(),
+    };
+    let utxo = builder.covenant_utxo("Observer", state.clone(), 2_000, 0, false, Some(Hash::from_bytes([0xb5; 32]))).unwrap();
+    let context = TxContext::new()
+        .actor_input(
+            "Observer",
+            state,
+            EntryCall::new("observe_and_launch").args(args![item_states(&[]), item_states(&[21])]),
+            outpoint(6),
+            utxo,
+            0,
+        )
+        .actor_genesis_output(0, "spawn::batch", "Item", state! { amount: 21 }, 500);
+    builder.build(&context).expect("an empty observation still supplies the exported template for the nonempty spawn");
+}
