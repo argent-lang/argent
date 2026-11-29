@@ -1021,10 +1021,15 @@ impl<'a> TxBuilder<'a> {
             Some(app) => self.bundle.app(app)?,
             None => self.bundle.primary(),
         };
-        self.actor_type_handle_in_artifact(artifact, &actor.actor, state)
+        Ok(self.actor_type_template_in_artifact(artifact, &actor.actor, state)?.hash.to_vec())
     }
 
-    fn actor_type_handle_in_artifact(&self, artifact: &'a Artifact, actor: &str, state: &str) -> BuilderResult<Vec<u8>> {
+    fn actor_type_template_in_artifact(
+        &self,
+        artifact: &'a Artifact,
+        actor: &str,
+        state: &str,
+    ) -> BuilderResult<&'a ActorTemplateArtifact> {
         let actor_artifact = artifact
             .argent
             .actors
@@ -1050,7 +1055,7 @@ impl<'a> TxBuilder<'a> {
         if handle.state != storage_state || !supports_view {
             return Err(BuilderError::MissingActorTypeHandle { actor: actor.to_string(), state: state.to_string() });
         }
-        Ok(handle.template.hash.to_vec())
+        Ok(&handle.template)
     }
 
     fn validate_actor_interface(&self, observing_artifact: &Artifact, app: &str, actor: &str) -> BuilderResult<()> {
@@ -1154,31 +1159,10 @@ impl<'a> TxBuilder<'a> {
         let Some(open_state) = open_state else {
             return Ok(TemplateRef::Sil(contract_ref.contract));
         };
-        let actor_state = &self.actor_ref_in_artifact(contract_ref.artifact, contract_ref.name)?.actor.state;
-        let expanded_base = contract_ref
-            .artifact
-            .argent
-            .state_expansions
-            .iter()
-            .find(|expansion| expansion.state == *actor_state)
-            .map(|expansion| expansion.base.as_str());
-        if expanded_base.is_none() && actor_state == open_state {
-            return Ok(TemplateRef::Sil(contract_ref.contract));
-        }
-        let template = contract_ref
-            .artifact
-            .argent
-            .template_plan
-            .templates
-            .iter()
-            .find(|template| template.actor == contract_ref.name)
-            .map(|template| &template.actor_type_handle)
-            .filter(|handle| handle.state == open_state)
-            .ok_or_else(|| BuilderError::MissingActorTypeHandle {
-                actor: contract_ref.name.to_string(),
-                state: open_state.to_string(),
-            })?;
-        Ok(TemplateRef::ActorType(&template.template))
+        // Open targets use the exported cut, even when the state name matches:
+        // the handle can move compiler-owned fields into its fixed prefix.
+        let template = self.actor_type_template_in_artifact(contract_ref.artifact, contract_ref.name, open_state)?;
+        Ok(TemplateRef::ActorType(template))
     }
 
     fn hidden_template_contract_ref(
