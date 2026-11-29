@@ -89,7 +89,7 @@ pub(crate) struct ResolvedModules<'src> {
     exports: Arc<NamespaceTable>,
     /// What references inside each declaration refer to.
     bindings: Arc<BTreeMap<DeclId, DeclarationBindings>>,
-    /// Published app artifacts behind artifact-backed modules (`import "./app/artifact.json" id "...";`).
+    /// Published app artifacts behind artifact-backed modules (`import "./app/artifact.json" with id "...";`).
     artifacts: Arc<BTreeMap<ModuleId, Artifact>>,
 }
 

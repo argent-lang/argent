@@ -50,14 +50,14 @@ app AssetApp { actor Asset; }
     let root = temp.path().join("root.ag");
 
     std::os::unix::fs::symlink(&source, temp.path().join("source.json")).unwrap();
-    fs::write(&root, format!(r#"import "./asset.ag" as asset; import "./source.json" as alias id "{}";"#, artifact.id)).unwrap();
+    fs::write(&root, format!(r#"import "./asset.ag" as asset; import "./source.json" with id "{}" as alias;"#, artifact.id)).unwrap();
     let err = load_program(&root).expect_err("an artifact import must read JSON even when the file is cached as source");
     assert!(err.to_string().contains("invalid app artifact"), "{err}");
 
     std::os::unix::fs::symlink(build.join("artifact.json"), temp.path().join("artifact.ag")).unwrap();
     fs::write(
         &root,
-        format!(r#"import "./asset-build/artifact.json" as asset id "{}"; import "./artifact.ag" as alias;"#, artifact.id),
+        format!(r#"import "./asset-build/artifact.json" with id "{}" as asset; import "./artifact.ag" as alias;"#, artifact.id),
     )
     .unwrap();
     let err = load_program(&root).expect_err("a source import must parse source even when the file is cached as an artifact");

@@ -41,7 +41,7 @@ compiles each source app and passes its artifact to dependent apps. A project
 can also depend on a published app without its source code.
 
 **Status:** A module import of a `.json` path loads a published app artifact
-without compilation (`import "./asset/artifact.json" id "<artifact id>";`, see
+without compilation (`import "./asset/artifact.json" with id "<artifact id>";`, see
 `docs/icc-semantics.md`, "Published app artifacts"). The import must pin the
 artifact id; the artifact must be self-consistent and have that id. Its
 declarations become a declaration-only module, and the bundle builder passes the

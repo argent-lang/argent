@@ -39,7 +39,7 @@ pub(crate) struct SourceSet {
     imports: Vec<Vec<DiscoveredImport>>,
     edges: Vec<Vec<ResolvedImport>>,
     source_ids: BTreeMap<SourceIdentity, SourceId>,
-    /// Published app artifacts behind artifact-backed sources (`import "./app/artifact.json" id "...";`).
+    /// Published app artifacts behind artifact-backed sources (`import "./app/artifact.json" with id "...";`).
     artifacts: BTreeMap<SourceId, Artifact>,
     root: Option<SourceId>,
 }
@@ -193,5 +193,5 @@ impl SourceSet {
 }
 
 fn pin_without_artifact(importer: &Path, path: &str) -> ArgentError {
-    ArgentError::at(importer, format!("an `id` pin applies only to a published app artifact, not to `{path}`"))
+    ArgentError::at(importer, format!("a `with id` pin applies only to a published app artifact, not to `{path}`"))
 }

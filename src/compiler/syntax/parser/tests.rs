@@ -404,8 +404,8 @@ fn discovers_module_imports_with_aliases_and_pinned_artifact_ids() {
         text: r#"
             import "./shared.ag";
             import "./library.ag" as library;
-            import "./asset/artifact.json" id "ab01";
-            import "./other/artifact.json" as other id "cd02";
+            import "./asset/artifact.json" with id "ab01";
+            import "./other/artifact.json" with id "cd02" as other;
             "#
         .to_string(),
     };
@@ -428,4 +428,16 @@ fn discovers_module_imports_with_aliases_and_pinned_artifact_ids() {
             ("./other/artifact.json", Some("other"), Some("cd02")),
         ]
     );
+}
+
+#[test]
+fn requires_with_id_before_the_import_alias() {
+    for source in [
+        r#"import "./asset/artifact.json" id "ab01";"#,
+        r#"import "./asset/artifact.json" as asset id "ab01";"#,
+        r#"import "./asset/artifact.json" as asset with id "ab01";"#,
+    ] {
+        let error = parse_module(PathBuf::from("imports.ag"), source.to_string()).expect_err("invalid import pin syntax");
+        assert!(error.to_string().contains("expected `;`"), "{source}: {error}");
+    }
 }

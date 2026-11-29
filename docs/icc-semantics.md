@@ -158,7 +158,7 @@ A closed ICC dependency does not need its source. An import of a published app
 artifact names the artifact and the artifact id the importer reviewed:
 
 ```rust
-import "./kcc20_asset/artifact.json" id "<artifact id>";
+import "./kcc20_asset/artifact.json" with id "<artifact id>";
 ```
 
 The compiler loads the artifact, checks that it is self-consistent, and requires
@@ -172,8 +172,9 @@ artifact's content; anyone can publish a consistent artifact with the same app
 name, states and entries but other templates. With a source import the importer
 compiles the dependency and derives the actor handles itself; with an artifact
 import the handles come from the artifact, so the pinned id is what ties the
-importer to the reviewed templates. An `id` on a source import, an artifact
-import without `id`, and an artifact with another id are rejected.
+importer to the reviewed templates. Put any `as` alias after the `with id`
+clause. A pin on a source import, an artifact import without a pin, and an
+artifact with another id are rejected.
 
 Closed ICC rules:
 

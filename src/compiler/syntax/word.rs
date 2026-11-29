@@ -37,3 +37,4 @@ pub const STATE: &str = "state";
 pub const UNRESTRICTED: &str = "unrestricted";
 pub const VALUE: &str = "value";
 pub const VIRTUAL: &str = "virtual";
+pub const WITH: &str = "with";

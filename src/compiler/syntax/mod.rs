@@ -120,7 +120,7 @@ pub struct Module {
 pub struct Import {
     pub path: String,
     pub alias: Option<String>,
-    /// Pinned id of a published app artifact: `import "./app/artifact.json" id "<artifact id>";`.
+    /// Pinned id of a published app artifact: `import "./app/artifact.json" with id "<artifact id>";`.
     pub id: Option<String>,
 }
 
