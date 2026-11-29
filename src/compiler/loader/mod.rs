@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::artifact::Artifact;
 use crate::compiler::syntax::Program;
 use crate::compiler::syntax::lexer::{Token, lex_argent_source, lex_artifact_declarations};
 use crate::compiler::syntax::node::SourceNodeIndex;
@@ -14,11 +13,13 @@ use crate::compiler::syntax::source::{SourceFile, SourceId};
 use crate::error::{ArgentError, Result};
 
 use self::artifact::{check_pin, declaration_source, is_artifact_path, read_artifact};
+pub(crate) use self::artifact_bundle::PublishedArtifact;
 use self::stdlib::{is_standard_module, standard_source};
 use super::resolve::ResolvedImport;
 pub(crate) use super::resolve::{ResolvedDeclaration, ResolvedModules};
 
 mod artifact;
+mod artifact_bundle;
 pub(crate) mod stdlib;
 
 #[cfg(test)]
@@ -40,7 +41,7 @@ pub(crate) struct SourceSet {
     edges: Vec<Vec<ResolvedImport>>,
     source_ids: BTreeMap<SourceIdentity, SourceId>,
     /// Published app artifacts behind artifact-backed sources (`import "./app/artifact.json" with id "...";`).
-    artifacts: BTreeMap<SourceId, Artifact>,
+    artifacts: BTreeMap<SourceId, PublishedArtifact>,
     root: Option<SourceId>,
 }
 
@@ -121,15 +122,16 @@ impl SourceSet {
         let canonical = fs::canonicalize(path).map_err(|err| ArgentError::at(path, err.to_string()))?;
         let identity = SourceIdentity::ArtifactFile(canonical.clone());
         if let Some(id) = self.source_ids.get(&identity).copied() {
-            check_pin(&canonical, &self.artifacts[&id], pin)?;
+            check_pin(&canonical, &self.artifacts[&id].root, pin)?;
             return Ok(id);
         }
         let artifact = read_artifact(&canonical)?;
         check_pin(&canonical, &artifact, pin)?;
+        let publication = PublishedArtifact::load(&canonical, artifact)?;
         let display_path = std::path::absolute(path).map_err(|err| ArgentError::at(path, err.to_string()))?;
-        let text = declaration_source(&display_path, &artifact)?;
+        let text = declaration_source(&display_path, &publication.root)?;
         let id = self.insert_source(identity, display_path, text)?;
-        self.artifacts.insert(id, artifact);
+        self.artifacts.insert(id, publication);
         Ok(id)
     }
 

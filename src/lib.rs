@@ -124,11 +124,11 @@ pub fn build_file_app(input: impl AsRef<Path>, app_name: &str, out_dir: impl AsR
     Ok(build_file_app_bundle(input, app_name, out_dir)?.into_primary())
 }
 
-/// Compile one source app and all source-backed app dependencies.
+/// Compile one source app and collect its complete dependency bundle.
 ///
-/// Dependencies are compiled once in dependency order. Their generated files
-/// are written below `out_dir/apps/<AppName>`. The selected app keeps the
-/// existing `out_dir` layout.
+/// Source dependencies compile in dependency order; pinned artifacts are
+/// retained without recompilation. Dependencies are written below
+/// `out_dir/apps/<AppName>`. The selected app keeps the existing layout.
 pub fn build_file_app_bundle(input: impl AsRef<Path>, app_name: &str, out_dir: impl AsRef<Path>) -> Result<CompiledAppBundle> {
     loader::SourceSet::discover_file(input.as_ref())?
         .with_resolved(|program| build_app_graph(loader::plan_app_graph(program, app_name)?, app_name, out_dir.as_ref()))
@@ -149,6 +149,15 @@ pub fn build_file_bundle(input: impl AsRef<Path>, out_dir: impl AsRef<Path>) -> 
 }
 
 fn build_app_graph(apps: compiler::app_graph::AppGraphPlan<'_>, app_name: &str, out_dir: &Path) -> Result<CompiledAppBundle> {
+    // Published dependencies are already checked on discovery. Reconcile
+    // identities across selected publication trees before replacing any output.
+    let mut published = BTreeMap::<&str, &artifact::Artifact>::new();
+    for publication in apps.units().iter().filter_map(|unit| apps.publication(unit)) {
+        for artifact in std::iter::once(&publication.root).chain(publication.dependencies.values()) {
+            let previous = published.entry(&artifact.app).or_insert(artifact);
+            check_same_dependency(previous, artifact)?;
+        }
+    }
     let dependency_dir = out_dir.join("apps");
     if dependency_dir.exists() {
         std::fs::remove_dir_all(&dependency_dir)?;
@@ -159,13 +168,11 @@ fn build_app_graph(apps: compiler::app_graph::AppGraphPlan<'_>, app_name: &str, 
     for (index, unit) in apps.units().iter().enumerate() {
         let source_app = &unit.source_app;
         let dependencies = &unit.dependencies;
-        let program = apps.program_for(unit);
-        if let Some(artifact) = program.artifact(unit.root) {
+        if let Some(publication) = apps.publication(unit) {
             // A pinned artifact import: the loader checked the artifact and its id, so link it as published.
+            let artifact = &publication.root;
             let app_out = dependency_dir.join(&source_app.app);
-            std::fs::create_dir_all(&app_out)?;
-            let json = serde_json::to_string_pretty(artifact).map_err(|err| ArgentError::new(err.to_string()))?;
-            std::fs::write(app_out.join("artifact.json"), json)?;
+            write_published_artifact(artifact, &app_out)?;
             origins.insert(source_app.app.clone(), compiler::model::link::artifact_origins(&source_app.source, artifact));
             if artifacts.insert(source_app.app.clone(), artifact.clone()).is_some() {
                 return Err(ArgentError::new(format!(
@@ -175,6 +182,7 @@ fn build_app_graph(apps: compiler::app_graph::AppGraphPlan<'_>, app_name: &str, 
             }
             continue;
         }
+        let program = apps.program_for(unit);
         let linked = dependencies
             .iter()
             .map(|dependency| {
@@ -203,6 +211,9 @@ fn build_app_graph(apps: compiler::app_graph::AppGraphPlan<'_>, app_name: &str, 
         compiler::codegen::emit_build_model(&program, &model, &app_out)?;
         origins.insert(source_app.app.clone(), app_origins);
         let artifact = read_artifact(&app_out)?;
+        if let Some(expected) = published.get(source_app.app.as_str()) {
+            check_same_dependency(expected, &artifact)?;
+        }
         if artifacts.insert(source_app.app.clone(), artifact).is_some() {
             return Err(ArgentError::new(format!(
                 "app name `{}` occurs more than once in the compiled dependency graph",
@@ -211,7 +222,34 @@ fn build_app_graph(apps: compiler::app_graph::AppGraphPlan<'_>, app_name: &str, 
         }
     }
 
+    // A published transitive dependency participates in the runtime bundle,
+    // not in a source app's direct linking or declaration visibility.
+    for (app, artifact) in published {
+        if !artifacts.contains_key(app) {
+            write_published_artifact(artifact, &dependency_dir.join(app))?;
+            artifacts.insert(app.to_string(), artifact.clone());
+        }
+    }
+
     Ok(CompiledAppBundle { primary_app: app_name.to_string(), artifacts })
+}
+
+fn check_same_dependency(left: &artifact::Artifact, right: &artifact::Artifact) -> Result<()> {
+    if left.id != right.id {
+        return Err(ArgentError::new(format!(
+            "dependency graph selects different artifacts for app `{}`: {} and {}",
+            left.app, left.id, right.id
+        )));
+    }
+    Ok(())
+}
+
+fn write_published_artifact(artifact: &artifact::Artifact, out_dir: &Path) -> Result<()> {
+    std::fs::create_dir_all(out_dir)?;
+    let mut json = silverscript_abi::to_pretty_json(artifact).map_err(|err| ArgentError::new(err.to_string()))?;
+    json.push('\n');
+    std::fs::write(out_dir.join("artifact.json"), json)?;
+    Ok(())
 }
 
 #[cfg(test)]

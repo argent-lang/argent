@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use crate::compiler::loader::{ModuleId, ResolvedModules};
+use crate::compiler::loader::{ModuleId, PublishedArtifact, ResolvedModules};
 use crate::error::{ArgentError, Result};
 
 #[derive(Debug, Clone, Eq, PartialEq, Ord, PartialOrd)]
@@ -62,6 +62,10 @@ impl<'src> AppGraphPlan<'src> {
 
     pub(crate) fn program_for(&self, unit: &AppBuildUnit) -> ResolvedModules<'src> {
         self.program.with_root(unit.root)
+    }
+
+    pub(crate) fn publication(&self, unit: &AppBuildUnit) -> Option<&PublishedArtifact> {
+        self.program.publication(unit.root)
     }
 }
 

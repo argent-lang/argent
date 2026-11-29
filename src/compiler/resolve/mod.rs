@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::artifact::Artifact;
+use crate::compiler::loader::PublishedArtifact;
 use crate::compiler::syntax::lexer::RESERVED_GENERATED_MODULE_NAME_PREFIX;
 use crate::compiler::syntax::node::{
     ChildEdge, DeclId, EntryId, ModuleId, NodeId, RootSlot, SourceNodeCursor, SourceNodeIndex, SymbolKind,
@@ -90,7 +90,7 @@ pub(crate) struct ResolvedModules<'src> {
     /// What references inside each declaration refer to.
     bindings: Arc<BTreeMap<DeclId, DeclarationBindings>>,
     /// Published app artifacts behind artifact-backed modules (`import "./app/artifact.json" with id "...";`).
-    artifacts: Arc<BTreeMap<ModuleId, Artifact>>,
+    artifacts: Arc<BTreeMap<ModuleId, PublishedArtifact>>,
 }
 
 #[derive(Debug, Clone)]
@@ -104,7 +104,7 @@ impl<'src> ResolvedModules<'src> {
         program: &'src Program<'src>,
         root: ModuleId,
         imports: Vec<Vec<ResolvedImport>>,
-        artifacts: BTreeMap<ModuleId, Artifact>,
+        artifacts: BTreeMap<ModuleId, PublishedArtifact>,
     ) -> Result<Self> {
         let storage = SourceStorage { program };
         if storage.module_count() != imports.len() || root.index() >= storage.module_count() {
@@ -466,7 +466,7 @@ impl<'src> ResolvedModules<'src> {
     }
 
     /// The published artifact behind `module`, when it was loaded from a pinned artifact import.
-    pub(crate) fn artifact(&self, module: ModuleId) -> Option<&Artifact> {
+    pub(crate) fn publication(&self, module: ModuleId) -> Option<&PublishedArtifact> {
         self.artifacts.get(&module)
     }
 }
