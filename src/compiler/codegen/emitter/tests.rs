@@ -229,7 +229,7 @@ fn delegate_consume_ranges_are_rejected_before_emission() {
             "#,
     );
 
-    assert!(err.to_string().contains("cannot use range `leader` in `consumes` yet"), "unexpected error: {err}");
+    assert!(err.to_string().contains("cannot use range `leader` in `consumes`"), "unexpected error: {err}");
 }
 
 #[test]

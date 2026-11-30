@@ -192,7 +192,7 @@ impl EntryInputPlan {
         for interaction in entry_model.current().inputs() {
             if interaction.location().is_range() && entry.kind == EntryKind::Delegate {
                 unsupported_range.get_or_insert_with(|| {
-                    format!("delegate `{}::{}` cannot use range `{}` in `consumes` yet", actor.name, entry.name, interaction.handle())
+                    format!("delegate `{}::{}` cannot use range `{}` in `consumes`", actor.name, entry.name, interaction.handle())
                 });
             }
         }
