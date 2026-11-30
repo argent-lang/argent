@@ -187,8 +187,15 @@ fn actor_handles_cannot_be_laundered_through_raw_bytes_or_casts() {
         ("handle-to-byte32-return", "fn leak(actor_type<StateA> h) -> byte[32] { return h; }", ""),
         ("byte32-to-handle-return", "fn forge(byte[32] r) -> actor_type<StateB> { return r; }", ""),
         ("handle-as-cast-to-byte32", "", "byte[32] raw = handle_a as byte[32]; require(raw == raw);"),
-        ("handle-ctor-cast-to-byte32", "", "byte[32] raw = byte[32](handle_a); require(raw == raw);"),
+        (
+            "handle-unwrap-cannot-rewrap",
+            "",
+            "byte[32] raw = byte[32](handle_a); actor_type<StateB> forged = raw; require(forged == handle_b);",
+        ),
+        ("handle-ctor-to-wrong-width", "", "byte[16] raw = byte[16](handle_a); require(raw == raw);"),
+        ("handle-ctor-to-int", "", "int n = int(handle_a); require(n >= 0);"),
         ("byte32-ctor-to-handle", "", "actor_type<StateB> forged = byte[32](raw_param); require(forged == handle_b);"),
+        ("handle-ctor-directly-to-other-handle", "", "actor_type<StateB> forged = byte[32](handle_a); require(forged == handle_b);"),
         ("blake2b-to-handle", "", "actor_type<StateB> forged = blake2b(raw_param); require(forged == handle_b);"),
         ("cov-id-to-handle", "", "actor_type<StateB> forged = self.cov_id; require(forged == handle_b);"),
         ("ternary-wrong-handle", "", "actor_type<StateB> forged = flag ? handle_b : handle_a; require(forged == handle_b);"),
@@ -259,10 +266,42 @@ fn actor_enums_enforce_nominal_identity_and_reject_raw_integers() {
         ("enum-to-int-arg", "", "take_int(param_a);"),
         ("enum-to-int-return", "fn bad(EnumA a) -> int { return a; }", ""),
         ("enum-as-int-cast", "", "int n = param_a as int; require(n >= 0);"),
-        ("enum-ctor-int-cast", "", "int n = int(param_a); require(n >= 0);"),
+        ("enum-unwrap-cannot-rewrap", "", "int n = int(param_b); param_a = n;"),
+        ("enum-unwrap-directly-to-other-enum", "", "param_a = int(param_b);"),
     ] {
         let error = compile_inline("actor-enum-policy.ag", program(globals, body))
             .expect_err(&format!("{label} must be rejected by ActorValuePolicy"));
         assert!(!error.to_string().contains("generated Silverscript"), "{label}: {error}");
     }
+}
+
+#[test]
+fn explicit_one_way_nominal_unwrap_casts_compile() {
+    let source = r#"
+        state StateA { int a; }
+        state HolderState { actor_type<StateA> handle_a; }
+        actor A1 owns HolderState { entry done_a() emits none { require(handle_a == handle_a); } }
+        actor A2 owns HolderState { entry done_b(int n) emits none { require(n > 0); } }
+        actor enum Choice { A1; A2; }
+        actor Holder owns HolderState {
+            entry inspect(Choice selected) emits next: Choice {
+                byte[32] raw_fixed = byte[32](handle_a);
+                byte[] raw_dyn = byte[](handle_a);
+                byte[32] hashed = blake3(raw_dyn);
+                int ordinal = int(selected);
+                byte single = selected as byte;
+                byte[8] encoded = selected as byte[8];
+                require(raw_fixed == byte[32](handle_a));
+                require(hashed == blake3(byte[](handle_a)));
+                require(ordinal >= 0);
+                require(unsigned(single) == ordinal);
+                require(encoded == ordinal as byte[8]);
+                unrestricted(next.value);
+                HolderState next_state = state(self);
+                become next <- selected(next_state);
+            }
+        }
+        app Test { actor Holder; actor A1; actor A2; }
+    "#;
+    compile_inline("explicit-nominal-unwrap.ag", source).expect("explicit one-way unwraps compile through Silverscript");
 }

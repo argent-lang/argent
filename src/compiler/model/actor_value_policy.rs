@@ -123,6 +123,29 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
         !expected.has_proven_shape_mismatch(&carrier)
     }
 
+    /// Allows explicit one-way erasure of a scalar nominal actor value into its
+    /// underlying SilverScript carrier (`byte[32](h)`, `byte[](h)`, `int(e)`,
+    /// `e as byte`, `e as byte[N]`). Reverse wrapping into a nominal actor type
+    /// remains rejected, so handles and enums cannot be laundered through raw types.
+    fn is_explicit_nominal_unwrap(name: &str, target: &SourceValueType, actual: &SourceValueType) -> bool {
+        if !actual.dimensions.is_empty() {
+            return false;
+        }
+        let is_as_cast = name.starts_with("__as_cast_");
+        match (&actual.base, &target.base) {
+            (ResolvedTypeBase::ActorHandle(_), ResolvedTypeBase::Builtin(base)) if !is_as_cast && base == "byte" => {
+                matches!(target.dimensions.as_slice(), [ArrayDim::Fixed(32) | ArrayDim::Dynamic])
+            }
+            (ResolvedTypeBase::ActorEnum(_), ResolvedTypeBase::Builtin(base)) if !is_as_cast && base == "int" => {
+                target.dimensions.is_empty()
+            }
+            (ResolvedTypeBase::ActorEnum(_), ResolvedTypeBase::Builtin(base)) if is_as_cast && base == "byte" => {
+                target.dimensions.is_empty() || matches!(target.dimensions.as_slice(), [ArrayDim::Fixed(_) | ArrayDim::Constant(_)])
+            }
+            _ => false,
+        }
+    }
+
     fn check_value(&mut self, expected: &SourceValueType, expression: &Expr<'_>, declaration: Option<&str>) {
         if Self::is_handle_byte_literal(expected, expression) {
             return;
@@ -241,6 +264,7 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                 self.check_arguments(*name_span, args);
                 if let Some(target) = self.values.cast_target(name, *name_span)
                     && let [argument] = args.as_slice()
+                    && !self.values.expression(argument).is_some_and(|actual| Self::is_explicit_nominal_unwrap(name, &target, &actual))
                 {
                     self.check_value(&target, argument, None);
                 }
