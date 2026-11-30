@@ -280,8 +280,21 @@ impl EntryOutputPlan {
                 required.push(((root, path), format!("{name}.{}", word::VALUE), output.id()));
             }
         }
-        if required.is_empty() {
-            return Ok(BTreeMap::new());
+        for (observe_index, group) in entry_model.existing_groups().enumerate() {
+            let observe = group.observe().expect("existing group retains its observe declaration");
+            let root = *bindings
+                .entry_observes
+                .get(&(entry_model.id.index, observe_index))
+                .ok_or_else(|| ArgentError::new(format!("entry `{}::{}` has an unbound observe group", actor.name, entry.name)))?;
+            for output in group.outputs() {
+                if let Some((_, maximum)) = output.cardinality().range_bounds()
+                    && maximum > 0
+                {
+                    let path = vec![word::OUTPUTS.to_string(), output.handle().to_string()];
+                    let name = format!("{}.{}.{}", observe.name, word::OUTPUTS, output.handle());
+                    range_maxima.insert((root, path), (name, maximum));
+                }
+            }
         }
         required.sort_by(|left, right| left.1.cmp(&right.1));
         let references = bindings
