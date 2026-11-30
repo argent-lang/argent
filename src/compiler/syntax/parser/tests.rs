@@ -392,3 +392,66 @@ fn rejects_semicolons_in_role_binding_lists() {
         assert!(err.to_string().contains("expected `,` or `}`"), "unexpected error: {err}");
     }
 }
+
+#[test]
+fn parses_unbraced_singleton_and_ranged_consumes_shorthand() {
+    let source = r#"
+        const int MAX = 2;
+
+        state S {
+            int val;
+        }
+
+        actor Leader owns S {
+            entry pair() consumes peer: Member emits next: Leader {
+                require(next.value == self.value);
+                S out = { val: val + peer.val };
+                become next <- Leader(out);
+            }
+
+            entry batch() consumes peers: Member[0..=MAX] emits next: Leader {
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+
+        actor Member owns S {
+            delegate approve() consumes leader: Leader {
+                require(leader.val >= 0);
+            }
+        }
+
+        app ShorthandConsumes {
+            actor Leader;
+            actor Member;
+        }
+    "#;
+    let module = parse_module(PathBuf::from("consumes-shorthand.ag"), source.to_string()).expect("unbraced consumes parses");
+    let leader = &module.actors[0];
+    assert_eq!(leader.entries[0].consumes.len(), 1);
+    assert_eq!(leader.entries[0].consumes[0].name, "peer");
+    assert_eq!(leader.entries[0].consumes[0].actor, "Member");
+    assert_eq!(leader.entries[0].consumes[0].cardinality, Cardinality::One);
+
+    assert_eq!(leader.entries[1].consumes.len(), 1);
+    assert_eq!(leader.entries[1].consumes[0].name, "peers");
+    assert_eq!(leader.entries[1].consumes[0].actor, "Member");
+    assert_eq!(
+        leader.entries[1].consumes[0].cardinality,
+        Cardinality::Range { minimum: CardinalityBound::Literal(0), maximum: CardinalityBound::Const("MAX".to_string()) }
+    );
+
+    let member = &module.actors[1];
+    assert_eq!(member.entries[0].consumes.len(), 1);
+    assert_eq!(member.entries[0].consumes[0].name, "leader");
+    assert_eq!(member.entries[0].consumes[0].actor, "Leader");
+    assert_eq!(member.entries[0].consumes[0].cardinality, Cardinality::One);
+
+    let braced = source
+        .replace("consumes peer: Member", "consumes { peer: Member, }")
+        .replace("consumes peers: Member[0..=MAX]", "consumes { peers: Member[0..=MAX], }")
+        .replace("consumes leader: Leader", "consumes { leader: Leader, }");
+    let unbraced_artifact = crate::compile_inline("unbraced.ag", source).expect("unbraced compiles");
+    let braced_artifact = crate::compile_inline("braced.ag", braced).expect("braced compiles");
+    assert_eq!(unbraced_artifact.id, braced_artifact.id, "unbraced consumes must lower identically to braced consumes");
+}

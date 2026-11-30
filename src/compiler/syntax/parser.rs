@@ -568,28 +568,36 @@ impl<'src> Parser<'src> {
 
     fn parse_consumes(&mut self) -> Result<Vec<ConsumeDecl>> {
         self.expect_ident(word::CONSUMES)?;
-        self.expect_symbol('{')?;
-        let mut consumes = Vec::new();
-        while !self.check_symbol('}') {
-            let name = self.expect_any_ident()?;
-            self.expect_symbol(':')?;
-            let actor_start = self.current().span.start;
-            let actor = self.expect_any_qualified_ident()?;
-            self.record_name_path(
-                self.member.expect("consumes belongs to an entry"),
-                vec![ChildEdge::Consume(consumes.len()), ChildEdge::ActorTarget],
-                Span { start: actor_start, end: self.previous().span.end },
-                &actor,
-                ReferenceRole::ActorTarget,
-            );
-            let cursor = SourceNodeCursor::new(self.owner.expect("entry has a declaration"), self.member.expect("entry clause"))
-                .child(ChildEdge::Consume(consumes.len()));
-            let cardinality = self.parse_cardinality(&cursor)?;
-            consumes.push(ConsumeDecl { name, actor, cardinality });
-            self.expect_list_separator_or_end('}')?;
+        if self.check_symbol('{') {
+            self.expect_symbol('{')?;
+            let mut consumes = Vec::new();
+            while !self.check_symbol('}') {
+                consumes.push(self.parse_consume_item(consumes.len())?);
+                self.expect_list_separator_or_end('}')?;
+            }
+            self.expect_symbol('}')?;
+            Ok(consumes)
+        } else {
+            Ok(vec![self.parse_consume_item(0)?])
         }
-        self.expect_symbol('}')?;
-        Ok(consumes)
+    }
+
+    fn parse_consume_item(&mut self, index: usize) -> Result<ConsumeDecl> {
+        let name = self.expect_any_ident()?;
+        self.expect_symbol(':')?;
+        let actor_start = self.current().span.start;
+        let actor = self.expect_any_qualified_ident()?;
+        self.record_name_path(
+            self.member.expect("consumes belongs to an entry"),
+            vec![ChildEdge::Consume(index), ChildEdge::ActorTarget],
+            Span { start: actor_start, end: self.previous().span.end },
+            &actor,
+            ReferenceRole::ActorTarget,
+        );
+        let cursor = SourceNodeCursor::new(self.owner.expect("entry has a declaration"), self.member.expect("entry clause"))
+            .child(ChildEdge::Consume(index));
+        let cardinality = self.parse_cardinality(&cursor)?;
+        Ok(ConsumeDecl { name, actor, cardinality })
     }
 
     fn parse_entry_clauses(&mut self) -> Result<(Vec<ObserveDecl>, Vec<ConsumeDecl>, Vec<SpawnDecl>)> {
