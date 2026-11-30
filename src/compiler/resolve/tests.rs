@@ -488,7 +488,7 @@ fn unknown_actor_enum_variant_is_rejected() {
         actor A owns S {}
         actor B owns S {}
         actor enum Kind { A; B; }
-        fn check() { Kind::Missing; }
+        fn check() { Kind x = Kind::Missing; }
         "#
         .to_string(),
     )
