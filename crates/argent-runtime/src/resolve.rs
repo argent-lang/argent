@@ -588,10 +588,8 @@ impl<'artifact> TxBuilder<'artifact> {
                 && actor.contract.contract.compiled.template_hash == expected.contract.compiled.template_hash
         } else if input.artifact.argent.actors.iter().any(|actor| actor.name == output.actor) {
             let expected = self.contract_in_artifact(input.artifact, &output.actor)?;
-            // Ranges bind a fixed actor, not another actor with equal bytecode.
             let same_target = actor.contract.artifact.app == input.artifact.app && actor_name == output.actor;
-            (output.cardinality.is_one() || same_target)
-                && actor.contract.contract.compiled.template_hash == expected.compiled.template_hash
+            same_target && actor.contract.contract.compiled.template_hash == expected.compiled.template_hash
         } else {
             let expected = dynamic_spawn_actor_type_handle(input, &output.actor)?;
             let found = match self.actor_type_template_for_observed_state(

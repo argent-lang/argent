@@ -5209,3 +5209,42 @@ fn expanded_bool_preimage_rejects_non_canonical_bytes_in_vm() {
     run_case(0x02, true).expect_err("non-canonical 0x02 must fail VM execution");
     run_case(0x80, false).expect_err("non-canonical 0x80 (-0) must fail VM execution");
 }
+
+#[test]
+fn app_graph_rejects_colliding_snake_case_app_aliases() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::write(
+        dir.path().join("dep.ag"),
+        r#"
+        state S { int n; }
+        actor Asset owns S { entry hold() emits none { require(n >= 0); } }
+        app Foo_Bar { actor Asset; }
+        "#,
+    )
+    .expect("write dep.ag");
+    let root = dir.path().join("root.ag");
+    fs::write(
+        &root,
+        r#"
+        import "./dep.ag" as dep;
+        state RootState { cov_id asset_id; }
+        actor Ctrl owns RootState {
+            entry check()
+            observes target by self.asset_id {
+                inputs { a: dep::Foo_Bar::Asset }
+                outputs {}
+            }
+            emits none {
+                require(target.inputs.a.n >= 0);
+            }
+        }
+        app FooBar { actor Ctrl; }
+        "#,
+    )
+    .expect("write root.ag");
+
+    let out = tempfile::tempdir().expect("out dir");
+    let err = crate::build_file_app_bundle(&root, "FooBar", out.path())
+        .expect_err("colliding to_snake app names FooBar and Foo_Bar must be rejected");
+    assert!(err.to_string().contains("normalize to the same runtime bundle alias `foo_bar`"), "unexpected error: {err}");
+}
