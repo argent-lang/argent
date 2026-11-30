@@ -296,3 +296,57 @@ fn foreign_route_actor_local_cannot_impersonate_state_field() {
         .expect_err("local actor handle cannot satisfy the state-field target");
     assert!(error.to_string().contains("expects `self.pair_type`, but route uses `pair_type`"), "unexpected error: {error}");
 }
+
+#[test]
+fn delegate_cannot_declare_multiple_consumes() {
+    let source = r#"
+state S {
+    int val;
+}
+
+actor Leader owns S {
+    entry merge()
+    consumes {
+        first: Member,
+        second: Member,
+    }
+    emits next: Leader {
+        require(next.value == self.value);
+        S out = { val: self.val + first.val + second.val };
+        become next <- Leader(out);
+    }
+}
+
+actor Member owns S {
+    delegate approve()
+    consumes {
+        leader: Leader,
+        other: Member,
+    } {
+        require(other.val == self.val);
+    }
+}
+
+app MultiConsumeDelegate {
+    actor Leader;
+    actor Member;
+}
+"#;
+    let sources =
+        SourceSet::discover_inline(PathBuf::from("multi-consume-delegate.ag"), source.to_string()).expect("source discovers");
+    let error = sources
+        .with_resolved(|program| {
+            AppCompilationContext::from_resolved(
+                &program,
+                Some("MultiConsumeDelegate"),
+                &std::collections::BTreeMap::new(),
+                &crate::compiler::model::default_route_planner,
+            )
+            .map(|_| ())
+        })
+        .expect_err("delegate with more than one consume must be rejected");
+    assert!(
+        error.to_string().contains("delegate `Member::approve` may only declare its single leader actor in `consumes`"),
+        "unexpected error: {error}"
+    );
+}

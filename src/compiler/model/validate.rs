@@ -769,11 +769,19 @@ impl AppCompilationContext<'_> {
 
         self.validate_foreign_route_coverage(entry_id, entry)?;
 
-        if entry.kind == EntryKind::Delegate && entry.consumes.is_empty() {
-            return Err(ArgentError::new(format!(
-                "delegate `{}::{}` must declare its leader as the first `consumes` actor",
-                actor.name, entry.name
-            )));
+        if entry.kind == EntryKind::Delegate {
+            if entry.consumes.is_empty() {
+                return Err(ArgentError::new(format!(
+                    "delegate `{}::{}` must declare its leader as the first `consumes` actor",
+                    actor.name, entry.name
+                )));
+            }
+            if entry.consumes.len() > 1 {
+                return Err(ArgentError::new(format!(
+                    "delegate `{}::{}` may only declare its single leader actor in `consumes`",
+                    actor.name, entry.name
+                )));
+            }
         }
 
         let entry_model = self.entry_model_by_id(entry_id)?;

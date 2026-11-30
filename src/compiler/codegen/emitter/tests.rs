@@ -218,8 +218,7 @@ fn delegate_consume_ranges_are_rejected_before_emission() {
             actor Counter owns CounterState {
                 delegate combine()
                 consumes {
-                    leader: Counter,
-                    peers: Counter[0..=MAX_PEERS],
+                    leader: Counter[1..=MAX_PEERS],
                 }
                 {}
             }
@@ -230,7 +229,7 @@ fn delegate_consume_ranges_are_rejected_before_emission() {
             "#,
     );
 
-    assert!(err.to_string().contains("cannot use range `peers` in `consumes` yet"), "unexpected error: {err}");
+    assert!(err.to_string().contains("cannot use range `leader` in `consumes` yet"), "unexpected error: {err}");
 }
 
 #[test]
