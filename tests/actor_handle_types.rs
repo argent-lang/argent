@@ -376,7 +376,7 @@ fn raw_carriers_and_lexical_bindings_keep_their_existing_semantics() {
     for context in [Context::Entry, Context::Global, Context::Actor] {
         let body = r#"
             actor_type<foreign::ForeignState> raw = byte[32](0x0000000000000000000000000000000000000000000000000000000000000000);
-            (byte[] left, byte[] right) = raw.split(16);
+            (byte[] left, byte[] right) = byte[32](raw).split(16);
             require(left == right);
             if (choose) {
                 actor_type<foreign::ForeignState> branch = good;

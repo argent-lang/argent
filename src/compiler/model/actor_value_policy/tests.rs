@@ -207,6 +207,11 @@ fn actor_handles_cannot_be_laundered_through_raw_bytes_or_casts() {
         ("destructure-handle-into-raw", "", "BoxA { handle: byte[32] raw } = box_a; require(raw == raw_param);"),
         ("destructure-raw-into-handle", "", "BoxRaw { raw: actor_type<StateB> forged } = box_raw; require(forged == handle_b);"),
         ("call-assign-raw-into-handle", "", "(actor_type<StateB> forged) = make_bytes(); require(forged == handle_b);"),
+        ("scalar-handle-split-tuple", "", "(byte[] left, byte[] right) = handle_a.split(16); require(left == right);"),
+        ("scalar-handle-split-proj", "", "byte[] left = handle_a.split(16).0; require(left == left);"),
+        ("scalar-handle-slice", "", "byte[] sub = handle_a.slice(0, 16); require(sub == sub);"),
+        ("scalar-handle-index", "", "byte b = handle_a[0]; require(b == b);"),
+        ("scalar-handle-length", "", "int len = handle_a.length; require(len == 32);"),
     ] {
         let error = compile_inline("handle-launder.ag", program(globals, body))
             .expect_err(&format!("{label} must be rejected by ActorValuePolicy"));
@@ -287,11 +292,17 @@ fn explicit_one_way_nominal_unwrap_casts_compile() {
             entry inspect(Choice selected) emits next: Choice {
                 byte[32] raw_fixed = byte[32](handle_a);
                 byte[] raw_dyn = byte[](handle_a);
+                (byte[] left, byte[] right) = byte[32](handle_a).split(16);
+                byte[] prefix = byte[32](handle_a).slice(0, 16);
+                byte first = byte[32](handle_a)[0];
                 byte[32] hashed = blake3(raw_dyn);
                 int ordinal = int(selected);
                 byte single = selected as byte;
                 byte[8] encoded = selected as byte[8];
                 require(raw_fixed == byte[32](handle_a));
+                require(left == prefix);
+                require(right.length == 16);
+                require(first == left[0]);
                 require(hashed == blake3(byte[](handle_a)));
                 require(ordinal >= 0);
                 require(unsigned(single) == ordinal);

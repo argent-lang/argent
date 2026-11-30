@@ -1,7 +1,7 @@
 //! Checks source-level actor handle transfers before Sil erases their nominal types.
 
 use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut, walk_statement_mut};
-use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, Span, Statement, TypeBase};
+use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, Span, Statement, TypeBase, UnarySuffixKind};
 
 use crate::compiler::resolve::{Binding, ResolvedDeclaration, ResolvedModules, ResolvedName};
 use crate::compiler::syntax::node::{DeclId, EntryId, ReferenceRole, SymbolKind};
@@ -146,6 +146,19 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
         }
     }
 
+    fn reject_scalar_handle_sequence_op(&mut self, source: &Expr<'_>, op: &str, span: Span<'_>) {
+        if let Some(actual) = self.values.expression(source)
+            && matches!(actual.base, ResolvedTypeBase::ActorHandle(_))
+            && actual.dimensions.is_empty()
+        {
+            let display = self.values.display(&actual);
+            self.reject(
+                span,
+                format!("cannot use `{op}` on scalar `{display}`; unwrap to bytes explicitly with `byte[32](...)` first"),
+            );
+        }
+    }
+
     fn check_value(&mut self, expected: &SourceValueType, expression: &Expr<'_>, declaration: Option<&str>) {
         if Self::is_handle_byte_literal(expected, expression) {
             return;
@@ -270,11 +283,18 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                 }
             }
             ExprKind::Append { source, args, .. } => {
+                self.reject_scalar_handle_sequence_op(source, "append", expression.span);
                 if let Some(expected) = self.values.expression(source).and_then(|ty| ty.element()) {
                     for argument in args {
                         self.check_value(&expected, argument, None);
                     }
                 }
+            }
+            ExprKind::Split { source, .. } => self.reject_scalar_handle_sequence_op(source, "split", expression.span),
+            ExprKind::Slice { source, .. } => self.reject_scalar_handle_sequence_op(source, "slice", expression.span),
+            ExprKind::ArrayIndex { source, .. } => self.reject_scalar_handle_sequence_op(source, "index", expression.span),
+            ExprKind::UnarySuffix { source, kind: UnarySuffixKind::Length, .. } => {
+                self.reject_scalar_handle_sequence_op(source, "length", expression.span);
             }
             ExprKind::Array { type_span, values, .. } => {
                 if let Some(expected) = self.values.type_at(*type_span)
