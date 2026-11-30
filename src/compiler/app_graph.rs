@@ -34,6 +34,7 @@ enum Visit {
 struct AppGraphPlanner<'a, 'src> {
     program: &'a ResolvedModules<'src>,
     app_sources: BTreeMap<String, PathBuf>,
+    app_aliases: BTreeMap<String, String>,
     visits: BTreeMap<SourceApp, Visit>,
     stack: Vec<SourceApp>,
     order: Vec<AppBuildUnit>,
@@ -46,6 +47,7 @@ impl<'src> AppGraphPlan<'src> {
             let mut planner = AppGraphPlanner {
                 program: &program,
                 app_sources: BTreeMap::new(),
+                app_aliases: BTreeMap::new(),
                 visits: BTreeMap::new(),
                 stack: Vec::new(),
                 order: Vec::new(),
@@ -75,6 +77,15 @@ impl AppGraphPlanner<'_, '_> {
                 app.app,
                 previous.display(),
                 app.source.display()
+            )));
+        }
+        let alias = crate::compiler::naming::to_snake(&app.app);
+        if let Some(previous) = self.app_aliases.insert(alias.clone(), app.app.clone())
+            && previous != app.app
+        {
+            return Err(ArgentError::new(format!(
+                "apps `{previous}` and `{}` normalize to the same runtime bundle alias `{alias}`",
+                app.app
             )));
         }
         match self.visits.get(&app).copied() {
