@@ -17,8 +17,8 @@ use silverscript_abi::encode_entry_sig_script;
 
 use crate::{
     ActorInput, ActorPath, Artifact, ArtifactValue, BuilderError, BuilderResult, ContextInput, ContextOutput, ContractRef, EntryArgs,
-    HiddenArgContexts, InputSigScript, ObservedCovenantContext, ObservedInput, ObservedOutput, OrdinaryInput, OutputCovenant,
-    OutputOwner, OutputState, ResolvedSpawnOutputs, Side, SpawnedOutputContext, StateContext, TxBuilder, TxContext,
+    HiddenArgContexts, InputActorTypeValues, InputSigScript, ObservedCovenantContext, ObservedInput, ObservedOutput, OrdinaryInput,
+    OutputCovenant, OutputOwner, OutputState, ResolvedSpawnOutputs, Side, SpawnedOutputContext, StateContext, TxBuilder, TxContext,
     artifact_app_alias, covenant_engine_flags, execute_transaction_with_covenants,
 };
 
@@ -111,6 +111,11 @@ struct ResolveActorInput<'artifact, 'context, 'args> {
 impl<'artifact> ResolveActorInput<'artifact, '_, '_> {
     fn contract_ref(&self) -> ContractRef<'artifact> {
         ContractRef { artifact: self.artifact, name: self.contract_name, contract: self.contract }
+    }
+
+    fn actor_type_values(&self) -> InputActorTypeValues<'_> {
+        let args = self.args.as_ref().expect("actor-type resolution follows entry argument resolution");
+        InputActorTypeValues { state: &self.source.state, entry: self.sil_entry, args: &args.values }
     }
 }
 
@@ -548,10 +553,13 @@ impl<'artifact> TxBuilder<'artifact> {
                     output_index,
                 }
             } else {
+                let mut first_actor = None;
                 for &output_index in indices {
-                    self.resolve_spawn_output(input, spawn, output, output_index, &context.outputs[output_index])?;
+                    let actor = self.resolve_spawn_output(input, spawn, output, output_index, &context.outputs[output_index])?;
+                    first_actor
+                        .get_or_insert_with(|| (artifact_app_alias(&actor.contract.artifact.app), actor.contract.name.to_string()));
                 }
-                SpawnedOutputContext::Range(indices.to_vec())
+                SpawnedOutputContext::Range { indices: indices.to_vec(), first_actor }
             };
             spawned_outputs.insert((spawn.name.clone(), output.name.clone()), resolved);
         }
@@ -674,9 +682,9 @@ impl<'artifact> TxBuilder<'artifact> {
             input.hidden_args = Some(self.resolve_hidden_args_in_artifact(
                 input.contract_ref(),
                 input.artifact_entry,
-                &input.source.state,
                 &args.template_selectors,
                 HiddenArgContexts {
+                    input_values: input.actor_type_values(),
                     observed: Some(observations),
                     spawned: Some(spawned_outputs),
                     omitted_template_actors: &omitted_template_actors,
@@ -848,19 +856,7 @@ fn named_genesis_group(context: &ResolveContext<'_, '_, '_>, key: &GenesisGroupK
 /// Resolve a spawn actor expression from the input's source state or user
 /// arguments into its concrete 32-byte actor-type handle.
 fn dynamic_spawn_actor_type_handle(input: &ResolveActorInput<'_, '_, '_>, actor: &str) -> BuilderResult<Vec<u8>> {
-    let args = input.args.as_ref().expect("argument resolution precedes spawn resolution");
-    let value = if let Some(field) = actor.strip_prefix("self.") {
-        input.source.state.get(field)
-    } else {
-        input
-            .sil_entry
-            .params
-            .iter()
-            .take(args.values.len())
-            .position(|param| param.name == actor)
-            .and_then(|index| args.values.get(index))
-    };
-    let Some(ArtifactValue::Bytes(handle)) = value else {
+    let Some(ArtifactValue::Bytes(handle)) = input.actor_type_values().get(actor) else {
         return Err(BuilderError::InvalidTransition {
             actor: input.source.actor.to_string(),
             entry: input.source.entry.name.clone(),

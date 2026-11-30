@@ -916,12 +916,7 @@ fn spawn_artifact(
                 };
                 Ok(SpawnOutputArtifact {
                     name: output.name.clone(),
-                    actor: interaction
-                        .target()
-                        .artifact_references(model)?
-                        .into_iter()
-                        .next()
-                        .ok_or_else(|| ArgentError::new("spawn output has no actor reference"))?,
+                    actor: model.witness_plan_by_id(entry_id)?.spawn_output(interaction.id())?.actor.clone(),
                     state: state.as_str().to_string(),
                     group_index: output.group_index,
                     cardinality: cardinality_artifact(interaction),

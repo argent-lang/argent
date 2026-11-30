@@ -575,7 +575,7 @@ impl DeclarationBinder<'_, '_> {
                 .segments
                 .join("::")
         };
-        debug_assert_eq!(authored, name);
+        let name = authored.as_str();
         // Open observed actors and actor_type parameters are local bindings.
         if locals.contains(name) {
             let source = match self.bindings.clause_actor_references.get(&id).and_then(Option::as_ref) {

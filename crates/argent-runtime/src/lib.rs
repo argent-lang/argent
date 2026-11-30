@@ -554,6 +554,8 @@ struct ContractRef<'a> {
 enum TemplateRef<'a> {
     Sil(&'a SilContractArtifact),
     ActorType(&'a ActorTemplateArtifact),
+    /// Keep the prefix/suffix slots for an empty, explicit open range.
+    Unused,
 }
 
 impl TemplateRef<'_> {
@@ -567,6 +569,7 @@ impl TemplateRef<'_> {
                 Ok(prefix.to_vec())
             }
             Self::ActorType(template) => Ok(template.prefix.clone()),
+            Self::Unused => Ok(Vec::new()),
         }
     }
 
@@ -580,6 +583,7 @@ impl TemplateRef<'_> {
                 Ok(suffix.to_vec())
             }
             Self::ActorType(template) => Ok(template.suffix.clone()),
+            Self::Unused => Ok(Vec::new()),
         }
     }
 
@@ -587,6 +591,7 @@ impl TemplateRef<'_> {
         match self {
             Self::Sil(contract) => Ok(contract.compiled.template_hash.to_vec()),
             Self::ActorType(template) => Ok(template.hash.to_vec()),
+            Self::Unused => unreachable!("an inferred template hash must come from an observed member"),
         }
     }
 
@@ -594,6 +599,7 @@ impl TemplateRef<'_> {
         match self {
             Self::Sil(contract) => Ok(contract.compiled.state_span.offset),
             Self::ActorType(template) => Ok(template.prefix.len()),
+            Self::Unused => Ok(0),
         }
     }
 
@@ -607,6 +613,7 @@ impl TemplateRef<'_> {
                 Ok(suffix.len())
             }
             Self::ActorType(template) => Ok(template.suffix.len()),
+            Self::Unused => Ok(0),
         }
     }
 }
@@ -647,17 +654,35 @@ impl ObservedCovenantContext {
 #[derive(Clone, Debug)]
 enum SpawnedOutputContext {
     One { app: String, actor: String, output_index: usize },
-    // Fixed ranges take their template from the declared actor, even when empty.
-    Range(Vec<usize>),
+    // An open range can use its first resolved member as a template provider.
+    Range { indices: Vec<usize>, first_actor: Option<(String, String)> },
 }
 
 type ResolvedSpawnOutputs = BTreeMap<(String, String), SpawnedOutputContext>;
 
 #[derive(Clone, Copy)]
 struct HiddenArgContexts<'a> {
+    input_values: InputActorTypeValues<'a>,
     observed: Option<&'a BTreeMap<String, ObservedCovenantContext>>,
     spawned: Option<&'a ResolvedSpawnOutputs>,
     omitted_template_actors: &'a [&'a str],
+}
+
+#[derive(Clone, Copy)]
+struct InputActorTypeValues<'a> {
+    state: &'a BTreeMap<String, ArtifactValue>,
+    entry: &'a SilEntryArtifact,
+    args: &'a [ArtifactValue],
+}
+
+impl<'a> InputActorTypeValues<'a> {
+    fn get(self, actor: &str) -> Option<&'a ArtifactValue> {
+        if let Some(field) = actor.strip_prefix("self.") {
+            self.state.get(field)
+        } else {
+            self.entry.params.iter().zip(self.args).find_map(|(param, value)| (param.name == actor).then_some(value))
+        }
+    }
 }
 
 impl<'a> HiddenArgContexts<'a> {
@@ -861,7 +886,6 @@ impl<'a> TxBuilder<'a> {
         &self,
         contract_ref: ContractRef<'a>,
         artifact_entry: &'a EntryArtifact,
-        input_source_state: &BTreeMap<String, ArtifactValue>,
         template_selectors: &BTreeMap<String, String>,
         contexts: HiddenArgContexts<'_>,
     ) -> BuilderResult<Vec<ArtifactValue>> {
@@ -878,7 +902,7 @@ impl<'a> TxBuilder<'a> {
                         (HiddenParamPurposeArtifact::SpawnOutputIndex, SpawnedOutputContext::One { output_index, .. }) => {
                             ArtifactValue::Int(*output_index as i64)
                         }
-                        (HiddenParamPurposeArtifact::SpawnOutputIndices, SpawnedOutputContext::Range(indices)) => {
+                        (HiddenParamPurposeArtifact::SpawnOutputIndices, SpawnedOutputContext::Range { indices, .. }) => {
                             ArtifactValue::Array(indices.iter().map(|&index| ArtifactValue::Int(index as i64)).collect())
                         }
                         _ => {
@@ -950,7 +974,7 @@ impl<'a> TxBuilder<'a> {
                     )?)
                 }
                 HiddenParamPurposeArtifact::StateExpansionPreimage => {
-                    self.state_expansion_preimage_arg(artifact, contract_ref.name, contract, hidden, input_source_state)?
+                    self.state_expansion_preimage_arg(artifact, contract_ref.name, contract, hidden, contexts.input_values.state)?
                 }
                 HiddenParamPurposeArtifact::ObservedOutputFieldValue => self.observed_output_field_arg(hidden, contexts.observed)?,
             });
@@ -1141,6 +1165,27 @@ impl<'a> TxBuilder<'a> {
         contexts: HiddenArgContexts<'_>,
     ) -> BuilderResult<TemplateRef<'a>> {
         let contract_ref = self.hidden_template_contract_ref(primary_artifact, hidden, entry, template_selectors, contexts)?;
+        // For an open target, the transaction supplies the actor, but the
+        // entry declaration says which state view that actor must expose.
+        let open_state = match &hidden.subject {
+            HiddenParamSubjectArtifact::ObservedActor { observe, side, handle, .. } => {
+                match &self.observed_actor(entry, observe, *side, handle)?.target {
+                    ObservedTargetArtifact::DynamicActor { state } => Some(state.as_str()),
+                    ObservedTargetArtifact::StaticActor { .. } => None,
+                }
+            }
+            HiddenParamSubjectArtifact::SpawnActor { spawn, handle, .. } => entry
+                .spawns
+                .iter()
+                .find(|candidate| candidate.name == *spawn)
+                .and_then(|spawn| spawn.outputs.iter().find(|output| output.name == *handle))
+                .map(|output| output.state.as_str()),
+            _ => None,
+        };
+        let Some(contract_ref) = contract_ref else {
+            let state = open_state.expect("only an empty open range needs a template fallback");
+            return self.empty_open_template(hidden, entry, state, contexts.input_values);
+        };
         let imported_app = match &hidden.subject {
             HiddenParamSubjectArtifact::Actor { actor } => actor.split_once("::").map(|(app, _)| app),
             HiddenParamSubjectArtifact::ObservedActor { observe, side, handle, .. } => {
@@ -1167,23 +1212,6 @@ impl<'a> TxBuilder<'a> {
                 .ok_or_else(|| BuilderError::MissingActorTypeHandle { actor: contract_ref.name.to_string(), state: actor_state })?;
             return Ok(TemplateRef::ActorType(&template.actor_type_handle.template));
         }
-        // For an open target, the transaction supplies the actor, but the
-        // entry declaration says which state view that actor must expose.
-        let open_state = match &hidden.subject {
-            HiddenParamSubjectArtifact::ObservedActor { observe, side, handle, .. } => {
-                match &self.observed_actor(entry, observe, *side, handle)?.target {
-                    ObservedTargetArtifact::DynamicActor { state } => Some(state.as_str()),
-                    ObservedTargetArtifact::StaticActor { .. } => None,
-                }
-            }
-            HiddenParamSubjectArtifact::SpawnActor { spawn, handle, .. } => entry
-                .spawns
-                .iter()
-                .find(|candidate| candidate.name == *spawn)
-                .and_then(|spawn| spawn.outputs.iter().find(|output| output.name == *handle))
-                .map(|output| output.state.as_str()),
-            _ => None,
-        };
         let Some(open_state) = open_state else {
             return Ok(TemplateRef::Sil(contract_ref.contract));
         };
@@ -1194,6 +1222,44 @@ impl<'a> TxBuilder<'a> {
         Ok(TemplateRef::ActorType(template))
     }
 
+    /// An empty range may be the designated provider for another use of the
+    /// same actor type. Resolve the shared witness from the explicit handle,
+    /// not from a different transaction member at an adjacent position.
+    fn empty_open_template(
+        &self,
+        hidden: &HiddenParamArtifact,
+        entry: &EntryArtifact,
+        state: &str,
+        input_values: InputActorTypeValues<'_>,
+    ) -> BuilderResult<TemplateRef<'a>> {
+        let actor = match &hidden.subject {
+            HiddenParamSubjectArtifact::ObservedActor { actor, .. } | HiddenParamSubjectArtifact::SpawnActor { actor, .. } => actor,
+            _ => unreachable!("only observations and spawns can have an empty open range"),
+        };
+        let error =
+            |message| BuilderError::InvalidTransition { actor: entry.abi.contract.clone(), entry: entry.name.clone(), message };
+        if hidden.purpose == HiddenParamPurposeArtifact::TemplateHash {
+            return Err(error(format!("cannot infer actor type `{actor}` from an empty observed range")));
+        }
+        let Some(ArtifactValue::Bytes(hash)) = input_values.get(actor) else {
+            return Err(error(format!("open range actor expression `{actor}` does not resolve to an actor-type handle")));
+        };
+        let hash = <&[u8; 32]>::try_from(hash.as_slice())
+            .map_err(|_| error(format!("open range actor expression `{actor}` resolved to {} bytes, expected 32", hash.len())))?;
+        for artifact in self.bundle.apps.values().copied() {
+            for receipt in &artifact.argent.template_plan.templates {
+                if &receipt.actor_type_handle.template.hash == hash
+                    && let Ok(template) = self.actor_type_template_in_artifact(artifact, &receipt.actor, state)
+                {
+                    return Ok(TemplateRef::ActorType(template));
+                }
+            }
+        }
+        // No attached artifact exposes this handle. All uses of the witness are
+        // template checks; unused ABI slots can carry zero lengths or empty bytes.
+        Ok(TemplateRef::Unused)
+    }
+
     fn hidden_template_contract_ref(
         &self,
         primary_artifact: &'a Artifact,
@@ -1201,7 +1267,7 @@ impl<'a> TxBuilder<'a> {
         entry: &'a EntryArtifact,
         template_selectors: &BTreeMap<String, String>,
         contexts: HiddenArgContexts<'_>,
-    ) -> BuilderResult<ContractRef<'a>> {
+    ) -> BuilderResult<Option<ContractRef<'a>>> {
         match &hidden.subject {
             HiddenParamSubjectArtifact::Actor { actor } => self.actor_subject_contract_ref(primary_artifact, actor),
             HiddenParamSubjectArtifact::ObservedActor { observe, side, handle, actor } => {
@@ -1216,26 +1282,27 @@ impl<'a> TxBuilder<'a> {
                             .observed
                             .and_then(|contexts| contexts.get(observe))
                             .ok_or_else(|| BuilderError::MissingObservedCovenant { observe: observe.clone() })?;
-                        // Open observations remain singleton; fixed ranges use their declared actor.
                         let observed_actor = match side {
                             ObservedActorSideArtifact::Input => {
-                                context.inputs.get(handle).and_then(|items| items.first()).map(|observed| observed.actor.as_str())
+                                context.inputs.get(handle).map(|items| items.first().map(|observed| observed.actor.as_str()))
                             }
                             ObservedActorSideArtifact::Output => {
-                                context.outputs.get(handle).and_then(|items| items.first()).map(|observed| observed.actor.as_str())
+                                context.outputs.get(handle).map(|items| items.first().map(|observed| observed.actor.as_str()))
                             }
+                        };
+                        if matches!(observed_actor, Some(None)) && !declaration.cardinality.is_one() {
+                            return Ok(None);
                         }
-                        .unwrap_or(actor.as_str());
+                        let observed_actor = observed_actor.flatten().unwrap_or(actor.as_str());
                         self.contract_ref_in_app(context.require_app(observe)?, observed_actor)
                     }
                 }
             }
             HiddenParamSubjectArtifact::SpawnActor { spawn, handle, .. } => {
-                let SpawnedOutputContext::One { app, actor, .. } = contexts.spawn_output(entry, spawn, handle)? else {
-                    return Err(BuilderError::InvalidSpawnGroup(
-                        spawn.clone(),
-                        format!("template witness for output `{handle}` requires a singleton"),
-                    ));
+                let (app, actor) = match contexts.spawn_output(entry, spawn, handle)? {
+                    SpawnedOutputContext::One { app, actor, .. } => (app, actor),
+                    SpawnedOutputContext::Range { first_actor: Some((app, actor)), .. } => (app, actor),
+                    SpawnedOutputContext::Range { first_actor: None, .. } => return Ok(None),
                 };
                 self.contract_ref_in_app(app, actor)
             }
@@ -1249,6 +1316,7 @@ impl<'a> TxBuilder<'a> {
                 Err(BuilderError::UnexpectedHiddenSubject { param: hidden.name.clone(), expected: "actor or template selector" })
             }
         }
+        .map(Some)
     }
 
     fn runtime_state_plan(&self, artifact: &'a Artifact, contract_name: &str) -> Option<&'a RuntimeStatePlanArtifact> {

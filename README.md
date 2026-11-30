@@ -360,13 +360,8 @@ before they build a transaction.
 ## Current status
 
 The core language, compiler, artifact, and runtime flows are functional and
-covered by tracked end-to-end examples. Work before the first release is
-focused on:
-
-- extending ranges to open actor targets
-- refactoring code generation into a pure Argent-to-Silverscript AST
-  transformation
-- auditing and hardening the compiler, artifacts, and runtime
+covered by tracked end-to-end examples. Before the first release, the focus is
+on auditing and hardening the compiler, artifacts, and runtime.
 
 Design notes can be found in [docs/argent-design.md](docs/argent-design.md).
 ICC semantics can be found in [docs/icc-semantics.md](docs/icc-semantics.md).

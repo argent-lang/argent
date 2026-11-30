@@ -1320,8 +1320,8 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
             .find(|candidate| candidate.id() == output_id)
             .ok_or_else(|| ArgentError::new("foreign route has no bound output"))?;
         if output.cardinality().is_range() {
-            // Unsupported targets and arity mismatches receive their clause diagnostics.
-            if output.target().single_static_actor().is_none() || arity != RouteArity::Many {
+            // Arity mismatches receive their clause diagnostic.
+            if arity != RouteArity::Many {
                 return Ok(());
             }
             if !matches!(expr.kind, SilExprKind::Identifier(_)) {

@@ -134,12 +134,6 @@ impl EntryOutputPlan {
                 let key = interaction.id();
                 let open = observed_open_state_for_decl(entry_id, actor, entry, observe, output, model)?;
                 let static_target = if open.is_none() { model.resolve_static_actor_target(interaction.target()) } else { None };
-                if interaction.location().is_range() && static_target.is_none() {
-                    return Err(ArgentError::new(format!(
-                        "entry `{}::{}` observed output range `{}.outputs.{}` must use one fixed actor target",
-                        actor.name, entry.name, observe.name, output.name
-                    )));
-                }
                 let target = if let Some(target) = static_target {
                     model.output_plan_by_id(entry_model.id.actor)?.actor(&target.id())?
                 } else {
@@ -157,32 +151,21 @@ impl EntryOutputPlan {
                 } else {
                     let output_site = key.actor_target_site(entry_model.id, model.resolution)?;
                     let output_source = bindings.local_actor_targets.get(&output_site);
+                    // The same state type does not imply the same template. Reuse
+                    // only an authenticated input with the same actor binding.
                     let mut bound_input = None;
                     for candidate in group.inputs() {
+                        let reference = input_plan.observed(candidate.id())?;
+                        if !reference.guaranteed || reference.authentication != InputAuthentication::Template {
+                            continue;
+                        }
                         let input_site = candidate.id().actor_target_site(entry_model.id, model.resolution)?;
-                        let matches = match (output_source, bindings.local_actor_targets.get(&input_site)) {
-                            (Some(output), Some(input)) => output == input,
-                            (None, None) => {
-                                interaction.target().single_static_actor().is_some()
-                                    && interaction.target().single_static_actor() == candidate.target().single_static_actor()
-                            }
-                            _ => false,
-                        };
-                        if matches {
-                            bound_input = Some(candidate);
+                        if output_source.is_some() && output_source == bindings.local_actor_targets.get(&input_site) {
+                            bound_input = Some(reference.id);
                             break;
                         }
                     }
-                    if let Some(input) = bound_input {
-                        let reference = input_plan.observed(input.id())?;
-                        if reference.authentication == InputAuthentication::Template {
-                            OutputProofRequirement::BoundObserved(reference.id)
-                        } else {
-                            OutputProofRequirement::ObservedWitness
-                        }
-                    } else {
-                        OutputProofRequirement::ObservedWitness
-                    }
+                    bound_input.map_or(OutputProofRequirement::ObservedWitness, OutputProofRequirement::BoundObserved)
                 };
                 observed.insert(key, proof);
             }
