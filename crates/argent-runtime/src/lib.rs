@@ -645,17 +645,37 @@ impl ObservedCovenantContext {
 }
 
 #[derive(Clone, Debug)]
-struct SpawnedActorContext {
-    app: String,
-    actor: String,
-    output_index: usize,
+enum SpawnedOutputContext {
+    One { app: String, actor: String, output_index: usize },
+    // Fixed ranges take their template from the declared actor, even when empty.
+    Range(Vec<usize>),
 }
+
+type ResolvedSpawnOutputs = BTreeMap<(String, String), SpawnedOutputContext>;
 
 #[derive(Clone, Copy)]
 struct HiddenArgContexts<'a> {
     observed: Option<&'a BTreeMap<String, ObservedCovenantContext>>,
-    spawned: Option<&'a BTreeMap<(String, String), SpawnedActorContext>>,
+    spawned: Option<&'a ResolvedSpawnOutputs>,
     omitted_template_actors: &'a [&'a str],
+}
+
+impl<'a> HiddenArgContexts<'a> {
+    fn spawn_output(self, entry: &EntryArtifact, spawn: &str, handle: &str) -> BuilderResult<&'a SpawnedOutputContext> {
+        self.spawned.and_then(|contexts| contexts.get(&(spawn.to_string(), handle.to_string()))).ok_or_else(|| {
+            BuilderError::MissingSpawnOutput {
+                spawn: spawn.to_string(),
+                handle: handle.to_string(),
+                group_index: entry
+                    .spawns
+                    .iter()
+                    .find(|candidate| candidate.name == spawn)
+                    .and_then(|spawn| spawn.outputs.iter().find(|output| output.name == handle))
+                    .map(|output| output.group_index)
+                    .unwrap_or_default(),
+            }
+        })
+    }
 }
 
 impl<'a> ArtifactBundle<'a> {
@@ -850,26 +870,24 @@ impl<'a> TxBuilder<'a> {
         let mut args = Vec::with_capacity(artifact_entry.hidden_params.len());
         for hidden in &artifact_entry.hidden_params {
             args.push(match &hidden.purpose {
-                HiddenParamPurposeArtifact::SpawnOutputIndex => {
+                HiddenParamPurposeArtifact::SpawnOutputIndex | HiddenParamPurposeArtifact::SpawnOutputIndices => {
                     let HiddenParamSubjectArtifact::SpawnActor { spawn, handle, .. } = &hidden.subject else {
                         return Err(BuilderError::UnexpectedHiddenSubject { param: hidden.name.clone(), expected: "spawn actor" });
                     };
-                    let output_index = contexts
-                        .spawned
-                        .and_then(|contexts| contexts.get(&(spawn.clone(), handle.clone())))
-                        .ok_or_else(|| BuilderError::MissingSpawnOutput {
-                            spawn: spawn.clone(),
-                            handle: handle.clone(),
-                            group_index: artifact_entry
-                                .spawns
-                                .iter()
-                                .find(|candidate| candidate.name == *spawn)
-                                .and_then(|spawn| spawn.outputs.iter().find(|output| output.name == *handle))
-                                .map(|output| output.group_index)
-                                .unwrap_or_default(),
-                        })?
-                        .output_index;
-                    ArtifactValue::Int(output_index as i64)
+                    match (hidden.purpose, contexts.spawn_output(artifact_entry, spawn, handle)?) {
+                        (HiddenParamPurposeArtifact::SpawnOutputIndex, SpawnedOutputContext::One { output_index, .. }) => {
+                            ArtifactValue::Int(*output_index as i64)
+                        }
+                        (HiddenParamPurposeArtifact::SpawnOutputIndices, SpawnedOutputContext::Range(indices)) => {
+                            ArtifactValue::Array(indices.iter().map(|&index| ArtifactValue::Int(index as i64)).collect())
+                        }
+                        _ => {
+                            return Err(BuilderError::InvalidSpawnGroup(
+                                spawn.clone(),
+                                format!("output `{handle}` has the wrong cardinality for witness `{}`", hidden.name),
+                            ));
+                        }
+                    }
                 }
                 HiddenParamPurposeArtifact::TemplatePrefixBytes | HiddenParamPurposeArtifact::TemplateSuffixBytes
                     if hidden.usage == HiddenParamUsage::CurrentOutputsOnly
@@ -1213,21 +1231,13 @@ impl<'a> TxBuilder<'a> {
                 }
             }
             HiddenParamSubjectArtifact::SpawnActor { spawn, handle, .. } => {
-                let context =
-                    contexts.spawned.and_then(|contexts| contexts.get(&(spawn.clone(), handle.clone()))).ok_or_else(|| {
-                        BuilderError::MissingSpawnOutput {
-                            spawn: spawn.clone(),
-                            handle: handle.clone(),
-                            group_index: entry
-                                .spawns
-                                .iter()
-                                .find(|candidate| candidate.name == *spawn)
-                                .and_then(|spawn| spawn.outputs.iter().find(|output| output.name == *handle))
-                                .map(|output| output.group_index)
-                                .unwrap_or_default(),
-                        }
-                    })?;
-                self.contract_ref_in_app(&context.app, &context.actor)
+                let SpawnedOutputContext::One { app, actor, .. } = contexts.spawn_output(entry, spawn, handle)? else {
+                    return Err(BuilderError::InvalidSpawnGroup(
+                        spawn.clone(),
+                        format!("template witness for output `{handle}` requires a singleton"),
+                    ));
+                };
+                self.contract_ref_in_app(app, actor)
             }
             HiddenParamSubjectArtifact::TemplateSelector { .. } => {
                 let actor = hidden_template_actor(hidden, entry, template_selectors)?;

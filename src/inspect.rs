@@ -344,7 +344,9 @@ fn hidden_param_size(artifact: &Artifact, entry: &EntryArtifact, hidden: &Hidden
             };
             Ok(Some(pushed_payload_size(payload_len)))
         }
-        HiddenParamPurposeArtifact::SpawnOutputIndex | HiddenParamPurposeArtifact::ObservedOutputFieldValue => Ok(None),
+        HiddenParamPurposeArtifact::SpawnOutputIndex
+        | HiddenParamPurposeArtifact::SpawnOutputIndices
+        | HiddenParamPurposeArtifact::ObservedOutputFieldValue => Ok(None),
     }
 }
 
@@ -542,6 +544,7 @@ fn type_label(ty: &TypeArtifact) -> String {
 fn hidden_purpose_label(purpose: HiddenParamPurposeArtifact) -> &'static str {
     match purpose {
         HiddenParamPurposeArtifact::SpawnOutputIndex => "spawn output index",
+        HiddenParamPurposeArtifact::SpawnOutputIndices => "spawn output indices",
         HiddenParamPurposeArtifact::TemplatePrefixBytes => "template prefix bytes",
         HiddenParamPurposeArtifact::TemplateSuffixBytes => "template suffix bytes",
         HiddenParamPurposeArtifact::TemplatePrefixLen => "template prefix length",

@@ -9,7 +9,8 @@ use silverscript_lang::ast::{ContractAst, ExprKind, Statement};
 use super::contract::ContractLowerer;
 use super::names::{
     hidden_cov_id_name, hidden_input_count_name, hidden_input_idx_name, hidden_observe_cov_id_name, hidden_observed_input_idx_name,
-    hidden_observed_output_idx_name, hidden_output_count_name, hidden_output_idx_name, range_input_stem, range_output_stem,
+    hidden_observed_output_idx_name, hidden_output_count_name, hidden_output_idx_name, hidden_spawn_output_indices_name,
+    range_input_stem, range_output_stem,
 };
 
 /// Indices refer to nodes in `AnnotatedContractAst::contract`, not source offsets.
@@ -198,6 +199,20 @@ impl ContractLowerer<'_, '_> {
                                 }
                             }
                         }
+                        for group in entry_model.genesis_groups() {
+                            let Some(spawn) = group.spawn() else { continue };
+                            for output in group.outputs().iter().filter(|output| output.location().is_range()) {
+                                let stem = range_output_stem(output.id(), output.handle());
+                                if name == &hidden_output_count_name(&stem)
+                                    && let InteractionSource::SpawnOutput(decl) = output.source()
+                                {
+                                    function_comments.push(AstComment {
+                                        anchor: anchor.clone(),
+                                        text: format!(":: spawned output range {}.{}: {}", spawn.name, output.handle(), decl.actor),
+                                    });
+                                }
+                            }
+                        }
                     }
                     Statement::Require { expr, .. } => {
                         if let ExprKind::Binary { left, right, .. } = &expr.kind {
@@ -272,6 +287,22 @@ impl ContractLowerer<'_, '_> {
                                     comments.push(AstComment {
                                         anchor: anchor.clone(),
                                         text: format!(":: observed become {}.{} -> {}", observe.name, output.handle(), decl.actor),
+                                    });
+                                }
+                            }
+                        }
+                    } else if let ExprKind::ArrayIndex { source, .. } = &first.kind
+                        && let ExprKind::Identifier(indices) = &source.kind
+                    {
+                        for group in entry_model.genesis_groups() {
+                            let Some(spawn) = group.spawn() else { continue };
+                            for output in group.outputs().iter().filter(|output| output.location().is_range()) {
+                                if indices == &hidden_spawn_output_indices_name(output.id(), output.handle())
+                                    && let InteractionSource::SpawnOutput(decl) = output.source()
+                                {
+                                    comments.push(AstComment {
+                                        anchor: anchor.clone(),
+                                        text: format!(":: spawned become {}.{} -> {}", spawn.name, output.handle(), decl.actor),
                                     });
                                 }
                             }

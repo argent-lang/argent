@@ -208,18 +208,6 @@ impl EntryInputPlan {
                 });
             }
         }
-        for interaction in entry_model.genesis_groups().flat_map(|group| group.outputs()) {
-            if interaction.location().is_range() {
-                unsupported_range.get_or_insert_with(|| {
-                    format!(
-                        "entry `{}::{}` declares range `{}`, but range code generation is not implemented yet",
-                        actor.name,
-                        entry.name,
-                        interaction.handle()
-                    )
-                });
-            }
-        }
         if let Some(message) = unsupported_range {
             return Err(ArgentError::new(message));
         }

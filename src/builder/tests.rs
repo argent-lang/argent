@@ -58,6 +58,7 @@ fn fixture_ast(source: &str) -> serde_json::Value {
 
 mod genesis_proof;
 mod observed_ranges;
+mod spawn_ranges;
 mod template_omissions;
 
 static ARTIFACT_COUNTER: AtomicUsize = AtomicUsize::new(0);
@@ -2410,6 +2411,78 @@ fn context_spawns_a_static_actor_from_a_linked_app() {
     let err = builder.build(&wrong_actor).expect_err("linked static spawn requires the dependency actor");
     assert!(matches!(err, BuilderError::InvalidSpawnGroup(ref spawn, _) if spawn == "children"), "unexpected error: {err}");
     fs::remove_dir_all(out_dir).expect("temporary bundle build is removed");
+}
+
+#[test]
+fn context_spawns_a_linked_range_beside_a_dynamic_singleton() {
+    let dir = tempfile::tempdir().expect("spawn source directory");
+    // Foreign has generated route context; Archive is the context-free dynamic target.
+    fs::write(dir.path().join("foreign.ag"), include_str!("../../tests/fixtures/runtime/context_static_actor_values/foreign.ag"))
+        .expect("linked actor source");
+    let launcher = dir.path().join("launcher.ag");
+    fs::write(
+        &launcher,
+        r#"
+            import "./foreign.ag" as foreign;
+
+            state LauncherState { int marker; }
+            actor Launcher owns LauncherState {
+                entry launch(actor_type<foreign::ArchiveState> selected, foreign::ForeignState[] states)
+                spawns children by child_id {
+                    outputs {
+                        items: foreign::ForeignApp::Foreign[0..=2],
+                        tail: selected,
+                    }
+                }
+                emits none {
+                    for (i, 0, children.outputs.items.length, 2) {
+                        require(children.outputs.items[i].value == 1_000);
+                    }
+                    unrestricted(children.outputs.tail.value);
+                    foreign::ArchiveState tail_state = { amount: 37 };
+                    require children.outputs become {
+                        items <- foreign::ForeignApp::Foreign[](states),
+                        tail <- selected(tail_state),
+                    };
+                }
+            }
+            app LauncherApp { actor Launcher; }
+        "#,
+    )
+    .expect("launcher source");
+
+    let compiled = crate::build_file_app_bundle(&launcher, "LauncherApp", dir.path().join("build")).expect("linked spawn bundle");
+    let bundle = compiled.runtime_bundle().expect("linked artifacts form one runtime bundle");
+    let builder = TxBuilder::from_bundle(&bundle).unwrap();
+    let child = "foreign_app::Foreign";
+    let tail = "foreign_app::Archive";
+    let handle = builder.actor_type_handle(tail, "ArchiveState").unwrap();
+    let launcher_id = Hash::from_bytes([0x98; 32]);
+    let outpoint = TransactionOutpoint::new(TransactionId::from_bytes([0x99; 32]), 0);
+    let launcher_state = state! { marker: 0 };
+    let utxo = builder.covenant_utxo("Launcher", launcher_state.clone(), 5_000, 0, false, Some(launcher_id)).unwrap();
+
+    for amounts in [&[][..], &[11, 15][..]] {
+        let states = amounts.iter().map(|&amount| state! { amount: amount }).collect::<Vec<_>>();
+        let mut context = TxContext::new().actor_input(
+            "Launcher",
+            launcher_state.clone(),
+            EntryCall::new("launch").args(args![handle.clone(), states.clone()]),
+            outpoint,
+            utxo.clone(),
+            0,
+        );
+        for state in states {
+            context = context.actor_genesis_output(0, "spawn::children", child, state, 1_000);
+        }
+        let context = context.actor_genesis_output(0, "spawn::children", tail, state! { amount: 37 }, 1_000);
+        let transaction = builder
+            .build(&context)
+            .unwrap_or_else(|err| panic!("linked range of length {} and dynamic singleton: {err}", amounts.len()));
+        let child_id = covenant_id(outpoint, transaction.outputs.iter().enumerate().map(|(index, output)| (index as u32, output)));
+        assert_eq!(transaction.outputs.len(), amounts.len() + 1);
+        assert!(transaction.outputs.iter().all(|output| output.covenant == Some(CovenantBinding::new(0, child_id))));
+    }
 }
 
 #[test]

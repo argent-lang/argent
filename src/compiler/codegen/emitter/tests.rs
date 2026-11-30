@@ -399,109 +399,47 @@ fn observed_output_ranges_reject_scalar_and_unproven_successors() {
 }
 
 #[test]
-fn spawn_ranges_are_rejected_before_emission() {
-    let err = emit_inline_error(
-        r#"
-            const int MAX_ACCOUNTS = 2;
+fn spawn_ranges_pin_mixed_and_range_only_lowering() {
+    let (sil, artifact) = emit_fixture("spawn_ranges", "Launcher");
+    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/spawn_ranges/Launcher.sil"));
 
-            state BatchState {}
-            state AccountState {}
-
-            actor Batch owns BatchState {
-                entry launch(AccountState[] states)
-                spawns children by child_id {
-                    outputs {
-                        accounts: Account[1..=MAX_ACCOUNTS],
-                    }
-                }
-                emits none {
-                    require children.outputs become {
-                        accounts <- Account(states),
-                    };
-                }
-            }
-
-            actor Account owns AccountState {}
-            app Test { actor Batch; actor Account; }
-        "#,
-    );
-
-    assert!(err.to_string().contains("range code generation is not implemented yet"), "unexpected error: {err}");
+    let launch = &artifact.argent.actors.iter().find(|actor| actor.name == "Launcher").unwrap().entries[0];
+    let index_witnesses = launch
+        .hidden_params
+        .iter()
+        .filter_map(|param| match param.purpose {
+            HiddenParamPurposeArtifact::SpawnOutputIndex | HiddenParamPurposeArtifact::SpawnOutputIndices => Some(&param.ty),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let int_array = TypeArtifact::dynamic_array(TypeArtifact::Int);
+    assert_eq!(index_witnesses, [&int_array, &TypeArtifact::Int, &TypeArtifact::Int, &int_array, &TypeArtifact::Int]);
 }
 
 #[test]
-fn unsupported_foreign_ranges_fail_before_artifact_projection() {
-    let path = PathBuf::from("artifact-cardinality.ag");
-    let program = crate::compiler::loader::load_inline_program(
-        path.clone(),
-        r#"
-            const int MAX_ACCOUNTS = 3;
-
-            state BatchState {
-                cov_id source_id;
-            }
-
-            state AccountState {
-                int balance;
-            }
-
-            actor Batch owns BatchState {
-                entry rebalance()
-                consumes {
-                    accounts: Account[1..=MAX_ACCOUNTS],
-                }
-                observes existing by self.source_id {
-                    inputs {
-                        previous: Account[1..=MAX_ACCOUNTS],
-                    }
-                    outputs {
-                        observed: Account[1..=MAX_ACCOUNTS],
-                    }
-                }
-                spawns created by created_id {
-                    outputs {
-                        children: Account[1..=2],
-                    }
-                }
-                emits next: Account[1..=MAX_ACCOUNTS] {
-                    AccountState next_state = {
-                        balance: 1,
-                    };
-                    AccountState[] next_states;
-                    next_states = next_states.append(next_state);
-
-                    unrestricted(created.outputs.children.value);
-                    require created.outputs become {
-                        children <- Account(next_state),
-                    };
-
-                    require existing.outputs become {
-                        observed <- Account[](next_states),
-                    };
-
-                    unrestricted(next[0].value);
-                    become next <- Account[](next_states);
-                }
-            }
-
-            actor Account owns AccountState {}
-
-            app Test {
-                actor Batch;
-                actor Account;
-            }
-        "#
-        .to_string(),
-    )
-    .expect("source resolves");
-    let err = AppCompilationContext::from_resolved(
-        &program,
-        None,
-        &std::collections::BTreeMap::new(),
-        &crate::compiler::model::default_route_planner,
-    )
-    .expect_err("unsupported ranges cannot complete input plans");
-    assert!(err.to_string().contains("range code generation is not implemented yet"), "unexpected error: {err}");
+fn spawn_ranges_require_a_fixed_actor_and_a_proven_nonempty_group() {
+    let source = include_str!("../../../../tests/fixtures/emit/spawn_ranges/app.ag");
+    for (from, to, diagnostic) in [
+        ("Item[1..=3]", "Item[0..=3]", "spawn `batch` must guarantee at least one output"),
+        ("items <- Item[](initial_items)", "items <- Item(initial_items)", "must use bulk become syntax"),
+        (
+            "launch_only(ItemState[] initial_items)",
+            "launch_only(MarkerState[] initial_items)",
+            "is not a proven authored `ItemState` value",
+        ),
+        ("Item[](initial_items)", "Item[](ItemState[]{ ItemState { amount: 1 } })", "requires a named authored state array"),
+        ("batch.outputs.items[0].value", "batch.outputs.items[3].value", "index `3` is outside"),
+        ("unrestricted(batch.outputs.items[0].value);", "", "must reference output value `batch.outputs.items[i].value`"),
+    ] {
+        let err = emit_inline_error(&source.replace(from, to));
+        assert!(err.to_string().contains(diagnostic), "missing `{diagnostic}`: {err}");
+    }
+    let dynamic = source
+        .replace("launch_only(ItemState[] initial_items)", "launch_only(actor_type<ItemState> item_type, ItemState[] initial_items)")
+        .replace("Item[1..=3]", "item_type[1..=3]")
+        .replace("items <- Item[](initial_items)", "items <- item_type[](initial_items)");
+    let err = emit_inline_error(&dynamic);
+    assert!(err.to_string().contains("spawn output range `batch.items` must use one fixed actor target"), "{err}");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use crate::{
     ActorTargetArtifact, EntryArtifact, HiddenParamPurposeArtifact, HiddenParamSubjectArtifact, ObservedActorSideArtifact,
-    SpawnOutputArtifact, TemplatePlanError,
+    SpawnOutputArtifact, TemplatePlanError, TypeArtifact,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -13,9 +13,9 @@ struct SpawnIndex<'a> {
 /// Verifies the complete spawn metadata contract for one entry.
 ///
 /// On success, every declared spawn has a valid ordered output group, every
-/// output has exactly one index witness, every dynamic actor expression has one
-/// shared prefix/suffix witness pair, and every spawn-related hidden parameter
-/// refers to a matching declaration. A source actor-type witness may be
+/// output has one index or index-array witness, and every spawn-related hidden
+/// parameter refers to a matching declaration. Each dynamic actor expression
+/// has one shared prefix/suffix witness pair. A source actor-type witness may be
 /// supplied by an earlier observed output. Static selected-app or linked actors
 /// use the entry's shared actor-template witnesses instead. Generic
 /// hidden-parameter-to-recipe matching remains the caller's concern.
@@ -83,8 +83,8 @@ fn index_spawn_outputs<'a>(entry_id: &str, entry: &'a EntryArtifact) -> Result<S
 /// Requires exactly one output-index hidden parameter for each spawned output.
 ///
 /// The parameter subject must identify the declaration by spawn name, output
-/// handle, and actor expression. This gives the runtime one unambiguous global
-/// transaction index to resolve for every member of the genesis output group.
+/// handle, and actor expression. A singleton uses an `int`; a range uses an
+/// `int[]` in transaction order.
 fn verify_spawn_output_index_params(entry_id: &str, entry: &EntryArtifact, index: &SpawnIndex<'_>) -> Result<(), TemplatePlanError> {
     for ((spawn, handle), output) in &index.outputs {
         let subject = HiddenParamSubjectArtifact::SpawnActor {
@@ -92,22 +92,37 @@ fn verify_spawn_output_index_params(entry_id: &str, entry: &EntryArtifact, index
             handle: (*handle).to_string(),
             actor: output.actor.clone(),
         };
-        let count = entry
+        let params = entry
             .hidden_params
             .iter()
-            .filter(|param| param.subject == subject && param.purpose == HiddenParamPurposeArtifact::SpawnOutputIndex)
-            .count();
-        if count != 1 {
+            .filter(|param| param.subject == subject && is_spawn_index_purpose(param.purpose))
+            .collect::<Vec<_>>();
+        let (purpose, ty) = if output.cardinality.is_one() {
+            (HiddenParamPurposeArtifact::SpawnOutputIndex, TypeArtifact::Int)
+        } else {
+            (HiddenParamPurposeArtifact::SpawnOutputIndices, TypeArtifact::DynamicArray { item: Box::new(TypeArtifact::Int) })
+        };
+        let [param] = params.as_slice() else {
+            return Err(invalid_spawn_metadata(
+                entry_id,
+                format!("spawn `{spawn}.{handle}` has {} index witnesses, expected one {purpose:?}", params.len()),
+            ));
+        };
+        if param.purpose != purpose || param.ty != ty {
             return Err(invalid_spawn_metadata(
                 entry_id,
                 format!(
-                    "spawn `{spawn}.{handle}` has {count} hidden params for {:?}, expected one",
-                    HiddenParamPurposeArtifact::SpawnOutputIndex
+                    "spawn `{spawn}.{handle}` index witness has purpose {:?} and type {:?}, expected {purpose:?} and {ty:?}",
+                    param.purpose, param.ty
                 ),
             ));
         }
     }
     Ok(())
+}
+
+fn is_spawn_index_purpose(purpose: HiddenParamPurposeArtifact) -> bool {
+    matches!(purpose, HiddenParamPurposeArtifact::SpawnOutputIndex | HiddenParamPurposeArtifact::SpawnOutputIndices)
 }
 
 /// Requires one valid template witness path per actor expression.
@@ -245,7 +260,7 @@ fn valid_observed_template_provider(entry: &EntryArtifact, subject: &HiddenParam
 /// Rejects orphaned or semantically invalid spawn hidden parameters.
 ///
 /// A spawn subject must resolve to a declared output with the same actor
-/// expression and may only provide its output index or shared template bytes.
+/// expression and may only provide its output indices or shared template bytes.
 /// Conversely, an output-index purpose is valid only with a spawn subject.
 fn verify_spawn_param_subjects(entry_id: &str, entry: &EntryArtifact, index: &SpawnIndex<'_>) -> Result<(), TemplatePlanError> {
     for param in &entry.hidden_params {
@@ -260,6 +275,7 @@ fn verify_spawn_param_subjects(entry_id: &str, entry: &EntryArtifact, index: &Sp
                 || !matches!(
                     param.purpose,
                     HiddenParamPurposeArtifact::SpawnOutputIndex
+                        | HiddenParamPurposeArtifact::SpawnOutputIndices
                         | HiddenParamPurposeArtifact::TemplatePrefixBytes
                         | HiddenParamPurposeArtifact::TemplateSuffixBytes
                 )
@@ -269,7 +285,7 @@ fn verify_spawn_param_subjects(entry_id: &str, entry: &EntryArtifact, index: &Sp
                     format!("hidden param `{}` does not match spawn output `{spawn}.{handle}`", param.name),
                 ));
             }
-        } else if param.purpose == HiddenParamPurposeArtifact::SpawnOutputIndex {
+        } else if is_spawn_index_purpose(param.purpose) {
             return Err(invalid_spawn_metadata(
                 entry_id,
                 format!("spawn output index param `{}` has a non-spawn subject", param.name),
@@ -282,4 +298,88 @@ fn verify_spawn_param_subjects(entry_id: &str, entry: &EntryArtifact, index: &Sp
 /// Constructs a spawn-scoped template-plan error for the current entry.
 fn invalid_spawn_metadata(entry_id: &str, message: String) -> TemplatePlanError {
     TemplatePlanError::InvalidSpawnMetadata { entry: entry_id.to_string(), message }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CardinalityArtifact, EmitArtifact, EntryAbiRefArtifact, EntryKindArtifact, HiddenParamArtifact, SpawnArtifact};
+
+    #[test]
+    fn spawn_index_witnesses_must_match_each_outputs_cardinality() {
+        use HiddenParamPurposeArtifact::{SpawnOutputIndex, SpawnOutputIndices};
+
+        let mut entry = EntryArtifact {
+            name: "launch".to_string(),
+            kind: EntryKindArtifact::Leader,
+            abi: EntryAbiRefArtifact { contract: "Counter".to_string(), entry: "launch".to_string() },
+            route_plan: Default::default(),
+            hidden_params: Vec::new(),
+            template_selectors: Vec::new(),
+            observes: Vec::new(),
+            spawns: vec![SpawnArtifact { name: "children".to_string(), covenant: "child_id".to_string(), outputs: Vec::new() }],
+            witnesses: Vec::new(),
+            consumes: Vec::new(),
+            emits: EmitArtifact::None,
+            routes: Vec::new(),
+        };
+        let int_array = TypeArtifact::DynamicArray { item: Box::new(TypeArtifact::Int) };
+        for (name, cardinality, purpose, ty) in [
+            ("first", CardinalityArtifact::One, SpawnOutputIndex, TypeArtifact::Int),
+            ("rest", CardinalityArtifact::Range { minimum: 0, maximum: 2 }, SpawnOutputIndices, int_array.clone()),
+        ] {
+            let spawn = &mut entry.spawns[0];
+            spawn.outputs.push(SpawnOutputArtifact {
+                name: name.to_string(),
+                actor: "Counter".to_string(),
+                state: "CounterState".to_string(),
+                group_index: spawn.outputs.len(),
+                cardinality,
+                target: None,
+            });
+            entry.hidden_params.push(HiddenParamArtifact {
+                recipe_id: name.to_string(),
+                name: name.to_string(),
+                ty,
+                subject: HiddenParamSubjectArtifact::SpawnActor {
+                    spawn: spawn.name.clone(),
+                    handle: name.to_string(),
+                    actor: "Counter".to_string(),
+                },
+                purpose,
+                usage: Default::default(),
+                route_proof_id: None,
+            });
+        }
+
+        let check = |entry: &EntryArtifact| verify_entry_spawns("Counter::launch", entry);
+        check(&entry).expect("scalar and ranged indices may coexist for distinct handles");
+        for (index, purpose, ty) in [
+            (0, SpawnOutputIndices, int_array),
+            (0, SpawnOutputIndex, TypeArtifact::Bytes),
+            (1, SpawnOutputIndex, TypeArtifact::Int),
+            (1, SpawnOutputIndices, TypeArtifact::DynamicArray { item: Box::new(TypeArtifact::Bool) }),
+        ] {
+            let mut malformed = entry.clone();
+            malformed.hidden_params[index].purpose = purpose;
+            malformed.hidden_params[index].ty = ty;
+            assert!(matches!(check(&malformed), Err(TemplatePlanError::InvalidSpawnMetadata { .. })));
+        }
+
+        let mut malformed = entry.clone();
+        malformed.hidden_params.pop();
+        assert!(matches!(check(&malformed), Err(TemplatePlanError::InvalidSpawnMetadata { .. })));
+
+        let mut orphan = entry.hidden_params[1].clone();
+        orphan.subject = HiddenParamSubjectArtifact::Actor { actor: "Counter".to_string() };
+        let mut malformed = entry.clone();
+        malformed.hidden_params.push(orphan);
+        assert!(matches!(check(&malformed), Err(TemplatePlanError::InvalidSpawnMetadata { .. })));
+
+        let mut wrong = entry.hidden_params[1].clone();
+        wrong.purpose = SpawnOutputIndex;
+        wrong.ty = TypeArtifact::Int;
+        entry.hidden_params.push(wrong);
+        assert!(matches!(check(&entry), Err(TemplatePlanError::InvalidSpawnMetadata { .. })));
+    }
 }

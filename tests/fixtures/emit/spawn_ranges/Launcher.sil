@@ -1,0 +1,118 @@
+pragma silverscript ^0.1.0;
+
+contract Launcher(byte[32] gen__init_item_template, byte[32] gen__init_marker_template, byte[32] init_latest_batch) {
+    struct LauncherState {
+        byte[32] latest_batch;
+    }
+
+    struct ItemState {
+        int amount;
+    }
+
+    struct MarkerState {
+        int tag;
+    }
+
+    byte[32] gen__item_template = gen__init_item_template;
+
+    byte[32] gen__marker_template = gen__init_marker_template;
+
+    byte[32] latest_batch = init_latest_batch;
+
+    function gen__checked_range_index(int gen__range_index, int gen__range_count): int {
+        require(gen__range_index >= 0);
+        require(gen__range_index < gen__range_count);
+        return(gen__range_index);
+    }
+
+    entry launch(ItemState[] leading_items, ItemState[] mixed_items, byte[] gen__item_prefix, byte[] gen__item_suffix, byte[] gen__marker_prefix, byte[] gen__marker_suffix, int[] gen__0_spawned_output_0_items_output_indices, int gen__leading_tail_output_idx, int gen__mixed_head_output_idx, int[] gen__1_spawned_output_1_items_output_indices, int gen__mixed_tail_output_idx) {
+        require(OpAuthOutputCount(this.activeInputIndex) == 1);
+        int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
+        int gen__0_spawned_output_0_items_output_count = gen__0_spawned_output_0_items_output_indices.length;
+        require(gen__0_spawned_output_0_items_output_count >= 0);
+        require(gen__0_spawned_output_0_items_output_count <= 2);
+        byte[] gen__leading_genesis_preimage = OpOutpointTxId(this.activeInputIndex) + OpOutpointIndex(this.activeInputIndex) as byte[8].slice(0, 4) + (1 + gen__0_spawned_output_0_items_output_count) as byte[8];
+        int gen__leading_genesis_previous_index = -1;
+        for (gen__0_spawned_output_0_items_output_position, 0, gen__0_spawned_output_0_items_output_count, 2) {
+            int gen__0_spawned_output_0_items_output_idx = gen__0_spawned_output_0_items_output_indices[gen__0_spawned_output_0_items_output_position];
+            require(gen__leading_genesis_previous_index < gen__0_spawned_output_0_items_output_idx);
+            gen__leading_genesis_preimage = gen__leading_genesis_preimage + gen__0_spawned_output_0_items_output_idx as byte[8].slice(0, 4) + tx.outputs[gen__0_spawned_output_0_items_output_idx].value as byte[8] + byte[2](0x0000) + 35 as byte[8] + OpTxOutputSpkSubstr(gen__0_spawned_output_0_items_output_idx, 2, 37);
+            gen__leading_genesis_previous_index = gen__0_spawned_output_0_items_output_idx;
+        }
+        require(gen__leading_genesis_previous_index < gen__leading_tail_output_idx);
+        gen__leading_genesis_preimage = gen__leading_genesis_preimage + gen__leading_tail_output_idx as byte[8].slice(0, 4) + tx.outputs[gen__leading_tail_output_idx].value as byte[8] + byte[2](0x0000) + 35 as byte[8] + OpTxOutputSpkSubstr(gen__leading_tail_output_idx, 2, 37);
+        gen__leading_genesis_previous_index = gen__leading_tail_output_idx;
+        int gen__leading_genesis_first_index = gen__0_spawned_output_0_items_output_count > 0 ? gen__0_spawned_output_0_items_output_indices[0] : gen__leading_tail_output_idx;
+        byte[32] leading_id = blake2bWithKey(gen__leading_genesis_preimage, byte[]("CovenantID"));
+        require(OpOutputCovenantId(gen__leading_genesis_first_index) == leading_id);
+        int gen__1_spawned_output_1_items_output_count = gen__1_spawned_output_1_items_output_indices.length;
+        require(gen__1_spawned_output_1_items_output_count >= 0);
+        require(gen__1_spawned_output_1_items_output_count <= 3);
+        byte[] gen__mixed_genesis_preimage = OpOutpointTxId(this.activeInputIndex) + OpOutpointIndex(this.activeInputIndex) as byte[8].slice(0, 4) + (2 + gen__1_spawned_output_1_items_output_count) as byte[8];
+        int gen__mixed_genesis_previous_index = -1;
+        require(gen__mixed_genesis_previous_index < gen__mixed_head_output_idx);
+        gen__mixed_genesis_preimage = gen__mixed_genesis_preimage + gen__mixed_head_output_idx as byte[8].slice(0, 4) + tx.outputs[gen__mixed_head_output_idx].value as byte[8] + byte[2](0x0000) + 35 as byte[8] + OpTxOutputSpkSubstr(gen__mixed_head_output_idx, 2, 37);
+        gen__mixed_genesis_previous_index = gen__mixed_head_output_idx;
+        for (gen__1_spawned_output_1_items_output_position, 0, gen__1_spawned_output_1_items_output_count, 3) {
+            int gen__1_spawned_output_1_items_output_idx = gen__1_spawned_output_1_items_output_indices[gen__1_spawned_output_1_items_output_position];
+            require(gen__mixed_genesis_previous_index < gen__1_spawned_output_1_items_output_idx);
+            gen__mixed_genesis_preimage = gen__mixed_genesis_preimage + gen__1_spawned_output_1_items_output_idx as byte[8].slice(0, 4) + tx.outputs[gen__1_spawned_output_1_items_output_idx].value as byte[8] + byte[2](0x0000) + 35 as byte[8] + OpTxOutputSpkSubstr(gen__1_spawned_output_1_items_output_idx, 2, 37);
+            gen__mixed_genesis_previous_index = gen__1_spawned_output_1_items_output_idx;
+        }
+        require(gen__mixed_genesis_previous_index < gen__mixed_tail_output_idx);
+        gen__mixed_genesis_preimage = gen__mixed_genesis_preimage + gen__mixed_tail_output_idx as byte[8].slice(0, 4) + tx.outputs[gen__mixed_tail_output_idx].value as byte[8] + byte[2](0x0000) + 35 as byte[8] + OpTxOutputSpkSubstr(gen__mixed_tail_output_idx, 2, 37);
+        gen__mixed_genesis_previous_index = gen__mixed_tail_output_idx;
+        int gen__mixed_genesis_first_index = gen__mixed_head_output_idx;
+        byte[32] mixed_id = blake2bWithKey(gen__mixed_genesis_preimage, byte[]("CovenantID"));
+        require(gen__leading_genesis_first_index < gen__mixed_genesis_first_index);
+        require(OpOutputCovenantId(gen__mixed_genesis_first_index) == mixed_id);
+        require(leading_items.length == gen__0_spawned_output_0_items_output_count);
+        for (gen__0_spawned_output_0_items_output_position, 0, gen__0_spawned_output_0_items_output_count, 2) {
+            ItemState gen__0_route_source_items = leading_items[gen__0_spawned_output_0_items_output_position];
+            validateOutputStateWithTemplate(gen__0_spawned_output_0_items_output_indices[gen__0_spawned_output_0_items_output_position], gen__0_route_source_items, gen__item_prefix, gen__item_suffix, gen__item_template);
+        }
+        MarkerState gen__1_route_source_tail = MarkerState {tag: 11};
+        validateOutputStateWithTemplate(gen__leading_tail_output_idx, gen__1_route_source_tail, gen__marker_prefix, gen__marker_suffix, gen__marker_template);
+        require(tx.outputs[gen__mixed_head_output_idx].value == 500);
+        for (i, 0, gen__1_spawned_output_1_items_output_count, 3) {
+            require(tx.outputs[gen__1_spawned_output_1_items_output_indices[gen__checked_range_index(i, gen__1_spawned_output_1_items_output_count)]].value == 1000 + i);
+        }
+        require(tx.outputs[gen__mixed_tail_output_idx].value == 600);
+        MarkerState gen__2_route_source_head = MarkerState {tag: 21};
+        validateOutputStateWithTemplate(gen__mixed_head_output_idx, gen__2_route_source_head, gen__marker_prefix, gen__marker_suffix, gen__marker_template);
+        require(mixed_items.length == gen__1_spawned_output_1_items_output_count);
+        for (gen__1_spawned_output_1_items_output_position, 0, gen__1_spawned_output_1_items_output_count, 3) {
+            ItemState gen__3_route_source_items = mixed_items[gen__1_spawned_output_1_items_output_position];
+            validateOutputStateWithTemplate(gen__1_spawned_output_1_items_output_indices[gen__1_spawned_output_1_items_output_position], gen__3_route_source_items, gen__item_prefix, gen__item_suffix, gen__item_template);
+        }
+        MarkerState gen__4_route_source_tail = MarkerState {tag: 22};
+        validateOutputStateWithTemplate(gen__mixed_tail_output_idx, gen__4_route_source_tail, gen__marker_prefix, gen__marker_suffix, gen__marker_template);
+        require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
+        LauncherState gen__5_route_source_next = LauncherState {latest_batch: leading_id};
+        State gen__5_route_physical_next = State {gen__item_template: gen__item_template, gen__marker_template: gen__marker_template, latest_batch: gen__5_route_source_next.latest_batch};
+        validateOutputState(gen__next_output_idx, gen__5_route_physical_next);
+    }
+
+    entry launch_only(ItemState[] initial_items, byte[] gen__item_prefix, byte[] gen__item_suffix, int[] gen__0_spawned_output_0_items_output_indices) {
+        require(OpAuthOutputCount(this.activeInputIndex) == 0);
+        int gen__0_spawned_output_0_items_output_count = gen__0_spawned_output_0_items_output_indices.length;
+        require(gen__0_spawned_output_0_items_output_count >= 1);
+        require(gen__0_spawned_output_0_items_output_count <= 3);
+        byte[] gen__batch_genesis_preimage = OpOutpointTxId(this.activeInputIndex) + OpOutpointIndex(this.activeInputIndex) as byte[8].slice(0, 4) + gen__0_spawned_output_0_items_output_count as byte[8];
+        int gen__batch_genesis_previous_index = -1;
+        for (gen__0_spawned_output_0_items_output_position, 0, gen__0_spawned_output_0_items_output_count, 3) {
+            int gen__0_spawned_output_0_items_output_idx = gen__0_spawned_output_0_items_output_indices[gen__0_spawned_output_0_items_output_position];
+            require(gen__batch_genesis_previous_index < gen__0_spawned_output_0_items_output_idx);
+            gen__batch_genesis_preimage = gen__batch_genesis_preimage + gen__0_spawned_output_0_items_output_idx as byte[8].slice(0, 4) + tx.outputs[gen__0_spawned_output_0_items_output_idx].value as byte[8] + byte[2](0x0000) + 35 as byte[8] + OpTxOutputSpkSubstr(gen__0_spawned_output_0_items_output_idx, 2, 37);
+            gen__batch_genesis_previous_index = gen__0_spawned_output_0_items_output_idx;
+        }
+        int gen__batch_genesis_first_index = gen__0_spawned_output_0_items_output_indices[0];
+        byte[32] batch_id = blake2bWithKey(gen__batch_genesis_preimage, byte[]("CovenantID"));
+        require(OpOutputCovenantId(gen__batch_genesis_first_index) == batch_id);
+        require(initial_items.length == gen__0_spawned_output_0_items_output_count);
+        for (gen__0_spawned_output_0_items_output_position, 0, gen__0_spawned_output_0_items_output_count, 3) {
+            ItemState gen__0_route_source_items = initial_items[gen__0_spawned_output_0_items_output_position];
+            validateOutputStateWithTemplate(gen__0_spawned_output_0_items_output_indices[gen__0_spawned_output_0_items_output_position], gen__0_route_source_items, gen__item_prefix, gen__item_suffix, gen__item_template);
+        }
+    }
+}
