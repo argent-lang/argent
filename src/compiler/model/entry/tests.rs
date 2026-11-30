@@ -565,7 +565,7 @@ fn selector_initializer_uses_bound_enum_value_of_an_earlier_local() {
             .map(|_| ())
         })
         .expect_err("an integer local has no actor enum identity");
-    assert!(error.to_string().contains("without an actor enum initializer"), "{error}");
+    assert!(error.to_string().contains("declares actor enum value `copied` as Move, but its initializer has int"), "{error}");
 }
 
 #[test]

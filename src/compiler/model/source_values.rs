@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, Span};
+use silverscript_lang::ast::{
+    ArrayDim, BinaryOp, Expr, ExprKind, IndexedIntrospectionKind, IntrospectionKind, Span, UnaryOp, UnarySuffixKind,
+};
 
 use crate::compiler::resolve::{ActorSourceBinding, Binding, LocalId, ResolvedDeclaration, ResolvedModules, ResolvedName};
 use crate::compiler::syntax::node::{ChildEdge, DeclId, NodeId, RootSlot, SourceNodeCursor, SymbolKind};
@@ -315,16 +317,134 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
         TypeTable::resolve_type(self.program, state, &declaration.fields[index].ty).ok().as_ref().map(SourceValueType::declared)
     }
 
+    fn builtin(name: &str) -> SourceValueType {
+        SourceValueType { base: ResolvedTypeBase::Builtin(name.to_string()), dimensions: Vec::new(), literal_base: None }
+    }
+
+    fn builtin_bytes(dimension: ArrayDim) -> SourceValueType {
+        SourceValueType { base: ResolvedTypeBase::Builtin("byte".to_string()), dimensions: vec![dimension], literal_base: None }
+    }
+
+    fn parse_builtin_type_name(name: &str) -> Option<SourceValueType> {
+        match name {
+            "int" | "bool" | "byte" | "string" | "temporal" | "pubkey" | "sig" | "datasig" | "cov_id" => Some(Self::builtin(name)),
+            "byte[]" => Some(Self::builtin_bytes(ArrayDim::Dynamic)),
+            _ => {
+                let rest = name.strip_prefix("byte[")?.strip_suffix(']')?;
+                let len = rest.parse::<usize>().ok()?;
+                Some(Self::builtin_bytes(ArrayDim::Fixed(len)))
+            }
+        }
+    }
+
+    pub(super) fn cast_target(&self, name: &str, name_span: Span<'_>) -> Option<SourceValueType> {
+        if let Some(target_name) = name.strip_prefix("__as_cast_") {
+            return self.type_at(name_span).or_else(|| Self::parse_builtin_type_name(target_name));
+        }
+        if self.callable(name_span).is_some() {
+            return None;
+        }
+        Self::parse_builtin_type_name(name)
+    }
+
+    pub(super) fn call_result(&self, name: &str, name_span: Span<'_>, args: &[Expr<'_>]) -> Option<SourceValueType> {
+        if name == word::STATE && matches!(self.binding(name_span), Some(Binding::Builtin)) {
+            let [reference] = args else { return None };
+            return self.expression(reference);
+        }
+        if let Some(signature) = self.callable(name_span) {
+            return signature.result.as_ref().map(SourceValueType::declared);
+        }
+        if let Some(target) = self.cast_target(name, name_span) {
+            return Some(target);
+        }
+        match name {
+            "blake2b" | "blake2bWithKey" | "blake3" | "blake3WithKey" | "sha256" | "OpSha256" | "templateHash" | "digest"
+            | "OpInputCovenantId" | "OpOutputCovenantId" | "OpOutpointTxId" => Some(Self::builtin_bytes(ArrayDim::Fixed(32))),
+            "OpTxInputSpkSubstr"
+            | "OpTxOutputSpkSubstr"
+            | "OpTxPayloadSubstr"
+            | "OpTxInputScriptSigSubstr"
+            | "OpTxSubnetId"
+            | "OpNum2Bin" => Some(Self::builtin_bytes(ArrayDim::Dynamic)),
+            "OpBin2Num"
+            | "signed"
+            | "unsigned"
+            | "OpCovInputCount"
+            | "OpCovInputIdx"
+            | "OpAuthOutputCount"
+            | "OpAuthOutputIdx"
+            | "OpCovOutputCount"
+            | "OpCovOutputIdx"
+            | "OpOutpointIndex"
+            | "OpTxGas"
+            | "OpTxInputScriptSigLen"
+            | "OpTxInputSeq"
+            | "OpTxInputSpkLen"
+            | "OpTxOutputSpkLen"
+            | "OpTxPayloadLen" => Some(Self::builtin("int")),
+            "checkSig" | "checkDataSig" | "checkMultiSig" | "co_spent" | "OpTxInputIsCoinbase" => Some(Self::builtin("bool")),
+            _ => None,
+        }
+    }
+
     pub(super) fn expression(&self, expr: &Expr<'_>) -> Option<SourceValueType> {
         match &expr.kind {
             ExprKind::Identifier(name) => self.named_value(expr.span, name),
-            ExprKind::Call { name, name_span, args, .. } => {
-                if name == word::STATE && matches!(self.binding(*name_span), Some(Binding::Builtin)) {
-                    let [reference] = args.as_slice() else { return None };
-                    return self.expression(reference);
+            ExprKind::Int(_) | ExprKind::NumberWithUnit { .. } => Some(Self::builtin("int")),
+            ExprKind::Bool(_) => Some(Self::builtin("bool")),
+            ExprKind::Byte(_) => Some(Self::builtin("byte")),
+            ExprKind::String(_) => Some(Self::builtin("string")),
+            ExprKind::Temporal(_) | ExprKind::DateLiteral(_) => Some(Self::builtin("temporal")),
+            ExprKind::Unary { op, .. } => Some(match op {
+                UnaryOp::Not => Self::builtin("bool"),
+                UnaryOp::Neg => Self::builtin("int"),
+            }),
+            ExprKind::Binary { op, left, .. } => Some(match op {
+                BinaryOp::Eq
+                | BinaryOp::Ne
+                | BinaryOp::Lt
+                | BinaryOp::Le
+                | BinaryOp::Gt
+                | BinaryOp::Ge
+                | BinaryOp::And
+                | BinaryOp::Or => Self::builtin("bool"),
+                BinaryOp::Add => {
+                    if let Some(left_ty) = self.expression(left)
+                        && matches!(&left_ty.base, ResolvedTypeBase::Builtin(name) if name == "byte" || name.starts_with("byte["))
+                    {
+                        Self::builtin_bytes(ArrayDim::Dynamic)
+                    } else {
+                        Self::builtin("int")
+                    }
                 }
-                self.callable(*name_span)?.result.as_ref().map(SourceValueType::declared)
+                _ => Self::builtin("int"),
+            }),
+            ExprKind::Ternary { then_expr, else_expr, .. } => {
+                let then_ty = self.expression(then_expr)?;
+                let else_ty = self.expression(else_expr)?;
+                (then_ty.base == else_ty.base && !then_ty.has_proven_shape_mismatch(&else_ty)).then_some(then_ty)
             }
+            ExprKind::UnarySuffix { kind: UnarySuffixKind::Length, .. } => Some(Self::builtin("int")),
+            ExprKind::Introspection(kind) => Some(match kind {
+                IntrospectionKind::ActiveScriptPubKey => Self::builtin_bytes(ArrayDim::Dynamic),
+                IntrospectionKind::ActiveInputIndex
+                | IntrospectionKind::ThisBytecodeSize
+                | IntrospectionKind::ThisBytecodeSizeDataPrefix
+                | IntrospectionKind::TxVersion
+                | IntrospectionKind::TxInputsLength
+                | IntrospectionKind::TxOutputsLength => Self::builtin("int"),
+            }),
+            ExprKind::IndexedIntrospection { kind, .. } => Some(match kind {
+                IndexedIntrospectionKind::InputScriptPubKey
+                | IndexedIntrospectionKind::OutputScriptPubKey
+                | IndexedIntrospectionKind::InputSigScript => Self::builtin_bytes(ArrayDim::Dynamic),
+                IndexedIntrospectionKind::InputOutpointTxId => Self::builtin_bytes(ArrayDim::Fixed(32)),
+                IndexedIntrospectionKind::InputValue
+                | IndexedIntrospectionKind::OutputValue
+                | IndexedIntrospectionKind::InputOutpointIndex => Self::builtin("int"),
+            }),
+            ExprKind::Call { name, name_span, args, .. } => self.call_result(name, *name_span, args),
             ExprKind::ArrayIndex { source, .. } => self.expression(source)?.element(),
             ExprKind::FieldAccess { source, field, .. } => {
                 if let ExprKind::FieldAccess { source: group, field: inputs, .. } = &source.kind
@@ -337,13 +457,28 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                 if matches!(self.binding(source.span), Some(Binding::RuntimeRoot))
                     && matches!(&source.kind, ExprKind::Identifier(name) if name == "self")
                 {
-                    let state = self.actor_state?;
-                    return self.field(
-                        &SourceValueType { base: ResolvedTypeBase::State(state), dimensions: Vec::new(), literal_base: None },
-                        field,
-                    );
+                    if let Some(state) = self.actor_state
+                        && let Some(field_ty) = self.field(
+                            &SourceValueType { base: ResolvedTypeBase::State(state), dimensions: Vec::new(), literal_base: None },
+                            field,
+                        )
+                    {
+                        return Some(field_ty);
+                    }
+                    return match field.as_str() {
+                        word::COVENANT_ID => Some(Self::builtin(word::COVENANT_ID)),
+                        word::VALUE => Some(Self::builtin("int")),
+                        _ => None,
+                    };
                 }
-                self.field(&self.expression(source)?, field)
+                let source_ty = self.expression(source)?;
+                if let Some(field_ty) = self.field(&source_ty, field) {
+                    return Some(field_ty);
+                }
+                if matches!(source_ty.base, ResolvedTypeBase::State(_)) && source_ty.dimensions.is_empty() && field == word::VALUE {
+                    return Some(Self::builtin("int"));
+                }
+                None
             }
             ExprKind::StructLiteral { name_span, .. } | ExprKind::New { name_span, .. } => self.type_at(*name_span),
             ExprKind::Array { type_span, .. } => self.type_at(*type_span),
@@ -364,7 +499,6 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                 *ty.dimensions.last_mut()? = ArrayDim::Inferred;
                 Some(ty)
             }
-            _ => None,
         }
     }
 

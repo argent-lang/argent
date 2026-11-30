@@ -155,3 +155,114 @@ fn qualified_enum_diagnostics_use_a_source_namespace_path() {
         crate::build_file(temp.path().join("root.ag"), temp.path().join("out")).expect_err("qualified bare actors are not handles");
     assert!(error.to_string().contains("in-app actor `B` can only be referenced as a value through an actor enum group"), "{error}");
 }
+
+#[test]
+fn actor_handles_cannot_be_laundered_through_raw_bytes_or_casts() {
+    let program = |globals: &str, body: &str| {
+        format!(
+            r#"
+            state StateA {{ int a; }}
+            state StateB {{ int b; byte[32] extra; }}
+            state BoxA {{ actor_type<StateA> handle; }}
+            state BoxRaw {{ byte[32] raw; }}
+            state HolderState {{ actor_type<StateA> handle_a; actor_type<StateB> handle_b; byte[32] raw_field; }}
+            fn take_bytes(byte[32] raw) {{ require(raw == raw); }}
+            fn take_handle_b(actor_type<StateB> handle) {{ require(handle == handle); }}
+            fn make_bytes() -> byte[32] {{ return byte[32](0x0000000000000000000000000000000000000000000000000000000000000000); }}
+            {globals}
+            actor Holder owns HolderState {{
+                entry check(bool flag, byte[32] raw_param, BoxA box_a, BoxRaw box_raw) emits none {{ {body} }}
+            }}
+            app Test {{ actor Holder; }}
+            "#
+        )
+    };
+    for (label, globals, body) in [
+        ("handle-to-byte32-local", "", "byte[32] raw = handle_a; require(raw == raw);"),
+        ("byte32-to-handle-local", "", "actor_type<StateB> forged = raw_param; require(forged == handle_b);"),
+        ("handle-to-byte32-assign", "", "byte[32] raw = raw_param; raw = handle_a; require(raw == raw);"),
+        ("byte32-to-handle-assign", "", "actor_type<StateB> forged = handle_b; forged = raw_param; require(forged == handle_b);"),
+        ("handle-to-byte32-arg", "", "take_bytes(handle_a);"),
+        ("byte32-to-handle-arg", "", "take_handle_b(raw_param);"),
+        ("handle-to-byte32-return", "fn leak(actor_type<StateA> h) -> byte[32] { return h; }", ""),
+        ("byte32-to-handle-return", "fn forge(byte[32] r) -> actor_type<StateB> { return r; }", ""),
+        ("handle-as-cast-to-byte32", "", "byte[32] raw = handle_a as byte[32]; require(raw == raw);"),
+        ("handle-ctor-cast-to-byte32", "", "byte[32] raw = byte[32](handle_a); require(raw == raw);"),
+        ("byte32-ctor-to-handle", "", "actor_type<StateB> forged = byte[32](raw_param); require(forged == handle_b);"),
+        ("blake2b-to-handle", "", "actor_type<StateB> forged = blake2b(raw_param); require(forged == handle_b);"),
+        ("cov-id-to-handle", "", "actor_type<StateB> forged = self.cov_id; require(forged == handle_b);"),
+        ("ternary-wrong-handle", "", "actor_type<StateB> forged = flag ? handle_b : handle_a; require(forged == handle_b);"),
+        ("ternary-raw-handle", "", "actor_type<StateB> forged = flag ? handle_b : raw_param; require(forged == handle_b);"),
+        ("byte32-array-literal-of-handle", "", "byte[32][1] arr = byte[32][1] { handle_a }; require(arr[0] == raw_param);"),
+        ("handle-array-literal-of-raw", "", "actor_type<StateB>[1] arr = byte[32][1] { raw_param }; require(arr[0] == handle_b);"),
+        ("struct-literal-handle-in-raw", "", "BoxRaw b = { raw: handle_a }; require(b.raw == raw_param);"),
+        ("struct-literal-raw-in-handle", "", "BoxA b = { handle: raw_param }; require(b.handle == handle_a);"),
+        ("destructure-handle-into-raw", "", "BoxA { handle: byte[32] raw } = box_a; require(raw == raw_param);"),
+        ("destructure-raw-into-handle", "", "BoxRaw { raw: actor_type<StateB> forged } = box_raw; require(forged == handle_b);"),
+        ("call-assign-raw-into-handle", "", "(actor_type<StateB> forged) = make_bytes(); require(forged == handle_b);"),
+    ] {
+        let error = compile_inline("handle-launder.ag", program(globals, body))
+            .expect_err(&format!("{label} must be rejected by ActorValuePolicy"));
+        assert!(!error.to_string().contains("generated Silverscript"), "{label}: {error}");
+    }
+}
+
+#[test]
+fn actor_enums_enforce_nominal_identity_and_reject_raw_integers() {
+    let program = |globals: &str, body: &str| {
+        format!(
+            r#"
+            state S {{ int x; }}
+            actor A1 owns S {{ entry done() emits none {{ require(x >= 1); }} }}
+            actor A2 owns S {{ entry done() emits none {{ require(x >= 2); }} }}
+            actor B1 owns S {{ entry done() emits none {{ require(x >= 3); }} }}
+            actor B2 owns S {{ entry done() emits none {{ require(x >= 4); }} }}
+            actor enum EnumA {{ A1; A2; }}
+            actor enum EnumB {{ B1; B2; }}
+            fn take_a(EnumA a) {{ require(a == a); }}
+            fn take_int(int n) {{ require(n >= 0); }}
+            fn get_b() -> EnumB {{ return EnumB::B2; }}
+            {globals}
+            actor Hub owns S {{
+                entry check(bool flag, int raw, EnumA param_a, EnumB param_b) emits next: EnumA {{
+                    {body}
+                    require(next.value == self.value);
+                    S out = {{ x: x + 1 }};
+                    become next <- param_a(out);
+                }}
+            }}
+            app Test {{ actor Hub; actor A1; actor A2; actor B1; actor B2; }}
+            "#
+        )
+    };
+    for (label, globals, body) in [
+        ("cross-enum-param-reassign", "", "param_a = EnumB::B2;"),
+        ("cross-enum-local-reassign", "", "EnumA target = EnumA::A1; target = EnumB::B2;"),
+        ("cross-enum-uninit-reassign", "", "EnumA target; target = EnumB::B2;"),
+        ("cross-enum-init", "", "EnumA target = EnumB::B2;"),
+        ("cross-enum-indexed-init", "", "EnumA target = EnumB[0];"),
+        ("cross-enum-const", "const EnumA BAD = EnumB::B2;", ""),
+        ("cross-enum-arg", "", "take_a(EnumB::B2);"),
+        ("cross-enum-return", "fn bad() -> EnumA { return EnumB::B2; }", ""),
+        ("cross-enum-call-assign", "", "(EnumA target) = get_b();"),
+        ("cross-enum-ternary", "", "param_a = flag ? EnumA::A1 : EnumB::B2;"),
+        ("cross-enum-array-element", "", "EnumA[2] items = EnumA[2] { EnumA::A1, EnumB::B2 }; require(items[0] == param_a);"),
+        ("int-literal-init", "", "EnumA target = 1;"),
+        ("int-literal-reassign", "", "param_a = 1;"),
+        ("int-var-reassign", "", "param_a = raw;"),
+        ("int-arith-reassign", "", "param_a = EnumA::A1 + 1;"),
+        ("self-value-reassign", "", "param_a = self.value;"),
+        ("int-ternary", "", "param_a = flag ? EnumA::A1 : 1;"),
+        ("int-arg", "", "take_a(1);"),
+        ("int-return", "fn bad() -> EnumA { return 1; }", ""),
+        ("enum-to-int-local", "", "int n = EnumA::A1; require(n >= 0);"),
+        ("enum-to-int-arg", "", "take_int(param_a);"),
+        ("enum-to-int-return", "fn bad(EnumA a) -> int { return a; }", ""),
+        ("enum-as-int-cast", "", "int n = param_a as int; require(n >= 0);"),
+        ("enum-ctor-int-cast", "", "int n = int(param_a); require(n >= 0);"),
+    ] {
+        let error = compile_inline("actor-enum-policy.ag", program(globals, body))
+            .expect_err(&format!("{label} must be rejected by ActorValuePolicy"));
+        assert!(!error.to_string().contains("generated Silverscript"), "{label}: {error}");
+    }
+}

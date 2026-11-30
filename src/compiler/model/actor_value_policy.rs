@@ -1,7 +1,7 @@
 //! Checks source-level actor handle transfers before Sil erases their nominal types.
 
 use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut, walk_statement_mut};
-use silverscript_lang::ast::{Expr, ExprKind, Span, Statement};
+use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, Span, Statement, TypeBase};
 
 use crate::compiler::resolve::{Binding, ResolvedDeclaration, ResolvedModules, ResolvedName};
 use crate::compiler::syntax::node::{DeclId, EntryId, ReferenceRole, SymbolKind};
@@ -67,23 +67,74 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
                 (*expected_state != *actual_state && actual.literal_base != Some(*expected_state))
                     || expected.has_proven_shape_mismatch(actual)
             }
-            (ResolvedTypeBase::ActorHandle(_), ResolvedTypeBase::State(_))
-            | (ResolvedTypeBase::State(_) | ResolvedTypeBase::ActorEnum(_), ResolvedTypeBase::ActorHandle(_)) => true,
+            (ResolvedTypeBase::ActorEnum(expected_enum), ResolvedTypeBase::ActorEnum(actual_enum)) => {
+                *expected_enum != *actual_enum || expected.has_proven_shape_mismatch(actual)
+            }
+            (ResolvedTypeBase::ActorHandle(_), _)
+            | (_, ResolvedTypeBase::ActorHandle(_))
+            | (ResolvedTypeBase::ActorEnum(_), _)
+            | (_, ResolvedTypeBase::ActorEnum(_)) => true,
             _ => false,
         };
         if incompatible {
-            let expected = self.values.display(expected);
-            let actual = self.values.display(actual);
+            let expected_display = self.values.display(expected);
+            let actual_display = self.values.display(actual);
             let message = declaration.map_or_else(
-                || format!("cannot use `{actual}` as `{expected}`"),
-                |name| format!("declares actor handle `{name}` as {expected}, but its initializer has {actual}"),
+                || format!("cannot use `{actual_display}` as `{expected_display}`"),
+                |name| match expected.base {
+                    ResolvedTypeBase::ActorHandle(_) => {
+                        format!("declares actor handle `{name}` as {expected_display}, but its initializer has {actual_display}")
+                    }
+                    ResolvedTypeBase::ActorEnum(_) => {
+                        format!("declares actor enum value `{name}` as {expected_display}, but its initializer has {actual_display}")
+                    }
+                    _ => format!("cannot initialize `{name}` of type `{expected_display}` with `{actual_display}`"),
+                },
             );
             self.reject(span, message);
         }
     }
 
+    fn is_handle_byte_literal(expected: &SourceValueType, expression: &Expr<'_>) -> bool {
+        matches!(expected.base, ResolvedTypeBase::ActorHandle(_))
+            && expected.dimensions.is_empty()
+            && matches!(
+                &expression.kind,
+                ExprKind::Array { type_ref, values, .. }
+                    if matches!(type_ref.base, TypeBase::Byte)
+                        && matches!(type_ref.array_dims.as_slice(), [ArrayDim::Fixed(32)])
+                        && values.len() == 32
+                        && values.iter().all(|value| matches!(value.kind, ExprKind::Byte(_)))
+            )
+    }
+
+    fn is_handle_array_literal_carrier(expected: &SourceValueType, actual: &SourceValueType, expression: &Expr<'_>) -> bool {
+        if !matches!(expected.base, ResolvedTypeBase::ActorHandle(_)) || expected.dimensions.is_empty() {
+            return false;
+        }
+        if !matches!(expression.kind, ExprKind::Array { .. }) {
+            return false;
+        }
+        let ResolvedTypeBase::Builtin(name) = &actual.base else { return false };
+        if name != "byte" || actual.dimensions.first() != Some(&ArrayDim::Fixed(32)) {
+            return false;
+        }
+        let carrier = SourceValueType { base: expected.base.clone(), dimensions: actual.dimensions[1..].to_vec(), literal_base: None };
+        !expected.has_proven_shape_mismatch(&carrier)
+    }
+
     fn check_value(&mut self, expected: &SourceValueType, expression: &Expr<'_>, declaration: Option<&str>) {
-        if let Some(actual) = self.values.expression(expression) {
+        if Self::is_handle_byte_literal(expected, expression) {
+            return;
+        }
+        if let ExprKind::Ternary { then_expr, else_expr, .. } = &expression.kind {
+            self.check_value(expected, then_expr, declaration);
+            self.check_value(expected, else_expr, declaration);
+            return;
+        }
+        if let Some(actual) = self.values.expression(expression)
+            && !Self::is_handle_array_literal_carrier(expected, &actual, expression)
+        {
             self.check_known(expected, &actual, expression.span, declaration);
         }
         match &expression.kind {
@@ -148,12 +199,11 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                 }
             }
             Statement::FunctionCall { name_span, args, .. } => self.check_arguments(*name_span, args),
-            Statement::FunctionCallAssign { bindings, name_span, args, span, .. } => {
+            Statement::FunctionCallAssign { bindings, name, name_span, args, span, .. } => {
                 self.check_arguments(*name_span, args);
                 if let [binding] = bindings.as_slice()
                     && let Some(expected) = self.values.type_at(binding.type_span)
-                    && let Some(actual) =
-                        self.values.callable(*name_span).and_then(|signature| signature.result.as_ref()).map(SourceValueType::declared)
+                    && let Some(actual) = self.values.call_result(name, *name_span, args)
                 {
                     self.check_known(&expected, &actual, *span, Some(&binding.name));
                 }
@@ -187,11 +237,31 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
 
     fn visit_expr(&mut self, expression: &mut Expr<'src>) {
         match &expression.kind {
-            ExprKind::Call { name_span, args, .. } => self.check_arguments(*name_span, args),
+            ExprKind::Call { name, name_span, args, .. } => {
+                self.check_arguments(*name_span, args);
+                if let Some(target) = self.values.cast_target(name, *name_span)
+                    && let [argument] = args.as_slice()
+                {
+                    self.check_value(&target, argument, None);
+                }
+            }
             ExprKind::Append { source, args, .. } => {
                 if let Some(expected) = self.values.expression(source).and_then(|ty| ty.element()) {
                     for argument in args {
                         self.check_value(&expected, argument, None);
+                    }
+                }
+            }
+            ExprKind::Array { type_span, values, .. } => {
+                if let Some(expected) = self.values.type_at(*type_span)
+                    && matches!(
+                        expected.base,
+                        ResolvedTypeBase::ActorHandle(_) | ResolvedTypeBase::ActorEnum(_) | ResolvedTypeBase::State(_)
+                    )
+                    && let Some(element) = expected.element()
+                {
+                    for value in values {
+                        self.check_value(&element, value, None);
                     }
                 }
             }
