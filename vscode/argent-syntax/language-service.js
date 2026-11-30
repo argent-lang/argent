@@ -541,12 +541,14 @@ function callableClauseVariables(tokens, start, end) {
   let index = start;
   while (index < end) {
     if (ident(tokens[index], 'consumes')) {
-      const openIndex = findSymbolIndex(tokens, index + 1, '{');
-      if (openIndex >= 0 && openIndex < end) {
+      if (symbol(tokens[index + 1], '{')) {
+        const openIndex = index + 1;
         const closeIndex = matchingBraceIndex(tokens, openIndex);
         addNamedBlock('consume', openIndex, closeIndex);
         index = closeIndex >= 0 ? closeIndex + 1 : end;
         continue;
+      } else if (ident(tokens[index + 1]) && symbol(tokens[index + 2], ':')) {
+        add('consume', tokens[index + 1]);
       }
     } else if (ident(tokens[index], 'emits')) {
       if (symbol(tokens[index + 1], '{')) {

@@ -487,6 +487,16 @@ actor Event owns EventState {
   } {
     require(leader.value > 0);
   }
+
+  delegate approve() consumes leader: Event {
+    require(leader.value > 0);
+  }
+
+  entry pair() consumes peer: Peer emits {
+    next: Event,
+  } {
+    require(next.value > 0);
+  }
 }
 `;
 
@@ -494,6 +504,8 @@ actor Event owns EventState {
   const publish = actor.members.find((item) => item.name === 'publish');
   const keep = actor.members.find((item) => item.name === 'keep');
   const audit = actor.members.find((item) => item.name === 'audit');
+  const approve = actor.members.find((item) => item.name === 'approve');
+  const pair = actor.members.find((item) => item.name === 'pair');
 
   assert.deepEqual(
     publish.clauseVariables.map(({ clause, name }) => ({ clause, name })),
@@ -511,6 +523,13 @@ actor Event owns EventState {
   ]);
   assert.deepEqual(audit.clauseVariables.map(({ clause, name }) => ({ clause, name })), [
     { clause: 'consume', name: 'leader' },
+  ]);
+  assert.deepEqual(approve.clauseVariables.map(({ clause, name }) => ({ clause, name })), [
+    { clause: 'consume', name: 'leader' },
+  ]);
+  assert.deepEqual(pair.clauseVariables.map(({ clause, name }) => ({ clause, name })), [
+    { clause: 'consume', name: 'peer' },
+    { clause: 'emit', name: 'next' },
   ]);
 });
 
