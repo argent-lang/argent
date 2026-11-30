@@ -964,14 +964,7 @@ impl<'a> TxBuilder<'a> {
                         .route_proof_id
                         .as_deref()
                         .ok_or_else(|| BuilderError::MissingHiddenRouteProof { param: hidden.name.clone() })?;
-                    ArtifactValue::Bytes(self.route_template_proof_bytes(
-                        artifact,
-                        route_proof_id,
-                        &RouteTemplateLeafArtifact::RouteFamily {
-                            family_id: family_id.to_string(),
-                            proof_id: route_proof_id.to_string(),
-                        },
-                    )?)
+                    ArtifactValue::Bytes(self.route_template_proof_bytes_for_family(artifact, route_proof_id, family_id)?)
                 }
                 HiddenParamPurposeArtifact::StateExpansionPreimage => {
                     self.state_expansion_preimage_arg(artifact, contract_ref.name, contract, hidden, contexts.input_values.state)?
@@ -1757,21 +1750,24 @@ impl<'a> TxBuilder<'a> {
             .ok_or_else(|| BuilderError::UnknownRouteProof(route_proof_id.to_string()))
     }
 
-    fn route_template_proof_bytes(
+    fn route_template_proof_bytes_for_family(
         &self,
         artifact: &'a Artifact,
         route_proof_id: &str,
-        wanted_leaf: &RouteTemplateLeafArtifact,
+        family_id: &str,
     ) -> BuilderResult<Vec<u8>> {
         let proof_receipt = self.route_template_proof_in_artifact(artifact, route_proof_id)?;
-        let leaf = proof_receipt.leaves.iter().find(|leaf| &leaf.leaf == wanted_leaf).ok_or_else(|| {
-            BuilderError::MissingRouteProofLeaf { route_proof_id: route_proof_id.to_string(), leaf: route_leaf_label(wanted_leaf) }
-        })?;
-        let mut proof = Vec::with_capacity(leaf.proof.len() * 32);
-        for step in &leaf.proof {
-            proof.extend_from_slice(&decode_hex(&step.hash_hex)?);
-        }
-        Ok(proof)
+        let leaf = proof_receipt
+            .leaves
+            .iter()
+            .find(|leaf| {
+                matches!(&leaf.leaf, RouteTemplateLeafArtifact::RouteFamily { family_id: leaf_family, .. } if leaf_family == family_id)
+            })
+            .ok_or_else(|| BuilderError::MissingRouteProofLeaf {
+                route_proof_id: route_proof_id.to_string(),
+                leaf: family_id.to_string(),
+            })?;
+        encode_route_proof_steps(&leaf.proof)
     }
 
     fn route_template_proof_bytes_for_actor(
@@ -1789,11 +1785,7 @@ impl<'a> TxBuilder<'a> {
                 route_proof_id: route_proof_id.to_string(),
                 leaf: actor.to_string(),
             })?;
-        let mut proof = Vec::with_capacity(leaf.proof.len() * 32);
-        for step in &leaf.proof {
-            proof.extend_from_slice(&decode_hex(&step.hash_hex)?);
-        }
-        Ok(proof)
+        encode_route_proof_steps(&leaf.proof)
     }
 
     fn route_family_table_bytes_in_artifact(&self, artifact: &'a Artifact, family_id: &str) -> BuilderResult<Vec<u8>> {
@@ -1912,11 +1904,12 @@ fn hidden_template_actor(
     }
 }
 
-fn route_leaf_label(leaf: &RouteTemplateLeafArtifact) -> String {
-    match leaf {
-        RouteTemplateLeafArtifact::Template { actor, .. } => actor.clone(),
-        RouteTemplateLeafArtifact::RouteFamily { family_id, .. } => family_id.clone(),
+fn encode_route_proof_steps(steps: &[argent_artifact::RouteTemplateProofStepArtifact]) -> BuilderResult<Vec<u8>> {
+    let mut proof = Vec::with_capacity(steps.len() * 32);
+    for step in steps {
+        proof.extend_from_slice(&decode_hex(&step.hash_hex)?);
     }
+    Ok(proof)
 }
 
 fn state_artifact<'a>(artifact: &'a Artifact, state: &str) -> BuilderResult<&'a ArgentStateArtifact> {
@@ -2255,5 +2248,79 @@ mod tests {
 
         let unbound_tx = TxBuilder::transaction(Vec::new(), vec![TransactionOutput::new(1_000, Default::default())]);
         assert!(matches!(CovenantOutput::from_tx(&unbound_tx, 0), Err(BuilderError::MissingOutputCovenant(0))));
+    }
+
+    #[test]
+    fn route_family_proof_resolves_non_recursive_family_leaf_by_family_id() {
+        use argent_artifact::{
+            ARTIFACT_SCHEMA_VERSION, ArgentArtifact, GeneratorArtifact, InterfaceSetArtifact, RouteTemplateProofArtifact,
+            RouteTemplateProofLeafArtifact, RouteTemplateProofStepArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact,
+            TemplatePlanArtifact,
+        };
+
+        let sibling_hash = [0x42_u8; 32];
+        let sibling_hex = sibling_hash.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        let mut artifact = Artifact {
+            schema_version: ARTIFACT_SCHEMA_VERSION,
+            app: "ProofApp".to_string(),
+            id: String::new(),
+            root: String::new(),
+            modules: Vec::new(),
+            dependencies: Vec::new(),
+            generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
+            argent: ArgentArtifact {
+                states: Vec::new(),
+                state_expansions: Vec::new(),
+                actor_enums: Vec::new(),
+                interfaces: InterfaceSetArtifact::default(),
+                templates: Vec::new(),
+                template_plan: TemplatePlanArtifact {
+                    route_proofs: vec![RouteTemplateProofArtifact {
+                        id: "route_proof/outer/routes".to_string(),
+                        state: "Outer".to_string(),
+                        field: "routes".to_string(),
+                        table_id: "route_table/outer/routes".to_string(),
+                        root_hex: "00".repeat(32),
+                        leaves: vec![RouteTemplateProofLeafArtifact {
+                            index: 0,
+                            leaf: RouteTemplateLeafArtifact::RouteFamily {
+                                family_id: "family/inner".to_string(),
+                                proof_id: "route_proof/inner/routes".to_string(),
+                            },
+                            hash_hex: "11".repeat(32),
+                            proof: vec![RouteTemplateProofStepArtifact {
+                                side: argent_artifact::RouteTemplateProofSideArtifact::Right,
+                                hash_hex: sibling_hex,
+                            }],
+                        }],
+                    }],
+                    ..TemplatePlanArtifact::default()
+                },
+                actors: Vec::new(),
+            },
+            sil_abi: SilAbiArtifact {
+                schema_version: SIL_ABI_SCHEMA_VERSION,
+                compiler_version: "0.1.2".to_string(),
+                structs: BTreeMap::new(),
+                contracts: BTreeMap::new(),
+            },
+        };
+        artifact.id = artifact.computed_id_hex().expect("artifact id");
+        let builder = TxBuilder {
+            bundle: ArtifactBundle {
+                primary_alias: "proof_app".to_string(),
+                apps: BTreeMap::from([("proof_app".to_string(), &artifact)]),
+            },
+        };
+
+        let bytes = builder
+            .route_template_proof_bytes_for_family(&artifact, "route_proof/outer/routes", "family/inner")
+            .expect("route family leaf resolves by family_id without requiring recursive proof_id");
+        assert_eq!(bytes, sibling_hash.to_vec());
+
+        let missing = builder
+            .route_template_proof_bytes_for_family(&artifact, "route_proof/outer/routes", "family/missing")
+            .expect_err("unknown family leaf fails");
+        assert!(matches!(missing, BuilderError::MissingRouteProofLeaf { .. }));
     }
 }
