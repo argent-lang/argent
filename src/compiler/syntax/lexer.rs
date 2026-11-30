@@ -8,6 +8,7 @@ use crate::error::{ArgentError, Result};
 pub const RESERVED_GENERATED_PREFIX: &str = "gen__";
 pub const RESERVED_GENERATED_TYPE_PREFIX: &str = "Gen__";
 pub const RESERVED_GENERATED_MODULE_NAME_PREFIX: &str = "gen__module__";
+pub const RESERVED_INTERNAL_AS_CAST_PREFIX: &str = "__as_cast_";
 
 #[derive(Debug, Clone)]
 pub struct Token {
@@ -187,8 +188,9 @@ impl Lexer<'_> {
         if ident == word::LEGACY_COVENANT_ID {
             return Err(self.error_at(start, format!("`{}` was renamed to `{}`", word::LEGACY_COVENANT_ID, word::COVENANT_ID)));
         }
-        let generated_prefix =
-            [RESERVED_GENERATED_PREFIX, RESERVED_GENERATED_TYPE_PREFIX].into_iter().find(|prefix| ident.starts_with(prefix));
+        let generated_prefix = [RESERVED_GENERATED_PREFIX, RESERVED_GENERATED_TYPE_PREFIX, RESERVED_INTERNAL_AS_CAST_PREFIX]
+            .into_iter()
+            .find(|prefix| ident.starts_with(prefix));
         if let Some(generated_prefix) = generated_prefix {
             return Err(self.error_at(start, format!("identifier `{ident}` uses reserved generated namespace `{generated_prefix}`")));
         }

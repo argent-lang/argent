@@ -463,8 +463,9 @@ impl<'src> Parser<'src> {
 
     fn binary_operator(&self) -> Option<(BinaryOp, u8, usize)> {
         use BinaryOp as Op;
-        let next = self.tokens.get(self.pos + 1).map(|token| &token.kind);
-        match (&self.current().kind, next) {
+        let adjacent_next =
+            self.tokens.get(self.pos + 1).filter(|token| self.current().span.end == token.span.start).map(|token| &token.kind);
+        match (&self.current().kind, adjacent_next) {
             (TokenKind::Symbol('|'), Some(TokenKind::Symbol('|'))) => Some((Op::Or, 1, 2)),
             (TokenKind::Symbol('&'), Some(TokenKind::Symbol('&'))) => Some((Op::And, 2, 2)),
             (TokenKind::Symbol('|'), _) => Some((Op::BitOr, 3, 1)),
