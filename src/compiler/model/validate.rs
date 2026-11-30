@@ -772,7 +772,7 @@ impl AppCompilationContext<'_> {
         if entry.kind == EntryKind::Delegate {
             if entry.consumes.is_empty() {
                 return Err(ArgentError::new(format!(
-                    "delegate `{}::{}` must declare its leader as the first `consumes` actor",
+                    "delegate `{}::{}` must declare its leader as the only `consumes` actor",
                     actor.name, entry.name
                 )));
             }

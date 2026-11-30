@@ -54,7 +54,7 @@ low-level and developer-managed; it does not authenticate the input.
 
 **Area:** Delegate modeling, covenant-input validation, and artifacts.
 
-**Context:** A delegate currently names its leader as the first `consumes`
+**Context:** A delegate currently names its leader as its only `consumes`
 actor. This lets the generated prelude authenticate the leader input's
 template. In an app with only one actor, the only in-app leader template is
 already determined by the delegate actor, so requiring a source-level leader

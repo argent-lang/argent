@@ -691,7 +691,7 @@ fn rejects_delegate_without_a_declared_leader() {
     )
     .expect_err("delegates must name a leader");
 
-    assert!(err.to_string().contains("must declare its leader as the first `consumes` actor"), "unexpected error: {err}");
+    assert!(err.to_string().contains("must declare its leader as the only `consumes` actor"), "unexpected error: {err}");
 }
 
 #[test]
