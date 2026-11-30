@@ -523,8 +523,17 @@ impl AppCompilationContext<'_> {
     }
 
     fn validate_state_expansions(&self) -> Result<()> {
-        for state in self.states.values() {
-            for field in &state.fields {
+        for (source, owner) in &self.state_decl_ids_by_source {
+            let state = self.state_by_source(source)?;
+            for (index, field) in state.fields.iter().enumerate() {
+                if let Some(resolved) = self.types.state_fields.get(&(*owner, index))
+                    && matches!(resolved.base, crate::compiler::model::ResolvedTypeBase::ActorEnum(_))
+                {
+                    return Err(ArgentError::new(format!(
+                        "state `{}` field `{}` has unsupported type `{}`",
+                        state.name, field.name, field.ty.name
+                    )));
+                }
                 if field.virtual_slot
                     && (field.ty.name != "byte" || field.ty.array != Some(ArrayDim::Fixed(32)) || field.ty.actor_state.is_some())
                 {

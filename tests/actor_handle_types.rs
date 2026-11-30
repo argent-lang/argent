@@ -440,7 +440,7 @@ fn interaction_input_fields_keep_their_nominal_handle_types() {
                         _ => unreachable!(),
                     };
                     let open_route = if label == "open-observed" {
-                        "PeerState next_state = state(remote.inputs.peer); unrestricted(remote.outputs.peer.value); require remote.outputs become { peer <- opened(next_state), };"
+                        "PeerState next_state = state(remote.inputs.peer); require remote.outputs become { peer <- opened(next_state), };"
                     } else {
                         ""
                     };
@@ -483,7 +483,6 @@ fn interaction_input_fields_keep_their_nominal_handle_types() {
                     actor_type<{target}> copied = opened;
                     require(copied == opened);
                     PeerState next_state = state(remote.inputs.peer);
-                    unrestricted(remote.outputs.peer.value);
                     require remote.outputs become {{ peer <- opened(next_state), }};
                 }}
             }}

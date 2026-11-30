@@ -653,3 +653,126 @@ fn ast_lowering_authenticates_observed_covenants_from_both_source_kinds() {
         .replace("observes asset by self.target_id", "observes asset by observed_id");
     compile_app("ast-observed-entry-argument", &argument_source);
 }
+
+#[test]
+fn emits_none_rejects_stray_or_malformed_unrestricted_calls() {
+    for call in ["unrestricted(self.value);", "unrestricted(1, 2, 3);"] {
+        let source = format!(
+            r#"
+            state S {{ int x; }}
+            actor A owns S {{
+                entry burn() emits none {{
+                    {call}
+                    require(x >= 0);
+                }}
+            }}
+            app Test {{ actor A; }}
+        "#
+        );
+        let err = argent::compile_inline("stray-unrestricted.ag", &source)
+            .expect_err("emits none must reject stray or malformed unrestricted(...) calls");
+        assert!(
+            err.to_string().contains("`unrestricted(...)` expects exactly one current emit or spawn output value"),
+            "unexpected: {err}"
+        );
+    }
+}
+
+#[test]
+fn self_actor_field_survives_shadowing_local_in_observed_route() {
+    let source = r#"
+        state Cap { int x; }
+        state Obs {
+            cov_id remote_id;
+            actor_type<Cap> target;
+            int not_an_actor;
+        }
+        actor Observer owns Obs {
+            entry run()
+            observes r by self.remote_id {
+                inputs { item: self.target }
+                outputs { item: self.target }
+            }
+            emits next: Observer {
+                int target = 1;
+                require(target > 0);
+                Cap c = { x: 1 };
+                require r.outputs become {
+                    item <- self.target(c),
+                };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app SelfShadow { actor Observer; }
+    "#;
+    // Resolver must resolve `self.target` against actor fields rather than mistaking the
+    // shadowing local `int target` for `self.target` (Sil itself rejects shadowing a state field).
+    let err = argent::compile_inline("self-actor-field-shadowed-by-local.ag", source)
+        .expect_err("Sil rejects shadowing a state field with a local");
+    assert!(
+        !err.to_string().contains("not an actor selector"),
+        "resolver should not misclassify `self.target` as shadowed local: {err}"
+    );
+
+    let invalid_self = source.replace("item <- self.target(c)", "item <- self.not_an_actor(c)");
+    let err = argent::compile_inline("self-non-actor-field.ag", &invalid_self).expect_err("non-actor `self.<field>` must be rejected");
+    assert!(err.to_string().contains("actor field `self.not_an_actor` is not an actor selector"), "unexpected: {err}");
+}
+
+#[test]
+fn destructuring_updates_actor_locals() {
+    // Destructuring into a non-actor local must invalidate stale actor_locals.
+    let shadowed_via_destructure = r#"
+        state Pair { int target; int other; }
+        state Cap { int x; }
+        state Obs {
+            cov_id remote_id;
+            actor_type<Cap> target;
+        }
+        actor Observer owns Obs {
+            entry run(Pair p)
+            observes r by self.remote_id {
+                inputs { item: self.target }
+                outputs { item: self.target }
+            }
+            emits next: Observer {
+                Pair { target: int target, other: int other } = p;
+                require(other >= 0);
+                Cap c = { x: 1 };
+                require r.outputs become {
+                    item <- target(c),
+                };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app DestructureShadow { actor Observer; }
+    "#;
+    let err = argent::compile_inline("destructure-shadow.ag", shadowed_via_destructure)
+        .expect_err("destructured int shadowing actor_type field must not remain an actor selector");
+    assert!(err.to_string().contains("not an actor selector"), "unexpected: {err}");
+}
+
+#[test]
+fn actor_enum_state_field_reports_unsupported_storage_type() {
+    let source = r#"
+        state S {
+            Action next_action;
+        }
+        actor enum Action { A1; A2; }
+        actor A1 owns S {
+            entry go() emits next: Action {
+                require(next.value == self.value);
+                S out = { next_action: Action::A2 };
+                become next <- self.next_action(out);
+            }
+        }
+        actor A2 owns S {
+            entry stop() emits none { require(true); }
+        }
+        app EnumField { actor A1; actor A2; }
+    "#;
+    let err = argent::compile_inline("enum-state-field.ag", source).expect_err("actor enum state fields are unsupported");
+    assert!(err.to_string().contains("unsupported type `Action`"), "unexpected: {err}");
+}
