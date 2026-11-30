@@ -32,7 +32,7 @@ fn current_group_position_policy_is_completed_before_emission() {
             include_str!("../../../../tests/fixtures/runtime/context_static_actor_spawn/app.ag"),
             "Child",
             "support_launch",
-            CurrentInputGroupPolicy::Delegate { minimum_count: 2 },
+            CurrentInputGroupPolicy::Delegate,
         ),
     ] {
         let program = load_inline_program(PathBuf::from("group-policy.ag"), source.to_string()).expect("fixture resolves");
@@ -53,7 +53,6 @@ fn current_group_position_policy_is_completed_before_emission() {
             .expect("input plan")
             .current_group_policy();
         assert_eq!(policy, expected, "{actor_name}::{entry_name}");
-        assert_eq!(policy.slot_offset(), usize::from(!matches!(expected, CurrentInputGroupPolicy::Delegate { .. })));
     }
 }
 

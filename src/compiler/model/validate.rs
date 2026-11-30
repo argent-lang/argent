@@ -776,6 +776,21 @@ impl AppCompilationContext<'_> {
                     actor.name, entry.name
                 )));
             }
+            // A delegate only knows its leader sits at `cov[0]` (`!= this.activeInputIndex`).
+            // `self` occupies an unknown covenant-local slot `>= 1`, so statically indexing
+            // additional `consumes` at `cov[1], cov[2], ...` would alias `self` and shift
+            // later peers depending on where `self` appears in the transaction.
+            //
+            // Acceptance criteria if multi-consume delegates are ever intentionally supported:
+            // 1. Define unambiguous binding semantics for peer consumes independent of `self`'s
+            //    covenant-local slot (and specify behavior when multiple peers share an actor type).
+            // 2. Replace the single-leader `CurrentInputGroupPolicy::Delegate` path in
+            //    `model/inputs.rs` and `codegen/sil/body.rs` so peer slot resolution accounts for
+            //    `this.activeInputIndex` and can never alias `self` or shift peers.
+            // 3. Update `argent-artifact` cardinality validation (`crates/argent-artifact/src/cardinality.rs`)
+            //    and `argent-runtime` delegate input resolution to enforce the new layout.
+            // 4. Add VM execution tests placing `self` in every delegate slot (`cov[1]`, `cov[2]`, ...)
+            //    and verifying every peer binding resolves to the distinct peer input, never `self`.
             if entry.consumes.len() > 1 {
                 return Err(ArgentError::new(format!(
                     "delegate `{}::{}` may only declare its single leader actor in `consumes`",
