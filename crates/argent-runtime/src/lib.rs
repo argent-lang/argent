@@ -1104,7 +1104,12 @@ impl<'a> TxBuilder<'a> {
             .ok_or_else(|| BuilderError::MissingInterface { app: observing_app, direction: "import", actor: actor.to_string() })?;
         let found = find_interface(&artifact.argent.interfaces.exports, &artifact.app, actor)
             .ok_or_else(|| BuilderError::MissingInterface { app: app.to_string(), direction: "export", actor: actor.to_string() })?;
-        if expected.fingerprint_hex != found.fingerprint_hex {
+        if expected.id != found.id
+            || expected.app != found.app
+            || expected.actor != found.actor
+            || expected.state != found.state
+            || expected.fingerprint_hex != found.fingerprint_hex
+        {
             return Err(BuilderError::InterfaceMismatch {
                 app: app.to_string(),
                 actor: actor.to_string(),

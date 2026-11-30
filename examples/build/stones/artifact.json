@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "3ad414aae8dd88250267b80166cfc6c0b55303a95b2dbaf4496b0ecb3c30403b",
+  "id": "6161e0232eaff47ef6c00bb208596b585447a25c43b6bbf9dbfe759c8f78e3c5",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -472,28 +472,28 @@
           "app": "Stones",
           "actor": "League",
           "state": "LeagueState",
-          "fingerprint_hex": "0e3682d0996058618689250b06fe0354d74d293525fe0d4b9141c7bcea667d51"
+          "fingerprint_hex": "df99b66d2445871ccbda9ccaa172a502d89bdf9091ffa72e6782d635e1945f21"
         },
         {
           "id": "interface/actor/Player",
           "app": "Stones",
           "actor": "Player",
           "state": "PlayerState",
-          "fingerprint_hex": "f0b108f7697ffc92ca201f096aa8deb0958a48cc33225f1f5d111a4ef82e23b1"
+          "fingerprint_hex": "bd24cc9621a0d3930c583a8e6e3693305e0408006ecc3cef8cc5030610884439"
         },
         {
           "id": "interface/actor/StonesGame",
           "app": "Stones",
           "actor": "StonesGame",
           "state": "GameState",
-          "fingerprint_hex": "d73c831c1bca319b1abc4be58249114b0c2f75b0134ac632d31cc294b60b9779"
+          "fingerprint_hex": "317eabf8634f89917f1a3385a824c62111a4a6ccd0522a31b46473a41681031d"
         },
         {
           "id": "interface/actor/StonesSettle",
           "app": "Stones",
           "actor": "StonesSettle",
           "state": "SettleState",
-          "fingerprint_hex": "c28af1c426c81a710eb7a709278e19fc92fcd49528db68053320223cfc273bba"
+          "fingerprint_hex": "9b2239a3a593f391e3e55f296945e2197329c10dfffef323255fa2f0ccad5730"
         }
       ],
       "imports": []

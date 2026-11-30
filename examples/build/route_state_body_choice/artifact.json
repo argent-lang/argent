@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "eee8df13ace0d7b2d1289eacefe817f44f7a8610dfc1cb658cf94dbd5c630bff",
+  "id": "285a1259bf299f6bd3005710d7cdc2499181dbfd1e9ed824836d91e40910ea09",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -422,35 +422,35 @@
           "app": "RouteStateBodyChoice",
           "actor": "Lobby",
           "state": "LobbyState",
-          "fingerprint_hex": "c40d004c05d4607823eaa37fdaf01e2e488e3e4005669be2827bb7e022ef1407"
+          "fingerprint_hex": "fcec6503725c6214136ad45e2f74a925c57f815138f913a000b04a723066e27d"
         },
         {
           "id": "interface/actor/Mux",
           "app": "RouteStateBodyChoice",
           "actor": "Mux",
           "state": "BoardState",
-          "fingerprint_hex": "32f74ecab1a9edebc40f94808f7480e7f4653e63c56a85cdb0433772422322b8"
+          "fingerprint_hex": "5cd6f62ccd4e42529f1d9fed07ca5e162f68960321d22445db859f39cfc4f4da"
         },
         {
           "id": "interface/actor/Pawn",
           "app": "RouteStateBodyChoice",
           "actor": "Pawn",
           "state": "BoardState",
-          "fingerprint_hex": "3b5512b6a38acda692bd300762af3bdf16b716cdb2de0d58bccb87218661c806"
+          "fingerprint_hex": "093cdc66370ac50f499c71d65d6cf8b050dcf4b5b8e2e106b9650ab07cf5276e"
         },
         {
           "id": "interface/actor/Knight",
           "app": "RouteStateBodyChoice",
           "actor": "Knight",
           "state": "BoardState",
-          "fingerprint_hex": "b23bed1851bdea5ba42cdc3c559b267c1da1e5def6c66bf2a3fe721700a9e921"
+          "fingerprint_hex": "a11ff6d2aba5d54d0de7fb09ebb0eb3c016b8166bfba0f132464d9d4299c3447"
         },
         {
           "id": "interface/actor/Spectator",
           "app": "RouteStateBodyChoice",
           "actor": "Spectator",
           "state": "BoardState",
-          "fingerprint_hex": "86d8969cbfd8fb62cf999b9488e5bcb3f1eef5e24aceda7bae0a7139dc883f65"
+          "fingerprint_hex": "0cd0a9b12cccef613b0805834c27966c4c68e3b4b43d2fe21b22038ff32a4105"
         }
       ],
       "imports": []

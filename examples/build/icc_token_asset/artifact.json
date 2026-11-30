@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "48784d831e5c07c7cf82f0d16e9cd681be34daf15e7c651113c82aeea33e96c8",
+  "id": "9ba4fd3889d5facbcd8a1beb47dda108686830274421c3ed75798eeb2b585c6f",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -122,14 +122,14 @@
           "app": "TokenAsset",
           "actor": "Token",
           "state": "TokenState",
-          "fingerprint_hex": "e0d2512cdd1031db52068bd3f964231533fd0f251b835e738743d6d27b9ca09b"
+          "fingerprint_hex": "607e51e5d970b7cd1ba31974d73def9cdff6424c92279fd4b13a5828e75ccec7"
         },
         {
           "id": "interface/actor/MinterProxy",
           "app": "TokenAsset",
           "actor": "MinterProxy",
           "state": "MinterProxyState",
-          "fingerprint_hex": "d7a211832c46036e523d7d6821ef816f614f187dba2289fd06391ffea9d38f73"
+          "fingerprint_hex": "074f1eaedbf74712a5f4619eab26cbe7dee02f60ed70e29c2b765ed2b8cb8c6c"
         }
       ],
       "imports": []

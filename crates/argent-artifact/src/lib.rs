@@ -54,7 +54,37 @@ pub enum ArtifactVerificationError {
     #[error(transparent)]
     TemplatePlan(#[from] TemplatePlanError),
     #[error(transparent)]
+    Interface(#[from] InterfaceVerificationError),
+    #[error(transparent)]
     Identity(#[from] ArtifactIdentityError),
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum InterfaceVerificationError {
+    #[error("duplicate exported actor interface `{actor}`")]
+    DuplicateExport { actor: String },
+    #[error("duplicate imported actor interface `{app}::{actor}`")]
+    DuplicateImport { app: String, actor: String },
+    #[error("exported actor interface `{actor}` does not match any local actor")]
+    UnknownExportedActor { actor: String },
+    #[error("missing exported actor interface for local actor `{actor}`")]
+    MissingExport { actor: String },
+    #[error("exported actor interface `{actor}` has unexpected id `{found}`, expected `{expected}`")]
+    ExportIdMismatch { actor: String, expected: String, found: String },
+    #[error("exported actor interface `{actor}` has unexpected app `{found}`, expected `{expected}`")]
+    ExportAppMismatch { actor: String, expected: String, found: String },
+    #[error("exported actor interface `{actor}` has unexpected state `{found}`, expected `{expected}`")]
+    ExportStateMismatch { actor: String, expected: String, found: String },
+    #[error("exported actor interface `{actor}` fingerprint mismatch: expected `{expected}`, found `{found}`")]
+    ExportFingerprintMismatch { actor: String, expected: String, found: String },
+    #[error("exported actor `{actor}` is missing compiled Sil contract `{actor}`")]
+    MissingSilContract { actor: String },
+    #[error("exported actor `{actor}` is missing template receipt")]
+    MissingTemplateReceipt { actor: String },
+    #[error("exported actor `{actor}` references missing state `{state}`")]
+    MissingState { actor: String, state: String },
+    #[error("failed to compute actor interface fingerprint for `{actor}`: {message}")]
+    FingerprintCompute { actor: String, message: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,8 +164,151 @@ impl Artifact {
         self.check_sil_abi_consistency()?;
         self.verify_template_frames()?;
         self.check_template_plan_consistency()?;
+        self.check_interface_consistency()?;
         self.check_cardinality_consistency()?;
         self.verify_id()?;
+        Ok(())
+    }
+
+    pub fn compute_exported_actor_interface(
+        &self,
+        actor: &ActorArtifact,
+    ) -> std::result::Result<ActorInterfaceArtifact, InterfaceVerificationError> {
+        use std::collections::{BTreeMap, VecDeque};
+
+        let contract = self
+            .sil_abi
+            .contract(&actor.name)
+            .ok_or_else(|| InterfaceVerificationError::MissingSilContract { actor: actor.name.clone() })?;
+        let template = self
+            .argent
+            .template_plan
+            .templates
+            .iter()
+            .find(|candidate| candidate.actor == actor.name)
+            .ok_or_else(|| InterfaceVerificationError::MissingTemplateReceipt { actor: actor.name.clone() })?;
+
+        let states_by_name = self.argent.states.iter().map(|state| (state.name.as_str(), state)).collect::<BTreeMap<_, _>>();
+        let expansions_by_state = self.argent.state_expansions.iter().map(|exp| (exp.state.as_str(), exp)).collect::<BTreeMap<_, _>>();
+
+        let mut pending = VecDeque::new();
+        pending.push_back(actor.state.as_str());
+        if template.actor_type_handle.state != actor.state {
+            pending.push_back(template.actor_type_handle.state.as_str());
+        }
+
+        let mut closure_states = BTreeMap::new();
+        let mut closure_expansions = BTreeMap::new();
+        while let Some(state_name) = pending.pop_front() {
+            if closure_states.contains_key(state_name) {
+                continue;
+            }
+            let state = states_by_name.get(state_name).copied().ok_or_else(|| InterfaceVerificationError::MissingState {
+                actor: actor.name.clone(),
+                state: state_name.to_string(),
+            })?;
+            closure_states.insert(state_name, state);
+
+            for field in &state.fields {
+                collect_struct_type_names(&field.ty, &mut pending);
+                if let Some(target_state) = field.source_type.as_ref().and_then(|source| source.actor_state.as_deref())
+                    && states_by_name.contains_key(target_state)
+                {
+                    pending.push_back(target_state);
+                }
+            }
+            if let Some(expansion) = expansions_by_state.get(state_name).copied() {
+                closure_expansions.insert(state_name, expansion);
+                pending.push_back(expansion.base.as_str());
+                for digest in &expansion.digests {
+                    pending.push_back(digest.state.as_str());
+                }
+            }
+        }
+
+        let states = closure_states.into_values().collect::<Vec<_>>();
+        let state_expansions = closure_expansions.into_values().collect::<Vec<_>>();
+        let fingerprint_hex = actor_interface_fingerprint_hex(
+            &self.app,
+            &actor.name,
+            &actor.state,
+            &contract.runtime_state.fields,
+            &states,
+            &state_expansions,
+            &template.actor_type_handle.state,
+            &template.actor_type_handle.template.hash,
+        )
+        .map_err(|err| InterfaceVerificationError::FingerprintCompute { actor: actor.name.clone(), message: err.to_string() })?;
+
+        Ok(ActorInterfaceArtifact {
+            id: actor_interface_id(&actor.name),
+            app: self.app.clone(),
+            actor: actor.name.clone(),
+            state: actor.state.clone(),
+            fingerprint_hex,
+        })
+    }
+
+    pub fn compute_exported_actor_interfaces(&self) -> std::result::Result<Vec<ActorInterfaceArtifact>, InterfaceVerificationError> {
+        self.argent.actors.iter().map(|actor| self.compute_exported_actor_interface(actor)).collect()
+    }
+
+    pub fn check_interface_consistency(&self) -> std::result::Result<(), InterfaceVerificationError> {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let mut seen_imports = BTreeSet::new();
+        for import in &self.argent.interfaces.imports {
+            if !seen_imports.insert((import.app.as_str(), import.actor.as_str())) {
+                return Err(InterfaceVerificationError::DuplicateImport { app: import.app.clone(), actor: import.actor.clone() });
+            }
+        }
+
+        let actors_by_name = self.argent.actors.iter().map(|actor| (actor.name.as_str(), actor)).collect::<BTreeMap<_, _>>();
+        let mut seen_exports = BTreeSet::new();
+        for export in &self.argent.interfaces.exports {
+            if !seen_exports.insert(export.actor.as_str()) {
+                return Err(InterfaceVerificationError::DuplicateExport { actor: export.actor.clone() });
+            }
+            let actor = actors_by_name
+                .get(export.actor.as_str())
+                .copied()
+                .ok_or_else(|| InterfaceVerificationError::UnknownExportedActor { actor: export.actor.clone() })?;
+            let expected = self.compute_exported_actor_interface(actor)?;
+            if export.id != expected.id {
+                return Err(InterfaceVerificationError::ExportIdMismatch {
+                    actor: export.actor.clone(),
+                    expected: expected.id,
+                    found: export.id.clone(),
+                });
+            }
+            if export.app != expected.app {
+                return Err(InterfaceVerificationError::ExportAppMismatch {
+                    actor: export.actor.clone(),
+                    expected: expected.app,
+                    found: export.app.clone(),
+                });
+            }
+            if export.state != expected.state {
+                return Err(InterfaceVerificationError::ExportStateMismatch {
+                    actor: export.actor.clone(),
+                    expected: expected.state,
+                    found: export.state.clone(),
+                });
+            }
+            if export.fingerprint_hex != expected.fingerprint_hex {
+                return Err(InterfaceVerificationError::ExportFingerprintMismatch {
+                    actor: export.actor.clone(),
+                    expected: expected.fingerprint_hex,
+                    found: export.fingerprint_hex.clone(),
+                });
+            }
+        }
+
+        for actor in &self.argent.actors {
+            if !seen_exports.contains(actor.name.as_str()) {
+                return Err(InterfaceVerificationError::MissingExport { actor: actor.name.clone() });
+            }
+        }
         Ok(())
     }
 
@@ -1701,20 +1874,52 @@ pub fn actor_interface_id(actor: &str) -> String {
     format!("interface/actor/{actor}")
 }
 
+fn collect_struct_type_names<'a>(ty: &'a TypeArtifact, out: &mut std::collections::VecDeque<&'a str>) {
+    match ty {
+        TypeArtifact::Struct { name } => out.push_back(name.as_str()),
+        TypeArtifact::FixedArray { item, .. } | TypeArtifact::DynamicArray { item } => collect_struct_type_names(item, out),
+        _ => {}
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn actor_interface_fingerprint_hex(
+    app: &str,
     actor: &str,
     state: &str,
     runtime_fields: &[RuntimeFieldArtifact],
+    states: &[&ArgentStateArtifact],
+    state_expansions: &[&StateExpansionArtifact],
+    actor_type_handle_state: &str,
+    actor_type_handle_hash: &[u8; 32],
 ) -> std::result::Result<String, ArtifactIdentityError> {
     #[derive(Serialize)]
     struct ActorInterfaceFingerprint<'a> {
         kind: &'static str,
+        app: &'a str,
         actor: &'a str,
         state: &'a str,
         runtime_fields: &'a [RuntimeFieldArtifact],
+        states: &'a [&'a ArgentStateArtifact],
+        state_expansions: &'a [&'a StateExpansionArtifact],
+        actor_type_handle_state: &'a str,
+        actor_type_handle_hash_hex: String,
     }
 
-    hash_json("argent/interface/actor/v1", &ActorInterfaceFingerprint { kind: "actor", actor, state, runtime_fields })
+    hash_json(
+        "argent/interface/actor/v2",
+        &ActorInterfaceFingerprint {
+            kind: "actor",
+            app,
+            actor,
+            state,
+            runtime_fields,
+            states,
+            state_expansions,
+            actor_type_handle_state,
+            actor_type_handle_hash_hex: encode_hex(actor_type_handle_hash),
+        },
+    )
 }
 
 fn hash_json<T: Serialize>(domain: &'static str, value: &T) -> std::result::Result<String, ArtifactIdentityError> {

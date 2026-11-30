@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "9beebbaa0b3160edca53981ae635f08e7cd0a1bc952c06a7a6fcc9714640c78c",
+  "id": "ec97345a2d1b285e46c1b279b101d7a509d4910f8ea7573b1d7676774c1e2ef1",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -99,14 +99,14 @@
           "app": "OpenAgent",
           "actor": "Agent",
           "state": "AgentCapsule",
-          "fingerprint_hex": "171bd9d32d2b6ce336f0aefd0056569cb9c40eb5b40936e8a22de9fbd3fb88b1"
+          "fingerprint_hex": "947bd4f82acdd5bbd575de6651747c5afcf81b01a36a4d988503ecf33d12fcca"
         },
         {
           "id": "interface/actor/Forager",
           "app": "OpenAgent",
           "actor": "Forager",
           "state": "ForagerState",
-          "fingerprint_hex": "d857826de05be461d98a9fa6db9eb65dcda018d104d4fead46f3c5afdd75a7d0"
+          "fingerprint_hex": "09f0c52fcc91e42c7200839e8f931f68cf5583bda0f83529eb5852126b49fdc1"
         }
       ],
       "imports": []

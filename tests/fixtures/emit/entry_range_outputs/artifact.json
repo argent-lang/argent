@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "91bf6fcb1b016bf05ed251a54284446648b61264941643d87e7d5541d2f81e6f",
+  "id": "dff2bb9951f92d5ed4ca285cc96017ed9aa6cba861a6bf704c4b69432423326b",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -125,14 +125,14 @@
           "app": "EntryRangeOutputs",
           "actor": "Batch",
           "state": "BatchState",
-          "fingerprint_hex": "765aabd4746f1cbaabe0653d347a2583592eda98794ed8485d70be4aceb1c055"
+          "fingerprint_hex": "8b5400906df50ee2f9bf1fd4c2429e5194140162b9bd0d66e4e09a0b19842a3c"
         },
         {
           "id": "interface/actor/Account",
           "app": "EntryRangeOutputs",
           "actor": "Account",
           "state": "AccountState",
-          "fingerprint_hex": "03a4f0d14865981f35a0c15442e950d5601589af6af1260314e12bcdabfaa282"
+          "fingerprint_hex": "891b09efc75b1db01516e8afb0fa70aa007e83355815d557e40d64aa406fe441"
         }
       ],
       "imports": []

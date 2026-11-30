@@ -1099,6 +1099,9 @@ mod tests {
             &BTreeMap::from([("count".to_string(), ArtifactValue::Int(0))]),
         )
         .expect("test runtime state encodes");
+        let template_hash = silverscript_abi::template_hash(&[], &[]);
+        let template_id = format!("template/{}", actor.to_ascii_lowercase());
+        let template_symbol = format!("gen__{}_template", actor.to_ascii_lowercase());
         let mut artifact = Artifact {
             schema_version: ARTIFACT_SCHEMA_VERSION,
             id: String::new(),
@@ -1108,10 +1111,40 @@ mod tests {
             root: "app.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
-                templates: Vec::new(),
-                template_plan: TemplatePlanArtifact::default(),
+                templates: vec![argent_artifact::TemplateRefArtifact {
+                    id: template_id.clone(),
+                    actor: actor.to_string(),
+                    symbol: template_symbol.clone(),
+                }],
+                template_plan: TemplatePlanArtifact {
+                    templates: vec![argent_artifact::TemplateReceiptArtifact {
+                        id: template_id,
+                        actor: actor.to_string(),
+                        contract: actor.to_string(),
+                        symbol: template_symbol,
+                        sil_template_hash: template_hash,
+                        actor_type_handle: argent_artifact::ActorTypeHandleArtifact {
+                            state: state.clone(),
+                            context_fields: Vec::new(),
+                            template: argent_artifact::ActorTemplateArtifact {
+                                prefix: Vec::new(),
+                                suffix: Vec::new(),
+                                hash: template_hash,
+                            },
+                        },
+                    }],
+                    ..TemplatePlanArtifact::default()
+                },
                 interfaces: InterfaceSetArtifact::default(),
-                states: Vec::new(),
+                states: vec![argent_artifact::ArgentStateArtifact {
+                    name: state.clone(),
+                    fields: vec![argent_artifact::ArgentFieldArtifact {
+                        name: "count".to_string(),
+                        ty: TypeArtifact::Int,
+                        source_type: None,
+                        virtual_slot: false,
+                    }],
+                }],
                 state_expansions: Vec::new(),
                 actor_enums: Vec::new(),
                 actors: vec![ActorArtifact {
@@ -1152,13 +1185,14 @@ mod tests {
                         delegate_entry_abi: None,
                         compiled: CompiledContractArtifact {
                             bytecode: state_script.clone(),
-                            template_hash: silverscript_abi::template_hash(&[], &[]),
+                            template_hash,
                             state_span: StateSpanArtifact { offset: 0, len: state_script.len() },
                         },
                     },
                 )]),
             },
         };
+        artifact.argent.interfaces.exports = artifact.compute_exported_actor_interfaces().expect("test exported interfaces compute");
         artifact.id = artifact.computed_id_hex().expect("test artifact id computes");
         artifact
     }

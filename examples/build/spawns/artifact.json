@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "a3ff2784781240ac92d8ab6ed6d82da4d384aa3dd917fb5592bc2facb94e4aec",
+  "id": "546abe161a1e947e81a6dc13823f330c7cffcbb5862267599d9c2ce9241b0b94",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -132,14 +132,14 @@
           "app": "Spawns",
           "actor": "Controller",
           "state": "ControllerState",
-          "fingerprint_hex": "36d77187df5b3a510395ae040f35202a2309876742ee6af77f9270042595d35e"
+          "fingerprint_hex": "ac4c9b4000220f0fc69900f0aa14ac289cec71881fb1eb65352517a7c18301d2"
         },
         {
           "id": "interface/actor/Pair",
           "app": "Spawns",
           "actor": "Pair",
           "state": "PairState",
-          "fingerprint_hex": "9b0368f937b81c0b086a8abeb52c233617acf970bf24e2c5a984a2f682689bb2"
+          "fingerprint_hex": "3769ab4d52b3a595b10ad9f0b822d0eeaed0ec7830b81232fe8e5a558b595b51"
         }
       ],
       "imports": []
