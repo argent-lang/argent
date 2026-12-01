@@ -493,31 +493,76 @@ impl WitnessPlan {
             }
         }
         let state_expansions = model.state_expansion_witnesses_by_id(source_id)?.to_vec();
+        let lowering = model.state_lowering_by_id(source_id)?;
         let mut observed_output_fields = Vec::new();
         let mut seen_fields = BTreeSet::new();
         for observe in &entry.observes {
             for output in &observe.outputs {
-                if matches!(output.cardinality, Cardinality::Range { .. }) {
-                    // Each authored array item supplies all of its fields.
-                    continue;
-                }
                 let Some(state_id) = observed_open_state_for_decl(entry_id, actor, entry, observe, output, model)? else {
                     continue;
                 };
-                let state = model.storage_state_by_source(&state_id)?;
-                for field in &state.fields {
-                    if field.virtual_slot {
-                        let spec = ObservedOutputFieldWitnessSpec {
-                            observe: observe.name.clone(),
-                            handle: output.name.clone(),
-                            state: state_id.as_str().to_string(),
-                            field: field.name.clone(),
-                            field_id: SourceFieldId::new(state_id.clone(), &field.name),
-                        };
-                        if seen_fields.insert(spec.clone()) {
-                            observed_output_fields.push(spec);
-                        }
+                let relation = lowering
+                    .source_representation(&state_id)
+                    .ok_or_else(|| ArgentError::new(format!("state `{}` has no source representation", state_id.as_str())))?
+                    .source_to_storage();
+                for field in relation.fields() {
+                    let super::SourceFieldLowering::Virtual { storage } = field else {
+                        continue;
+                    };
+                    if matches!(output.cardinality, Cardinality::Range { .. }) {
+                        return Err(ArgentError::new(format!(
+                            "entry `{}::{}` observed output range `{}.{}` cannot target abstract state `{}` with virtual field `{}`",
+                            actor.name,
+                            entry.name,
+                            observe.name,
+                            output.name,
+                            state_id.as_str(),
+                            storage.field()
+                        )));
                     }
+                    let spec = ObservedOutputFieldWitnessSpec {
+                        observe: observe.name.clone(),
+                        handle: output.name.clone(),
+                        state: state_id.as_str().to_string(),
+                        field: storage.field().to_string(),
+                        field_id: SourceFieldId::new(state_id.clone(), storage.field()),
+                    };
+                    if seen_fields.insert(spec.clone()) {
+                        observed_output_fields.push(spec);
+                    }
+                }
+            }
+        }
+        for group in entry_model.genesis_groups() {
+            let spawn = group.spawn().expect("genesis group retains its spawn clause");
+            for interaction in group.outputs() {
+                if model.resolve_static_actor_target(interaction.target()).is_some() {
+                    continue;
+                }
+                let InteractionSource::SpawnOutput(output) = interaction.source() else {
+                    unreachable!("genesis output retains its spawn declaration");
+                };
+                let Some(state_id) =
+                    super::spawn_target_state(entry_id, interaction.id(), interaction.target(), &output.actor, actor, entry, model)?
+                else {
+                    continue;
+                };
+                let relation = lowering
+                    .source_representation(&state_id)
+                    .ok_or_else(|| ArgentError::new(format!("state `{}` has no source representation", state_id.as_str())))?
+                    .source_to_storage();
+                if let Some(field) = relation.fields().iter().find_map(|field| match field {
+                    super::SourceFieldLowering::Virtual { storage } => Some(storage.field()),
+                    _ => None,
+                }) {
+                    return Err(ArgentError::new(format!(
+                        "entry `{}::{}` spawn output `{}.{}` cannot target abstract state `{}` with virtual field `{field}`; spawn a concrete actor or a non-virtual state copy",
+                        actor.name,
+                        entry.name,
+                        spawn.name,
+                        output.name,
+                        state_id.as_str(),
+                    )));
                 }
             }
         }

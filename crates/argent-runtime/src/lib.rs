@@ -969,7 +969,9 @@ impl<'a> TxBuilder<'a> {
                 HiddenParamPurposeArtifact::StateExpansionPreimage => {
                     self.state_expansion_preimage_arg(artifact, contract_ref.name, contract, hidden, contexts.input_values.state)?
                 }
-                HiddenParamPurposeArtifact::ObservedOutputFieldValue => self.observed_output_field_arg(hidden, contexts.observed)?,
+                HiddenParamPurposeArtifact::ObservedOutputFieldValue => {
+                    self.observed_output_field_arg(artifact, hidden, contexts.observed)?
+                }
             });
         }
         Ok(args)
@@ -1097,6 +1099,46 @@ impl<'a> TxBuilder<'a> {
         Ok(&handle.template)
     }
 
+    /// Look up the exported template for a dynamic `actor_type<expected_state>`
+    /// declared in `observing_artifact`, allowing structurally equivalent
+    /// lowered layouts across independently authored apps (for example a
+    /// non-virtual copy of an abstract base state).
+    fn actor_type_template_for_observed_state(
+        &self,
+        observing_artifact: &'a Artifact,
+        artifact: &'a Artifact,
+        actor: &str,
+        expected_state: &str,
+    ) -> BuilderResult<&'a ActorTemplateArtifact> {
+        let actor_artifact = artifact
+            .argent
+            .actors
+            .iter()
+            .find(|candidate| candidate.name == actor)
+            .ok_or_else(|| BuilderError::UnknownActor(actor.to_string()))?;
+        let expanded_base = artifact
+            .argent
+            .state_expansions
+            .iter()
+            .find(|expansion| expansion.state == actor_artifact.state)
+            .map(|expansion| expansion.base.as_str());
+        let storage_state = expanded_base.unwrap_or(&actor_artifact.state);
+        let expected_layout = state_artifact(observing_artifact, expected_state)?;
+        let found_layout = state_artifact(artifact, &actor_artifact.state)?;
+        let handle = artifact
+            .argent
+            .template_plan
+            .templates
+            .iter()
+            .find(|template| template.actor == actor)
+            .ok_or_else(|| BuilderError::MissingActorTypeHandle { actor: actor.to_string(), state: expected_state.to_string() })?;
+        let handle = &handle.actor_type_handle;
+        if handle.state != storage_state || !same_lowered_state_layout(expected_layout, found_layout) {
+            return Err(BuilderError::MissingActorTypeHandle { actor: actor.to_string(), state: expected_state.to_string() });
+        }
+        Ok(&handle.template)
+    }
+
     fn validate_actor_interface(&self, observing_artifact: &Artifact, app: &str, actor: &str) -> BuilderResult<()> {
         let artifact = self.bundle.app(app)?;
         let observing_app = artifact_app_alias(&observing_artifact.app);
@@ -1182,7 +1224,7 @@ impl<'a> TxBuilder<'a> {
         };
         let Some(contract_ref) = contract_ref else {
             let state = open_state.expect("only an empty open range needs a template fallback");
-            return self.empty_open_template(hidden, entry, state, contexts.input_values);
+            return self.empty_open_template(primary_artifact, hidden, entry, state, contexts.input_values);
         };
         let imported_app = match &hidden.subject {
             HiddenParamSubjectArtifact::Actor { actor } => actor.split_once("::").map(|(app, _)| app),
@@ -1216,7 +1258,8 @@ impl<'a> TxBuilder<'a> {
         // Witnesses for an `actor_type<State>` target must match its exported template hash.
         // The exported template fixes compiler-owned route fields in its prefix;
         // the canonical Sil template leaves them in the state span.
-        let template = self.actor_type_template_in_artifact(contract_ref.artifact, contract_ref.name, open_state)?;
+        let template =
+            self.actor_type_template_for_observed_state(primary_artifact, contract_ref.artifact, contract_ref.name, open_state)?;
         Ok(TemplateRef::ActorType(template))
     }
 
@@ -1225,6 +1268,7 @@ impl<'a> TxBuilder<'a> {
     /// not from a different transaction member at an adjacent position.
     fn empty_open_template(
         &self,
+        observing_artifact: &'a Artifact,
         hidden: &HiddenParamArtifact,
         entry: &EntryArtifact,
         state: &str,
@@ -1247,7 +1291,8 @@ impl<'a> TxBuilder<'a> {
         for artifact in self.bundle.apps.values().copied() {
             for receipt in &artifact.argent.template_plan.templates {
                 if &receipt.actor_type_handle.template.hash == hash
-                    && let Ok(template) = self.actor_type_template_in_artifact(artifact, &receipt.actor, state)
+                    && let Ok(template) =
+                        self.actor_type_template_for_observed_state(observing_artifact, artifact, &receipt.actor, state)
                 {
                     return Ok(TemplateRef::ActorType(template));
                 }
@@ -1506,15 +1551,6 @@ impl<'a> TxBuilder<'a> {
         match &expected.target {
             ObservedTargetArtifact::DynamicActor { state: expected_state } => {
                 let found = self.actor_ref_in_artifact(self.bundle.app(app)?, found_actor)?;
-                if !state_satisfies(found.artifact, &found.actor.state, expected_state) {
-                    return Err(BuilderError::ObservedStateLayoutMismatch {
-                        observe: observe_name.to_string(),
-                        side: side.into(),
-                        handle: expected.name.clone(),
-                        actor: found_actor.to_string(),
-                        state: expected_state.clone(),
-                    });
-                }
                 let expected_layout = state_artifact(observing_artifact, expected_state)?;
                 let found_layout = state_artifact(found.artifact, &found.actor.state)?;
                 if !same_lowered_state_layout(expected_layout, found_layout) {
@@ -1678,6 +1714,7 @@ impl<'a> TxBuilder<'a> {
 
     fn observed_output_field_arg(
         &self,
+        observing_artifact: &'a Artifact,
         hidden: &HiddenParamArtifact,
         observed: Option<&BTreeMap<String, ObservedCovenantContext>>,
     ) -> BuilderResult<ArtifactValue> {
@@ -1698,7 +1735,9 @@ impl<'a> TxBuilder<'a> {
             .ok_or_else(|| BuilderError::MissingObservedActor { observe: observe.clone(), side: Side::Out, handle: handle.clone() })?;
         let contract_ref = self.contract_ref_in_app(context.require_app(observe)?, &output.actor)?;
         let actor_state = &self.actor_ref_in_artifact(contract_ref.artifact, contract_ref.name)?.actor.state;
-        if !state_satisfies(contract_ref.artifact, actor_state, state) {
+        let expected_layout = state_artifact(observing_artifact, state)?;
+        let found_layout = state_artifact(contract_ref.artifact, actor_state)?;
+        if !same_lowered_state_layout(expected_layout, found_layout) {
             return Err(BuilderError::ObservedStateLayoutMismatch {
                 observe: observe.clone(),
                 side: Side::Out,
@@ -1929,11 +1968,6 @@ fn state_artifact<'a>(artifact: &'a Artifact, state: &str) -> BuilderResult<&'a 
 fn same_lowered_state_layout(left: &ArgentStateArtifact, right: &ArgentStateArtifact) -> bool {
     left.fields.len() == right.fields.len()
         && left.fields.iter().zip(&right.fields).all(|(left, right)| left.name == right.name && left.ty == right.ty)
-}
-
-fn state_satisfies(artifact: &Artifact, found_state: &str, expected_state: &str) -> bool {
-    found_state == expected_state
-        || artifact.argent.state_expansions.iter().any(|expansion| expansion.state == found_state && expansion.base == expected_state)
 }
 
 fn state_expansion_memory_for_field<'a>(artifact: &'a Artifact, state: &str, field: &str) -> Option<&'a str> {

@@ -41,8 +41,8 @@ pub(crate) use inputs::{
 };
 pub(crate) use layout::{
     ContractStateLowering, GeneratedFieldId, OutputPhysicalTypePlan, PhysicalFieldId, PhysicalStateLayout, PhysicalTargetId,
-    SilStateType, SourceFieldId, SourceStateId, SourceStorageRelation, TargetPhysicalPlan, build_contract_state_lowerings,
-    packed_field_len,
+    SilStateType, SourceFieldId, SourceFieldLowering, SourceStateId, SourceStorageRelation, TargetPhysicalPlan,
+    build_contract_state_lowerings, packed_field_len,
 };
 pub(crate) use outputs::{ActorOutputPlan, EntryOutputPlan, GeneratedFieldSource, OutputProofRequirement, OutputTargetPlan};
 pub(crate) use routes::{

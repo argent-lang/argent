@@ -130,6 +130,9 @@ impl ActorValuePlan {
                     relation.fields().iter().find(|candidate| candidate.storage().field() == field.name).ok_or_else(|| {
                         ArgentError::new(format!("state `{}` field `{}` has no source relation", source.as_str(), field.name))
                     })?;
+                if relation_field.source().is_none() {
+                    continue;
+                }
                 let value = if let Some(expanded) = relation_field.expanded_state() {
                     Some(PlannedStateValue { source: expanded.clone(), shape: StateValueShape::Scalar })
                 } else if let Some(id) = storage_id {

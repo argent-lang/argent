@@ -11,7 +11,6 @@ contract ReserveAsset(byte[32] gen__init_reserve_asset_template, byte[32] gen__i
     struct AssetCapsule {
         int owner_kind;
         byte[32] owner_id;
-        byte[32] policy;
         int balance;
     }
 

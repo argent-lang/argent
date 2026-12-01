@@ -331,9 +331,9 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
         if !source.dimensions.is_empty() {
             return None;
         }
-        let state = match &source.base {
-            ResolvedTypeBase::State(state) => *state,
-            ResolvedTypeBase::Builtin(name) if name == "State" => self.storage_state(self.actor_state?)?,
+        let (state, is_physical_state) = match &source.base {
+            ResolvedTypeBase::State(state) => (*state, false),
+            ResolvedTypeBase::Builtin(name) if name == "State" => (self.storage_state(self.actor_state?)?, true),
             _ => return None,
         };
         let ResolvedDeclaration::State(declaration) = self.program.declaration(state) else { return None };
@@ -349,6 +349,9 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             );
         }
         let index = declaration.fields.iter().position(|candidate| candidate.name == field)?;
+        if !is_physical_state && declaration.fields[index].virtual_slot {
+            return None;
+        }
         if let Some(ty) = self.types.state_fields.get(&(state, index)) {
             return Some(SourceValueType::declared(ty));
         }

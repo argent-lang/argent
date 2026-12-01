@@ -9,8 +9,8 @@ use crate::compiler::model::{
     AppCompilationContext, ClauseActorTypeRef, ContractStateLowering, EntryInputReferenceId, GeneratedFieldId, GeneratedFieldSource,
     InputAuthentication, InputFieldAvailability, InputReferenceOrigin, InputReferenceRequirement, InteractionId, InteractionLocation,
     InteractionSource, ObservedTemplateSource, OutputProofRequirement, OutputTargetPlan, PhysicalFieldId, PhysicalStateLayout,
-    PhysicalTargetId, ResolvedTypeBase, SilStateType, SourceFieldId, SourceStateId, SourceStorageRelation, StaticActorId,
-    TargetPhysicalPlan, TemplateSelector, TemplateWitnessForm, packed_field_len,
+    PhysicalTargetId, ResolvedTypeBase, SilStateType, SourceFieldId, SourceFieldLowering, SourceStateId, SourceStorageRelation,
+    StaticActorId, TargetPhysicalPlan, TemplateSelector, TemplateWitnessForm, packed_field_len,
 };
 use crate::compiler::syntax::node::{DeclId, EntryId};
 use crate::compiler::syntax::{ActorDecl, ArrayDim, EntryDecl, TypeRef, word};
@@ -180,6 +180,10 @@ impl OutputStateTarget {
         &self.authored_sil_type
     }
 
+    pub(in crate::compiler::codegen) fn has_no_authored_fields(&self) -> bool {
+        self.physical.source_to_storage().fields().iter().all(|field| field.source().is_none())
+    }
+
     pub(in crate::compiler::codegen) fn is_unwrapped_authored_value(&self) -> bool {
         self.physical.source_to_storage().is_identity()
             && self.physical.storage_to_physical().is_identity()
@@ -189,6 +193,7 @@ impl OutputStateTarget {
     pub(in crate::compiler::codegen) fn materialize_authored_ast<'ast>(
         &self,
         authored: SilExpr<'ast>,
+        virtual_fields: &BTreeMap<String, SilExpr<'static>>,
         lowering: &ContractStateLowering,
         model: &AppCompilationContext<'_>,
     ) -> Option<SilExpr<'ast>> {
@@ -199,17 +204,27 @@ impl OutputStateTarget {
         let mut physical_fields = BTreeMap::new();
         for field in self.physical.source_to_storage().fields() {
             let physical = self.physical.storage_to_physical().physical_field(field.storage())?.clone();
-            let source_value = SilExpr::new(
-                SilExprKind::FieldAccess {
-                    source: Box::new(authored.clone()),
-                    field: field.source().field().to_string(),
-                    field_span: span,
-                },
-                span,
-            );
-            let value = match field.expanded_state() {
-                Some(expanded) => authored_state_payload_digest_ast(expanded, source_value, lowering, model)?,
-                None => source_value,
+            let value = match field {
+                SourceFieldLowering::Identity { source, .. } => SilExpr::new(
+                    SilExprKind::FieldAccess {
+                        source: Box::new(authored.clone()),
+                        field: source.field().to_string(),
+                        field_span: span,
+                    },
+                    span,
+                ),
+                SourceFieldLowering::Digest { source, expanded_state, .. } => {
+                    let source_value = SilExpr::new(
+                        SilExprKind::FieldAccess {
+                            source: Box::new(authored.clone()),
+                            field: source.field().to_string(),
+                            field_span: span,
+                        },
+                        span,
+                    );
+                    authored_state_payload_digest_ast(expanded_state, source_value, lowering, model)?
+                }
+                SourceFieldLowering::Virtual { storage } => virtual_fields.get(storage.field())?.clone(),
             };
             if physical_fields.insert(physical, value).is_some() {
                 return None;
@@ -462,9 +477,10 @@ pub(in crate::compiler::codegen) fn authored_state_payload_digest_ast<'a>(
     let span = SilSpan::default();
     let mut parts = Vec::with_capacity(relation.fields().len());
     for field in relation.fields() {
+        let source_field_id = field.source()?;
         let storage_field = storage.fields.iter().find(|candidate| candidate.name == field.storage().field())?;
         let source_field = SilExpr::new(
-            SilExprKind::FieldAccess { source: Box::new(value.clone()), field: field.source().field().to_string(), field_span: span },
+            SilExprKind::FieldAccess { source: Box::new(value.clone()), field: source_field_id.field().to_string(), field_span: span },
             span,
         );
         let stored = match field.expanded_state() {
@@ -789,10 +805,23 @@ impl PlannedEntryInputReference {
         }
     }
 
+    pub(in crate::compiler::codegen) fn is_virtual_field(&self, field_name: &str) -> bool {
+        self.access
+            .source_to_storage
+            .fields()
+            .iter()
+            .any(|field| matches!(field, SourceFieldLowering::Virtual { storage } if storage.field() == field_name))
+    }
+
     pub(in crate::compiler::codegen) fn unavailable_field(&self, field_name: &str) -> ArgentError {
         if self.access.fields.iter().any(|field| field.name == field_name) {
             ArgentError::new(format!(
                 "expanded input field `{field_name}` cannot be projected from authenticated physical state without its validated preimage"
+            ))
+        } else if self.is_virtual_field(field_name) {
+            ArgentError::new(format!(
+                "virtual field `{field_name}` on abstract state `{}` cannot be projected",
+                self.access.source.as_str()
             ))
         } else {
             ArgentError::new(format!("state `{}` has no field `{field_name}`", self.access.source.as_str()))
@@ -869,8 +898,9 @@ impl PlannedEntryInputReference {
         let storage = model.storage_state_by_source(&self.access.source).ok()?;
         let mut parts = Vec::new();
         for field in self.access.source_to_storage.fields() {
+            let source_field_id = field.source()?;
             let stored = storage.fields.iter().find(|candidate| candidate.name == field.storage().field())?;
-            let source = self.access.fields.iter().find(|candidate| candidate.name == field.source().field())?;
+            let source = self.access.fields.iter().find(|candidate| candidate.name == source_field_id.field())?;
             let value = match field.expanded_state() {
                 Some(_) => SilExpr::identifier(
                     source.trusted_storage.as_ref().filter(|value| crate::compiler::naming::is_identifier(value))?.clone(),

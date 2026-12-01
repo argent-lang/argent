@@ -7,8 +7,7 @@ use crate::compiler::model::{
     AppCompilationContext, BoundRouteActor, CallableId, ClauseActorTypeRef, CovenantGroup, CovenantIdSource, CurrentInputGroupPolicy,
     EntryInputReferenceId, EntryInteraction, EntryOutputPlan, InputReferenceOrigin, InteractionId, InteractionLocation,
     InteractionSource, ObservedOutputFieldWitnessSpec, ObservedTemplateSource, OutputProofRequirement, ResolvedSuccessor,
-    SourceFieldId, SourceStateId, StaticActorId, TemplateSelector, TemplateWitnessSource, WitnessAbiType, WitnessPlan,
-    observed_is_dynamic_binding,
+    SourceStateId, StaticActorId, TemplateSelector, TemplateWitnessSource, WitnessAbiType, WitnessPlan, observed_is_dynamic_binding,
 };
 use crate::compiler::resolve::{Binding, LocalId, ResolvedName};
 use crate::compiler::syntax::body::RouteArity;
@@ -20,8 +19,7 @@ use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut, walk_statement
 use silverscript_lang::ast::{
     ArrayDim as SilArrayDim, BinaryOp as SilBinaryOp, Expr as SilExpr, ExprKind as SilExprKind, FunctionAst,
     IndexedIntrospectionKind as SilIndexedIntrospectionKind, IntrospectionKind as SilIntrospectionKind, ParamAst, Span as SilSpan,
-    StateFieldExpr as SilStateFieldExpr, Statement as SilStatement, TypeBase as SilTypeBase, TypeRef as SilTypeRef,
-    UnarySuffixKind as SilUnarySuffixKind,
+    Statement as SilStatement, TypeBase as SilTypeBase, TypeRef as SilTypeRef, UnarySuffixKind as SilUnarySuffixKind,
 };
 
 // Body lowering uses model plans and Sil-local materialization helpers.
@@ -1161,7 +1159,6 @@ struct EntryInputStateAstLowerer<'n, 'm, 'p, 'src> {
     output_values: &'m BTreeMap<InteractionId, String>,
     bindings: &'m BodyBindings,
     active_reference: &'m PlannedEntryInputReference,
-    observed_output_fields: &'m [ObservedOutputFieldWitnessSpec],
     digest_helpers: &'m RefCell<BTreeSet<SourceStateId>>,
     error: Option<ArgentError>,
 }
@@ -1375,20 +1372,14 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
                                 return;
                             }
                         }
-                    }
-                    for field in &storage.fields {
-                        if field.virtual_slot && !fields.iter().any(|candidate| candidate.name == field.name) {
-                            let field_id = source.as_ref().map(|source| SourceFieldId::new(source.clone(), &field.name));
-                            let mut matches =
-                                self.observed_output_fields.iter().filter(|spec| field_id.as_ref() == Some(&spec.field_id));
-                            if let (Some(spec), None) = (matches.next(), matches.next()) {
-                                let span = SilSpan::default();
-                                fields.push(SilStateFieldExpr {
-                                    name: field.name.clone(),
-                                    expr: SilExpr::identifier(hidden_observed_output_field_name(spec)),
-                                    span,
-                                    name_span: span,
-                                });
+                    } else {
+                        for provided in fields.iter() {
+                            if storage.fields.iter().any(|candidate| candidate.name == provided.name && candidate.virtual_slot) {
+                                self.error = Some(ArgentError::new(format!(
+                                    "state `{bound}` field `{}` is virtual and cannot be constructed on an abstract state",
+                                    provided.name
+                                )));
+                                return;
                             }
                         }
                     }
@@ -1478,6 +1469,16 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             };
             let mut value = value.clone();
             self.visit_expr(&mut value);
+            if let Ok(lowering) = self.model.state_lowering_by_id(self.entry_id.actor)
+                && lowering.source_representation(planned.source()).is_some_and(|repr| repr.source_to_storage().has_virtual_fields())
+            {
+                self.error = Some(ArgentError::new(format!(
+                    "cannot compute `{}(...)` of abstract state `{}` with virtual fields",
+                    word::DIGEST,
+                    planned.source().as_str()
+                )));
+                return;
+            }
             if matches!(value.kind, SilExprKind::Identifier(_)) {
                 if let Ok(lowering) = self.model.state_lowering_by_id(self.entry_id.actor)
                     && let Some(lowered) = authored_state_payload_digest_ast(planned.source(), value, lowering, self.model)
@@ -1723,10 +1724,15 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
         }
         if let SilExprKind::FieldAccess { source, field, .. } = &expr.kind
             && let Some(planned) = self.references.reference_ast(source)
-            && let Some(lowered) = planned.project_field_ast(field)
         {
-            *expr = lowered;
-            return;
+            if let Some(lowered) = planned.project_field_ast(field) {
+                *expr = lowered;
+                return;
+            }
+            if planned.is_virtual_field(field) {
+                self.error = Some(planned.unavailable_field(field));
+                return;
+            }
         }
         if let SilExprKind::ArrayIndex { source, .. } = &expr.kind
             && self.input_range(source).is_some()
@@ -1945,7 +1951,6 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                 output_values: &self.output_values,
                 bindings: &self.bindings,
                 active_reference: &self.active_reference,
-                observed_output_fields: &self.observed_output_fields,
                 digest_helpers: &self.digest_helpers,
                 error: None,
             };
@@ -2071,7 +2076,7 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                             }
                         };
                         let lowering = self.model.state_lowering_by_id(self.entry_id.actor).ok()?;
-                        let physical_ast = target.materialize_authored_ast(source, lowering, self.model)?;
+                        let physical_ast = target.materialize_authored_ast(source, &BTreeMap::new(), lowering, self.model)?;
                         let context = match selector {
                             Some(selector) => OutputValidationContext::Selector {
                                 selector,
@@ -2305,7 +2310,8 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
             name_span: span,
         }];
         let lowering = self.model.state_lowering_by_id(self.entry_id.actor).ok()?;
-        let physical_ast = target.materialize_authored_ast(SilExpr::identifier(source_name), lowering, self.model)?;
+        let physical_ast =
+            target.materialize_authored_ast(SilExpr::identifier(source_name), &BTreeMap::new(), lowering, self.model)?;
         // Spawn witnesses already contain only this range's global output indices.
         let index = if start == 0 || matches!(output.id(), InteractionId::SpawnedOutput { .. }) {
             SilExpr::identifier(&position)
@@ -2449,8 +2455,10 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         {
             value = projected;
         }
+        let all_virtual_source = target.has_no_authored_fields();
         let source = match &mut value.kind {
             SilExprKind::Identifier(_) => value,
+            SilExprKind::StructLiteral { fields, .. } if all_virtual_source && fields.is_empty() => value,
             _ => {
                 if let SilExprKind::StructLiteral { name, .. } = &mut value.kind {
                     *name = target.authored_sil_type().to_string();
@@ -2470,7 +2478,16 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
             }
         };
         let lowering = self.model.state_lowering_by_id(self.entry_id.actor).ok()?;
-        let physical_ast = target.materialize_authored_ast(source, lowering, self.model)?;
+        let virtual_fields = match context {
+            CovenantOutputContext::Existing { observe, output } => self
+                .observed_output_fields
+                .iter()
+                .filter(|spec| spec.observe == observe.name && spec.handle == output.name)
+                .map(|spec| (spec.field.clone(), SilExpr::identifier(hidden_observed_output_field_name(spec))))
+                .collect(),
+            CovenantOutputContext::Genesis { .. } => BTreeMap::new(),
+        };
+        let physical_ast = target.materialize_authored_ast(source, &virtual_fields, lowering, self.model)?;
         let output_index = match context {
             CovenantOutputContext::Existing { .. } => hidden_observed_output_idx_name(context.group_name(), context.output_name()),
             CovenantOutputContext::Genesis { .. } => hidden_spawn_output_idx_name(context.group_name(), context.output_name()),

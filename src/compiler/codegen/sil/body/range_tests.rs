@@ -552,3 +552,257 @@ fn unrestricted_validates_ranged_output_indices_under_the_handle_policy() {
             .unwrap_or_else(|err| panic!("{name} unrestricted range index should follow the handle-level policy: {err}"));
     }
 }
+
+#[test]
+fn scoped_observed_output_virtual_witness_supports_multiple_outputs_and_blocks_leaks() {
+    let two_outputs = r#"
+        state Capsule {
+            int amount;
+            virtual policy;
+        }
+        state ObsState {
+            cov_id target_id;
+            actor_type<Capsule> target_type;
+        }
+        actor Observer owns ObsState {
+            entry split()
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs {
+                    left: self.target_type,
+                    right: self.target_type,
+                }
+            }
+            emits next: Observer {
+                Capsule l = { amount: 1 };
+                Capsule r = { amount: 2 };
+                require target.outputs become {
+                    left <- self.target_type(l),
+                    right <- self.target_type(r),
+                };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app TwoVirtualObs { actor Observer; }
+    "#;
+    let lowered = lower_test_body(two_outputs, "Observer");
+    assert!(lowered.contains("policy: gen__target_left_next_policy"), "{lowered}");
+    assert!(lowered.contains("policy: gen__target_right_next_policy"), "{lowered}");
+    crate::compile_inline("two-observed-outputs-virtual.ag", two_outputs)
+        .expect("two observed outputs of the same virtual-slot state should each bind their own witness");
+
+    let leak_into_unrelated = r#"
+        state Capsule {
+            int amount;
+            virtual policy;
+        }
+        state ObsState {
+            cov_id target_id;
+            actor_type<Capsule> target_type;
+            byte[32] expected_hash;
+        }
+        actor Observer owns ObsState {
+            entry leak_check()
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs { dst: self.target_type }
+            }
+            emits next: Observer {
+                Capsule unrelated = { amount: 42 };
+                require(digest(unrelated) == expected_hash);
+                Capsule dst_state = { amount: 1 };
+                require target.outputs become {
+                    dst <- self.target_type(dst_state),
+                };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app VirtualWitnessLeak { actor Observer; }
+    "#;
+    let digest_err = crate::compile_inline("virtual-witness-leak.ag", leak_into_unrelated)
+        .expect_err("abstract state with virtual fields must not support digest(...)");
+    assert!(digest_err.to_string().contains("abstract state `Capsule`"), "unexpected error: {digest_err}");
+
+    let shared_across_routes = r#"
+        state Capsule {
+            int amount;
+            virtual policy;
+        }
+        state ObsState {
+            cov_id target_id;
+            actor_type<Capsule> target_type;
+        }
+        fn bump(Capsule c) -> Capsule {
+            return Capsule { amount: c.amount + 1 };
+        }
+        actor Observer owns ObsState {
+            entry shared()
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs {
+                    left: self.target_type,
+                    right: self.target_type,
+                }
+            }
+            emits next: Observer {
+                Capsule shared_state = bump(state(target.inputs.src));
+                require target.outputs become {
+                    left <- self.target_type(shared_state),
+                    right <- self.target_type(shared_state),
+                };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app SharedVirtualObs { actor Observer; }
+    "#;
+    let shared_lowered = lower_test_body(shared_across_routes, "Observer");
+    assert!(shared_lowered.contains("Capsule shared_state = bump("), "{shared_lowered}");
+    assert!(shared_lowered.contains("policy: gen__target_left_next_policy"), "{shared_lowered}");
+    assert!(shared_lowered.contains("policy: gen__target_right_next_policy"), "{shared_lowered}");
+    crate::compile_inline("shared-virtual-obs.ag", shared_across_routes)
+        .expect("one abstract-state local shared across two observed outputs must materialize each output's witness at become");
+}
+
+#[test]
+fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and_unwitnessed_outputs() {
+    let explicit_virtual_ctor = r#"
+        state Capsule { int amount; virtual policy; }
+        state ObsState { cov_id target_id; actor_type<Capsule> target_type; }
+        actor Observer owns ObsState {
+            entry bad(byte[32] raw)
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs { dst: self.target_type }
+            }
+            emits next: Observer {
+                Capsule next_c = { amount: 1, policy: raw };
+                require target.outputs become { dst <- self.target_type(next_c) };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app BadVirtualCtor { actor Observer; }
+    "#;
+    let err = crate::compile_inline("bad-virtual-ctor.ag", explicit_virtual_ctor)
+        .expect_err("constructing a virtual field on an abstract state must fail");
+    assert!(err.to_string().contains("virtual"), "unexpected error: {err}");
+
+    let project_virtual_input = r#"
+        state Capsule { int amount; virtual policy; }
+        state ObsState { cov_id target_id; actor_type<Capsule> target_type; }
+        actor Observer owns ObsState {
+            entry bad(byte[32] expected)
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+            }
+            emits next: Observer {
+                require(target.inputs.src.policy == expected);
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app BadVirtualProject { actor Observer; }
+    "#;
+    let err = crate::compile_inline("bad-virtual-project.ag", project_virtual_input)
+        .expect_err("projecting a virtual field from an abstract observed input must fail");
+    assert!(err.to_string().contains("virtual field `policy`"), "unexpected error: {err}");
+
+    let read_local_virtual = r#"
+        state Capsule { int amount; virtual policy; }
+        state ObsState { cov_id target_id; actor_type<Capsule> target_type; }
+        actor Observer owns ObsState {
+            entry bad(byte[32] expected)
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs { dst: self.target_type }
+            }
+            emits next: Observer {
+                Capsule next_c = { amount: 1 };
+                require(next_c.policy == expected);
+                require target.outputs become { dst <- self.target_type(next_c) };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app BadLocalVirtual { actor Observer; }
+    "#;
+    crate::compile_inline("bad-local-virtual.ag", read_local_virtual)
+        .expect_err("reading a virtual field on an abstract local must fail");
+
+    let own_abstract = r#"
+        state Capsule { int amount; virtual policy; }
+        actor Bad owns Capsule {
+            entry hold() emits none { require(amount >= 0); }
+        }
+        app BadOwner { actor Bad; }
+    "#;
+    let err = crate::compile_inline("bad-abstract-owner.ag", own_abstract)
+        .expect_err("an actor must not directly own an abstract state with unbound virtual fields");
+    assert!(err.to_string().contains("cannot own abstract state `Capsule`"), "unexpected error: {err}");
+
+    let open_spawn_abstract = r#"
+        state Capsule { int amount; virtual policy; }
+        state LauncherState { actor_type<Capsule> child_type; }
+        actor Launcher owns LauncherState {
+            entry launch()
+            spawns children by child_id {
+                outputs { child: self.child_type }
+            }
+            emits none {
+                Capsule init = { amount: 1 };
+                unrestricted(children.outputs.child.value);
+                require children.outputs become { child <- self.child_type(init) };
+            }
+        }
+        app BadSpawnAbstract { actor Launcher; }
+    "#;
+    let err = crate::compile_inline("bad-spawn-abstract.ag", open_spawn_abstract)
+        .expect_err("spawning an open abstract state must be rejected cleanly");
+    assert!(err.to_string().contains("cannot target abstract state `Capsule`"), "unexpected error: {err}");
+
+    let ranged_observe_abstract = r#"
+        state Capsule { int amount; virtual policy; }
+        state ObsState { cov_id target_id; actor_type<Capsule> target_type; }
+        actor Observer owns ObsState {
+            entry check()
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs { items: self.target_type[1..=2] }
+            }
+            emits next: Observer {
+                Capsule[] outs;
+                outs = outs.append(Capsule { amount: 1 });
+                require target.outputs become { items <- self.target_type[](outs) };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app BadRangedAbstract { actor Observer; }
+    "#;
+    let err = crate::compile_inline("bad-ranged-abstract.ag", ranged_observe_abstract)
+        .expect_err("ranged observed outputs of an abstract state must be rejected cleanly");
+    assert!(err.to_string().contains("cannot target abstract state `Capsule`"), "unexpected error: {err}");
+
+    let pure_virtual_obs = r#"
+        state PureVirtual { virtual policy; }
+        state ObsState { cov_id target_id; actor_type<PureVirtual> target_type; }
+        actor Observer owns ObsState {
+            entry step()
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs { dst: self.target_type }
+            }
+            emits next: Observer {
+                require target.outputs become { dst <- self.target_type(PureVirtual {}) };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app PureVirtualObs { actor Observer; }
+    "#;
+    crate::compile_inline("pure-virtual-obs.ag", pure_virtual_obs)
+        .expect("all-virtual abstract state should materialize directly at become without emitting an empty struct");
+}

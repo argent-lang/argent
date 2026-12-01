@@ -590,6 +590,30 @@ impl AppCompilationContext<'_> {
                 }
             }
         }
+        for (actor_id, actor_name) in self.app_actors.iter_with_ids() {
+            let state_id = *self
+                .types
+                .actor_states
+                .get(&actor_id)
+                .ok_or_else(|| ArgentError::new(format!("actor `{actor_name}` has no bound state")))?;
+            let source = self.source_state_id_by_decl(state_id)?;
+            let state = self.state_by_source(&source)?;
+            let storage = self.storage_state_by_source(&source)?;
+            let bound_slots = state
+                .expansion
+                .as_ref()
+                .map(|expansion| expansion.digests.iter().map(|digest| digest.field.as_str()).collect::<BTreeSet<_>>())
+                .unwrap_or_default();
+            for field in &storage.fields {
+                if field.virtual_slot && !bound_slots.contains(field.name.as_str()) {
+                    return Err(ArgentError::new(format!(
+                        "actor `{actor_name}` cannot own abstract state `{}` with unbound virtual field `{}`",
+                        source.as_str(),
+                        field.name
+                    )));
+                }
+            }
+        }
         Ok(())
     }
 

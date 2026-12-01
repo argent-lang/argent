@@ -594,7 +594,12 @@ impl<'artifact> TxBuilder<'artifact> {
                 && actor.contract.contract.compiled.template_hash == expected.compiled.template_hash
         } else {
             let expected = dynamic_spawn_actor_type_handle(input, &output.actor)?;
-            let found = match self.actor_type_template_in_artifact(actor.contract.artifact, actor_name, &output.state) {
+            let found = match self.actor_type_template_for_observed_state(
+                input.artifact,
+                actor.contract.artifact,
+                actor_name,
+                &output.state,
+            ) {
                 Ok(template) => template.hash,
                 Err(BuilderError::MissingActorTypeHandle { .. }) => {
                     return Err(BuilderError::InvalidSpawnGroup(

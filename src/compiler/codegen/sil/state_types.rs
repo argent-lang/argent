@@ -174,10 +174,13 @@ impl ContractLowerer<'_, '_> {
                 continue;
             }
             let state_name = source.as_str();
+            let structure = self.authored_struct(source)?;
+            if structure.fields.is_empty() {
+                continue;
+            }
             if !emitted.insert(state_name.to_string()) {
                 return Err(ArgentError::new(format!("distinct source states share Sil struct name `{state_name}`")));
             }
-            let structure = self.authored_struct(source)?;
             structs.push(structure);
         }
 
@@ -256,13 +259,23 @@ impl ContractLowerer<'_, '_> {
     /// Lower the authored representation of a required source state.
     pub(in crate::compiler::codegen) fn authored_struct(&self, source: &SourceStateId) -> Result<StructAst<'static>> {
         let storage_state = self.model.storage_state_by_source(source)?;
-        let fields = storage_state
-            .fields
+        let relation = self
+            .model
+            .state_lowering_by_id(self.actor_id)?
+            .source_representation(source)
+            .ok_or_else(|| ArgentError::new(format!("state `{}` has no source representation", source.as_str())))?
+            .source_to_storage();
+        let fields = relation
+            .fields()
             .iter()
-            .map(|field| {
-                let field_id = SourceFieldId::new(source.clone(), &field.name);
+            .filter_map(|lowering| lowering.source().map(|source_field| (source_field, lowering.storage())))
+            .map(|(field_id, storage_field)| {
+                let field =
+                    storage_state.fields.iter().find(|candidate| candidate.name == storage_field.field()).ok_or_else(|| {
+                        ArgentError::new(format!("state `{}` has no storage field `{}`", source.as_str(), storage_field.field()))
+                    })?;
                 let mut type_ref = lower_planned_type(&field.ty, false);
-                if let Some(value) = self.state_values.field_value(&field_id) {
+                if let Some(value) = self.state_values.field_value(field_id) {
                     type_ref = self.state_values.sil_type_ref(value);
                 }
                 Ok(StructFieldAst {
