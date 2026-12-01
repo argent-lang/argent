@@ -7,7 +7,6 @@ contract Forager(byte[32] init_world_id, byte[32] init_agent_id, byte[32] init_s
         byte[32] species_id;
         byte[32] controller_id;
         byte[32] capabilities_digest;
-        byte[32] strategy;
         int x;
         int y;
         int energy;
