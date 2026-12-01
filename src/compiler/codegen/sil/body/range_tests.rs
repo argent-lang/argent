@@ -1124,3 +1124,56 @@ fn checked_range_index_keeps_bounds_check_for_negative_int_literals() {
     assert!(matches!(lowered_neg.kind, SilExprKind::Call { ref name, .. } if name == &hidden_checked_range_index_name()));
     assert!(matches!(lowered_ok.kind, SilExprKind::Int(1)));
 }
+
+#[test]
+fn unrelated_virtual_field_name_does_not_invalidate_other_observed_route_witness() {
+    let source = r#"
+        state PolicyCapsule {
+            int version;
+            virtual policy;
+        }
+        state DetailCapsule {
+            int policy;
+            virtual details;
+        }
+        state ObsState {
+            cov_id first_id;
+            actor_type<PolicyCapsule> first_type;
+            cov_id second_id;
+            actor_type<DetailCapsule> second_type;
+        }
+        actor Observer owns ObsState {
+            entry step()
+            observes first by self.first_id {
+                inputs { src: self.first_type }
+                outputs { dst: self.first_type }
+            }
+            observes second by self.second_id {
+                inputs { src: self.second_type }
+                outputs { dst: self.second_type }
+            }
+            emits next: Observer {
+                PolicyCapsule next_first = { version: first.inputs.src.version + 1 };
+                DetailCapsule next_second = { policy: second.inputs.src.policy + 1 };
+                require(next_second.policy > 0);
+                require first.outputs become { dst <- self.first_type(next_first) };
+                require second.outputs become { dst <- self.second_type(next_second) };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app DisjointVirtualNames { actor Observer; }
+    "#;
+    let artifact = crate::compile_inline("disjoint-virtual-names.ag", source)
+        .expect("reading ordinary `policy` field on `next_second` must not disqualify its `details` virtual witness");
+    let entry = artifact.argent.actors[0].entries.first().expect("step entry exists");
+    let hidden_names: Vec<&str> = entry.hidden_params.iter().map(|p| p.name.as_str()).collect();
+    assert!(
+        hidden_names.iter().any(|name| name.contains("second_dst_next_details")),
+        "expected virtual witness for second.dst.details, got: {hidden_names:?}"
+    );
+    assert!(
+        hidden_names.iter().any(|name| name.contains("first_dst_next_policy")),
+        "expected virtual witness for first.dst.policy, got: {hidden_names:?}"
+    );
+}

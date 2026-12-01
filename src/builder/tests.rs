@@ -5248,3 +5248,105 @@ fn app_graph_rejects_colliding_snake_case_app_aliases() {
         .expect_err("colliding to_snake app names FooBar and Foo_Bar must be rejected");
     assert!(err.to_string().contains("normalize to the same runtime bundle alias `foo_bar`"), "unexpected error: {err}");
 }
+
+#[test]
+fn expanded_bool_decoder_does_not_collide_with_sibling_byte_field() {
+    let source = r#"
+        state Mem {
+            bool ready;
+            byte ready_byte;
+        }
+        state Base {
+            virtual slot;
+        }
+        state Expanded expands Base {
+            slot: Mem;
+        }
+        actor Holder owns Expanded {
+            entry check()
+            emits next: Holder {
+                require(slot.ready);
+                require(slot.ready_byte == 0x2a);
+                Expanded copy = state(self);
+                require(next.value == self.value);
+                become next <- Holder(copy);
+            }
+        }
+        app BoolSiblingByte { actor Holder; }
+    "#;
+    let artifact = crate::compile_inline("bool-sibling-byte.ag", source)
+        .expect("memory state with `bool ready` and `byte ready_byte` must not emit duplicate locals");
+    let builder = TxBuilder::new(&artifact).expect("builder");
+    let cov_id = Hash::from_bytes([0x71; 32]);
+    let state = state! {
+        slot: state! {
+            ready: true,
+            ready_byte: 0x2au8,
+        }
+    };
+    let utxo = builder.covenant_utxo("Holder", state.clone(), 5_000, 0, false, Some(cov_id)).expect("utxo");
+    let ctx = TxContext::new()
+        .actor_input("Holder", state.clone(), "check", TransactionOutpoint::new(TransactionId::from_bytes([0x72; 32]), 0), utxo, 0)
+        .actor_output("Holder", state, CovenantBinding::new(0, cov_id), 5_000);
+    builder.build(&ctx).expect("expanded bool + sibling *_byte field executes cleanly in VM");
+}
+
+#[test]
+fn parenthesized_clock_tx_time_compares_field_while_bare_tx_time_enforces_locktime() {
+    let field_source = r#"
+        state Clock { temporal time; }
+        state S { temporal deadline; }
+        actor Checker owns S {
+            entry check(Clock tx) emits none {
+                require((tx.time) >= deadline);
+            }
+        }
+        app FieldClock { actor Checker; }
+    "#;
+    let lock_source = r#"
+        state Clock { temporal time; }
+        state S { temporal deadline; }
+        actor Checker owns S {
+            entry check(Clock tx) emits none {
+                require(tx.time >= deadline);
+            }
+        }
+        app LockClock { actor Checker; }
+    "#;
+    let field_artifact = crate::compile_inline("field-clock.ag", field_source).expect("parenthesized field compare compiles");
+    let lock_artifact = crate::compile_inline("lock-clock.ag", lock_source).expect("bare timelock compiles");
+
+    assert_ne!(
+        field_artifact.sil_abi.contract("Checker").unwrap().compiled.template_hash,
+        lock_artifact.sil_abi.contract("Checker").unwrap().compiled.template_hash,
+        "parenthesized `(tx.time) >= deadline` must compile differently from bare `tx.time >= deadline` timelock"
+    );
+
+    let deadline = 1_700_000_000_000i64;
+    let before = 1_699_999_999_000i64;
+    let after = 1_700_000_001_000i64;
+    let run = |artifact: &Artifact, param_time: i64, tx_lock_time: u64| {
+        let builder = TxBuilder::new(artifact).expect("builder");
+        let cov_id = Hash::from_bytes([0x81; 32]);
+        let st = state! { deadline: deadline };
+        let utxo = builder.covenant_utxo("Checker", st.clone(), 5_000, 0, false, Some(cov_id)).expect("utxo");
+        let clock_arg = state! { time: param_time };
+        let ctx = TxContext::new().lock_time(tx_lock_time).actor_input(
+            "Checker",
+            st,
+            EntryCall::new("check").args(args![clock_arg]),
+            TransactionOutpoint::new(TransactionId::from_bytes([0x82; 32]), 0),
+            utxo,
+            0,
+        );
+        builder.build(&ctx)
+    };
+
+    // Parenthesized `(tx.time) >= deadline` checks the Clock parameter's field, NOT tx.lock_time.
+    run(&field_artifact, after, 0).expect("param.time >= deadline succeeds even with lock_time == 0");
+    run(&field_artifact, before, after as u64).expect_err("param.time < deadline fails even with lock_time >= deadline");
+
+    // Bare `tx.time >= deadline` checks transaction lock_time, NOT the Clock parameter's field.
+    run(&lock_artifact, before, after as u64).expect("tx lock_time >= deadline succeeds regardless of param.time");
+    run(&lock_artifact, after, before as u64).expect_err("tx lock_time < deadline fails even when param.time >= deadline");
+}

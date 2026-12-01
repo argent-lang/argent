@@ -12,6 +12,7 @@ use crate::compiler::model::{
     PhysicalTargetId, ResolvedTypeBase, SilStateType, SourceFieldId, SourceFieldLowering, SourceStateId, SourceStorageRelation,
     StaticActorId, TargetPhysicalPlan, TemplateSelector, TemplateWitnessForm, packed_field_len,
 };
+use crate::compiler::syntax::lexer::RESERVED_GENERATED_PREFIX;
 use crate::compiler::syntax::node::{DeclId, EntryId};
 use crate::compiler::syntax::{ActorDecl, ArrayDim, EntryDecl, TypeRef, word};
 use crate::error::{ArgentError, Result};
@@ -71,7 +72,7 @@ impl ContractLowerer<'_, '_> {
             }
         };
         let mut statements = Vec::new();
-        for spec in specs {
+        for (slot_index, spec) in specs.iter().enumerate() {
             let hidden = hidden_state_expansion_preimage_name(spec);
             statements.push(SilStatement::Require {
                 expr: SilExpr::new(
@@ -90,12 +91,12 @@ impl ContractLowerer<'_, '_> {
                 message_span: None,
             });
             let mut offset = 0usize;
-            for field in &self.model.state_by_source(&spec.memory_source)?.fields {
+            for (field_index, field) in self.model.state_by_source(&spec.memory_source)?.fields.iter().enumerate() {
                 let len = packed_field_len(&field.ty)?;
                 let end = offset + len;
                 let field_name = hidden_state_expansion_field_name(spec, &field.name);
                 if matches!((field.ty.name.as_str(), field.ty.array), ("bool", None)) {
-                    let byte_name = format!("{field_name}_byte");
+                    let byte_name = format!("{RESERVED_GENERATED_PREFIX}{slot_index}_expansion_bool_{field_index}");
                     let byte_expr = SilExpr::new(
                         SilExprKind::ArrayIndex {
                             source: Box::new(SilExpr::identifier(hidden.clone())),

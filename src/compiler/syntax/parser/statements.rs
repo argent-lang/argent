@@ -122,6 +122,16 @@ impl<'src> Parser<'src> {
         }
         if self.consume_ident("require") {
             self.expect_symbol('(')?;
+            let bare_lock_start = (self.check_ident("this") || self.check_ident("tx"))
+                && matches!(self.tokens.get(self.pos + 1).map(|token| &token.kind), Some(TokenKind::Symbol('.')))
+                && matches!(
+                    (&self.tokens[self.pos].kind, self.tokens.get(self.pos + 2).map(|token| &token.kind)),
+                    (TokenKind::Ident(root), Some(TokenKind::Ident(field)))
+                        if (root == "this" && field == "ageDaa") || (root == "tx" && (field == "daa" || field == "time"))
+                )
+                && matches!(self.tokens.get(self.pos + 3).map(|token| &token.kind), Some(TokenKind::Symbol('>')))
+                && matches!(self.tokens.get(self.pos + 4).map(|token| &token.kind), Some(TokenKind::Symbol('=')))
+                && self.tokens[self.pos + 3].span.end == self.tokens[self.pos + 4].span.start;
             let expr = self.parse_expression()?;
             let (message, message_span) = if self.consume_symbol(',') {
                 let span = self.sil_span(self.current().span.start, self.current().span.end);
@@ -132,7 +142,7 @@ impl<'src> Parser<'src> {
             self.expect_symbol(')')?;
             self.expect_symbol(';')?;
             let span = self.sil_span(start, self.previous().span.end);
-            if let ExprKind::Binary { op: sil::BinaryOp::Ge, left, right } = expr.kind {
+            if bare_lock_start && let ExprKind::Binary { op: sil::BinaryOp::Ge, left, right } = expr.kind {
                 let lock_kind = match &left.kind {
                     ExprKind::FieldAccess { source, field, .. } => match (&source.kind, field.as_str()) {
                         (ExprKind::Identifier(root), "ageDaa") if root == "this" => Some("this.ageDaa"),
