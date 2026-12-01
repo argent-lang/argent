@@ -21,7 +21,7 @@ use silverscript_lang::ast::Expr as SilExpr;
 use silverscript_lang::compiler::CompiledContract;
 
 use super::abi::{
-    extract_sil_template, placeholder_expr_for_type, runtime_state_fields_for_actor, runtime_state_plan_artifact, type_artifact,
+    extract_sil_template, placeholder_expr_for_state_field, runtime_state_fields_for_actor, runtime_state_plan_artifact, type_artifact,
 };
 use super::manifest_path;
 use super::sil::{
@@ -455,8 +455,10 @@ impl TemplatePlanDraft {
                 .map_err(|err| ArgentError::new(format!("cannot encode actor_type<{source_state}> context: {err}")))?;
 
             let mut args = context_values.into_iter().map(SilExpr::from).collect::<Vec<_>>();
-            for field in &model.storage_state_for_actor(template.actor_id)?.fields {
-                args.push(placeholder_expr_for_type(&field.ty).map_err(|err| {
+            let actor_source = model.source_state_id_by_decl(model.types.actor_states[&template.actor_id])?;
+            let storage_source = model.storage_source_id(&actor_source);
+            for (index, field) in model.storage_state_for_actor(template.actor_id)?.fields.iter().enumerate() {
+                args.push(placeholder_expr_for_state_field(storage_source, index, field, model).map_err(|err| {
                     ArgentError::new(format!(
                         "cannot build actor_type<{}> placeholder for actor `{}` field `{}`: {err}",
                         source_state, actor.name, field.name

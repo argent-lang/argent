@@ -131,6 +131,10 @@ pub(crate) struct StorageFieldId {
 }
 
 impl StorageFieldId {
+    pub(crate) fn state(&self) -> &SourceStateId {
+        &self.state.0
+    }
+
     pub(crate) fn field(&self) -> &str {
         &self.field
     }

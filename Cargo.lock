@@ -3383,8 +3383,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 [[package]]
 name = "silverscript-abi"
 version = "1.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef90f7abef4a4b02e0c98d8a073b580bcc6590051a9b127ac42b641413587de6"
+source = "git+https://github.com/michaelsutton/silverscript.git?rev=ce3e9dc1c566c3ad520b430057438205d3b558b8#ce3e9dc1c566c3ad520b430057438205d3b558b8"
 dependencies = [
  "faster-hex 0.10.0",
  "kaspa-txscript",
@@ -3398,8 +3397,7 @@ dependencies = [
 [[package]]
 name = "silverscript-core"
 version = "1.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "181efc7227920cf929247629c42034130eca17d971057e4ef2c224982f5474cb"
+source = "git+https://github.com/michaelsutton/silverscript.git?rev=ce3e9dc1c566c3ad520b430057438205d3b558b8#ce3e9dc1c566c3ad520b430057438205d3b558b8"
 dependencies = [
  "blake3",
  "kaspa-txscript",
@@ -3408,8 +3406,7 @@ dependencies = [
 [[package]]
 name = "silverscript-lang"
 version = "1.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d026b093d47e13a2d7a94d3f09215619da093a25716c5ef1ef467375c32bbcbe"
+source = "git+https://github.com/michaelsutton/silverscript.git?rev=ce3e9dc1c566c3ad520b430057438205d3b558b8#ce3e9dc1c566c3ad520b430057438205d3b558b8"
 dependencies = [
  "blake2b_simd",
  "blake3",

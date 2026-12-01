@@ -5357,3 +5357,285 @@ fn parenthesized_clock_tx_time_compares_field_while_bare_tx_time_enforces_lockti
     run(&lock_artifact, before, after as u64).expect("tx lock_time >= deadline succeeds regardless of param.time");
     run(&lock_artifact, after, before as u64).expect_err("tx lock_time < deadline fails even when param.time >= deadline");
 }
+
+#[test]
+fn nested_states_compile_execute_and_observe_across_apps() {
+    let target_source = r#"
+        state Coord { int x; int y; }
+        state Meta { Coord origin; byte[32] tag; }
+        state AgentCapsule {
+            Meta meta;
+            int energy;
+            virtual policy;
+        }
+
+        fn shift_coord(Coord c, int dx, int dy) -> Coord {
+            return Coord { x: c.x + dx, y: c.y + dy };
+        }
+
+        // Owning `Coord` directly in the same app ensures Sil `State` canonicalization
+        // does not collide with `Meta`'s nested `Coord` field.
+        actor Marker owns Coord {
+            entry ping() emits next: Marker {
+                require(x >= 0);
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+
+        actor Agent owns AgentCapsule {
+            entry step(Coord delta) emits next: Agent {
+                require(meta.origin.x >= 0);
+                require(self.meta.origin.y >= 0);
+                AgentCapsule snap = state(self);
+                Coord moved = shift_coord(snap.meta.origin, delta.x, delta.y);
+                AgentCapsule next_state = {
+                    meta: Meta { origin: moved, tag: meta.tag },
+                    energy: energy - 1,
+                };
+                require(next.value == self.value);
+                become next <- Agent(next_state);
+            }
+        }
+
+        app AgentApp {
+            actor Marker;
+            actor Agent;
+        }
+    "#;
+    let observer_source = r#"
+        state Coord { int x; int y; }
+        state Meta { Coord origin; byte[32] tag; }
+        state AgentCapsule {
+            Meta meta;
+            int energy;
+            virtual policy;
+        }
+        state ObsState {
+            cov_id target_id;
+            actor_type<AgentCapsule> target_type;
+        }
+
+        actor Observer owns ObsState {
+            entry verify_move(int dx, int dy)
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs { dst: self.target_type }
+            }
+            emits next: Observer {
+                AgentCapsule before = state(target.inputs.src);
+                AgentCapsule after = {
+                    meta: Meta {
+                        origin: Coord {
+                            x: before.meta.origin.x + dx,
+                            y: before.meta.origin.y + dy,
+                        },
+                        tag: before.meta.tag,
+                    },
+                    energy: before.energy - 1,
+                };
+                require target.outputs become {
+                    dst <- self.target_type(after),
+                };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+
+        app ObserverApp {
+            actor Observer;
+        }
+    "#;
+
+    let agent_artifact = crate::compile_inline("nested-agent.ag", target_source).expect("nested-state agent app compiles");
+    let observer_artifact = crate::compile_inline("nested-observer.ag", observer_source).expect("nested-state observer app compiles");
+    agent_artifact.check_consistency().expect("agent artifact is consistent");
+    observer_artifact.check_consistency().expect("observer artifact is consistent");
+
+    let bundle = ArtifactBundle::new(&observer_artifact)
+        .expect("observer bundle")
+        .with_app("agent_app", &agent_artifact)
+        .expect("attach agent_app");
+    let builder = TxBuilder::from_bundle(&bundle).expect("builder initializes");
+    let agent_type = builder.actor_type_handle("agent_app::Agent", "AgentCapsule").expect("AgentCapsule handle resolves");
+
+    let tag = vec![0xab; 32];
+    let agent_cov = Hash::from_bytes([0x51; 32]);
+    let obs_cov = Hash::from_bytes([0x52; 32]);
+    let initial_agent = state! {
+        meta: state! {
+            origin: state! { x: 2_i64, y: 3_i64 },
+            tag: tag.clone(),
+        },
+        energy: 10_i64,
+    };
+    let next_agent = state! {
+        meta: state! {
+            origin: state! { x: 5_i64, y: 7_i64 },
+            tag: tag,
+        },
+        energy: 9_i64,
+    };
+    let obs_state = state! {
+        target_id: agent_cov,
+        target_type: agent_type,
+    };
+
+    let agent_utxo =
+        builder.covenant_utxo("agent_app::Agent", initial_agent.clone(), 5_000, 0, false, Some(agent_cov)).expect("agent UTXO builds");
+    let obs_utxo = builder.covenant_utxo("Observer", obs_state.clone(), 5_000, 0, false, Some(obs_cov)).expect("observer UTXO builds");
+
+    let context = TxContext::new()
+        .actor_input(
+            "Observer",
+            obs_state.clone(),
+            EntryCall::new("verify_move").args(args![3_i64, 4_i64]),
+            TransactionOutpoint::new(TransactionId::from_bytes([0x61; 32]), 0),
+            obs_utxo,
+            0,
+        )
+        .actor_input(
+            "agent_app::Agent",
+            initial_agent,
+            EntryCall::new("step").args(args![state! { x: 3_i64, y: 4_i64 }]),
+            TransactionOutpoint::new(TransactionId::from_bytes([0x62; 32]), 0),
+            agent_utxo,
+            0,
+        )
+        .actor_output("Observer", obs_state, CovenantBinding::new(0, obs_cov), 5_000)
+        .actor_output("agent_app::Agent", next_agent, CovenantBinding::new(1, agent_cov), 5_000);
+
+    builder.build(&context).expect("nested-state transition + dynamic cross-app observation executes in VM");
+
+    // Also verify same-actor `consumes` (`readInputState`), non-virtual `observes`,
+    // ranged observed inputs, and nominal `actor_type` fields inside nested states.
+    let same_actor_and_non_virtual = r#"
+        state PairData { byte[32] tag; int count; }
+        state CoreState { pubkey governor; PairData pairs; }
+        state RefMeta { cov_id core_id; actor_type<CoreState> core_type; }
+        state PairState { RefMeta meta; int swaps; }
+
+        actor Core owns CoreState {
+            entry merge()
+            consumes peer: Core
+            emits next: Core {
+                CoreState peer_state = state(peer);
+                CoreState out = {
+                    governor: governor,
+                    pairs: PairData {
+                        tag: pairs.tag,
+                        count: pairs.count + peer_state.pairs.count,
+                    },
+                };
+                require(next.value == self.value + peer.value);
+                become next <- Core(out);
+            }
+        }
+
+        actor Pair owns PairState {
+            entry inspect(cov_id core_cov, actor_type<CoreState> expected_core)
+            observes registry by core_cov {
+                inputs { cores: expected_core[1..=2] }
+                outputs { core: expected_core }
+            }
+            emits next: Pair {
+                require(expected_core == meta.core_type);
+                require(core_cov == meta.core_id);
+                CoreState first = state(registry.inputs.cores[0]);
+                require(first.pairs.count >= 0);
+                require registry.outputs become {
+                    core <- expected_core(first),
+                };
+                PairState out = {
+                    meta: meta,
+                    swaps: swaps + 1,
+                };
+                require(next.value == self.value);
+                become next <- Pair(out);
+            }
+        }
+
+        app NestedCoreApp {
+            actor Core;
+            actor Pair;
+        }
+    "#;
+    let nested_core = crate::compile_inline("nested-core.ag", same_actor_and_non_virtual)
+        .expect("same-actor consumes, ranged observed inputs, and nested actor_type fields compile");
+    nested_core.check_consistency().expect("nested-core artifact is consistent");
+}
+
+#[test]
+fn nested_states_reject_cycles_arrays_empty_virtual_and_expanded_fields() {
+    let cyclic = r#"
+        state A { B b; }
+        state B { A a; }
+        actor Holder owns A {
+            entry keep() emits next: Holder {
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app CyclicApp { actor Holder; }
+    "#;
+    let err = crate::compile_inline("cyclic-nested.ag", cyclic).expect_err("cyclic nested states must be rejected");
+    assert!(err.to_string().contains("cyclic nested state"), "unexpected error: {err}");
+
+    let nested_array = r#"
+        state Inner { int x; }
+        state Outer { Inner[2] items; }
+        actor Holder owns Outer {
+            entry keep() emits next: Holder {
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app NestedArrayApp { actor Holder; }
+    "#;
+    let err = crate::compile_inline("nested-array.ag", nested_array).expect_err("array of nested states must be rejected");
+    assert!(err.to_string().contains("cannot use an array of nested state"), "unexpected error: {err}");
+
+    let nested_empty = r#"
+        state Empty {}
+        state Outer { Empty empty; int x; }
+        actor Holder owns Outer {
+            entry keep() emits next: Holder {
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app NestedEmptyApp { actor Holder; }
+    "#;
+    let err = crate::compile_inline("nested-empty.ag", nested_empty).expect_err("empty nested state must be rejected");
+    assert!(err.to_string().contains("cannot embed empty state `Empty`"), "unexpected error: {err}");
+
+    let nested_virtual = r#"
+        state AbstractInner { int x; virtual secret; }
+        state Outer { AbstractInner inner; }
+        actor Holder owns Outer {
+            entry keep() emits next: Holder {
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app NestedVirtualApp { actor Holder; }
+    "#;
+    let err = crate::compile_inline("nested-virtual.ag", nested_virtual).expect_err("nested virtual field must be rejected");
+    assert!(err.to_string().contains("with virtual field `secret`"), "unexpected error: {err}");
+
+    let nested_expanded = r#"
+        state Mem { int x; }
+        state Base { virtual slot; }
+        state Exp expands Base { slot: Mem; }
+        state Outer { Exp expanded; }
+        actor Holder owns Outer {
+            entry keep() emits next: Holder {
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app NestedExpandedApp { actor Holder; }
+    "#;
+    let err = crate::compile_inline("nested-expanded.ag", nested_expanded).expect_err("nested expanded state must be rejected");
+    assert!(err.to_string().contains("cannot embed expanded state `Exp`"), "unexpected error: {err}");
+}

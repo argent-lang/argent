@@ -1,13 +1,15 @@
 //! Converts compiled actor contracts and semantic layouts to portable Sil ABI facts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::artifact::*;
-use crate::compiler::model::{AppCompilationContext, GeneratedFieldId, PhysicalFieldId, SilStateType, SourceStateId};
+use crate::compiler::model::{
+    AppCompilationContext, GeneratedFieldId, PhysicalFieldId, ResolvedTypeBase, SilStateType, SourceFieldId, SourceStateId,
+};
 use crate::compiler::syntax::node::DeclId;
-use crate::compiler::syntax::{ActorDecl, ArrayDim, TypeRef, word};
+use crate::compiler::syntax::{ActorDecl, ArrayDim, FieldDecl, TypeRef, word};
 use crate::error::{ArgentError, Result};
-use silverscript_lang::ast::Expr as SilExpr;
+use silverscript_lang::ast::{Expr as SilExpr, ExprKind as SilExprKind, Span as SilSpan, StateFieldExpr as SilStateFieldExpr};
 use silverscript_lang::compiler::{COMPILER_VERSION, sil_abi_artifact_from_compiled};
 
 use super::compile::CompiledActors;
@@ -265,8 +267,10 @@ pub(super) fn constructor_args_for_actor<'i>(
             ))
         })?);
     }
-    for field in &state.fields {
-        args.push(placeholder_expr_for_type(&field.ty).map_err(|err| {
+    let actor_source = model.source_state_id_by_decl(model.types.actor_states[&actor_id])?;
+    let storage_source = model.storage_source_id(&actor_source);
+    for (index, field) in state.fields.iter().enumerate() {
+        args.push(placeholder_expr_for_state_field(storage_source, index, field, model).map_err(|err| {
             ArgentError::new(format!(
                 "cannot build placeholder constructor argument for actor `{}` field `{}`: {err}",
                 actor.name, field.name
@@ -275,6 +279,60 @@ pub(super) fn constructor_args_for_actor<'i>(
     }
 
     Ok(args)
+}
+
+pub(super) fn placeholder_expr_for_state_field<'i>(
+    owner: &SourceStateId,
+    index: usize,
+    field: &FieldDecl,
+    model: &AppCompilationContext<'_>,
+) -> Result<SilExpr<'i>> {
+    let mut visiting = BTreeSet::new();
+    placeholder_expr_for_state_field_inner(owner, index, field, model, &mut visiting)
+}
+
+fn placeholder_expr_for_state_field_inner<'i>(
+    owner: &SourceStateId,
+    index: usize,
+    field: &FieldDecl,
+    model: &AppCompilationContext<'_>,
+    visiting: &mut BTreeSet<SourceStateId>,
+) -> Result<SilExpr<'i>> {
+    let target = if let Some(owner_id) = model.state_decl_id_by_source(owner) {
+        model.types.state_fields.get(&(owner_id, index)).and_then(|resolved| match resolved.base {
+            ResolvedTypeBase::State(state) => Some(model.source_state_id_by_decl(state)),
+            _ => None,
+        })
+    } else {
+        model.linked_field_sources.get(&SourceFieldId::new(owner.clone(), &field.name)).cloned().map(Ok)
+    };
+    if let Some(target) = target.transpose()? {
+        if field.ty.array.is_some() {
+            return Err(ArgentError::new(format!("nested state arrays are not supported in actor state (`{}`)", field.ty.name)));
+        }
+        if !visiting.insert(target.clone()) {
+            return Err(ArgentError::new(format!("cyclic nested state placeholder for `{}`", target.as_str())));
+        }
+        let nested_state = model.storage_state_by_source(&target)?;
+        let nested_owner = model.storage_source_id(&target);
+        let span = SilSpan::default();
+        let fields = nested_state
+            .fields
+            .iter()
+            .enumerate()
+            .map(|(child_index, child_field)| {
+                Ok(SilStateFieldExpr {
+                    name: child_field.name.clone(),
+                    expr: placeholder_expr_for_state_field_inner(nested_owner, child_index, child_field, model, visiting)?,
+                    span,
+                    name_span: span,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        visiting.remove(&target);
+        return Ok(SilExpr::new(SilExprKind::StructLiteral { name: target.as_str().to_string(), fields, name_span: span }, span));
+    }
+    placeholder_expr_for_type(&field.ty)
 }
 
 pub(super) fn placeholder_expr_for_type<'i>(ty: &TypeRef) -> Result<SilExpr<'i>> {

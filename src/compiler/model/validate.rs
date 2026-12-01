@@ -300,6 +300,7 @@ impl AppCompilationContext<'_> {
     pub(super) fn validate_pre_layout(&self) -> Result<()> {
         self.validate_reserved_identifiers()?;
         self.validate_state_expansions()?;
+        self.validate_nested_states()?;
         self.validate_reserved_self_members()?;
         self.validate_generated_actor_suffixes()?;
         self.validate_function_namespaces()?;
@@ -627,6 +628,79 @@ impl AppCompilationContext<'_> {
                         ))
                     })?;
                 }
+            }
+        }
+        Ok(())
+    }
+
+    fn validate_nested_states(&self) -> Result<()> {
+        fn check_nested(
+            model: &AppCompilationContext<'_>,
+            root_state: &str,
+            root_field: &str,
+            target: &super::SourceStateId,
+            visiting: &mut BTreeSet<super::SourceStateId>,
+        ) -> Result<()> {
+            let state = model.state_by_source(target)?;
+            if state.expansion.is_some() {
+                return Err(ArgentError::new(format!(
+                    "state `{root_state}` field `{root_field}` cannot embed expanded state `{}`; nested states must be plain concrete states",
+                    state.name
+                )));
+            }
+            if state.fields.is_empty() && !model.app_actors.ids.is_empty() {
+                return Err(ArgentError::new(format!(
+                    "state `{root_state}` field `{root_field}` cannot embed empty state `{}`",
+                    state.name
+                )));
+            }
+            if let Some(virtual_field) = state.fields.iter().find(|field| field.virtual_slot) {
+                return Err(ArgentError::new(format!(
+                    "state `{root_state}` field `{root_field}` cannot embed state `{}` with virtual field `{}`; virtual fields are only allowed on top-level states",
+                    state.name, virtual_field.name
+                )));
+            }
+            if !visiting.insert(target.clone()) {
+                return Err(ArgentError::new(format!("cyclic nested state definition involving `{}`", state.name)));
+            }
+            if let Some(owner) = model.state_decl_id_by_source(target) {
+                for (index, field) in state.fields.iter().enumerate() {
+                    if let Some(resolved) = model.types.state_fields.get(&(owner, index))
+                        && let crate::compiler::model::ResolvedTypeBase::State(child_decl) = resolved.base
+                    {
+                        if field.ty.array.is_some() {
+                            return Err(ArgentError::new(format!(
+                                "state `{}` field `{}` cannot use an array of nested state `{}`",
+                                state.name, field.name, field.ty.name
+                            )));
+                        }
+                        let child_source = model.source_state_id_by_decl(child_decl)?;
+                        check_nested(model, root_state, root_field, &child_source, visiting)?;
+                    }
+                }
+            }
+            visiting.remove(target);
+            Ok(())
+        }
+
+        for (source, owner) in &self.state_decl_ids_by_source {
+            let state = self.state_by_source(source)?;
+            for (index, field) in state.fields.iter().enumerate() {
+                let Some(resolved) = self.types.state_fields.get(&(*owner, index)) else {
+                    continue;
+                };
+                let crate::compiler::model::ResolvedTypeBase::State(target_decl) = resolved.base else {
+                    continue;
+                };
+                if field.ty.array.is_some() {
+                    return Err(ArgentError::new(format!(
+                        "state `{}` field `{}` cannot use an array of nested state `{}`",
+                        state.name, field.name, field.ty.name
+                    )));
+                }
+                let target_source = self.source_state_id_by_decl(target_decl)?;
+                let mut visiting = BTreeSet::from([source.clone()]);
+                check_nested(self, &state.name, &field.name, &target_source, &mut visiting)?;
             }
         }
         Ok(())

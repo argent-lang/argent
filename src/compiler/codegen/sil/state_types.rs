@@ -297,12 +297,20 @@ impl ContractLowerer<'_, '_> {
             .iter()
             .filter(|field| matches!(field.id(), PhysicalFieldId::Generated(_)))
             .chain(layout.fields().iter().filter(|field| matches!(field.id(), PhysicalFieldId::Storage(_))))
-            .map(|field| StructFieldAst {
-                type_ref: lower_planned_type(field.ty(), false),
-                name: field.sil_name().to_string(),
-                span: Span::default(),
-                type_span: Span::default(),
-                name_span: Span::default(),
+            .map(|field| {
+                let mut type_ref = lower_planned_type(field.ty(), false);
+                if let PhysicalFieldId::Storage(storage) = field.id()
+                    && let Some(value) = self.state_values.field_value(&SourceFieldId::new(storage.state().clone(), storage.field()))
+                {
+                    type_ref = self.state_values.sil_type_ref(value);
+                }
+                StructFieldAst {
+                    type_ref,
+                    name: field.sil_name().to_string(),
+                    span: Span::default(),
+                    type_span: Span::default(),
+                    name_span: Span::default(),
+                }
             })
             .collect();
         StructAst { name: sil_type.to_string(), fields, span: Span::default(), name_span: Span::default() }
@@ -314,6 +322,9 @@ pub(in crate::compiler::codegen) fn contract_state_shell<'src>(
     model: &AppCompilationContext<'src>,
 ) -> Result<(Vec<ParamAst<'src>>, Vec<ContractFieldAst<'src>>)> {
     let state = model.storage_state_for_actor(actor_id)?;
+    let actor_source = model.source_state_id_by_decl(model.types.actor_states[&actor_id])?;
+    let storage_source = model.storage_source_id(&actor_source);
+    let state_values = StateValueTypes::new(actor_id, model)?;
     let physical = model.state_lowering_by_id(actor_id)?.active().physical();
     let names = SilNames::new(model, actor_id, RootSlot::ActorState);
     let mut params = Vec::new();
@@ -341,7 +352,10 @@ pub(in crate::compiler::codegen) fn contract_state_shell<'src>(
     }
     for field in &state.fields {
         let init_name = format!("init_{}", field.name);
-        let type_ref = lower_planned_type(&field.ty, false);
+        let mut type_ref = lower_planned_type(&field.ty, false);
+        if let Some(value) = state_values.field_value(&SourceFieldId::new(storage_source.clone(), &field.name)) {
+            type_ref = state_values.sil_type_ref(value);
+        }
         params.push(ParamAst {
             type_ref: type_ref.clone(),
             name: init_name.clone(),
