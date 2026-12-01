@@ -4305,14 +4305,14 @@ fn open_icc_baseline_spends_core_and_agent_covenants() {
     );
 
     let mut bad_layout_agent_artifact = agent_artifact.clone();
-    let bad_energy_field = bad_layout_agent_artifact
-        .argent
-        .states
-        .iter_mut()
-        .find(|state| state.name == "AgentCapsule")
-        .and_then(|state| state.fields.iter_mut().find(|field| field.name == "energy"))
-        .expect("AgentCapsule.energy exists");
-    bad_energy_field.ty = TypeArtifact::Bool;
+    let mut mutated_energy = 0usize;
+    for state in &mut bad_layout_agent_artifact.argent.states {
+        if let Some(field) = state.fields.iter_mut().find(|field| field.name == "energy") {
+            field.ty = TypeArtifact::Bool;
+            mutated_energy += 1;
+        }
+    }
+    assert!(mutated_energy > 0, "AgentCapsule.energy exists");
     bad_layout_agent_artifact.id = bad_layout_agent_artifact.computed_id_hex().expect("mutated agent artifact id computes");
     let bad_layout_err = ArtifactBundle::new(&core_artifact)
         .expect("core artifact is valid")

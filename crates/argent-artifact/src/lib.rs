@@ -224,12 +224,12 @@ impl Artifact {
             }
         }
         for expansion in &self.argent.state_expansions {
-            if !states_by_name.contains_key(expansion.state.as_str()) {
+            let Some(expanded_state) = states_by_name.get(expansion.state.as_str()).copied() else {
                 return Err(StructureVerificationError::UnknownStateExpansionTarget {
                     state: expansion.state.clone(),
                     missing: expansion.state.clone(),
                 });
-            }
+            };
             let Some(base_state) = states_by_name.get(expansion.base.as_str()).copied() else {
                 return Err(StructureVerificationError::UnknownStateExpansionTarget {
                     state: expansion.state.clone(),
@@ -248,6 +248,18 @@ impl Artifact {
                     message: format!("base state `{}` cannot itself be an expanded state", expansion.base),
                 });
             }
+            if expanded_state.fields != base_state.fields {
+                return Err(StructureVerificationError::InvalidStateExpansion {
+                    state: expansion.state.clone(),
+                    message: format!("storage fields do not match base state `{}`", expansion.base),
+                });
+            }
+            if expansion.digests.is_empty() {
+                return Err(StructureVerificationError::InvalidStateExpansion {
+                    state: expansion.state.clone(),
+                    message: "state expansion must bind at least one virtual slot".to_string(),
+                });
+            }
             let mut seen_fields = BTreeSet::new();
             for digest in &expansion.digests {
                 if !seen_fields.insert(digest.field.as_str()) {
@@ -262,16 +274,28 @@ impl Artifact {
                         message: format!("field `{}` is not a virtual slot on base state `{}`", digest.field, expansion.base),
                     });
                 }
-                if !states_by_name.contains_key(digest.state.as_str()) {
+                let Some(memory_state) = states_by_name.get(digest.state.as_str()).copied() else {
                     return Err(StructureVerificationError::UnknownStateExpansionTarget {
                         state: expansion.state.clone(),
                         missing: digest.state.clone(),
                     });
-                }
+                };
                 if digest.state == expansion.state {
                     return Err(StructureVerificationError::InvalidStateExpansion {
                         state: expansion.state.clone(),
                         message: format!("digest field `{}` cannot recursively reference `{}`", digest.field, expansion.state),
+                    });
+                }
+                if expansions_by_state.contains_key(digest.state.as_str()) {
+                    return Err(StructureVerificationError::InvalidStateExpansion {
+                        state: expansion.state.clone(),
+                        message: format!("digest memory state `{}` cannot itself be an expanded state", digest.state),
+                    });
+                }
+                if memory_state.fields.is_empty() {
+                    return Err(StructureVerificationError::InvalidStateExpansion {
+                        state: expansion.state.clone(),
+                        message: format!("digest memory state `{}` cannot be empty", digest.state),
                     });
                 }
             }
@@ -298,8 +322,9 @@ impl Artifact {
                         entry: entry.name.clone(),
                     });
                 }
-                let Some(sil_entry) =
-                    (entry.abi.contract == actor.abi.contract).then(|| sil_contract.entry(&entry.abi.entry)).flatten()
+                let Some(sil_entry) = (entry.abi.contract == actor.abi.contract && entry.abi.entry == entry.name)
+                    .then(|| sil_contract.entry(&entry.abi.entry))
+                    .flatten()
                 else {
                     return Err(StructureVerificationError::InvalidEntryAbi {
                         actor: actor.name.clone(),
@@ -321,8 +346,22 @@ impl Artifact {
                     });
                 }
                 let hidden_start = sil_entry.params.len() - entry.hidden_params.len();
+                if let Some(undeclared) = sil_entry.params[..hidden_start].iter().find(|param| param.name.starts_with("gen__")) {
+                    return Err(StructureVerificationError::HiddenParamsAbiMismatch {
+                        actor: actor.name.clone(),
+                        entry: entry.name.clone(),
+                        abi_entry: entry.abi.entry.clone(),
+                        message: format!(
+                            "Sil entry has undeclared generated hidden param `{}` before declared hidden suffix",
+                            undeclared.name
+                        ),
+                    });
+                }
                 for (sil_param, hidden_param) in sil_entry.params[hidden_start..].iter().zip(&entry.hidden_params) {
-                    if sil_param.name != hidden_param.name || sil_param.ty != hidden_param.ty {
+                    if !hidden_param.name.starts_with("gen__")
+                        || sil_param.name != hidden_param.name
+                        || sil_param.ty != hidden_param.ty
+                    {
                         return Err(StructureVerificationError::HiddenParamsAbiMismatch {
                             actor: actor.name.clone(),
                             entry: entry.name.clone(),
@@ -2079,7 +2118,7 @@ pub fn actor_interface_fingerprint_hex(
     }
 
     hash_json(
-        "argent/interface/actor/v2",
+        "argent/interface/actor/v1",
         &ActorInterfaceFingerprint {
             kind: "actor",
             app,
@@ -3174,8 +3213,20 @@ mod tests {
         bad_abi.argent.actors[0].entries[0].abi.entry = "missing".to_string();
         assert!(matches!(bad_abi.check_structure_consistency(), Err(StructureVerificationError::InvalidEntryAbi { .. })));
 
+        // Cross-mapped entry ABI to a different existing Sil entry
+        let mut cross_abi = base.clone();
+        cross_abi.sil_abi.contracts.get_mut("Foo").unwrap().entries.insert(
+            "other".to_string(),
+            SilEntryArtifact {
+                dispatch_tag: DispatchTag::from([5, 6, 7, 8]),
+                params: vec![ParamArtifact { name: "x".to_string(), ty: TypeArtifact::Int }],
+            },
+        );
+        cross_abi.argent.actors[0].entries[0].abi.entry = "other".to_string();
+        assert!(matches!(cross_abi.check_structure_consistency(), Err(StructureVerificationError::InvalidEntryAbi { .. })));
+
         // Mismatched trailing hidden_params
-        let mut bad_hidden = base;
+        let mut bad_hidden = base.clone();
         bad_hidden.argent.actors[0].entries[0].hidden_params.push(HiddenParamArtifact {
             name: "gen__missing".to_string(),
             ty: TypeArtifact::Bytes,
@@ -3186,5 +3237,87 @@ mod tests {
             route_proof_id: None,
         });
         assert!(matches!(bad_hidden.check_structure_consistency(), Err(StructureVerificationError::HiddenParamsAbiMismatch { .. })));
+
+        // Incomplete hidden_params omitting an earlier gen__* Sil parameter
+        let mut partial_hidden = base.clone();
+        partial_hidden.sil_abi.contracts.get_mut("Foo").unwrap().entries.get_mut("run").unwrap().params.extend([
+            ParamArtifact { name: "gen__prefix".to_string(), ty: TypeArtifact::Bytes },
+            ParamArtifact { name: "gen__suffix".to_string(), ty: TypeArtifact::Bytes },
+        ]);
+        partial_hidden.argent.actors[0].entries[0].hidden_params.push(HiddenParamArtifact {
+            name: "gen__suffix".to_string(),
+            ty: TypeArtifact::Bytes,
+            recipe_id: "recipe/1".to_string(),
+            subject: HiddenParamSubjectArtifact::Actor { actor: "Foo".to_string() },
+            purpose: HiddenParamPurposeArtifact::TemplateSuffixBytes,
+            usage: HiddenParamUsage::default(),
+            route_proof_id: None,
+        });
+        assert!(matches!(
+            partial_hidden.check_structure_consistency(),
+            Err(StructureVerificationError::HiddenParamsAbiMismatch { .. })
+        ));
+
+        // Valid 1-hop expansion (including a memory state with a virtual slot byte[32])
+        let mut valid_exp = base.clone();
+        valid_exp.argent.states.push(ArgentStateArtifact {
+            name: "MemWithVirtual".to_string(),
+            fields: vec![ArgentFieldArtifact {
+                name: "inner_slot".to_string(),
+                ty: TypeArtifact::FixedBytes { len: 32 },
+                source_type: None,
+                virtual_slot: true,
+            }],
+        });
+        valid_exp.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp1".to_string(),
+            base: "Base".to_string(),
+            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "MemWithVirtual".to_string() }],
+        });
+        valid_exp.check_structure_consistency().expect("valid 1-hop expansion with virtual-slot memory state passes");
+
+        // Expanded state storage fields disagree with base state
+        let mut mismatched_storage = valid_exp.clone();
+        mismatched_storage.argent.states.iter_mut().find(|s| s.name == "Exp1").unwrap().fields.push(ArgentFieldArtifact {
+            name: "extra".to_string(),
+            ty: TypeArtifact::Int,
+            source_type: None,
+            virtual_slot: false,
+        });
+        assert!(matches!(
+            mismatched_storage.check_structure_consistency(),
+            Err(StructureVerificationError::InvalidStateExpansion { .. })
+        ));
+
+        // Digest memory target itself is an expanded state (2-hop through memory target)
+        let mut expanded_memory = valid_exp.clone();
+        expanded_memory.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp2".to_string(),
+            base: "Base".to_string(),
+            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "Exp1".to_string() }],
+        });
+        assert!(matches!(
+            expanded_memory.check_structure_consistency(),
+            Err(StructureVerificationError::InvalidStateExpansion { .. })
+        ));
+
+        // Empty expansion digests
+        let mut empty_digests = base.clone();
+        empty_digests.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp1".to_string(),
+            base: "Base".to_string(),
+            digests: Vec::new(),
+        });
+        assert!(matches!(empty_digests.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
+
+        // Empty memory state
+        let mut empty_mem = base;
+        empty_mem.argent.states.push(ArgentStateArtifact { name: "EmptyMem".to_string(), fields: Vec::new() });
+        empty_mem.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp1".to_string(),
+            base: "Base".to_string(),
+            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "EmptyMem".to_string() }],
+        });
+        assert!(matches!(empty_mem.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
     }
 }

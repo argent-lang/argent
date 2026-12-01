@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "0e1fab9b0c79170346bb19ce62ac2a439d6baf2b2771a02a9a410a171670af57",
+  "id": "11c9df00a6fc334dc7c95ad15f8e7bc10cb75363b9ec3cb7aefc3ab82ff9ba77",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -168,7 +168,7 @@
           "app": "OpenCore",
           "actor": "Cell",
           "state": "CellState",
-          "fingerprint_hex": "4b4bb6020bc3484eb9c1c80e56363cd341c60639849957527d6bff9258e4c729"
+          "fingerprint_hex": "d629205736b43d2b316973ffaec0be39431c068a8db4d9c97f1329576e770f03"
         }
       ],
       "imports": []

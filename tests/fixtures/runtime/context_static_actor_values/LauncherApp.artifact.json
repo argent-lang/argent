@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "27d7994bc74f2572700019eb5303672fcc1b0732b6a9c40a161d781bb1bec374",
+  "id": "7ebe212fcd89856dd967c991e5ab76339d156c0fb9ca5cc523d562173cd18457",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -9,7 +9,7 @@
   "dependencies": [
     {
       "app": "ForeignApp",
-      "artifact_id": "65e62e8fdd08787d8e43e91ee2b285dcaad0de6ea86eac373b7f60495c1c38e5"
+      "artifact_id": "dd878b62ceaff2cfc8e7490e053db2cfbc6ead1510bca66f0d68da3406b36387"
     }
   ],
   "root": "tests/fixtures/runtime/context_static_actor_values/launcher.ag",
@@ -99,7 +99,7 @@
           "app": "LauncherApp",
           "actor": "Launcher",
           "state": "LauncherState",
-          "fingerprint_hex": "cb4aa225dae320da4abc6e37ccbb455a8c832d97534b87337a697bc1dd9855ac"
+          "fingerprint_hex": "1590edde6f2a29c1648584f151a52bd6b657ba067aef6994817c43baa6c5168a"
         }
       ],
       "imports": [
@@ -108,7 +108,7 @@
           "app": "ForeignApp",
           "actor": "Foreign",
           "state": "ForeignState",
-          "fingerprint_hex": "aa4f9b6f4409b36c6ce6fdbd3bce83ff0a6646ca997639d0a28d7d13a9cc9a23"
+          "fingerprint_hex": "981b9eae5e1eb3e987b7003a0ac77682dc006dbbde6ca7e60db815c083a094c3"
         }
       ]
     },

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "65e62e8fdd08787d8e43e91ee2b285dcaad0de6ea86eac373b7f60495c1c38e5",
+  "id": "dd878b62ceaff2cfc8e7490e053db2cfbc6ead1510bca66f0d68da3406b36387",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -116,14 +116,14 @@
           "app": "ForeignApp",
           "actor": "Foreign",
           "state": "ForeignState",
-          "fingerprint_hex": "aa4f9b6f4409b36c6ce6fdbd3bce83ff0a6646ca997639d0a28d7d13a9cc9a23"
+          "fingerprint_hex": "981b9eae5e1eb3e987b7003a0ac77682dc006dbbde6ca7e60db815c083a094c3"
         },
         {
           "id": "interface/actor/Archive",
           "app": "ForeignApp",
           "actor": "Archive",
           "state": "ArchiveState",
-          "fingerprint_hex": "949686541eff4b4b4c1d5b1dc74733a5e5dbd9db33c547584d31e81ac5cf1740"
+          "fingerprint_hex": "fe774d45581b39a0637e93abe225859ce42fdcf4e85f96c3695ee0ffa4f167f2"
         }
       ],
       "imports": []

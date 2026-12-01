@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "ae068115c4767d3c29ccca7deae01423a907664e15f83ef1c1ef09911b1297d0",
+  "id": "8319875f4a99583b7f8d2f9a2d08ab6e9fb0cc427efe64b99687151122560743",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -123,14 +123,14 @@
           "app": "Tickets",
           "actor": "Issuer",
           "state": "IssuerState",
-          "fingerprint_hex": "429964ff5f97376379bd0d99ed7833b8d9e0ff0d6de2a85707cb2e0fdaba9f32"
+          "fingerprint_hex": "20b572fbaee97ea2e0d441daf4f25124b860ee10bb5d31de431c4a9745d37fe2"
         },
         {
           "id": "interface/actor/Ticket",
           "app": "Tickets",
           "actor": "Ticket",
           "state": "TicketState",
-          "fingerprint_hex": "1831a4be7f94f7f8bbc792cf112a4f4648014f016c61f368687731e0c193c994"
+          "fingerprint_hex": "85eef97c5ab770f5e92c48969aaaab0665cf1a50a028a64d68cde6886a94dec5"
         }
       ],
       "imports": []
