@@ -1006,4 +1006,22 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
         err.to_string().contains("every field of `PureVirtual` is `virtual`, so there are no readable fields"),
         "unexpected error: {err}"
     );
+
+    let pure_virtual_local = r#"
+        state PureVirtual { virtual policy; }
+        actor PureOwner owns PureVirtual {
+            entry bad_local() emits next: PureOwner {
+                PureVirtual snap = state(self);
+                require(next.value == self.value);
+                become next <- PureOwner(snap);
+            }
+        }
+        app PureVirtualLocal { actor PureOwner; }
+    "#;
+    let err = crate::compile_inline("pure-virtual-local.ag", pure_virtual_local)
+        .expect_err("assigning singleton state(self) on an all-virtual state must fail with the Argent diagnostic");
+    assert!(
+        err.to_string().contains("every field of `PureVirtual` is `virtual`, so there are no readable fields"),
+        "unexpected error: {err}"
+    );
 }
