@@ -38,6 +38,41 @@ impl SourceValueType {
         Some(element)
     }
 
+    pub(super) fn is_nominal(&self) -> bool {
+        matches!(self.base, ResolvedTypeBase::ActorHandle(_) | ResolvedTypeBase::ActorEnum(_))
+    }
+
+    pub(super) fn is_nominal_concat_operand(&self) -> bool {
+        matches!(self.base, ResolvedTypeBase::ActorHandle(_))
+            || (matches!(self.base, ResolvedTypeBase::ActorEnum(_)) && !self.dimensions.is_empty())
+    }
+
+    pub(super) fn concat_nominal_arrays(left: &Self, right: &Self) -> Option<Self> {
+        if !left.is_nominal()
+            || left.base != right.base
+            || left.dimensions.is_empty()
+            || left.dimensions.len() != right.dimensions.len()
+        {
+            return None;
+        }
+        let inner_len = left.dimensions.len() - 1;
+        let inner_mismatch = left.dimensions[..inner_len].iter().zip(&right.dimensions[..inner_len]).any(|(l, r)| match (l, r) {
+            (ArrayDim::Fixed(a), ArrayDim::Fixed(b)) => a != b,
+            (ArrayDim::Dynamic, ArrayDim::Fixed(_)) | (ArrayDim::Fixed(_), ArrayDim::Dynamic) => true,
+            _ => false,
+        });
+        if inner_mismatch {
+            return None;
+        }
+        let outer = match (left.dimensions.last(), right.dimensions.last()) {
+            (Some(ArrayDim::Fixed(a)), Some(ArrayDim::Fixed(b))) => a.checked_add(*b).map_or(ArrayDim::Inferred, ArrayDim::Fixed),
+            _ => ArrayDim::Inferred,
+        };
+        let mut dimensions = left.dimensions[..inner_len].to_vec();
+        dimensions.push(outer);
+        Some(Self { base: left.base.clone(), dimensions, literal_base: None })
+    }
+
     pub(super) fn has_proven_shape_mismatch(&self, other: &Self) -> bool {
         self.dimensions.len() != other.dimensions.len()
             || self.dimensions.iter().zip(&other.dimensions).any(|(left, right)| match (left, right) {
@@ -296,7 +331,11 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
         if !source.dimensions.is_empty() {
             return None;
         }
-        let ResolvedTypeBase::State(state) = source.base else { return None };
+        let state = match &source.base {
+            ResolvedTypeBase::State(state) => *state,
+            ResolvedTypeBase::Builtin(name) if name == "State" => self.storage_state(self.actor_state?)?,
+            _ => return None,
+        };
         let ResolvedDeclaration::State(declaration) = self.program.declaration(state) else { return None };
         if let Some(expansion) = &declaration.expansion {
             if let Some(digest) = expansion.digests.iter().find(|digest| digest.field == field) {
@@ -350,7 +389,19 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
     pub(super) fn call_result(&self, name: &str, name_span: Span<'_>, args: &[Expr<'_>]) -> Option<SourceValueType> {
         if name == word::STATE && matches!(self.binding(name_span), Some(Binding::Builtin)) {
             let [reference] = args else { return None };
+            if matches!(self.binding(reference.span), Some(Binding::RuntimeRoot))
+                && matches!(&reference.kind, ExprKind::Identifier(ident) if ident == "self")
+            {
+                return self.actor_state.map(|state| SourceValueType {
+                    base: ResolvedTypeBase::State(state),
+                    dimensions: Vec::new(),
+                    literal_base: None,
+                });
+            }
             return self.expression(reference);
+        }
+        if name == "readInputState" && matches!(self.binding(name_span), Some(Binding::Builtin)) {
+            return self.actor_state.and_then(|state| self.storage_state(state)).map(|_| Self::builtin("State"));
         }
         if let Some(signature) = self.callable(name_span) {
             return signature.result.as_ref().map(SourceValueType::declared);
@@ -400,7 +451,7 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                 UnaryOp::Not => Self::builtin("bool"),
                 UnaryOp::Neg => Self::builtin("int"),
             }),
-            ExprKind::Binary { op, left, .. } => Some(match op {
+            ExprKind::Binary { op, left, right } => match op {
                 BinaryOp::Eq
                 | BinaryOp::Ne
                 | BinaryOp::Lt
@@ -408,18 +459,28 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                 | BinaryOp::Gt
                 | BinaryOp::Ge
                 | BinaryOp::And
-                | BinaryOp::Or => Self::builtin("bool"),
+                | BinaryOp::Or => Some(Self::builtin("bool")),
                 BinaryOp::Add => {
-                    if let Some(left_ty) = self.expression(left)
+                    let left_ty = self.expression(left);
+                    let right_ty = self.expression(right);
+                    if left_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
+                        || right_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
+                    {
+                        return match (left_ty, right_ty) {
+                            (Some(l), Some(r)) => SourceValueType::concat_nominal_arrays(&l, &r),
+                            _ => None,
+                        };
+                    }
+                    if let Some(left_ty) = left_ty
                         && matches!(&left_ty.base, ResolvedTypeBase::Builtin(name) if name == "byte" || name.starts_with("byte["))
                     {
-                        Self::builtin_bytes(ArrayDim::Dynamic)
+                        Some(Self::builtin_bytes(ArrayDim::Dynamic))
                     } else {
-                        Self::builtin("int")
+                        Some(Self::builtin("int"))
                     }
                 }
-                _ => Self::builtin("int"),
-            }),
+                _ => Some(Self::builtin("int")),
+            },
             ExprKind::Ternary { then_expr, else_expr, .. } => {
                 let then_ty = self.expression(then_expr)?;
                 let else_ty = self.expression(else_expr)?;

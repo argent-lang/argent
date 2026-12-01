@@ -674,7 +674,7 @@ fn local_shadow_cannot_impersonate_actor_enum_selector() {
             .map(|_| ())
         })
         .expect_err("a bound local cannot stand in for an actor enum declaration");
-    assert!(error.to_string().contains("without an actor enum initializer"), "unexpected error: {error}");
+    assert!(error.to_string().contains("does not prove `Move`"), "unexpected error: {error}");
 }
 
 #[test]

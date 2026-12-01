@@ -1,7 +1,7 @@
 //! Checks source-level actor handle transfers before Sil erases their nominal types.
 
 use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut, walk_statement_mut};
-use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, Span, Statement, TypeBase, UnarySuffixKind};
+use silverscript_lang::ast::{ArrayDim, BinaryOp, Expr, ExprKind, Span, Statement, TypeBase, UnarySuffixKind};
 
 use crate::compiler::resolve::{Binding, ResolvedDeclaration, ResolvedModules, ResolvedName};
 use crate::compiler::syntax::node::{DeclId, EntryId, ReferenceRole, SymbolKind};
@@ -159,6 +159,15 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
         }
     }
 
+    fn reject_unproven_nominal(&mut self, expected: &SourceValueType, span: Span<'_>, declaration: Option<&str>) {
+        let expected_display = self.values.display(expected);
+        let message = declaration.map_or_else(
+            || format!("cannot prove nominal actor type `{expected_display}` from expression"),
+            |name| format!("declares `{name}` as `{expected_display}`, but its initializer does not prove `{expected_display}`"),
+        );
+        self.reject(span, message);
+    }
+
     fn check_value(&mut self, expected: &SourceValueType, expression: &Expr<'_>, declaration: Option<&str>) {
         if Self::is_handle_byte_literal(expected, expression) {
             return;
@@ -168,10 +177,17 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
             self.check_value(expected, else_expr, declaration);
             return;
         }
-        if let Some(actual) = self.values.expression(expression)
-            && !Self::is_handle_array_literal_carrier(expected, &actual, expression)
-        {
-            self.check_known(expected, &actual, expression.span, declaration);
+        match self.values.expression(expression) {
+            Some(actual) => {
+                if !Self::is_handle_array_literal_carrier(expected, &actual, expression) {
+                    self.check_known(expected, &actual, expression.span, declaration);
+                }
+            }
+            None if expected.is_nominal() => {
+                self.reject_unproven_nominal(expected, expression.span, declaration);
+                return;
+            }
+            None => {}
         }
         match &expression.kind {
             ExprKind::Array { values, .. } => {
@@ -202,14 +218,36 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
         }
     }
 
-    fn check_destructure(&mut self, source: Option<SourceValueType>, bindings: &[silverscript_lang::ast::StructBindingAst<'_>]) {
-        let Some(source) = source else { return };
-        for binding in bindings {
-            if let Some(expected) = self.values.type_at(binding.type_span)
-                && let Some(actual) = self.values.field(&source, &binding.field_name)
-            {
-                self.check_known(&expected, &actual, binding.span, Some(&binding.name));
+    fn check_destructure(
+        &mut self,
+        source: Option<SourceValueType>,
+        require_resolved: bool,
+        bindings: &[silverscript_lang::ast::StructBindingAst<'_>],
+    ) {
+        match source {
+            Some(source) => {
+                for binding in bindings {
+                    if let Some(expected) = self.values.type_at(binding.type_span) {
+                        match self.values.field(&source, &binding.field_name) {
+                            Some(actual) => self.check_known(&expected, &actual, binding.span, Some(&binding.name)),
+                            None if require_resolved && expected.is_nominal() => {
+                                self.reject_unproven_nominal(&expected, binding.span, Some(&binding.name));
+                            }
+                            None => {}
+                        }
+                    }
+                }
             }
+            None if require_resolved => {
+                for binding in bindings {
+                    if let Some(expected) = self.values.type_at(binding.type_span)
+                        && expected.is_nominal()
+                    {
+                        self.reject_unproven_nominal(&expected, binding.span, Some(&binding.name));
+                    }
+                }
+            }
+            None => {}
         }
     }
 }
@@ -237,31 +275,44 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
             Statement::FunctionCall { name_span, args, .. } => self.check_arguments(*name_span, args),
             Statement::FunctionCallAssign { bindings, name, name_span, args, span, .. } => {
                 self.check_arguments(*name_span, args);
-                if let [binding] = bindings.as_slice()
-                    && let Some(expected) = self.values.type_at(binding.type_span)
-                    && let Some(actual) = self.values.call_result(name, *name_span, args)
-                {
-                    self.check_known(&expected, &actual, *span, Some(&binding.name));
+                let result = (bindings.len() == 1).then(|| self.values.call_result(name, *name_span, args)).flatten();
+                for binding in bindings {
+                    if let Some(expected) = self.values.type_at(binding.type_span) {
+                        match &result {
+                            Some(actual) => self.check_known(&expected, actual, *span, Some(&binding.name)),
+                            None if expected.is_nominal() => self.reject_unproven_nominal(&expected, *span, Some(&binding.name)),
+                            None => {}
+                        }
+                    }
                 }
             }
-            Statement::StructDestructure { bindings, expr, struct_name_span, .. } => {
-                self.check_destructure(self.values.type_at(*struct_name_span), bindings);
-                self.check_destructure(self.values.expression(expr), bindings);
+            Statement::StructDestructure { struct_name, bindings, expr, struct_name_span, .. } => {
+                if !struct_name.is_empty() {
+                    self.check_destructure(self.values.type_at(*struct_name_span), true, bindings);
+                }
+                self.check_destructure(self.values.expression(expr), true, bindings);
             }
-            Statement::StateFunctionCallAssign { bindings, name_span, args, target_struct_span, .. } => {
+            Statement::StateFunctionCallAssign { target_struct, bindings, name, name_span, args, target_struct_span, .. } => {
                 self.check_arguments(*name_span, args);
-                self.check_destructure(self.values.type_at(*target_struct_span), bindings);
-                let source =
-                    self.values.callable(*name_span).and_then(|signature| signature.result.as_ref()).map(SourceValueType::declared);
-                self.check_destructure(source, bindings);
+                if !target_struct.is_empty() {
+                    self.check_destructure(self.values.type_at(*target_struct_span), true, bindings);
+                }
+                let template_annotated = !target_struct.is_empty()
+                    && name == "readInputStateWithTemplate"
+                    && matches!(self.values.binding(*name_span), Some(Binding::Builtin));
+                if !template_annotated {
+                    let source = self.values.call_result(name, *name_span, args);
+                    self.check_destructure(source, true, bindings);
+                }
             }
             Statement::TupleAssignment { left_type_span, left_name, right_type_span, right_name, expr, .. } => {
-                if matches!(expr.kind, ExprKind::Split { .. })
-                    && let Some(part) = self.values.expression(expr)
-                {
-                    for (span, name) in [(*left_type_span, left_name), (*right_type_span, right_name)] {
-                        if let Some(expected) = self.values.type_at(span) {
-                            self.check_known(&expected, &part, expr.span, Some(name));
+                let part = matches!(expr.kind, ExprKind::Split { .. }).then(|| self.values.expression(expr)).flatten();
+                for (span, name) in [(*left_type_span, left_name), (*right_type_span, right_name)] {
+                    if let Some(expected) = self.values.type_at(span) {
+                        match &part {
+                            Some(actual) => self.check_known(&expected, actual, expr.span, Some(name)),
+                            None if expected.is_nominal() => self.reject_unproven_nominal(&expected, expr.span, Some(name)),
+                            None => {}
                         }
                     }
                 }
@@ -280,6 +331,22 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                     && !self.values.expression(argument).is_some_and(|actual| Self::is_explicit_nominal_unwrap(name, &target, &actual))
                 {
                     self.check_value(&target, argument, None);
+                }
+            }
+            ExprKind::Binary { op: BinaryOp::Add, left, right } => {
+                let left_ty = self.values.expression(left);
+                let right_ty = self.values.expression(right);
+                if left_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
+                    || right_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
+                {
+                    let valid =
+                        matches!((&left_ty, &right_ty), (Some(l), Some(r)) if SourceValueType::concat_nominal_arrays(l, r).is_some());
+                    if !valid {
+                        let left_display = left_ty.as_ref().map(|ty| self.values.display(ty)).unwrap_or_else(|| "unknown".to_string());
+                        let right_display =
+                            right_ty.as_ref().map(|ty| self.values.display(ty)).unwrap_or_else(|| "unknown".to_string());
+                        self.reject(expression.span, format!("cannot concatenate `{left_display}` and `{right_display}`"));
+                    }
                 }
             }
             ExprKind::Append { source, args, .. } => {
