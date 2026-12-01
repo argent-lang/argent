@@ -12,7 +12,6 @@ use crate::compiler::model::{
     PhysicalTargetId, ResolvedTypeBase, SilStateType, SourceFieldId, SourceFieldLowering, SourceStateId, SourceStorageRelation,
     StaticActorId, TargetPhysicalPlan, TemplateSelector, TemplateWitnessForm, packed_field_len,
 };
-use crate::compiler::syntax::lexer::RESERVED_GENERATED_PREFIX;
 use crate::compiler::syntax::node::{DeclId, EntryId};
 use crate::compiler::syntax::{ActorDecl, ArrayDim, EntryDecl, TypeRef, word};
 use crate::error::{ArgentError, Result};
@@ -36,14 +35,20 @@ impl ContractLowerer<'_, '_> {
         let specs = self.model.state_expansion_witnesses_by_id(self.actor_id)?;
         let span = SilSpan::default();
         let unpack = |ty: &TypeRef, packed: &str, offset: usize, end: usize| -> Result<SilExpr<'static>> {
-            if matches!((ty.name.as_str(), ty.array), ("byte", None)) {
-                return Ok(SilExpr::new(
+            let byte_at = || {
+                SilExpr::new(
                     SilExprKind::ArrayIndex {
                         source: Box::new(SilExpr::identifier(packed)),
                         index: Box::new(SilExpr::int(offset as i64)),
                     },
                     span,
-                ));
+                )
+            };
+            if matches!((ty.name.as_str(), ty.array), ("byte", None)) {
+                return Ok(byte_at());
+            }
+            if matches!((ty.name.as_str(), ty.array), ("bool", None)) {
+                return Ok(SilExpr::call("bool", vec![byte_at()]));
             }
             let slice = SilExpr::new(
                 SilExprKind::Slice {
@@ -72,7 +77,7 @@ impl ContractLowerer<'_, '_> {
             }
         };
         let mut statements = Vec::new();
-        for (slot_index, spec) in specs.iter().enumerate() {
+        for spec in specs {
             let hidden = hidden_state_expansion_preimage_name(spec);
             statements.push(SilStatement::Require {
                 expr: SilExpr::new(
@@ -91,80 +96,19 @@ impl ContractLowerer<'_, '_> {
                 message_span: None,
             });
             let mut offset = 0usize;
-            for (field_index, field) in self.model.state_by_source(&spec.memory_source)?.fields.iter().enumerate() {
+            for field in &self.model.state_by_source(&spec.memory_source)?.fields {
                 let len = packed_field_len(&field.ty)?;
                 let end = offset + len;
-                let field_name = hidden_state_expansion_field_name(spec, &field.name);
-                if matches!((field.ty.name.as_str(), field.ty.array), ("bool", None)) {
-                    let byte_name = format!("{RESERVED_GENERATED_PREFIX}{slot_index}_expansion_bool_{field_index}");
-                    let byte_expr = SilExpr::new(
-                        SilExprKind::ArrayIndex {
-                            source: Box::new(SilExpr::identifier(hidden.clone())),
-                            index: Box::new(SilExpr::int(offset as i64)),
-                        },
-                        span,
-                    );
-                    statements.push(SilStatement::VariableDefinition {
-                        type_ref: SilTypeRef { base: SilTypeBase::Byte, array_dims: Vec::new() },
-                        modifiers: Vec::new(),
-                        name: byte_name.clone(),
-                        expr: Some(byte_expr),
-                        span,
-                        type_span: span,
-                        modifier_spans: Vec::new(),
-                        name_span: span,
-                    });
-                    let eq_zero = SilExpr::new(
-                        SilExprKind::Binary {
-                            op: silverscript_lang::ast::BinaryOp::Eq,
-                            left: Box::new(SilExpr::identifier(byte_name.clone())),
-                            right: Box::new(SilExpr::new(SilExprKind::Byte(0), span)),
-                        },
-                        span,
-                    );
-                    let eq_one = SilExpr::new(
-                        SilExprKind::Binary {
-                            op: silverscript_lang::ast::BinaryOp::Eq,
-                            left: Box::new(SilExpr::identifier(byte_name)),
-                            right: Box::new(SilExpr::new(SilExprKind::Byte(1), span)),
-                        },
-                        span,
-                    );
-                    statements.push(SilStatement::Require {
-                        expr: SilExpr::new(
-                            SilExprKind::Binary {
-                                op: silverscript_lang::ast::BinaryOp::Or,
-                                left: Box::new(eq_zero),
-                                right: Box::new(eq_one.clone()),
-                            },
-                            span,
-                        ),
-                        message: None,
-                        span,
-                        message_span: None,
-                    });
-                    statements.push(SilStatement::VariableDefinition {
-                        type_ref: super::state_types::lower_planned_type(&field.ty, false),
-                        modifiers: Vec::new(),
-                        name: field_name,
-                        expr: Some(eq_one),
-                        span,
-                        type_span: span,
-                        modifier_spans: Vec::new(),
-                        name_span: span,
-                    });
-                } else {
-                    statements.push(SilStatement::VariableDefinition {
-                        type_ref: super::state_types::lower_planned_type(&field.ty, false),
-                        modifiers: Vec::new(),
-                        name: field_name,
-                        expr: Some(unpack(&field.ty, &hidden, offset, end)?),
-                        span,
-                        type_span: span,
-                        modifier_spans: Vec::new(),
-                        name_span: span,
-                    });
-                }
+                statements.push(SilStatement::VariableDefinition {
+                    type_ref: super::state_types::lower_planned_type(&field.ty, false),
+                    modifiers: Vec::new(),
+                    name: hidden_state_expansion_field_name(spec, &field.name),
+                    expr: Some(unpack(&field.ty, &hidden, offset, end)?),
+                    span,
+                    type_span: span,
+                    modifier_spans: Vec::new(),
+                    name_span: span,
+                });
                 offset = end;
             }
         }
