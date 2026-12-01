@@ -298,6 +298,15 @@ impl Artifact {
                         message: format!("digest memory state `{}` cannot be empty", digest.state),
                     });
                 }
+                if let Some(virtual_field) = memory_state.fields.iter().find(|field| field.virtual_slot) {
+                    return Err(StructureVerificationError::InvalidStateExpansion {
+                        state: expansion.state.clone(),
+                        message: format!(
+                            "digest memory state `{}` cannot contain virtual field `{}`",
+                            digest.state, virtual_field.name
+                        ),
+                    });
+                }
             }
         }
 
@@ -3258,23 +3267,23 @@ mod tests {
             Err(StructureVerificationError::HiddenParamsAbiMismatch { .. })
         ));
 
-        // Valid 1-hop expansion (including a memory state with a virtual slot byte[32])
+        // Valid 1-hop expansion (memory state uses explicit byte[32], not virtual)
         let mut valid_exp = base.clone();
         valid_exp.argent.states.push(ArgentStateArtifact {
-            name: "MemWithVirtual".to_string(),
+            name: "MemWithDigest".to_string(),
             fields: vec![ArgentFieldArtifact {
-                name: "inner_slot".to_string(),
+                name: "inner_digest".to_string(),
                 ty: TypeArtifact::FixedBytes { len: 32 },
                 source_type: None,
-                virtual_slot: true,
+                virtual_slot: false,
             }],
         });
         valid_exp.argent.state_expansions.push(StateExpansionArtifact {
             state: "Exp1".to_string(),
             base: "Base".to_string(),
-            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "MemWithVirtual".to_string() }],
+            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "MemWithDigest".to_string() }],
         });
-        valid_exp.check_structure_consistency().expect("valid 1-hop expansion with virtual-slot memory state passes");
+        valid_exp.check_structure_consistency().expect("valid 1-hop expansion with concrete memory state passes");
 
         // Expanded state storage fields disagree with base state
         let mut mismatched_storage = valid_exp.clone();
@@ -3311,7 +3320,7 @@ mod tests {
         assert!(matches!(empty_digests.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
 
         // Empty memory state
-        let mut empty_mem = base;
+        let mut empty_mem = base.clone();
         empty_mem.argent.states.push(ArgentStateArtifact { name: "EmptyMem".to_string(), fields: Vec::new() });
         empty_mem.argent.state_expansions.push(StateExpansionArtifact {
             state: "Exp1".to_string(),
@@ -3319,5 +3328,29 @@ mod tests {
             digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "EmptyMem".to_string() }],
         });
         assert!(matches!(empty_mem.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
+
+        // Memory state containing a virtual field
+        let mut virtual_mem = base;
+        virtual_mem.argent.states.push(ArgentStateArtifact {
+            name: "VirtualMem".to_string(),
+            fields: vec![
+                ArgentFieldArtifact { name: "count".to_string(), ty: TypeArtifact::Int, source_type: None, virtual_slot: false },
+                ArgentFieldArtifact {
+                    name: "nested_virtual".to_string(),
+                    ty: TypeArtifact::FixedBytes { len: 32 },
+                    source_type: None,
+                    virtual_slot: true,
+                },
+            ],
+        });
+        virtual_mem.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp1".to_string(),
+            base: "Base".to_string(),
+            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "VirtualMem".to_string() }],
+        });
+        assert!(matches!(
+            virtual_mem.check_structure_consistency(),
+            Err(StructureVerificationError::InvalidStateExpansion { ref message, .. }) if message.contains("cannot contain virtual field `nested_virtual`")
+        ));
     }
 }

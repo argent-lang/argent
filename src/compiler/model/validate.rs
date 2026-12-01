@@ -605,6 +605,12 @@ impl AppCompilationContext<'_> {
                     )));
                 }
                 for memory_field in &memory_state.fields {
+                    if memory_field.virtual_slot {
+                        return Err(ArgentError::new(format!(
+                            "state `{}` expands `{}` field `{}` as `{}` with virtual field `{}`; expansion memory states cannot contain virtual fields (use `byte[32]` for a raw digest)",
+                            state.name, expansion.base, digest.field, digest.state, memory_field.name
+                        )));
+                    }
                     packed_field_len(&memory_field.ty).map_err(|err| {
                         ArgentError::new(format!(
                             "state `{}` slot `{}` as `{}` field `{}` cannot be packed: {err}",

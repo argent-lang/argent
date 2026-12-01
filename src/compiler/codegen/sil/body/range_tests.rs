@@ -841,6 +841,23 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
         .expect_err("ranged observed outputs of an abstract state must be rejected cleanly");
     assert!(err.to_string().contains("cannot target abstract state `Capsule`"), "unexpected error: {err}");
 
+    let virtual_in_memory_state = r#"
+        state BadMem { int x; virtual nested_secret; }
+        state Capsule { int amount; virtual policy; }
+        state Expanded expands Capsule { policy: BadMem; }
+        actor Holder owns Expanded {
+            entry check() emits next: Holder {
+                require(policy.x >= 0);
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app BadVirtualMem { actor Holder; }
+    "#;
+    let err = crate::compile_inline("bad-virtual-mem.ag", virtual_in_memory_state)
+        .expect_err("expansion memory states containing virtual fields must be rejected");
+    assert!(err.to_string().contains("expansion memory states cannot contain virtual fields"), "unexpected error: {err}");
+
     let pure_virtual_obs = r#"
         state PureVirtual { virtual policy; }
         state ObsState { cov_id target_id; actor_type<PureVirtual> target_type; }
