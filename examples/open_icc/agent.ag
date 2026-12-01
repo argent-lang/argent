@@ -5,21 +5,6 @@
 
 import "./core.ag";
 
-state RawAgentCapsule {
-    byte[32] world_id;
-    byte[32] agent_id;
-    byte[32] species_id;
-
-    cov_id controller_id;
-    byte[32] capabilities_digest;
-    byte[32] strategy;
-
-    int x;
-    int y;
-    int energy;
-    int generation;
-}
-
 state ForagerStrategy {
     int hunger;
     int mood;
@@ -30,8 +15,8 @@ state ForagerState expands AgentCapsule {
     strategy: ForagerStrategy;
 }
 
-actor Agent owns RawAgentCapsule {
-    entry step(RawAgentCapsule next_agent) emits {
+actor Agent owns AgentCapsule {
+    entry step(AgentCapsule next_agent) emits {
         agent: Agent,
     } {
         require(controller_id.co_spent());
@@ -40,7 +25,6 @@ actor Agent owns RawAgentCapsule {
         require(next_agent.species_id == species_id);
         require(next_agent.controller_id == controller_id);
         require(next_agent.capabilities_digest == capabilities_digest);
-        require(next_agent.strategy == strategy);
         require(next_agent.generation == generation);
 
         unrestricted(agent.value);

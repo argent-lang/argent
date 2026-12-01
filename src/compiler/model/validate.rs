@@ -233,10 +233,34 @@ impl ResolvedModules<'_> {
             let ResolvedDeclaration::State(state) = resolution.declaration(*state_id) else {
                 unreachable!("bound actor state resolves to a state");
             };
-            let Some(expansion) = &state.expansion else {
-                continue;
+            let expanded_fields = state
+                .expansion
+                .as_ref()
+                .map(|expansion| expansion.digests.iter().map(|digest| digest.field.as_str()).collect::<BTreeSet<_>>())
+                .unwrap_or_default();
+            let base_state = if let Some(expansion) = &state.expansion {
+                resolution.bindings(*state_id).names.get(&expansion.base).and_then(|resolved| match resolved {
+                    ResolvedName::Declaration(id) => match resolution.declaration(*id) {
+                        ResolvedDeclaration::State(base) => Some(base),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+            } else {
+                Some(state)
             };
-            let expanded_fields = expansion.digests.iter().map(|digest| digest.field.as_str()).collect::<BTreeSet<_>>();
+            let unbound_virtual_fields = base_state
+                .map(|base| {
+                    base.fields
+                        .iter()
+                        .filter(|field| field.virtual_slot && !expanded_fields.contains(field.name.as_str()))
+                        .map(|field| field.name.as_str())
+                        .collect::<BTreeSet<_>>()
+                })
+                .unwrap_or_default();
+            if expanded_fields.is_empty() && unbound_virtual_fields.is_empty() {
+                continue;
+            }
             for (site, binding) in &resolution.bindings(*actor_id).sites {
                 if !matches!(binding, Binding::ActorField) {
                     continue;
@@ -252,19 +276,19 @@ impl ResolvedModules<'_> {
                 let name = source
                     .get(start..end)
                     .ok_or_else(|| ArgentError::at(resolution.declaration_path(*actor_id), "invalid actor-field capture site"))?;
-                if expanded_fields.contains(name) {
+                if expanded_fields.contains(name) || unbound_virtual_fields.contains(name) {
                     let function = actor.functions.get(index).ok_or_else(|| {
                         ArgentError::at(resolution.declaration_path(*actor_id), "invalid actor-function capture owner")
                     })?;
-                    return Err(ArgentError::at_source(
-                        resolution.declaration_path(*actor_id),
-                        source,
-                        start,
+                    let message = if expanded_fields.contains(name) {
                         format!(
                             "actor function `{}::{}` cannot capture expanded field `{name}`; pass an authored state value as a parameter",
                             actor.name, function.name
-                        ),
-                    ));
+                        )
+                    } else {
+                        format!("actor function `{}::{}` cannot capture unbound virtual field `{name}`", actor.name, function.name)
+                    };
+                    return Err(ArgentError::at_source(resolution.declaration_path(*actor_id), source, start, message));
                 }
             }
         }
@@ -587,30 +611,6 @@ impl AppCompilationContext<'_> {
                             state.name, digest.field, digest.state, memory_field.name
                         ))
                     })?;
-                }
-            }
-        }
-        for (actor_id, actor_name) in self.app_actors.iter_with_ids() {
-            let state_id = *self
-                .types
-                .actor_states
-                .get(&actor_id)
-                .ok_or_else(|| ArgentError::new(format!("actor `{actor_name}` has no bound state")))?;
-            let source = self.source_state_id_by_decl(state_id)?;
-            let state = self.state_by_source(&source)?;
-            let storage = self.storage_state_by_source(&source)?;
-            let bound_slots = state
-                .expansion
-                .as_ref()
-                .map(|expansion| expansion.digests.iter().map(|digest| digest.field.as_str()).collect::<BTreeSet<_>>())
-                .unwrap_or_default();
-            for field in &storage.fields {
-                if field.virtual_slot && !bound_slots.contains(field.name.as_str()) {
-                    return Err(ArgentError::new(format!(
-                        "actor `{actor_name}` cannot own abstract state `{}` with unbound virtual field `{}`",
-                        source.as_str(),
-                        field.name
-                    )));
                 }
             }
         }

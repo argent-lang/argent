@@ -4810,7 +4810,6 @@ fn open_agent_state(controller_id: Hash, caps_digest: Vec<u8>, energy: i64) -> B
         species_id: vec![0x33; 32],
         controller_id: controller_id,
         capabilities_digest: caps_digest,
-        strategy: vec![0x44; 32],
         x: 0,
         y: 0,
         energy: energy,
@@ -5029,4 +5028,109 @@ fn shared_abstract_local_materializes_independent_virtual_witnesses_and_raw_copy
         .actor_output("target_app::Item", src_state, CovenantBinding::new(1, target_cov), 2_000)
         .actor_output("target_app::Item", changed_policy, CovenantBinding::new(1, target_cov), 2_000);
     raw_builder.build(&unpinned_ctx).expect_err("non-virtual copy observer rejects changed policy digest in VM");
+}
+
+#[test]
+fn unbound_virtual_fields_zero_fill_on_concrete_owner_partial_expansion_and_static_spawn() {
+    // 1. Partial expansion: `slot_a` is expanded via BLAKE3, while unbound `slot_b` auto-zeroes to 32 zero bytes.
+    let partial_artifact = inline_artifact(
+        "partial-virtual-expansion",
+        r#"
+            state MultiSlot {
+                int count;
+                virtual slot_a;
+                virtual slot_b;
+            }
+            state PayloadA { int weight; }
+            state Partial expands MultiSlot {
+                slot_a: PayloadA;
+            }
+            actor Worker owns Partial {
+                entry bump() emits next: Worker {
+                    Partial out = {
+                        count: count + 1,
+                        slot_a: PayloadA { weight: slot_a.weight + 2 },
+                    };
+                    require(next.value == self.value);
+                    become next <- Worker(out);
+                }
+            }
+            app PartialApp { actor Worker; }
+        "#,
+    );
+    let partial_builder = TxBuilder::new(&partial_artifact).expect("partial builder");
+    let worker_cov = Hash::from_bytes([0xa1; 32]);
+    let worker_in = state! { count: 3, slot_a: state! { weight: 10 } };
+    let worker_out = state! { count: 4, slot_a: state! { weight: 12 } };
+
+    // Runtime materializes unbound `slot_b` as 32 zero bytes and rejects manual values.
+    let materialized = partial_builder.materialize_actor_state("Worker", worker_in.clone()).expect("materializes");
+    assert_eq!(materialized.get("slot_b"), Some(&ArtifactValue::Bytes(vec![0u8; 32])));
+    let mut manual_virtual = worker_in.clone();
+    manual_virtual.insert("slot_b".to_string(), ArtifactValue::Bytes(vec![0x11; 32]));
+    assert!(
+        matches!(
+            partial_builder.materialize_actor_state("Worker", manual_virtual),
+            Err(BuilderError::HiddenRuntimeFieldProvided { ref field, .. }) if field == "slot_b"
+        ),
+        "supplying an unbound virtual slot manually must be rejected"
+    );
+
+    let worker_utxo =
+        partial_builder.covenant_utxo("Worker", worker_in.clone(), 5_000, 0, false, Some(worker_cov)).expect("worker utxo");
+    let worker_ctx = TxContext::new()
+        .actor_input("Worker", worker_in, "bump", TransactionOutpoint::new(TransactionId::from_bytes([0xa2; 32]), 0), worker_utxo, 0)
+        .actor_output("Worker", worker_out, CovenantBinding::new(0, worker_cov), 5_000);
+    partial_builder.build(&worker_ctx).expect("partial expansion transition with zero-filled unbound virtual slot executes in VM");
+
+    // 2. Direct owner + static spawn: `Child` owns `Capsule` directly (unbound `virtual policy`),
+    // and `Launcher` statically spawns `Child`, zero-filling `policy` onchain and in runtime.
+    let spawn_artifact = inline_artifact(
+        "static-spawn-unbound-virtual",
+        r#"
+            state Capsule { int amount; virtual policy; }
+            state LauncherState { int launched; }
+            actor Child owns Capsule {
+                entry bump() emits next: Child {
+                    Capsule out = { amount: amount + 1 };
+                    require(next.value == self.value);
+                    become next <- Child(out);
+                }
+            }
+            actor Launcher owns LauncherState {
+                entry launch(int init_amount)
+                spawns children by child_id {
+                    outputs { child: Child }
+                }
+                emits next: Launcher {
+                    Capsule init = { amount: init_amount };
+                    unrestricted(children.outputs.child.value);
+                    require children.outputs become { child <- Child(init) };
+                    LauncherState next_state = { launched: launched + 1 };
+                    unrestricted(next.value);
+                    become next <- Launcher(next_state);
+                }
+            }
+            app SpawnZeroVirtual { actor Child; actor Launcher; }
+        "#,
+    );
+    let spawn_builder = TxBuilder::new(&spawn_artifact).expect("spawn builder");
+    let launcher_cov = Hash::from_bytes([0xa3; 32]);
+    let launcher_in = state! { launched: 0 };
+    let launcher_out = state! { launched: 1 };
+    let child_init = state! { amount: 7 };
+    let launcher_utxo =
+        spawn_builder.covenant_utxo("Launcher", launcher_in.clone(), 10_000, 0, false, Some(launcher_cov)).expect("launcher utxo");
+    let spawn_ctx = TxContext::new()
+        .actor_input(
+            "Launcher",
+            launcher_in,
+            EntryCall::new("launch").args(args![7]),
+            TransactionOutpoint::new(TransactionId::from_bytes([0xa4; 32]), 0),
+            launcher_utxo,
+            0,
+        )
+        .actor_output("Launcher", launcher_out, CovenantBinding::new(0, launcher_cov), 6_000)
+        .actor_genesis_output(0, "spawn::children", "Child", child_init, 3_000);
+    spawn_builder.build(&spawn_ctx).expect("static spawn of actor with unbound virtual slot executes in VM");
 }

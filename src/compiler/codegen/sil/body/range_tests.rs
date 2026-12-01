@@ -732,16 +732,71 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
     crate::compile_inline("bad-local-virtual.ag", read_local_virtual)
         .expect_err("reading a virtual field on an abstract local must fail");
 
-    let own_abstract = r#"
+    let own_abstract_zero_fill = r#"
         state Capsule { int amount; virtual policy; }
-        actor Bad owns Capsule {
-            entry hold() emits none { require(amount >= 0); }
+        actor Owner owns Capsule {
+            entry step() emits next: Owner {
+                Capsule out = { amount: amount + 1 };
+                require(next.value == self.value);
+                become next <- Owner(out);
+            }
         }
-        app BadOwner { actor Bad; }
+        app ZeroFillOwner { actor Owner; }
     "#;
-    let err = crate::compile_inline("bad-abstract-owner.ag", own_abstract)
-        .expect_err("an actor must not directly own an abstract state with unbound virtual fields");
-    assert!(err.to_string().contains("cannot own abstract state `Capsule`"), "unexpected error: {err}");
+    let owner_lowered = lower_test_body(own_abstract_zero_fill, "Owner");
+    assert!(
+        owner_lowered.contains("policy: byte[32](0x0000000000000000000000000000000000000000000000000000000000000000)"),
+        "{owner_lowered}"
+    );
+    crate::compile_inline("zero-fill-abstract-owner.ag", own_abstract_zero_fill)
+        .expect("a concrete actor owning an abstract state must compile and zero-fill unbound virtual fields");
+
+    let own_pure_virtual = r#"
+        state PureVirtual { virtual policy; }
+        actor Dummy owns PureVirtual {
+            entry keep() emits next: Dummy {
+                require(next.value == self.value);
+                become next <- Dummy(PureVirtual {});
+            }
+        }
+        app PureVirtualOwner { actor Dummy; }
+    "#;
+    crate::compile_inline("pure-virtual-owner.ag", own_pure_virtual)
+        .expect("a concrete actor owning an all-virtual state must zero-fill at become without emitting an empty struct");
+
+    let bare_virtual_read = r#"
+        state Capsule { int amount; virtual policy; }
+        actor Owner owns Capsule {
+            entry bad(byte[32] expected) emits none { require(policy == expected); }
+        }
+        app BareVirtualRead { actor Owner; }
+    "#;
+    let err = crate::compile_inline("bare-virtual-read.ag", bare_virtual_read)
+        .expect_err("bare read of an unbound virtual field on self must fail");
+    assert!(err.to_string().contains("virtual field `policy`"), "unexpected error: {err}");
+
+    let self_virtual_read = r#"
+        state Capsule { int amount; virtual policy; }
+        actor Owner owns Capsule {
+            entry bad(byte[32] expected) emits none { require(self.policy == expected); }
+        }
+        app SelfVirtualRead { actor Owner; }
+    "#;
+    let err = crate::compile_inline("self-virtual-read.ag", self_virtual_read)
+        .expect_err("self.<virtual> read on an unbound virtual field must fail");
+    assert!(err.to_string().contains("virtual field `policy`"), "unexpected error: {err}");
+
+    let helper_virtual_capture = r#"
+        state Capsule { int amount; virtual policy; }
+        actor Owner owns Capsule {
+            fn leak() -> byte[32] { return policy; }
+            entry bad(byte[32] expected) emits none { require(leak() == expected); }
+        }
+        app HelperVirtualCapture { actor Owner; }
+    "#;
+    let err = crate::compile_inline("helper-virtual-capture.ag", helper_virtual_capture)
+        .expect_err("capturing an unbound virtual field in an actor helper must fail");
+    assert!(err.to_string().contains("unbound virtual field `policy`"), "unexpected error: {err}");
 
     let open_spawn_abstract = r#"
         state Capsule { int amount; virtual policy; }

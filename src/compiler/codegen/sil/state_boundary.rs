@@ -224,7 +224,11 @@ impl OutputStateTarget {
                     );
                     authored_state_payload_digest_ast(expanded_state, source_value, lowering, model)?
                 }
-                SourceFieldLowering::Virtual { storage } => virtual_fields.get(storage.field())?.clone(),
+                SourceFieldLowering::Virtual { storage } => match virtual_fields.get(storage.field()) {
+                    Some(value) => value.clone(),
+                    None if !matches!(self.physical.id(), PhysicalTargetId::OpenState(_)) => SilExpr::bytes(vec![0u8; 32]),
+                    None => return None,
+                },
             };
             if physical_fields.insert(physical, value).is_some() {
                 return None;

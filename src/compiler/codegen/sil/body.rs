@@ -1569,17 +1569,27 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
         }
         if let SilExprKind::FieldAccess { source, field, .. } = &expr.kind
             && matches!(&source.kind, SilExprKind::Identifier(name) if name == word::SELF)
-            && let Some(lowered) = self.active_reference.project_field_ast(field)
         {
-            *expr = lowered;
-            return;
+            if let Some(lowered) = self.active_reference.project_field_ast(field) {
+                *expr = lowered;
+                return;
+            }
+            if self.active_reference.is_virtual_field(field) {
+                self.error = Some(self.active_reference.unavailable_field(field));
+                return;
+            }
         }
         if let SilExprKind::Identifier(_) = &expr.kind
             && let Some(field) = self.names.actor_field(expr.span)
-            && let Some(lowered) = self.active_reference.project_field_ast(field.field())
         {
-            *expr = lowered;
-            return;
+            if let Some(lowered) = self.active_reference.project_field_ast(field.field()) {
+                *expr = lowered;
+                return;
+            }
+            if self.active_reference.is_virtual_field(field.field()) {
+                self.error = Some(self.active_reference.unavailable_field(field.field()));
+                return;
+            }
         }
         if let SilExprKind::UnarySuffix { source, kind: SilUnarySuffixKind::Length, .. } = &expr.kind
             && let Some((_, location)) = self.input_range(source)
@@ -2051,8 +2061,10 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                             value = projected;
                         }
                         // Retain authored identifier spans for the later bound-name lowering pass.
+                        let all_virtual_source = target.has_no_authored_fields();
                         let source = match &mut value.kind {
                             SilExprKind::Identifier(_) => value,
+                            SilExprKind::StructLiteral { fields, .. } if all_virtual_source && fields.is_empty() => value,
                             _ => {
                                 if let SilExprKind::StructLiteral { name, .. } = &mut value.kind {
                                     *name = target.authored_sil_type().to_string();

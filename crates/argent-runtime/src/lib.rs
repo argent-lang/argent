@@ -1627,6 +1627,7 @@ impl<'a> TxBuilder<'a> {
             }
         }
 
+        let actor_state_artifact = state_artifact(artifact, actor_state)?;
         let mut values = BTreeMap::new();
         for field in &contract.runtime_state.fields {
             match role_by_field.get(field.name.as_str()) {
@@ -1641,6 +1642,18 @@ impl<'a> TxBuilder<'a> {
                             &mut source_state,
                         )?;
                         ArtifactValue::Bytes(blake3_32(&payload))
+                    } else if actor_state_artifact
+                        .fields
+                        .iter()
+                        .any(|candidate| candidate.name == field.name && candidate.virtual_slot)
+                    {
+                        if source_state.contains_key(&field.name) {
+                            return Err(BuilderError::HiddenRuntimeFieldProvided {
+                                contract: contract_name.to_string(),
+                                field: field.name.clone(),
+                            });
+                        }
+                        ArtifactValue::Bytes(vec![0u8; 32])
                     } else {
                         source_state.remove(&field.name).ok_or_else(|| CodecError::MissingField(field.name.clone()))?
                     };
