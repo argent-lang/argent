@@ -789,6 +789,11 @@ impl<'a> EntryModel<'a> {
         self.route_outputs.get(&id).copied()
     }
 
+    /// Return whether any `require <group>.outputs become` route materializes `interaction`.
+    pub(crate) fn has_foreign_output_route(&self, interaction: InteractionId) -> bool {
+        self.route_outputs.values().any(|(_, output)| *output == interaction)
+    }
+
     /// Iterate all covenant groups in current, existing, then genesis order.
     pub(crate) fn groups(&self) -> impl Iterator<Item = &CovenantGroup<'a>> {
         self.groups.iter()

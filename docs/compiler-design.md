@@ -197,7 +197,9 @@ A state declaring one or more `virtual` fields without binding them via
 
 1. **Bound via `expands`:** The authored state exposes the bound payload struct
    (`SourceFieldLowering::Digest`). Reads authenticate the packed preimage
-   against the stored digest; writes pack and hash via BLAKE3.
+   against the stored digest; writes pack and hash via BLAKE3. Expansion memory
+   states themselves cannot contain `virtual` fields (use `byte[32]` for a raw
+   digest).
 2. **Unbound on a concrete actor (direct ownership or partial `expands`):** The
    unbound `virtual` slot is omitted from the authored struct
    (`SourceFieldLowering::Virtual`) and cannot be constructed, projected
@@ -213,9 +215,12 @@ A state declaring one or more `virtual` fields without binding them via
    multiple observed outputs. Witness injection happens strictly at
    `require <obs>.outputs become`, where each singleton observed output
    materializes `Gen__Physical<Base>` using its own independent hidden witness
-   (`gen__<obs>_<handle>_next_<field>`). Dynamic open `spawns` and ranged
-   observed outputs targeting a state with unbound `virtual` slots are rejected
-   because neither allocates per-item virtual witnesses.
+   (`gen__<obs>_<handle>_next_<field>`). Dynamic open `spawns` and bulk
+   `require <obs>.outputs become` materializations of ranged observed outputs
+   targeting a state with unbound `virtual` slots are rejected because neither
+   allocates per-item virtual witnesses (count/value-only observations without
+   `require <obs>.outputs become` remain valid and allocate no virtual
+   witnesses).
 
 If every field of an abstract state is `virtual`, Argent skips emitting an empty
 Silverscript `struct` (Silverscript requires at least one field per struct) and

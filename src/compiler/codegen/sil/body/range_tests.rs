@@ -855,8 +855,65 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
         app BadRangedAbstract { actor Observer; }
     "#;
     let err = crate::compile_inline("bad-ranged-abstract.ag", ranged_observe_abstract)
-        .expect_err("ranged observed outputs of an abstract state must be rejected cleanly");
-    assert!(err.to_string().contains("cannot target abstract state `Capsule`"), "unexpected error: {err}");
+        .expect_err("ranged observed outputs materialized via become on an abstract state must be rejected cleanly");
+    assert!(
+        err.to_string().contains("cannot materialize observed output range `target.items` of abstract state `Capsule`"),
+        "unexpected error: {err}"
+    );
+
+    let count_only_ranged_abstract = r#"
+        state Capsule { int amount; virtual policy; }
+        state ObsState { cov_id target_id; actor_type<Capsule> target_type; }
+        actor Observer owns ObsState {
+            entry check_counts()
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs { items: self.target_type[0..=2] }
+            }
+            emits next: Observer {
+                require(target.inputs.src.amount >= 0);
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app CountOnlyRangedAbstract { actor Observer; }
+    "#;
+    let ranged_obs_sil = lower_test_contract(count_only_ranged_abstract, "Observer");
+    assert!(
+        ranged_obs_sil.contains("OpCovOutputCount(gen__target_cov_id)"),
+        "count-only ranged observer must still check observed output range bounds:\n{ranged_obs_sil}"
+    );
+    assert!(
+        !ranged_obs_sil.contains("gen__target_items_next_policy"),
+        "count-only ranged observer must not allocate virtual output witnesses:\n{ranged_obs_sil}"
+    );
+    crate::compile_inline("count-only-ranged-abstract.ag", count_only_ranged_abstract)
+        .expect("count-only ranged observed output on an abstract state must compile cleanly");
+
+    let count_only_singleton_abstract = r#"
+        state Capsule { int amount; virtual policy; }
+        state ObsState { cov_id target_id; actor_type<Capsule> target_type; }
+        actor Observer owns ObsState {
+            entry check_count()
+            observes target by self.target_id {
+                inputs { src: self.target_type }
+                outputs { dst: self.target_type }
+            }
+            emits next: Observer {
+                require(target.inputs.src.amount >= 0);
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app CountOnlySingletonAbstract { actor Observer; }
+    "#;
+    let singleton_obs_sil = lower_test_contract(count_only_singleton_abstract, "Observer");
+    assert!(
+        !singleton_obs_sil.contains("gen__target_dst_next_policy"),
+        "count-only singleton observer without `require ... outputs become` must not allocate unused virtual output witnesses:\n{singleton_obs_sil}"
+    );
+    crate::compile_inline("count-only-singleton-abstract.ag", count_only_singleton_abstract)
+        .expect("count-only singleton observed output on an abstract state must compile cleanly");
 
     let virtual_in_memory_state = r#"
         state BadMem { int x; virtual nested_secret; }

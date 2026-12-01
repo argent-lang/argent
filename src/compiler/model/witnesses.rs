@@ -496,8 +496,15 @@ impl WitnessPlan {
         let lowering = model.state_lowering_by_id(source_id)?;
         let mut observed_output_fields = Vec::new();
         let mut seen_fields = BTreeSet::new();
-        for observe in &entry.observes {
-            for output in &observe.outputs {
+        for group in entry_model.existing_groups() {
+            let observe = group.observe().expect("existing group retains its observe clause");
+            for interaction in group.outputs() {
+                if !entry_model.has_foreign_output_route(interaction.id()) {
+                    continue;
+                }
+                let InteractionSource::ObserveOutput(output) = interaction.source() else {
+                    unreachable!("existing output retains its observe declaration");
+                };
                 let Some(state_id) = observed_open_state_for_decl(entry_id, actor, entry, observe, output, model)? else {
                     continue;
                 };
@@ -511,13 +518,14 @@ impl WitnessPlan {
                     };
                     if matches!(output.cardinality, Cardinality::Range { .. }) {
                         return Err(ArgentError::new(format!(
-                            "entry `{}::{}` observed output range `{}.{}` cannot target abstract state `{}` with virtual field `{}`",
+                            "entry `{}::{}` cannot materialize observed output range `{}.{}` of abstract state `{}` with virtual field `{}` via `require {}.outputs become`",
                             actor.name,
                             entry.name,
                             observe.name,
                             output.name,
                             state_id.as_str(),
-                            storage.field()
+                            storage.field(),
+                            observe.name,
                         )));
                     }
                     let spec = ObservedOutputFieldWitnessSpec {
