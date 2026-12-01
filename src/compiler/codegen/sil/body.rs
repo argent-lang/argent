@@ -978,11 +978,11 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         let mut uses_ranges = false;
         for (index, _) in self.actor.entries.iter().enumerate() {
             let id = EntryId { actor: self.actor_id, index };
+            let entry_model = self.model.entry_model_by_id(id)?;
             uses_ranges = self.model.input_plan_by_id(id)?.requires_checked_range_index()
-                || self
-                    .model
-                    .entry_model_by_id(id)?
-                    .genesis_groups()
+                || entry_model
+                    .existing_groups()
+                    .chain(entry_model.genesis_groups())
                     .flat_map(CovenantGroup::outputs)
                     .any(|output| output.location().is_range());
             if uses_ranges {
@@ -1179,6 +1179,26 @@ impl EntryInputStateAstLowerer<'_, '_, '_, '_> {
         self.bindings.spawned_output_ranges.get(id)?.get(handle)
     }
 
+    fn observed_output_range(&self, expr: &SilExpr<'_>) -> Option<&ObservedOutputRange> {
+        let SilExprKind::FieldAccess { source, field: handle, .. } = &expr.kind else { return None };
+        let SilExprKind::FieldAccess { source: root, field, .. } = &source.kind else { return None };
+        if field != word::OUTPUTS || !matches!(root.kind, SilExprKind::Identifier(_)) {
+            return None;
+        }
+        let Some(Binding::Local(id)) = self.names.binding(root.span) else { return None };
+        self.bindings.observed_output_ranges.get(id)?.get(handle)
+    }
+
+    fn observed_singleton_output(&self, expr: &SilExpr<'_>) -> Option<&String> {
+        let SilExprKind::FieldAccess { source, field: handle, .. } = &expr.kind else { return None };
+        let SilExprKind::FieldAccess { source: root, field, .. } = &source.kind else { return None };
+        if field != word::OUTPUTS || !matches!(root.kind, SilExprKind::Identifier(_)) {
+            return None;
+        }
+        let Some(Binding::Local(id)) = self.names.binding(root.span) else { return None };
+        self.bindings.observed_singleton_outputs.get(id)?.get(handle)
+    }
+
     fn input_range_requires_index(reference: &PlannedEntryInputReference) -> ArgentError {
         ArgentError::new(format!("input range `{}` requires an index to select an input reference", reference.reference()))
     }
@@ -1219,7 +1239,7 @@ impl EntryInputStateAstLowerer<'_, '_, '_, '_> {
             let bound = self.names.type_name(name, span);
             if bound == word::COVENANT_ID {
                 type_ref.base = SilTypeBase::Byte;
-                type_ref.array_dims = vec![silverscript_lang::ast::ArrayDim::Fixed(32)];
+                type_ref.array_dims.insert(0, silverscript_lang::ast::ArrayDim::Fixed(32));
                 return;
             }
             if matches!(self.names.type_target(span), Some(id) if id.kind() == SymbolKind::ActorEnum) {
@@ -1230,12 +1250,12 @@ impl EntryInputStateAstLowerer<'_, '_, '_, '_> {
         }
     }
 
-    fn checked_range_index<'a>(&self, index: SilExpr<'a>, range: &RangeValueLocation) -> SilExpr<'a> {
+    fn checked_range_index<'a>(index: SilExpr<'a>, range: &RangeValueLocation) -> SilExpr<'a> {
         let literal = match &index.kind {
             SilExprKind::Int(value) => Some(*value),
             _ => None,
         };
-        if literal.is_some_and(|value| value < range.minimum) {
+        if literal.is_some_and(|value| value >= 0 && value < range.minimum) {
             index
         } else {
             SilExpr::call(hidden_checked_range_index_name(), vec![index, SilExpr::identifier(range.count.clone())])
@@ -1396,6 +1416,7 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             && let SilExprKind::ArrayIndex { source: array, index } = &mut source.kind
             && (self.input_range(array).is_some()
                 || self.spawned_output_range(array).is_some()
+                || self.observed_output_range(array).is_some()
                 || (matches!(array.kind, SilExprKind::Identifier(_))
                     && self.bindings.output_range(self.names.binding(array.span)).is_some()))
         {
@@ -1500,7 +1521,7 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             && let SilExprKind::ArrayIndex { source, index } = &reference.kind
             && let Some((planned, location)) = self.input_range(source)
         {
-            let checked = self.checked_range_index((**index).clone(), &location.range);
+            let checked = Self::checked_range_index((**index).clone(), &location.range);
             if let Some(lowered) = planned.complete_range_item_ast(&location.stem, checked) {
                 *expr = lowered;
             } else {
@@ -1610,12 +1631,18 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             *expr = SilExpr::identifier(&range.location.count);
             return;
         }
+        if let SilExprKind::UnarySuffix { source, kind: SilUnarySuffixKind::Length, .. } = &expr.kind
+            && let Some(range) = self.observed_output_range(source)
+        {
+            *expr = SilExpr::identifier(&range.location.count);
+            return;
+        }
         if let SilExprKind::FieldAccess { source, field, .. } = &expr.kind
             && let SilExprKind::ArrayIndex { source: array, index } = &source.kind
             && let Some((reference, InputRangeLocation { covenant_id, range, stem })) = self.input_range(array)
         {
             let span = SilSpan::default();
-            let checked = self.checked_range_index((**index).clone(), range);
+            let checked = Self::checked_range_index((**index).clone(), range);
             let index_value = if range.first_index == 0 {
                 checked.clone()
             } else {
@@ -1657,7 +1684,7 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             && let Some(range) = self.bindings.output_range(self.names.binding(array.span))
         {
             let span = SilSpan::default();
-            let checked = self.checked_range_index((**index).clone(), range);
+            let checked = Self::checked_range_index((**index).clone(), range);
             let offset = if range.first_index == 0 {
                 checked
             } else {
@@ -1690,11 +1717,56 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             && let Some(range) = self.spawned_output_range(array)
         {
             let span = SilSpan::default();
-            let checked = self.checked_range_index((**index).clone(), &range.location);
+            let checked = Self::checked_range_index((**index).clone(), &range.location);
             *expr = SilExpr::new(
                 SilExprKind::IndexedIntrospection {
                     kind: SilIndexedIntrospectionKind::OutputValue,
                     index: Box::new(range.index(checked)),
+                    field_span: span,
+                },
+                span,
+            );
+            return;
+        }
+        if let SilExprKind::FieldAccess { source, field, .. } = &expr.kind
+            && field == word::VALUE
+            && let SilExprKind::ArrayIndex { source: array, index } = &source.kind
+            && let Some(range) = self.observed_output_range(array)
+        {
+            let span = SilSpan::default();
+            let checked = Self::checked_range_index((**index).clone(), &range.location);
+            let offset = if range.location.first_index == 0 {
+                checked
+            } else {
+                SilExpr::new(
+                    SilExprKind::Binary {
+                        op: SilBinaryOp::Add,
+                        left: Box::new(SilExpr::int(range.location.first_index as i64)),
+                        right: Box::new(checked),
+                    },
+                    span,
+                )
+            };
+            let output_index = SilExpr::call("OpCovOutputIdx", vec![SilExpr::identifier(&range.covenant_id), offset]);
+            *expr = SilExpr::new(
+                SilExprKind::IndexedIntrospection {
+                    kind: SilIndexedIntrospectionKind::OutputValue,
+                    index: Box::new(output_index),
+                    field_span: span,
+                },
+                span,
+            );
+            return;
+        }
+        if let SilExprKind::FieldAccess { source, field, .. } = &expr.kind
+            && field == word::VALUE
+            && let Some(output_index) = self.observed_singleton_output(source)
+        {
+            let span = SilSpan::default();
+            *expr = SilExpr::new(
+                SilExprKind::IndexedIntrospection {
+                    kind: SilIndexedIntrospectionKind::OutputValue,
+                    index: Box::new(SilExpr::identifier(output_index.clone())),
                     field_span: span,
                 },
                 span,
@@ -1796,6 +1868,12 @@ impl SpawnedOutputRange {
 }
 
 #[derive(Clone, Debug)]
+struct ObservedOutputRange {
+    covenant_id: String,
+    location: RangeValueLocation,
+}
+
+#[derive(Clone, Debug)]
 struct InputRangeLocation {
     covenant_id: String,
     range: RangeValueLocation,
@@ -1807,11 +1885,19 @@ struct BodyBindings {
     input_ranges: BTreeMap<EntryInputReferenceId, InputRangeLocation>,
     output_ranges: BTreeMap<LocalId, RangeValueLocation>,
     spawned_output_ranges: BTreeMap<LocalId, BTreeMap<String, SpawnedOutputRange>>,
+    observed_output_ranges: BTreeMap<LocalId, BTreeMap<String, ObservedOutputRange>>,
+    observed_singleton_outputs: BTreeMap<LocalId, BTreeMap<String, String>>,
 }
 
 impl BodyBindings {
     fn new() -> Self {
-        Self { input_ranges: BTreeMap::new(), output_ranges: BTreeMap::new(), spawned_output_ranges: BTreeMap::new() }
+        Self {
+            input_ranges: BTreeMap::new(),
+            output_ranges: BTreeMap::new(),
+            spawned_output_ranges: BTreeMap::new(),
+            observed_output_ranges: BTreeMap::new(),
+            observed_singleton_outputs: BTreeMap::new(),
+        }
     }
 
     fn output_range(&self, binding: Option<&Binding>) -> Option<&RangeValueLocation> {
@@ -1892,7 +1978,38 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
             }
         }
         // This entry creates spawned outputs, so it owns their value policy.
-        // Observed outputs remain the responsibility of their emitting contracts.
+        // Observed outputs remain the responsibility of their emitting contracts,
+        // while their range lengths and output values remain readable in entry expressions.
+        for group in entry_model.existing_groups() {
+            let observe = group.observe().expect("existing covenant group retains its observe declaration");
+            for interaction in group.outputs() {
+                let InteractionId::ObservedOutput { observe: observe_index, .. } = interaction.id() else {
+                    unreachable!("existing output has an observe identity")
+                };
+                let root = *declaration_bindings
+                    .entry_observes
+                    .get(&(entry_model.id.index, observe_index))
+                    .ok_or_else(|| ArgentError::new("observe group has no bound local identity"))?;
+                if let Some((minimum, _)) = interaction.cardinality().range_bounds() {
+                    let InteractionLocation::Range { start, .. } = interaction.location() else {
+                        unreachable!("ranged observed output retains a ranged location")
+                    };
+                    let stem = range_output_stem(interaction.id(), interaction.handle());
+                    bindings.observed_output_ranges.entry(root).or_default().insert(
+                        interaction.handle().to_string(),
+                        ObservedOutputRange {
+                            covenant_id: hidden_observe_cov_id_name(&observe.name),
+                            location: RangeValueLocation { first_index: start, count: hidden_output_count_name(&stem), minimum },
+                        },
+                    );
+                } else {
+                    bindings.observed_singleton_outputs.entry(root).or_default().insert(
+                        interaction.handle().to_string(),
+                        hidden_observed_output_idx_name(&observe.name, interaction.handle()),
+                    );
+                }
+            }
+        }
         for group in entry_model.genesis_groups() {
             let spawn = group.spawn().expect("genesis group retains its spawn declaration");
             for interaction in group.outputs() {
