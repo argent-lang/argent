@@ -189,6 +189,38 @@ the source fields authorized by the layout plan.
 The source-language rules for input references are in
 [Argent design notes](argent-design.md#input-references-and-authored-state).
 
+### Abstract states and unbound virtual slots
+
+A state declaring one or more `virtual` fields without binding them via
+`expands` is abstract on those slots (`SourceStorageRelation::Abstract`). A
+`virtual` slot behaves according to three cases:
+
+1. **Bound via `expands`:** The authored state exposes the bound payload struct
+   (`SourceFieldLowering::Digest`). Reads authenticate the packed preimage
+   against the stored digest; writes pack and hash via BLAKE3.
+2. **Unbound on a concrete actor (direct ownership or partial `expands`):** The
+   unbound `virtual` slot is omitted from the authored struct
+   (`SourceFieldLowering::Virtual`) and cannot be constructed, projected
+   (`field` / `self.field`), captured by actor helpers, or hashed with
+   `digest(...)`. Physical storage still keeps the `byte[32]` state field so
+   the contract preserves its base capsule template cut. Every emitted or
+   statically spawned physical write fills the slot with 32 zero bytes
+   (`byte[32](0x00...00)`), and both `argent-runtime` and `argent-genesis`
+   automatically derive `[0u8; 32]` (rejecting caller-supplied values).
+3. **Observed via dynamic `actor_type<Base>`:** The observer's authored `Base`
+   struct contains only the concrete fields, so `Base` values are complete
+   ordinary values that can be passed to helpers, reassigned, and reused across
+   multiple observed outputs. Witness injection happens strictly at
+   `require <obs>.outputs become`, where each singleton observed output
+   materializes `Gen__Physical<Base>` using its own independent hidden witness
+   (`gen__<obs>_<handle>_next_<field>`). Dynamic open `spawns` and ranged
+   observed outputs targeting a state with unbound `virtual` slots are rejected
+   because neither allocates per-item virtual witnesses.
+
+If every field of an abstract state is `virtual`, Argent skips emitting an empty
+Silverscript `struct` (Silverscript requires at least one field per struct) and
+materializes `Base {}` directly into its physical struct at `become`.
+
 ### Authored values in functions and arrays
 
 The compiler selects one authored representation for each source state in each

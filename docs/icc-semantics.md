@@ -332,6 +332,21 @@ fixed route context into its prefix, so an observer sees only the stable capsule
 layout. Virtual fields remain implementation-owned state and are not used for
 route metadata.
 
+In authored Argent code, unbound `virtual` fields do not exist on the capsule
+struct:
+
+- An observer using `actor_type<Capsule>` constructs and passes only the public
+  fields; each singleton observed output materializes its own virtual-slot
+  witness strictly at `require <obs>.outputs become`.
+- A concrete actor that owns `Capsule` directly (or partially `expands` it)
+  leaves unbound `virtual` slots unused; generated writes, `argent-runtime`,
+  and `argent-genesis` fill those slots with 32 zero bytes (`[0u8; 32]`).
+- If an open-ICC observer explicitly needs to read or pin the raw 32-byte
+  digest stored in a `virtual` slot, it can declare a local non-virtual copy
+  replacing `virtual field;` with `byte[32] field;`. Both on-chain template
+  cuts and `argent-runtime`'s dynamic `actor_type` layout matching compare
+  lowered field names and types rather than state names or `virtual` qualifiers.
+
 Each actor has exactly one source-state handle. Its template receipt records
 both identities:
 
