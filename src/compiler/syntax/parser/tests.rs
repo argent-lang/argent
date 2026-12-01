@@ -485,10 +485,12 @@ fn parenthesized_return_expr_and_compound_timelock_require_parse_cleanly() {
     assert!(matches!(&tuple_body[0], silverscript_lang::ast::Statement::Return { exprs, .. } if exprs.len() == 2));
 
     let timelock_source = r#"
+        state Clock { temporal time; }
         state S { temporal deadline; bool flag; }
         actor A owns S {
-            entry check() emits none {
+            entry check(Clock tx) emits none {
                 require(tx.time >= deadline);
+                require((tx.time) >= deadline);
                 require(tx.time >= deadline && flag);
                 require(this.ageDaa >= 10);
                 require(tx.daa >= 100);
@@ -503,7 +505,7 @@ fn parenthesized_return_expr_and_compound_timelock_require_parse_cleanly() {
     let actor = parsed.legacy.actors.first().expect("actor exists");
     assert_eq!(actor.entries.len(), 1);
     let body = parsed.entry_bodies.values().next().expect("entry body indexed");
-    assert_eq!(body.len(), 4);
+    assert_eq!(body.len(), 5);
     assert!(matches!(
         &body[0],
         crate::compiler::syntax::AuthoredEntryStatement::Sil(stmt) if matches!(stmt.as_ref(), silverscript_lang::ast::Statement::RequireTxTime { .. })
@@ -514,12 +516,54 @@ fn parenthesized_return_expr_and_compound_timelock_require_parse_cleanly() {
     ));
     assert!(matches!(
         &body[2],
-        crate::compiler::syntax::AuthoredEntryStatement::Sil(stmt) if matches!(stmt.as_ref(), silverscript_lang::ast::Statement::RequireAgeDaa { .. })
+        crate::compiler::syntax::AuthoredEntryStatement::Sil(stmt) if matches!(stmt.as_ref(), silverscript_lang::ast::Statement::Require { .. })
     ));
     assert!(matches!(
         &body[3],
+        crate::compiler::syntax::AuthoredEntryStatement::Sil(stmt) if matches!(stmt.as_ref(), silverscript_lang::ast::Statement::RequireAgeDaa { .. })
+    ));
+    assert!(matches!(
+        &body[4],
         crate::compiler::syntax::AuthoredEntryStatement::Sil(stmt) if matches!(stmt.as_ref(), silverscript_lang::ast::Statement::RequireTxDaa { .. })
     ));
+
+    let compound_and = r#"
+        state S { temporal deadline; bool flag; }
+        actor A owns S {
+            entry check() emits none {
+                require(tx.time >= deadline && flag);
+            }
+        }
+        app TimelockAnd { actor A; }
+    "#;
+    let err_and = crate::compile_inline("timelock-and.ag", compound_and)
+        .expect_err("compound && timelock require must produce an actionable diagnostic");
+    assert!(err_and.to_string().contains("split `&&` checks into separate `require(...)` statements"), "unexpected error: {err_and}");
+
+    for (label, predicate) in [
+        ("or", "tx.time >= deadline || flag"),
+        ("nested-or-in-and", "(tx.time >= deadline || flag) && flag"),
+        ("negated-in-and", "!(tx.time >= deadline) && flag"),
+    ] {
+        let compound_non_splittable = format!(
+            r#"
+                state S {{ temporal deadline; bool flag; }}
+                actor A owns S {{
+                    entry check() emits none {{
+                        require({predicate});
+                    }}
+                }}
+                app TimelockNonSplittable {{ actor A; }}
+            "#
+        );
+        let err = crate::compile_inline("timelock-compound-err.ag", compound_non_splittable)
+            .expect_err(&format!("{label}: non-splittable timelock must produce a standalone diagnostic"));
+        assert!(
+            err.to_string().contains("only supported as a standalone `require(tx.time >= ...)` statement"),
+            "{label}: unexpected error: {err}"
+        );
+        assert!(!err.to_string().contains("split `&&`"), "{label}: diagnostic must not suggest splitting: {err}");
+    }
 }
 
 #[test]

@@ -858,11 +858,23 @@ impl DeclarationBinder<'_, '_> {
                 self.reference(&cursor.child(ChildEdge::AssignmentTarget), root, scope)?;
                 self.expr(&cursor.child(ChildEdge::Expression), expr, scope)?;
             }
-            Statement::RequireAgeDaa { expr, .. }
-            | Statement::RequireTxDaa { expr, .. }
-            | Statement::RequireTxTime { expr, .. }
-            | Statement::Require { expr, .. } => {
+            Statement::RequireAgeDaa { expr, .. } | Statement::RequireTxDaa { expr, .. } | Statement::RequireTxTime { expr, .. } => {
                 self.expr(&cursor.child(ChildEdge::Expression), expr, scope)?;
+            }
+            Statement::Require { expr, .. } => {
+                if let Err(err) = self.expr(&cursor.child(ChildEdge::Expression), expr, scope) {
+                    if let Some(target) = unbound_timelock_target(expr, scope) {
+                        let message = if timelock_conjunct_splittable(expr, scope) {
+                            format!(
+                                "timelock `{target}` is only supported as a standalone `require({target} >= ...)` statement; split `&&` checks into separate `require(...)` statements"
+                            )
+                        } else {
+                            format!("timelock `{target}` is only supported as a standalone `require({target} >= ...)` statement")
+                        };
+                        return Err(ArgentError::at(self.program.declaration_path(self.owner), message));
+                    }
+                    return Err(err);
+                }
             }
             Statement::Block { body, .. } => {
                 self.sil_statements(cursor, body, &mut scope.clone())?;
@@ -1074,5 +1086,66 @@ impl DeclarationBinder<'_, '_> {
         if actor_type || actor_enum {
             actor_locals.insert(name.to_string());
         }
+    }
+}
+
+fn direct_unbound_timelock_target(expr: &sil::Expr<'_>, scope: &BTreeMap<String, Binding>) -> Option<&'static str> {
+    if let ExprKind::FieldAccess { source, field, .. } = &expr.kind
+        && let ExprKind::Identifier(root) = &source.kind
+        && !scope.contains_key(root)
+    {
+        return match (root.as_str(), field.as_str()) {
+            ("this", "ageDaa") => Some("this.ageDaa"),
+            ("tx", "daa") => Some("tx.daa"),
+            ("tx", "time") => Some("tx.time"),
+            _ => None,
+        };
+    }
+    None
+}
+
+fn timelock_conjunct_splittable(expr: &sil::Expr<'_>, scope: &BTreeMap<String, Binding>) -> bool {
+    fn all_conjuncts_standalone(expr: &sil::Expr<'_>, scope: &BTreeMap<String, Binding>) -> bool {
+        match &expr.kind {
+            ExprKind::Binary { op: sil::BinaryOp::And, left, right } => {
+                all_conjuncts_standalone(left, scope) && all_conjuncts_standalone(right, scope)
+            }
+            ExprKind::Binary { op: sil::BinaryOp::Ge, left, right }
+                if direct_unbound_timelock_target(left, scope).is_some() && unbound_timelock_target(right, scope).is_none() =>
+            {
+                true
+            }
+            _ => unbound_timelock_target(expr, scope).is_none(),
+        }
+    }
+    matches!(expr.kind, ExprKind::Binary { op: sil::BinaryOp::And, .. }) && all_conjuncts_standalone(expr, scope)
+}
+
+fn unbound_timelock_target(expr: &sil::Expr<'_>, scope: &BTreeMap<String, Binding>) -> Option<&'static str> {
+    if let Some(target) = direct_unbound_timelock_target(expr, scope) {
+        return Some(target);
+    }
+    match &expr.kind {
+        ExprKind::FieldAccess { source, .. } => unbound_timelock_target(source, scope),
+        ExprKind::Unary { expr, .. } | ExprKind::UnarySuffix { source: expr, .. } => unbound_timelock_target(expr, scope),
+        ExprKind::Binary { left, right, .. } => unbound_timelock_target(left, scope).or_else(|| unbound_timelock_target(right, scope)),
+        ExprKind::Ternary { condition, then_expr, else_expr } => unbound_timelock_target(condition, scope)
+            .or_else(|| unbound_timelock_target(then_expr, scope))
+            .or_else(|| unbound_timelock_target(else_expr, scope)),
+        ExprKind::Call { args, .. } | ExprKind::New { args, .. } | ExprKind::Array { values: args, .. } => {
+            args.iter().find_map(|arg| unbound_timelock_target(arg, scope))
+        }
+        ExprKind::Split { source, index, .. } | ExprKind::ArrayIndex { source, index } => {
+            unbound_timelock_target(source, scope).or_else(|| unbound_timelock_target(index, scope))
+        }
+        ExprKind::Slice { source, start, end, .. } => unbound_timelock_target(source, scope)
+            .or_else(|| unbound_timelock_target(start, scope))
+            .or_else(|| unbound_timelock_target(end, scope)),
+        ExprKind::Append { source, args, .. } => {
+            unbound_timelock_target(source, scope).or_else(|| args.iter().find_map(|arg| unbound_timelock_target(arg, scope)))
+        }
+        ExprKind::StructLiteral { fields, .. } => fields.iter().find_map(|field| unbound_timelock_target(&field.expr, scope)),
+        ExprKind::IndexedIntrospection { index, .. } => unbound_timelock_target(index, scope),
+        _ => None,
     }
 }
