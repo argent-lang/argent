@@ -5136,7 +5136,7 @@ fn unbound_virtual_fields_zero_fill_on_concrete_owner_partial_expansion_and_stat
 }
 
 #[test]
-fn expanded_bool_preimage_rejects_non_canonical_bytes_in_vm() {
+fn expanded_bool_preimage_uses_sil_byte_to_bool_cast_in_vm() {
     let source = r#"
         state Mem {
             bool flag;
@@ -5152,6 +5152,11 @@ fn expanded_bool_preimage_rejects_non_canonical_bytes_in_vm() {
             entry check_flag(bool expected)
             emits next: Holder {
                 require(slot.flag == expected);
+                if (expected) {
+                    require(slot.flag);
+                } else {
+                    require(!slot.flag);
+                }
                 Expanded copy = state(self);
                 require(next.value == self.value);
                 become next <- Holder(copy);
@@ -5159,7 +5164,7 @@ fn expanded_bool_preimage_rejects_non_canonical_bytes_in_vm() {
         }
         app BoolExpand { actor Holder; }
     "#;
-    let artifact = crate::compile_inline("bool-expand-canonical.ag", source).expect("compiles");
+    let artifact = crate::compile_inline("bool-expand-cast.ag", source).expect("compiles");
     let contract = artifact.sil_abi.contract("Holder").expect("Holder contract exists");
     let entry_abi = contract.entries.get("check_flag").expect("check_flag ABI exists");
 
@@ -5204,10 +5209,12 @@ fn expanded_bool_preimage_rejects_non_canonical_bytes_in_vm() {
         argent_runtime::execute_transaction_with_covenants(&mut tx, utxos)
     };
 
-    run_case(0x00, false).expect("canonical 0x00 must succeed as false");
-    run_case(0x01, true).expect("canonical 0x01 must succeed as true");
-    run_case(0x02, true).expect_err("non-canonical 0x02 must fail VM execution");
-    run_case(0x80, false).expect_err("non-canonical 0x80 (-0) must fail VM execution");
+    run_case(0x00, false).expect("0x00 decodes as false via bool(byte)");
+    run_case(0x01, true).expect("0x01 decodes as true via bool(byte)");
+    run_case(0x02, true).expect("0x02 follows Sil bool(byte) truthiness and re-packs canonically");
+    run_case(0x80, false).expect("0x80 (-0) follows Sil bool(byte) falsiness and re-packs canonically");
+    run_case(0x00, true).expect_err("0x00 must fail when expecting true");
+    run_case(0x01, false).expect_err("0x01 must fail when expecting false");
 }
 
 #[test]
