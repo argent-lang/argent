@@ -5134,3 +5134,78 @@ fn unbound_virtual_fields_zero_fill_on_concrete_owner_partial_expansion_and_stat
         .actor_genesis_output(0, "spawn::children", "Child", child_init, 3_000);
     spawn_builder.build(&spawn_ctx).expect("static spawn of actor with unbound virtual slot executes in VM");
 }
+
+#[test]
+fn expanded_bool_preimage_rejects_non_canonical_bytes_in_vm() {
+    let source = r#"
+        state Mem {
+            bool flag;
+            int n;
+        }
+        state Base {
+            virtual slot;
+        }
+        state Expanded expands Base {
+            slot: Mem;
+        }
+        actor Holder owns Expanded {
+            entry check_flag(bool expected)
+            emits next: Holder {
+                require(slot.flag == expected);
+                Expanded copy = state(self);
+                require(next.value == self.value);
+                become next <- Holder(copy);
+            }
+        }
+        app BoolExpand { actor Holder; }
+    "#;
+    let artifact = crate::compile_inline("bool-expand-canonical.ag", source).expect("compiles");
+    let contract = artifact.sil_abi.contract("Holder").expect("Holder contract exists");
+    let entry_abi = contract.entries.get("check_flag").expect("check_flag ABI exists");
+
+    let run_case = |raw_bool: u8, expected: bool| {
+        let mut preimage = vec![raw_bool];
+        preimage.extend_from_slice(&7i64.to_le_bytes());
+        let in_digest = blake3::hash(&preimage).as_bytes().to_vec();
+
+        let mut canonical = vec![u8::from(expected)];
+        canonical.extend_from_slice(&7i64.to_le_bytes());
+        let out_digest = blake3::hash(&canonical).as_bytes().to_vec();
+
+        let in_state = state! { slot: in_digest };
+        let out_state = state! { slot: out_digest };
+        let in_redeem = argent_runtime::materialize_redeem_script(&artifact.sil_abi, contract, &in_state).expect("in redeem");
+        let out_redeem = argent_runtime::materialize_redeem_script(&artifact.sil_abi, contract, &out_state).expect("out redeem");
+        let in_spk = kaspa_txscript::pay_to_script_hash_script(&in_redeem);
+        let out_spk = kaspa_txscript::pay_to_script_hash_script(&out_redeem);
+
+        let args = vec![ArtifactValue::Bool(expected), ArtifactValue::Bytes(preimage)];
+        let entry_sig =
+            encode_entry_sig_script(&artifact.sil_abi, "Holder", contract, "check_flag", entry_abi, &args).expect("entry sig");
+        let sig_script =
+            pay_to_script_hash_signature_script_with_flags(in_redeem, entry_sig, covenant_engine_flags()).expect("p2sh sig");
+
+        let cov_id = Hash::from_bytes([0x61; 32]);
+        let mut tx = Transaction::new(
+            kaspa_consensus_core::constants::TX_VERSION_TOCCATA,
+            vec![kaspa_consensus_core::tx::TransactionInput::new(
+                TransactionOutpoint::new(TransactionId::from_bytes([0x62; 32]), 0),
+                sig_script,
+                0,
+                0,
+            )],
+            vec![TransactionOutput::with_covenant(10_000, out_spk, Some(CovenantBinding::new(0, cov_id)))],
+            0,
+            kaspa_consensus_core::subnets::SUBNETWORK_ID_NATIVE,
+            0,
+            vec![],
+        );
+        let utxos = vec![UtxoEntry::new(10_000, in_spk, 0, false, Some(cov_id))];
+        argent_runtime::execute_transaction_with_covenants(&mut tx, utxos)
+    };
+
+    run_case(0x00, false).expect("canonical 0x00 must succeed as false");
+    run_case(0x01, true).expect("canonical 0x01 must succeed as true");
+    run_case(0x02, true).expect_err("non-canonical 0x02 must fail VM execution");
+    run_case(0x80, false).expect_err("non-canonical 0x80 (-0) must fail VM execution");
+}

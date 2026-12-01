@@ -571,6 +571,51 @@ fn unrestricted_validates_ranged_output_indices_under_the_handle_policy() {
 }
 
 #[test]
+fn lowers_observed_output_range_length_and_values() {
+    let source = r#"
+        state ItemState { int amount; }
+        state ObsState { cov_id target_id; }
+        actor Item owns ItemState {
+            entry keep() emits next: Item {
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        actor Observer owns ObsState {
+            entry check(int idx)
+            observes remote by self.target_id {
+                inputs { items: Item[1..=2] }
+                outputs {
+                    head: Item,
+                    items: Item[1..=2],
+                }
+            }
+            emits next: Observer {
+                require(remote.inputs.items.length == remote.outputs.items.length);
+                require(remote.outputs.head.value > 0);
+                require(remote.outputs.items[0].value > 0);
+                require(remote.outputs.items[idx].value > 0);
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app ObsRangeLen { actor Item; actor Observer; }
+    "#;
+    let lowered = lower_test_body(source, "Observer");
+    assert!(lowered.contains("gen__0_observed_output_1_items_output_count"), "{lowered}");
+    assert!(lowered.contains("tx.outputs[gen__remote_head_output_idx].value"), "{lowered}");
+    assert!(lowered.contains("OpCovOutputIdx(gen__remote_cov_id, 1 + 0)"), "{lowered}");
+    assert!(
+        lowered.contains(
+            "OpCovOutputIdx(gen__remote_cov_id, 1 + gen__checked_range_index(idx, gen__0_observed_output_1_items_output_count))"
+        ),
+        "{lowered}"
+    );
+    crate::compile_inline("observed-output-range-length-and-values.ag", source)
+        .expect("observed output range .length and .value must compile through Sil");
+}
+
+#[test]
 fn scoped_observed_output_virtual_witness_supports_multiple_outputs_and_blocks_leaks() {
     let two_outputs = r#"
         state Capsule {
@@ -1024,4 +1069,58 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
         err.to_string().contains("every field of `PureVirtual` is `virtual`, so there are no readable fields"),
         "unexpected error: {err}"
     );
+}
+
+#[test]
+fn cov_id_arrays_preserve_dimensions_in_entry_bodies_and_planned_types() {
+    let source = r#"
+        state S {
+            cov_id a;
+            cov_id b;
+        }
+        actor Checker owns S {
+            entry check() emits next: Checker {
+                cov_id[2] ids = cov_id[2] { a, b };
+                cov_id[] dyn_ids;
+                dyn_ids = dyn_ids.append(a);
+                require(ids.length == 2);
+                require(dyn_ids.length == 1);
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app CovIdArray { actor Checker; }
+    "#;
+    crate::compile_inline("cov-id-arrays.ag", source).expect("cov_id[2] and cov_id[] must compile in entry bodies");
+
+    let fixed = crate::compiler::codegen::sil::state_types::lower_planned_type(
+        &crate::compiler::syntax::TypeRef {
+            name: "cov_id".to_string(),
+            actor_state: None,
+            array: Some(crate::compiler::syntax::ArrayDim::Fixed(2)),
+        },
+        false,
+    );
+    assert_eq!(fixed.base, SilTypeBase::Byte);
+    assert_eq!(fixed.array_dims, vec![SilArrayDim::Fixed(32), SilArrayDim::Fixed(2)]);
+
+    let dynamic = crate::compiler::codegen::sil::state_types::lower_planned_type(
+        &crate::compiler::syntax::TypeRef {
+            name: "cov_id".to_string(),
+            actor_state: None,
+            array: Some(crate::compiler::syntax::ArrayDim::Dynamic),
+        },
+        false,
+    );
+    assert_eq!(dynamic.base, SilTypeBase::Byte);
+    assert_eq!(dynamic.array_dims, vec![SilArrayDim::Fixed(32), SilArrayDim::Dynamic]);
+}
+
+#[test]
+fn checked_range_index_keeps_bounds_check_for_negative_int_literals() {
+    let range = RangeValueLocation { first_index: 0, count: "gen__items_count".to_string(), minimum: 2 };
+    let lowered_neg = EntryInputStateAstLowerer::checked_range_index(SilExpr::int(-1), &range);
+    let lowered_ok = EntryInputStateAstLowerer::checked_range_index(SilExpr::int(1), &range);
+    assert!(matches!(lowered_neg.kind, SilExprKind::Call { ref name, .. } if name == &hidden_checked_range_index_name()));
+    assert!(matches!(lowered_ok.kind, SilExprKind::Int(1)));
 }
