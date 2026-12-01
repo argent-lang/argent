@@ -9,6 +9,23 @@ fn lower_test_body(source: &str, actor_name: &str) -> String {
     lower_test_body_result(source, actor_name).expect("body lowers")
 }
 
+fn lower_test_contract(source: &str, actor_name: &str) -> String {
+    let sources = SourceSet::discover_inline(PathBuf::from("contract-lowering.ag"), source.to_string()).expect("sources discover");
+    sources
+        .with_resolved(|program| {
+            let model = AppCompilationContext::from_resolved(
+                &program,
+                None,
+                &std::collections::BTreeMap::new(),
+                &crate::compiler::model::default_route_planner,
+            )?;
+            let actor_id = model.types.names[actor_name];
+            let contract = super::super::ContractLowerer::new(actor_id, &model)?.lower_actor()?;
+            Ok(silverscript_lang::ast::format_contract_ast(&contract))
+        })
+        .expect("contract lowers")
+}
+
 fn lower_test_body_result(source: &str, actor_name: &str) -> Result<String> {
     let sources = SourceSet::discover_inline(PathBuf::from("body-lowering.ag"), source.to_string())?;
     sources.with_resolved(|program| {
@@ -877,4 +894,59 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
     "#;
     crate::compile_inline("pure-virtual-obs.ag", pure_virtual_obs)
         .expect("all-virtual abstract state should materialize directly at become without emitting an empty struct");
+
+    let pure_virtual_range_input = r#"
+        state PureVirtual { virtual policy; }
+        state ObsState { cov_id target_id; actor_type<PureVirtual> target_type; }
+        actor Observer owns ObsState {
+            entry count_only()
+            observes target by self.target_id {
+                inputs { items: self.target_type[0..=2] }
+            }
+            emits next: Observer {
+                require(target.inputs.items.length <= 2);
+                if (target.inputs.items.length > 0) {
+                    require(target.inputs.items[0].value > 0);
+                }
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app PureVirtualRangeInput { actor Observer; }
+    "#;
+    let observer_sil = lower_test_contract(pure_virtual_range_input, "Observer");
+    assert!(
+        observer_sil.contains("readInputStateWithTemplate("),
+        "all-virtual input range must retain per-member template authentication:\n{observer_sil}"
+    );
+    assert!(
+        !observer_sil.contains("PureVirtual[]"),
+        "all-virtual input range must not allocate an omitted authored struct cache:\n{observer_sil}"
+    );
+    crate::compile_inline("pure-virtual-range-input.ag", pure_virtual_range_input)
+        .expect("all-virtual input range observer must compile through Silverscript");
+
+    let pure_virtual_range_state_read = r#"
+        state PureVirtual { virtual policy; }
+        state ObsState { cov_id target_id; actor_type<PureVirtual> target_type; }
+        actor Observer owns ObsState {
+            entry bad_read()
+            observes target by self.target_id {
+                inputs { items: self.target_type[1..=2] }
+                outputs { dst: self.target_type }
+            }
+            emits next: Observer {
+                require target.outputs become { dst <- self.target_type(state(target.inputs.items[0])) };
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app PureVirtualRangeRead { actor Observer; }
+    "#;
+    let err = crate::compile_inline("pure-virtual-range-read.ag", pure_virtual_range_state_read)
+        .expect_err("materializing an all-virtual ranged input item via state(...) must fail cleanly");
+    assert!(
+        err.to_string().contains("every field of `PureVirtual` is `virtual`, so there are no readable fields"),
+        "unexpected error: {err}"
+    );
 }

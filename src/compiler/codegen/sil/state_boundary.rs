@@ -804,6 +804,12 @@ impl PlannedEntryInputReference {
                 self.access.target,
                 field.name
             ))
+        } else if self.access.fields.is_empty() {
+            let state = self.access.source.as_str();
+            ArgentError::new(format!(
+                "cannot read `state(...)` for `{}`: every field of `{state}` is `virtual`, so there are no readable fields (use `{state} {{}}` when constructing an output)",
+                self.reference
+            ))
         } else {
             ArgentError::new(format!("cannot lower authored state for `{}`", self.reference))
         }
@@ -927,7 +933,7 @@ impl PlannedEntryInputReference {
     }
 
     fn has_complete_range_cache(&self) -> bool {
-        self.access.fields.iter().all(|field| field.ast_value.is_some())
+        !self.access.fields.is_empty() && self.access.fields.iter().all(|field| field.ast_value.is_some())
     }
 
     pub(in crate::compiler::codegen) fn range_cache_declarations(&self, handle: &str) -> Vec<SilStatement<'static>> {
