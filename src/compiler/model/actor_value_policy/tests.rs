@@ -322,6 +322,24 @@ fn actor_handles_cannot_be_laundered_through_raw_bytes_or_casts() {
             "cannot use `actor_type<StateA>` as `byte[32]`",
         ),
         (
+            "inline-mixed-handle-array-concat-operator",
+            "",
+            "require((byte[32][1] { handle_a } + byte[32][1] { handle_b }).length == 2);",
+            "cannot concatenate `actor_type<StateA>[1]` and `actor_type<StateB>[1]`",
+        ),
+        (
+            "inline-handle-and-raw-array-concat-operator",
+            "",
+            "require((byte[32][1] { handle_a } + byte[32][1] { raw_param }).length == 2);",
+            "cannot concatenate `actor_type<StateA>[1]` and `byte[32][1]`",
+        ),
+        (
+            "handle-and-heterogeneous-inline-array-concat-operator",
+            "",
+            "actor_type<StateA>[1] a = byte[32][1] { handle_a }; require((a + byte[32][2] { handle_a, handle_b }).length == 3);",
+            "cannot concatenate `actor_type<StateA>[1]` and `byte[32][2]`",
+        ),
+        (
             "handle-array-literal-of-raw",
             "",
             "actor_type<StateB>[1] arr = byte[32][1] { raw_param }; require(arr[0] == handle_b);",
@@ -504,14 +522,23 @@ fn matching_nominal_array_concatenation_and_state_self_reads_compile() {
                 actor_type<StateA>[1] left = byte[32][1] { from_self };
                 actor_type<StateA>[1] right = byte[32][1] { destructured };
                 actor_type<StateA>[2] pair = left + right;
+                actor_type<StateA>[2] local_plus_inline = left + byte[32][1] { destructured };
+                actor_type<StateA>[2] both_inline = byte[32][1] { from_self } + byte[32][1] { destructured };
+                actor_type<StateA>[2] inferred_inline = byte[32][_] { from_self } + byte[32][_] { destructured };
                 actor_type<StateA>[] dyn_handles;
                 dyn_handles = dyn_handles.append(from_self);
                 actor_type<StateA>[] extended = dyn_handles + left;
+                actor_type<StateA>[] extended_inline = dyn_handles + byte[32][1] { destructured };
+                actor_type<StateA>[] inline_extended = byte[32][1] { from_self } + dyn_handles;
+                byte[32][1] explicit_raw = byte[32][1] { byte[32](from_self) };
                 Choice[1] c1 = Choice[1] { selected };
                 Choice[1] c2 = Choice[1] { Choice::A1 };
                 Choice[2] choices = c1 + c2;
                 require(pair[0] == pair[1]);
-                require(extended.length == 2);
+                require(local_plus_inline[1] == destructured);
+                require(both_inline[0] == from_self && inferred_inline[1] == destructured);
+                require(extended.length == 2 && extended_inline.length == 2 && inline_extended.length == 2);
+                require(explicit_raw[0] == byte[32](from_self));
                 require(choices[0] == selected);
                 unrestricted(next.value);
                 HolderState next_state = state(self);

@@ -342,8 +342,8 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                 }
             }
             ExprKind::Binary { op: BinaryOp::Add, left, right } => {
-                let left_ty = self.values.expression(left);
-                let right_ty = self.values.expression(right);
+                let left_ty = self.values.concat_operand(left);
+                let right_ty = self.values.concat_operand(right);
                 if left_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
                     || right_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
                 {

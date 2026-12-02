@@ -442,6 +442,40 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
         }
     }
 
+    /// Infer an inline flat `byte[32][N]` array literal's handle type only when
+    /// it appears as a `+` operand and every element proves the same scalar
+    /// nominal handle state. Never propagates `literal_base`.
+    pub(super) fn concat_operand(&self, expr: &Expr<'_>) -> Option<SourceValueType> {
+        if let ExprKind::Array { type_span, values, .. } = &expr.kind
+            && let Some(carrier) = self.type_at(*type_span)
+            && matches!(&carrier.base, ResolvedTypeBase::Builtin(name) if name == "byte")
+            && let [ArrayDim::Fixed(32), outer] = carrier.dimensions.as_slice()
+            && !values.is_empty()
+        {
+            let mut common_state: Option<DeclId> = None;
+            for value in values {
+                let Some(element) = self.expression(value) else {
+                    return Some(carrier);
+                };
+                let ResolvedTypeBase::ActorHandle(state) = element.base else {
+                    return Some(carrier);
+                };
+                if !element.dimensions.is_empty() || common_state.is_some_and(|existing| existing != state) {
+                    return Some(carrier);
+                }
+                common_state = Some(state);
+            }
+            if let Some(state) = common_state {
+                return Some(SourceValueType {
+                    base: ResolvedTypeBase::ActorHandle(state),
+                    dimensions: vec![outer.clone()],
+                    literal_base: None,
+                });
+            }
+        }
+        self.expression(expr)
+    }
+
     pub(super) fn expression(&self, expr: &Expr<'_>) -> Option<SourceValueType> {
         match &expr.kind {
             ExprKind::Identifier(name) => self.named_value(expr.span, name),
@@ -464,8 +498,8 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                 | BinaryOp::And
                 | BinaryOp::Or => Some(Self::builtin("bool")),
                 BinaryOp::Add => {
-                    let left_ty = self.expression(left);
-                    let right_ty = self.expression(right);
+                    let left_ty = self.concat_operand(left);
+                    let right_ty = self.concat_operand(right);
                     if left_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
                         || right_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
                     {
