@@ -5,17 +5,16 @@
 
 use std::collections::BTreeSet;
 
+use super::ast as sil;
+use super::expr::HelperExpressionLowerer;
+use super::state_types::StateValueTypes;
+use super::state_types::lower_bound_type;
 use crate::compiler::model::{AppCompilationContext, CallableId};
 use crate::compiler::syntax::node::{DeclId, SymbolKind};
 use crate::compiler::syntax::{ActorDecl, FunctionDecl};
 use crate::error::ArgentError;
 use crate::error::Result;
-use silverscript_lang::ast::visit::AstVisitorMut;
-use silverscript_lang::ast::{self as sil, FunctionAst, ParamAst};
-
-use super::expr::HelperExpressionLowerer;
-use super::state_types::StateValueTypes;
-use super::state_types::lower_bound_type;
+use sil::visit::AstVisitorMut;
 
 /// Turns retained authored helper statements into the function AST used by Sil.
 pub(in crate::compiler::codegen) struct FunctionAstLowerer<'m, 'v, 'src> {
@@ -34,7 +33,7 @@ impl<'m, 'v, 'src> FunctionAstLowerer<'m, 'v, 'src> {
         member: Option<usize>,
         function: &FunctionDecl,
         actor: Option<&ActorDecl>,
-    ) -> Result<FunctionAst<'m>> {
+    ) -> Result<sil::FunctionAst<'m>> {
         let source_body = self.model.resolution.function_body(owner, member)?;
         let global = owner.kind() == SymbolKind::Function;
         let mut actor_fields = BTreeSet::new();
@@ -84,16 +83,10 @@ impl<'m, 'v, 'src> FunctionAstLowerer<'m, 'v, 'src> {
                     lower_bound_type(&param.ty, resolved_param)
                 };
                 lowerer.lower_type(&mut type_ref, sil::Span::default());
-                Ok(ParamAst {
-                    type_ref,
-                    name: lowerer
-                        .parameter_name(index)
-                        .ok_or_else(|| ArgentError::new(format!("missing bound parameter {index} for helper `{}`", function.name)))?
-                        .to_string(),
-                    span: sil::Span::default(),
-                    type_span: sil::Span::default(),
-                    name_span: sil::Span::default(),
-                })
+                let name = lowerer
+                    .parameter_name(index)
+                    .ok_or_else(|| ArgentError::new(format!("missing bound parameter {index} for helper `{}`", function.name)))?;
+                Ok(sil::param(type_ref, name))
             })
             .collect::<Result<Vec<_>>>()?;
         let return_types = function
@@ -120,7 +113,7 @@ impl<'m, 'v, 'src> FunctionAstLowerer<'m, 'v, 'src> {
             lowerer.visit_statement(statement);
         }
         lowerer.finish()?;
-        Ok(FunctionAst {
+        Ok(sil::FunctionAst {
             name: if global { self.model.types.display_names[&owner].clone() } else { function.name.clone() },
             attributes: Vec::new(),
             params,

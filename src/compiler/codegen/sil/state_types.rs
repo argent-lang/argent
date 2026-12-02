@@ -5,12 +5,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut};
-use silverscript_lang::ast::{
-    ArrayDim as SilArrayDim, ContractAst, ContractFieldAst, Expr, ExprKind, ParamAst, StructAst, StructFieldAst, TypeBase, TypeRef,
-};
-use silverscript_lang::span::Span;
-
 use crate::compiler::model::{
     ActorValuePlan, AppCompilationContext, BoundRouteActor, CallableId, CallableSignaturePlan, ContractStateLowering,
     FixedArrayLength, PhysicalFieldId, PhysicalStateLayout, PlannedStateValue, ResolvedSuccessor, ResolvedType, ResolvedTypeBase,
@@ -22,8 +16,10 @@ use crate::compiler::syntax::{ActorDecl, ArrayDim as ArgentArrayDim, TypeRef as 
 use crate::error::{ArgentError, Result};
 
 use super::ContractLowerer;
+use super::ast as sil;
 use super::names::{SilNames, hidden_physical_field_init_name};
 use super::state_boundary::{output_state_target, plan_selector_output_state, render_sil_state_type};
+use sil::visit::{AstVisitorMut, walk_expr_mut};
 
 /// Renders completed state-value facts in this actor's Sil representation.
 pub(in crate::compiler::codegen) struct StateValueTypes<'m> {
@@ -56,15 +52,15 @@ impl<'m> StateValueTypes<'m> {
         format!("{RESERVED_GENERATED_PREFIX}digest_{}", source.as_str())
     }
 
-    pub(in crate::compiler::codegen) fn sil_type_ref(&self, value: &PlannedStateValue) -> TypeRef {
+    pub(in crate::compiler::codegen) fn sil_type_ref(&self, value: &PlannedStateValue) -> sil::TypeRef {
         let element_type = self.authored_sil_type(value.source()).expect("planned state value belongs to this contract");
         let array_dims = match value.shape() {
             StateValueShape::Scalar => Vec::new(),
-            StateValueShape::FixedArray(FixedArrayLength::Known(len)) => vec![SilArrayDim::Fixed(len)],
-            StateValueShape::FixedArray(FixedArrayLength::Unresolved) => vec![SilArrayDim::Inferred],
-            StateValueShape::DynamicArray => vec![SilArrayDim::Dynamic],
+            StateValueShape::FixedArray(FixedArrayLength::Known(len)) => vec![sil::ArrayDim::Fixed(len)],
+            StateValueShape::FixedArray(FixedArrayLength::Unresolved) => vec![sil::ArrayDim::Inferred],
+            StateValueShape::DynamicArray => vec![sil::ArrayDim::Dynamic],
         };
-        TypeRef { base: TypeBase::Custom(element_type.to_string()), array_dims }
+        sil::TypeRef { base: sil::TypeBase::Custom(element_type.to_string()), array_dims }
     }
 
     pub(in crate::compiler::codegen) fn authored_sil_type(&self, source: &SourceStateId) -> Option<&str> {
@@ -96,7 +92,7 @@ struct BoundStateExprLowerer<'a, 'm, 'p, 'src> {
 }
 
 impl BoundStateExprLowerer<'_, '_, '_, '_> {
-    fn lower_name(&mut self, name: &mut String, span: Span<'_>) {
+    fn lower_name(&mut self, name: &mut String, span: sil::Span<'_>) {
         match self.names.state_type_source(span) {
             Ok(Some(source)) => {
                 if let Some(authored) = self.state_values.authored_sil_type(&source) {
@@ -116,12 +112,12 @@ impl BoundStateExprLowerer<'_, '_, '_, '_> {
 }
 
 impl<'i> AstVisitorMut<'i> for BoundStateExprLowerer<'_, '_, '_, '_> {
-    fn visit_expr(&mut self, expr: &mut Expr<'i>) {
+    fn visit_expr(&mut self, expr: &mut sil::Expr<'i>) {
         match &mut expr.kind {
-            ExprKind::StructLiteral { name, name_span, .. } | ExprKind::New { name, name_span, .. } => {
+            sil::ExprKind::StructLiteral { name, name_span, .. } | sil::ExprKind::New { name, name_span, .. } => {
                 self.lower_name(name, *name_span);
             }
-            ExprKind::Array { type_ref: TypeRef { base: TypeBase::Custom(name), .. }, type_span, .. } => {
+            sil::ExprKind::Array { type_ref: sil::TypeRef { base: sil::TypeBase::Custom(name), .. }, type_span, .. } => {
                 self.lower_name(name, *type_span);
             }
             _ => {}
@@ -133,7 +129,7 @@ impl<'i> AstVisitorMut<'i> for BoundStateExprLowerer<'_, '_, '_, '_> {
 impl StateValueTypes<'_> {
     pub(in crate::compiler::codegen) fn lower_bound_expression_types(
         &self,
-        expr: &mut Expr<'_>,
+        expr: &mut sil::Expr<'_>,
         names: &SilNames<'_, '_>,
     ) -> Result<()> {
         let mut lowerer = BoundStateExprLowerer { names, state_values: self, error: None };
@@ -144,7 +140,7 @@ impl StateValueTypes<'_> {
 
 impl ContractLowerer<'_, '_> {
     /// Select required authored and physical structs for this actor.
-    pub(in crate::compiler::codegen) fn state_structs(&self) -> Result<(BTreeSet<String>, Vec<StructAst<'static>>)> {
+    pub(in crate::compiler::codegen) fn state_structs(&self) -> Result<(BTreeSet<String>, Vec<sil::StructAst<'static>>)> {
         let mut emitted = BTreeSet::new();
         let mut structs = Vec::new();
         let mut omitted_authored_structs =
@@ -257,7 +253,7 @@ impl ContractLowerer<'_, '_> {
     }
 
     /// Lower the authored representation of a required source state.
-    pub(in crate::compiler::codegen) fn authored_struct(&self, source: &SourceStateId) -> Result<StructAst<'static>> {
+    pub(in crate::compiler::codegen) fn authored_struct(&self, source: &SourceStateId) -> Result<sil::StructAst<'static>> {
         let storage_state = self.model.storage_state_by_source(source)?;
         let relation = self
             .model
@@ -278,41 +274,33 @@ impl ContractLowerer<'_, '_> {
                 if let Some(value) = self.state_values.field_value(field_id) {
                     type_ref = self.state_values.sil_type_ref(value);
                 }
-                Ok(StructFieldAst {
-                    type_ref,
-                    name: field.name.clone(),
-                    span: Span::default(),
-                    type_span: Span::default(),
-                    name_span: Span::default(),
-                })
+                Ok(sil::struct_field_decl(type_ref, &field.name))
             })
             .collect::<Result<Vec<_>>>()?;
-        Ok(StructAst { name: source.as_str().to_string(), fields, span: Span::default(), name_span: Span::default() })
+        Ok(sil::struct_decl(source.as_str(), fields))
     }
 
     /// Lower one named physical layout in generated-field then storage-field order.
-    pub(in crate::compiler::codegen) fn physical_struct(&self, sil_type: &str, layout: &PhysicalStateLayout) -> StructAst<'static> {
+    pub(in crate::compiler::codegen) fn physical_struct(
+        &self,
+        sil_type: &str,
+        layout: &PhysicalStateLayout,
+    ) -> sil::StructAst<'static> {
         let fields = layout
             .fields()
             .iter()
             .filter(|field| matches!(field.id(), PhysicalFieldId::Generated(_)))
             .chain(layout.fields().iter().filter(|field| matches!(field.id(), PhysicalFieldId::Storage(_))))
-            .map(|field| StructFieldAst {
-                type_ref: lower_planned_type(field.ty(), false),
-                name: field.sil_name().to_string(),
-                span: Span::default(),
-                type_span: Span::default(),
-                name_span: Span::default(),
-            })
+            .map(|field| sil::struct_field_decl(lower_planned_type(field.ty(), false), field.sil_name()))
             .collect();
-        StructAst { name: sil_type.to_string(), fields, span: Span::default(), name_span: Span::default() }
+        sil::struct_decl(sil_type, fields)
     }
 }
 
 pub(in crate::compiler::codegen) fn contract_state_shell<'src>(
     actor_id: DeclId,
     model: &AppCompilationContext<'src>,
-) -> Result<(Vec<ParamAst<'src>>, Vec<ContractFieldAst<'src>>)> {
+) -> Result<(Vec<sil::ParamAst<'src>>, Vec<sil::ContractFieldAst<'src>>)> {
     let state = model.storage_state_for_actor(actor_id)?;
     let physical = model.state_lowering_by_id(actor_id)?.active().physical();
     let names = SilNames::new(model, actor_id, RootSlot::ActorState);
@@ -323,40 +311,14 @@ pub(in crate::compiler::codegen) fn contract_state_shell<'src>(
         let name = names.generated_field_name(id).ok_or_else(|| ArgentError::new("missing allocated generated field name"))?;
         let init_name = hidden_physical_field_init_name(name);
         let type_ref = lower_planned_type(field.ty(), false);
-        params.push(ParamAst {
-            type_ref: type_ref.clone(),
-            name: init_name.clone(),
-            span: Span::default(),
-            type_span: Span::default(),
-            name_span: Span::default(),
-        });
-        fields.push(ContractFieldAst {
-            type_ref,
-            name: name.to_string(),
-            expr: Expr::identifier(init_name),
-            span: Span::default(),
-            type_span: Span::default(),
-            name_span: Span::default(),
-        });
+        params.push(sil::param(type_ref.clone(), &init_name));
+        fields.push(sil::contract_field(type_ref, name, sil::ident(init_name)));
     }
     for field in &state.fields {
         let init_name = format!("init_{}", field.name);
         let type_ref = lower_planned_type(&field.ty, false);
-        params.push(ParamAst {
-            type_ref: type_ref.clone(),
-            name: init_name.clone(),
-            span: Span::default(),
-            type_span: Span::default(),
-            name_span: Span::default(),
-        });
-        fields.push(ContractFieldAst {
-            type_ref,
-            name: field.name.clone(),
-            expr: Expr::identifier(init_name),
-            span: Span::default(),
-            type_span: Span::default(),
-            name_span: Span::default(),
-        });
+        params.push(sil::param(type_ref.clone(), &init_name));
+        fields.push(sil::contract_field(type_ref, &field.name, sil::ident(init_name)));
     }
     Ok((params, fields))
 }
@@ -364,42 +326,42 @@ pub(in crate::compiler::codegen) fn contract_state_shell<'src>(
 /// Materialize the selected contract representation without rendering an
 /// authored type and asking the Sil parser to recover it.
 /// Render a type whose nominal category was established during model construction.
-pub(in crate::compiler::codegen) fn lower_bound_type(ty: &ArgentTypeRef, resolved: &ResolvedType) -> TypeRef {
+pub(in crate::compiler::codegen) fn lower_bound_type(ty: &ArgentTypeRef, resolved: &ResolvedType) -> sil::TypeRef {
     lower_planned_type(ty, matches!(resolved.base, ResolvedTypeBase::ActorEnum(_)))
 }
 
 /// Render a type using the model's resolved actor-enum category.
-pub(in crate::compiler::codegen) fn lower_planned_type(ty: &ArgentTypeRef, actor_enum: bool) -> TypeRef {
+pub(in crate::compiler::codegen) fn lower_planned_type(ty: &ArgentTypeRef, actor_enum: bool) -> sil::TypeRef {
     if ty.is_actor_type() || ty.name == crate::compiler::syntax::word::COVENANT_ID {
-        let mut array_dims = vec![SilArrayDim::Fixed(32)];
+        let mut array_dims = vec![sil::ArrayDim::Fixed(32)];
         match ty.array {
-            Some(ArgentArrayDim::Dynamic) => array_dims.push(SilArrayDim::Dynamic),
-            Some(ArgentArrayDim::Fixed(len)) => array_dims.push(SilArrayDim::Fixed(len)),
+            Some(ArgentArrayDim::Dynamic) => array_dims.push(sil::ArrayDim::Dynamic),
+            Some(ArgentArrayDim::Fixed(len)) => array_dims.push(sil::ArrayDim::Fixed(len)),
             None => {}
         }
-        return TypeRef { base: TypeBase::Byte, array_dims };
+        return sil::TypeRef { base: sil::TypeBase::Byte, array_dims };
     }
     let base = if actor_enum {
-        TypeBase::Int
+        sil::TypeBase::Int
     } else {
         match ty.name.as_str() {
-            "int" => TypeBase::Int,
-            "temporal" => TypeBase::Temporal,
-            "bool" => TypeBase::Bool,
-            "string" => TypeBase::String,
-            "pubkey" => TypeBase::Pubkey,
-            "sig" => TypeBase::Sig,
-            "datasig" => TypeBase::Datasig,
-            "byte" => TypeBase::Byte,
-            name => TypeBase::Custom(name.to_string()),
+            "int" => sil::TypeBase::Int,
+            "temporal" => sil::TypeBase::Temporal,
+            "bool" => sil::TypeBase::Bool,
+            "string" => sil::TypeBase::String,
+            "pubkey" => sil::TypeBase::Pubkey,
+            "sig" => sil::TypeBase::Sig,
+            "datasig" => sil::TypeBase::Datasig,
+            "byte" => sil::TypeBase::Byte,
+            name => sil::TypeBase::Custom(name.to_string()),
         }
     };
     let array_dims = match ty.array {
-        Some(ArgentArrayDim::Dynamic) => vec![SilArrayDim::Dynamic],
-        Some(ArgentArrayDim::Fixed(len)) => vec![SilArrayDim::Fixed(len)],
+        Some(ArgentArrayDim::Dynamic) => vec![sil::ArrayDim::Dynamic],
+        Some(ArgentArrayDim::Fixed(len)) => vec![sil::ArrayDim::Fixed(len)],
         None => Vec::new(),
     };
-    TypeRef { base, array_dims }
+    sil::TypeRef { base, array_dims }
 }
 
 struct OmittedStateAudit<'a> {
@@ -408,8 +370,8 @@ struct OmittedStateAudit<'a> {
 }
 
 impl<'i> AstVisitorMut<'i> for OmittedStateAudit<'_> {
-    fn visit_type(&mut self, type_ref: &TypeRef, span: Span<'i>) {
-        if let TypeBase::Custom(name) = &type_ref.base
+    fn visit_type(&mut self, type_ref: &sil::TypeRef, span: sil::Span<'i>) {
+        if let sil::TypeBase::Custom(name) = &type_ref.base
             && self.omitted.contains(name)
         {
             self.violation.get_or_insert_with(|| (name.clone(), span.start()));
@@ -418,7 +380,7 @@ impl<'i> AstVisitorMut<'i> for OmittedStateAudit<'_> {
 }
 
 pub(in crate::compiler::codegen) fn audit_omitted_equivalent_state_structs(
-    contract: &mut ContractAst<'_>,
+    contract: &mut sil::ContractAst<'_>,
     omitted: &BTreeSet<String>,
 ) -> Result<()> {
     if omitted.is_empty() {
@@ -467,7 +429,6 @@ fn insert_named_physical_layout(
 mod tests {
     use super::*;
     use crate::compiler::syntax::node::{ModuleId, SymbolKind};
-    use silverscript_lang::ast::parse_contract_ast;
 
     #[test]
     fn bound_type_category_overrides_a_shared_display_spelling() {
@@ -476,8 +437,8 @@ mod tests {
         let actor_enum =
             ResolvedType { base: ResolvedTypeBase::ActorEnum(DeclId::new(ModuleId::new(1), SymbolKind::ActorEnum, 0)), array: None };
 
-        assert!(matches!(lower_bound_type(&authored, &state).base, TypeBase::Custom(name) if name == "Choice"));
-        assert!(matches!(lower_bound_type(&authored, &actor_enum).base, TypeBase::Int));
+        assert!(matches!(lower_bound_type(&authored, &state).base, sil::TypeBase::Custom(name) if name == "Choice"));
+        assert!(matches!(lower_bound_type(&authored, &actor_enum).base, sil::TypeBase::Int));
     }
 
     #[test]
@@ -488,7 +449,7 @@ mod tests {
     }
 }"#;
         let omitted = ["CounterState".to_string()].into_iter().collect();
-        let mut contract = parse_contract_ast(source).expect("audit fixture parses");
+        let mut contract = sil::parse_contract_ast(source).expect("audit fixture parses");
         let err = audit_omitted_equivalent_state_structs(&mut contract, &omitted)
             .expect_err("an omitted authored name cannot remain in a struct field type");
         assert!(err.to_string().contains("omitted authored state `CounterState` remains"), "unexpected error: {err}");
@@ -502,7 +463,7 @@ mod tests {
     }
 }"#;
         let omitted = ["CounterState".to_string()].into_iter().collect();
-        let mut contract = parse_contract_ast(source).expect("audit fixture parses");
+        let mut contract = sil::parse_contract_ast(source).expect("audit fixture parses");
         let err = audit_omitted_equivalent_state_structs(&mut contract, &omitted)
             .expect_err("an omitted authored name cannot remain in an as-cast target");
 

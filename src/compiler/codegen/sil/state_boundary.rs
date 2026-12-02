@@ -5,6 +5,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::ast as sil;
+use super::contract::ContractLowerer;
+use super::names::*;
+use super::state_types::StateValueTypes;
 use crate::compiler::model::{
     AppCompilationContext, ClauseActorTypeRef, ContractStateLowering, EntryInputReferenceId, GeneratedFieldId, GeneratedFieldSource,
     InputAuthentication, InputFieldAvailability, InputReferenceOrigin, InputReferenceRequirement, InteractionId, InteractionLocation,
@@ -15,61 +19,34 @@ use crate::compiler::model::{
 use crate::compiler::syntax::node::{DeclId, EntryId};
 use crate::compiler::syntax::{ActorDecl, ArrayDim, EntryDecl, TypeRef, word};
 use crate::error::{ArgentError, Result};
-use silverscript_lang::ast::{
-    ArrayDim as SilArrayDim, Expr as SilExpr, ExprKind as SilExprKind, FunctionAst,
-    IndexedIntrospectionKind as SilIndexedIntrospectionKind, IntrospectionKind as SilIntrospectionKind, ParamAst, Span as SilSpan,
-    StateFieldExpr as SilStateFieldExpr, Statement as SilStatement, TypeBase as SilTypeBase, TypeRef as SilTypeRef,
-    UnarySuffixKind as SilUnarySuffixKind,
-};
-
-use super::contract::ContractLowerer;
-use super::names::*;
-use super::state_types::StateValueTypes;
 
 #[cfg(test)]
 mod tests;
 
 impl ContractLowerer<'_, '_> {
     /// Authenticate expanded active-state preimages before authored entry operations.
-    pub(in crate::compiler::codegen) fn authenticated_expansion_prelude(&self) -> Result<Vec<SilStatement<'static>>> {
+    pub(in crate::compiler::codegen) fn authenticated_expansion_prelude(&self) -> Result<Vec<sil::Statement<'static>>> {
         let specs = self.model.state_expansion_witnesses_by_id(self.actor_id)?;
-        let span = SilSpan::default();
-        let unpack = |ty: &TypeRef, packed: &str, offset: usize, end: usize| -> Result<SilExpr<'static>> {
-            let byte_at = || {
-                SilExpr::new(
-                    SilExprKind::ArrayIndex {
-                        source: Box::new(SilExpr::identifier(packed)),
-                        index: Box::new(SilExpr::int(offset as i64)),
-                    },
-                    span,
-                )
-            };
+        let unpack = |ty: &TypeRef, packed: &str, offset: usize, end: usize| -> Result<sil::Expr<'static>> {
+            let byte_at = || sil::index(sil::ident(packed), sil::int(offset as i64));
             if matches!((ty.name.as_str(), ty.array), ("byte", None)) {
                 return Ok(byte_at());
             }
             if matches!((ty.name.as_str(), ty.array), ("bool", None)) {
-                return Ok(SilExpr::call("bool", vec![byte_at()]));
+                return Ok(sil::call("bool", [byte_at()]));
             }
-            let slice = SilExpr::new(
-                SilExprKind::Slice {
-                    source: Box::new(SilExpr::identifier(packed)),
-                    start: Box::new(SilExpr::int(offset as i64)),
-                    end: Box::new(SilExpr::int(end as i64)),
-                    span,
-                },
-                span,
-            );
+            let slice = sil::slice(sil::ident(packed), sil::int(offset as i64), sil::int(end as i64));
             if ty.is_actor_type() {
-                return Ok(SilExpr::call("byte[32]", vec![slice]));
+                return Ok(sil::call("byte[32]", [slice]));
             }
             let slice_expr = format!("{packed}.slice({offset}, {end})");
             match (ty.name.as_str(), ty.array) {
-                ("int", None) => Ok(SilExpr::call("OpBin2Num", vec![slice])),
-                ("temporal", None) => Ok(SilExpr::call("temporal", vec![SilExpr::call("OpBin2Num", vec![slice])])),
-                ("byte", Some(ArrayDim::Fixed(len))) => Ok(SilExpr::call(format!("byte[{len}]"), vec![slice])),
-                ("pubkey", None) | (word::COVENANT_ID, None) => Ok(SilExpr::call("byte[32]", vec![slice])),
-                ("sig", None) => Ok(SilExpr::call("byte[65]", vec![slice])),
-                ("datasig", None) => Ok(SilExpr::call("byte[64]", vec![slice])),
+                ("int", None) => Ok(sil::call("OpBin2Num", [slice])),
+                ("temporal", None) => Ok(sil::call("temporal", [sil::call("OpBin2Num", [slice])])),
+                ("byte", Some(ArrayDim::Fixed(len))) => Ok(sil::call(format!("byte[{len}]"), [slice])),
+                ("pubkey", None) | (word::COVENANT_ID, None) => Ok(sil::call("byte[32]", [slice])),
+                ("sig", None) => Ok(sil::call("byte[65]", [slice])),
+                ("datasig", None) => Ok(sil::call("byte[64]", [slice])),
                 ("bytes", None) | ("string", None) | (_, Some(_)) => {
                     Err(ArgentError::new(format!("cannot unpack unsupported variable or array field from `{slice_expr}`")))
                 }
@@ -79,36 +56,19 @@ impl ContractLowerer<'_, '_> {
         let mut statements = Vec::new();
         for spec in specs {
             let hidden = hidden_state_expansion_preimage_name(spec);
-            statements.push(SilStatement::Require {
-                expr: SilExpr::new(
-                    SilExprKind::Binary {
-                        op: silverscript_lang::ast::BinaryOp::Eq,
-                        left: Box::new(SilExpr::call(
-                            "blake3",
-                            vec![SilExpr::call("byte[]", vec![SilExpr::identifier(hidden.clone())])],
-                        )),
-                        right: Box::new(SilExpr::identifier(spec.field.clone())),
-                    },
-                    span,
-                ),
-                message: None,
-                span,
-                message_span: None,
-            });
+            statements.push(sil::require(sil::eq(
+                sil::call("blake3", [sil::call("byte[]", [sil::ident(&hidden)])]),
+                sil::ident(&spec.field),
+            )));
             let mut offset = 0usize;
             for field in &self.model.state_by_source(&spec.memory_source)?.fields {
                 let len = packed_field_len(&field.ty)?;
                 let end = offset + len;
-                statements.push(SilStatement::VariableDefinition {
-                    type_ref: super::state_types::lower_planned_type(&field.ty, false),
-                    modifiers: Vec::new(),
-                    name: hidden_state_expansion_field_name(spec, &field.name),
-                    expr: Some(unpack(&field.ty, &hidden, offset, end)?),
-                    span,
-                    type_span: span,
-                    modifier_spans: Vec::new(),
-                    name_span: span,
-                });
+                statements.push(sil::let_var(
+                    super::state_types::lower_planned_type(&field.ty, false),
+                    hidden_state_expansion_field_name(spec, &field.name),
+                    unpack(&field.ty, &hidden, offset, end)?,
+                ));
                 offset = end;
             }
         }
@@ -119,7 +79,7 @@ impl ContractLowerer<'_, '_> {
     pub(in crate::compiler::codegen) fn authored_state_digest_helpers(
         &self,
         sources: &BTreeSet<SourceStateId>,
-    ) -> Result<Vec<FunctionAst<'static>>> {
+    ) -> Result<Vec<sil::FunctionAst<'static>>> {
         let lowering = self.model.state_lowering_by_id(self.actor_id)?;
         sources
             .iter()
@@ -129,28 +89,14 @@ impl ContractLowerer<'_, '_> {
                 })?;
                 let name = self.state_values.digest_helper_name(source);
                 let value = format!("{name}_value");
-                let span = SilSpan::default();
-                let digest_ast = authored_state_payload_digest_ast(source, SilExpr::identifier(value.clone()), lowering, self.model)
+                let digest_ast = authored_state_payload_digest_ast(source, sil::ident(&value), lowering, self.model)
                     .ok_or_else(|| ArgentError::new(format!("state `{}` has no direct digest AST", source.as_str())))?;
-                Ok(FunctionAst {
+                Ok(sil::helper_fn(
                     name,
-                    attributes: Vec::new(),
-                    params: vec![ParamAst {
-                        type_ref: SilTypeRef { base: SilTypeBase::Custom(sil_type.to_string()), array_dims: Vec::new() },
-                        name: value,
-                        span,
-                        type_span: span,
-                        name_span: span,
-                    }],
-                    entrypoint: false,
-                    return_types: vec![SilTypeRef { base: SilTypeBase::Byte, array_dims: vec![SilArrayDim::Fixed(32)] }],
-                    returns_tuple: false,
-                    body: vec![SilStatement::Return { exprs: vec![digest_ast], span }],
-                    return_type_spans: vec![span],
-                    span,
-                    name_span: span,
-                    body_span: span,
-                })
+                    vec![sil::param(sil::ty_custom(sil_type), value)],
+                    vec![sil::ty_bytes32()],
+                    vec![sil::ret([digest_ast])],
+                ))
             })
             .collect()
     }
@@ -162,7 +108,7 @@ pub(in crate::compiler::codegen) struct OutputStateTarget {
     authored_sil_type: String,
     named_physical_layout: Option<PhysicalStateLayout>,
     physical: TargetPhysicalPlan,
-    generated_field_asts: BTreeMap<GeneratedFieldId, SilExpr<'static>>,
+    generated_field_asts: BTreeMap<GeneratedFieldId, sil::Expr<'static>>,
 }
 
 impl OutputStateTarget {
@@ -186,41 +132,26 @@ impl OutputStateTarget {
 
     pub(in crate::compiler::codegen) fn materialize_authored_ast<'ast>(
         &self,
-        authored: SilExpr<'ast>,
-        virtual_fields: &BTreeMap<String, SilExpr<'static>>,
+        authored: sil::Expr<'ast>,
+        virtual_fields: &BTreeMap<String, sil::Expr<'static>>,
         lowering: &ContractStateLowering,
         model: &AppCompilationContext<'_>,
-    ) -> Option<SilExpr<'ast>> {
+    ) -> Option<sil::Expr<'ast>> {
         if self.is_unwrapped_authored_value() {
             return Some(authored);
         }
-        let span = SilSpan::default();
         let mut physical_fields = BTreeMap::new();
         for field in self.physical.source_to_storage().fields() {
             let physical = self.physical.storage_to_physical().physical_field(field.storage())?.clone();
             let value = match field {
-                SourceFieldLowering::Identity { source, .. } => SilExpr::new(
-                    SilExprKind::FieldAccess {
-                        source: Box::new(authored.clone()),
-                        field: source.field().to_string(),
-                        field_span: span,
-                    },
-                    span,
-                ),
+                SourceFieldLowering::Identity { source, .. } => sil::field(authored.clone(), source.field()),
                 SourceFieldLowering::Digest { source, expanded_state, .. } => {
-                    let source_value = SilExpr::new(
-                        SilExprKind::FieldAccess {
-                            source: Box::new(authored.clone()),
-                            field: source.field().to_string(),
-                            field_span: span,
-                        },
-                        span,
-                    );
+                    let source_value = sil::field(authored.clone(), source.field());
                     authored_state_payload_digest_ast(expanded_state, source_value, lowering, model)?
                 }
                 SourceFieldLowering::Virtual { storage } => match virtual_fields.get(storage.field()) {
                     Some(value) => value.clone(),
-                    None if !matches!(self.physical.id(), PhysicalTargetId::OpenState(_)) => SilExpr::bytes(vec![0u8; 32]),
+                    None if !matches!(self.physical.id(), PhysicalTargetId::OpenState(_)) => sil::bytes([0u8; 32]),
                     None => return None,
                 },
             };
@@ -238,19 +169,12 @@ impl OutputStateTarget {
             .physical()
             .fields()
             .iter()
-            .map(|field| {
-                Some(SilStateFieldExpr {
-                    name: field.sil_name().to_string(),
-                    expr: physical_fields.remove(field.id())?,
-                    span,
-                    name_span: span,
-                })
-            })
+            .map(|field| Some(sil::struct_field(field.sil_name(), physical_fields.remove(field.id())?)))
             .collect::<Option<Vec<_>>>()?;
         if !physical_fields.is_empty() {
             return None;
         }
-        Some(SilExpr::new(SilExprKind::StructLiteral { name: self.sil_type.clone(), fields, name_span: span }, span))
+        Some(sil::struct_lit(&self.sil_type, fields))
     }
 }
 
@@ -306,7 +230,7 @@ pub(in crate::compiler::codegen) fn output_state_target(
 fn plan_generated_fields(
     plan: &OutputTargetPlan,
     model: &AppCompilationContext<'_>,
-) -> Result<BTreeMap<GeneratedFieldId, SilExpr<'static>>> {
+) -> Result<BTreeMap<GeneratedFieldId, sil::Expr<'static>>> {
     let fields = plan
         .generated_fields
         .iter()
@@ -316,57 +240,41 @@ fn plan_generated_fields(
                 .physical()
                 .field(&PhysicalFieldId::Generated(id.clone()))
                 .ok_or_else(|| ArgentError::new("generated output field is missing from its physical layout"))?;
-            let span = SilSpan::default();
-            let concat = |parts: Vec<SilExpr<'static>>| {
-                parts
-                    .into_iter()
-                    .reduce(|left, right| {
-                        SilExpr::new(
-                            SilExprKind::Binary {
-                                op: silverscript_lang::ast::BinaryOp::Add,
-                                left: Box::new(left),
-                                right: Box::new(right),
-                            },
-                            span,
-                        )
-                    })
-                    .unwrap_or_else(|| SilExpr::bytes(Vec::new()))
-            };
             let ast = match source {
-                GeneratedFieldSource::Carried | GeneratedFieldSource::TemplateField => SilExpr::identifier(field.sil_name()),
+                GeneratedFieldSource::Carried | GeneratedFieldSource::TemplateField => sil::ident(field.sil_name()),
                 GeneratedFieldSource::TableFromTemplates(actors) => {
-                    let ast = concat(
+                    let ast = sil::concat_bytes(
                         actors
                             .iter()
                             .map(|actor| {
                                 model
                                     .app_actors
                                     .name(*actor)
-                                    .map(|name| SilExpr::identifier(hidden_template_name(name)))
+                                    .map(|name| sil::ident(hidden_template_name(name)))
                                     .ok_or_else(|| ArgentError::new("output route table references an unknown selected actor"))
                             })
                             .collect::<Result<Vec<_>>>()?,
                     );
-                    SilExpr::call(field.sil_type(), vec![ast])
+                    sil::call(field.sil_type(), [ast])
                 }
                 GeneratedFieldSource::DigestFromTable(family) => {
                     let table = hidden_route_family_table_name_by_id(family);
-                    SilExpr::call("blake3", vec![SilExpr::call("byte[]", vec![SilExpr::identifier(table)])])
+                    sil::call("blake3", [sil::call("byte[]", [sil::ident(table)])])
                 }
                 GeneratedFieldSource::DigestFromTemplates(actors) => {
-                    let ast = concat(
+                    let ast = sil::concat_bytes(
                         actors
                             .iter()
                             .map(|actor| {
                                 model
                                     .app_actors
                                     .name(*actor)
-                                    .map(|name| SilExpr::identifier(hidden_template_name(name)))
+                                    .map(|name| sil::ident(hidden_template_name(name)))
                                     .ok_or_else(|| ArgentError::new("output digest references an unknown selected actor"))
                             })
                             .collect::<Result<Vec<_>>>()?,
                     );
-                    SilExpr::call("blake3", vec![SilExpr::call("byte[]", vec![ast])])
+                    sil::call("blake3", [sil::call("byte[]", [ast])])
                 }
             };
             Ok((id.clone(), ast))
@@ -378,7 +286,7 @@ fn plan_generated_fields(
 #[derive(Clone)]
 enum InputTemplateProof {
     CovenantDomain,
-    Template { prefix_len: InputTemplateLength, suffix_len: InputTemplateLength, template_ast: Box<SilExpr<'static>> },
+    Template { prefix_len: InputTemplateLength, suffix_len: InputTemplateLength, template_ast: Box<sil::Expr<'static>> },
 }
 
 #[derive(Clone)]
@@ -399,20 +307,10 @@ impl InputTemplateLength {
         }
     }
 
-    fn expr(&self) -> SilExpr<'static> {
+    fn expr(&self) -> sil::Expr<'static> {
         match self {
-            Self::IntWitness(name) => SilExpr::identifier(name.clone()),
-            Self::BytesWitness(name) => {
-                let span = SilSpan::default();
-                SilExpr::new(
-                    SilExprKind::UnarySuffix {
-                        source: Box::new(SilExpr::identifier(name.clone())),
-                        kind: SilUnarySuffixKind::Length,
-                        span,
-                    },
-                    span,
-                )
-            }
+            Self::IntWitness(name) => sil::ident(name),
+            Self::BytesWitness(name) => sil::len(sil::ident(name)),
         }
     }
 }
@@ -426,7 +324,7 @@ struct AuthenticatedPhysicalInput {
 }
 
 impl AuthenticatedPhysicalInput {
-    fn read_statement(&self) -> SilStatement<'static> {
+    fn read_statement(&self) -> sil::Statement<'static> {
         let mut args = vec![self.input_index.ast()];
         let builtin = match &self.proof {
             InputTemplateProof::CovenantDomain => "readInputState",
@@ -435,75 +333,51 @@ impl AuthenticatedPhysicalInput {
                 "readInputStateWithTemplate"
             }
         };
-        let span = SilSpan::default();
-        SilStatement::VariableDefinition {
-            type_ref: SilTypeRef { base: SilTypeBase::Custom(self.sil_type.clone()), array_dims: Vec::new() },
-            modifiers: Vec::new(),
-            name: self.expr.clone(),
-            expr: Some(SilExpr::call(builtin, args)),
-            span,
-            type_span: span,
-            modifier_spans: Vec::new(),
-            name_span: span,
-        }
+        sil::let_var(sil::ty_custom(&self.sil_type), &self.expr, sil::call(builtin, args))
     }
 }
 
-fn packed_field_ast<'a>(ty: &TypeRef, value: SilExpr<'a>) -> Option<SilExpr<'a>> {
-    let cast = |name: &str, value| SilExpr::call(name, vec![value]);
+fn packed_field_ast<'a>(ty: &TypeRef, value: sil::Expr<'a>) -> Option<sil::Expr<'a>> {
     if ty.is_actor_type() {
-        return Some(cast("byte[]", value));
+        return Some(sil::call("byte[]", [value]));
     }
     match (ty.name.as_str(), ty.array) {
-        ("int", None) => Some(cast("__as_cast_byte[8]", value)),
-        ("temporal", None) => Some(cast("__as_cast_byte[8]", cast("int", value))),
-        ("bool", None) => Some(cast("__as_cast_byte[1]", cast("__as_cast_int", value))),
+        ("int", None) => Some(sil::call("__as_cast_byte[8]", [value])),
+        ("temporal", None) => Some(sil::call("__as_cast_byte[8]", [sil::call("int", [value])])),
+        ("bool", None) => Some(sil::call("__as_cast_byte[1]", [sil::call("__as_cast_int", [value])])),
         ("byte", None | Some(crate::compiler::syntax::ArrayDim::Fixed(_)))
-        | ("pubkey" | "sig" | "datasig" | word::COVENANT_ID, None) => Some(cast("byte[]", value)),
+        | ("pubkey" | "sig" | "datasig" | word::COVENANT_ID, None) => Some(sil::call("byte[]", [value])),
         _ => None,
     }
 }
 
 pub(in crate::compiler::codegen) fn authored_state_payload_digest_ast<'a>(
     state: &SourceStateId,
-    value: SilExpr<'a>,
+    value: sil::Expr<'a>,
     lowering: &ContractStateLowering,
     model: &AppCompilationContext<'_>,
-) -> Option<SilExpr<'a>> {
+) -> Option<sil::Expr<'a>> {
     let relation = lowering.source_representation(state)?.source_to_storage();
     let storage = model.storage_state_by_source(state).ok()?;
-    let span = SilSpan::default();
     let mut parts = Vec::with_capacity(relation.fields().len());
     for field in relation.fields() {
         let source_field_id = field.source()?;
         let storage_field = storage.fields.iter().find(|candidate| candidate.name == field.storage().field())?;
-        let source_field = SilExpr::new(
-            SilExprKind::FieldAccess { source: Box::new(value.clone()), field: source_field_id.field().to_string(), field_span: span },
-            span,
-        );
+        let source_field = sil::field(value.clone(), source_field_id.field());
         let stored = match field.expanded_state() {
             Some(expanded) => authored_state_payload_digest_ast(expanded, source_field, lowering, model)?,
             None => source_field,
         };
         parts.push(packed_field_ast(&storage_field.ty, stored)?);
     }
-    let bytes = parts
-        .into_iter()
-        .reduce(|left, right| {
-            SilExpr::new(
-                SilExprKind::Binary { op: silverscript_lang::ast::BinaryOp::Add, left: Box::new(left), right: Box::new(right) },
-                span,
-            )
-        })
-        .unwrap_or_else(|| SilExpr::bytes(Vec::new()));
-    Some(SilExpr::call("blake3", vec![SilExpr::call("byte[]", vec![bytes])]))
+    Some(sil::call("blake3", [sil::call("byte[]", [sil::concat_bytes(parts)])]))
 }
 
 #[derive(Clone)]
 struct PlannedSourceField {
     name: String,
-    sil_type_ref: SilTypeRef,
-    ast_value: Option<SilExpr<'static>>,
+    sil_type_ref: sil::TypeRef,
+    ast_value: Option<sil::Expr<'static>>,
     trusted_storage: Option<String>,
 }
 
@@ -520,7 +394,7 @@ struct SourceStateAccess {
 
 enum OutputTemplateProof {
     Current,
-    BoundInput { input_index_ast: SilExpr<'static>, prefix_len: String, suffix_len: String },
+    BoundInput { input_index_ast: sil::Expr<'static>, prefix_len: String, suffix_len: String },
     Witnessed { prefix: String, suffix: String },
 }
 
@@ -528,30 +402,20 @@ enum OutputTemplateProof {
 pub(in crate::compiler::codegen) struct PlannedOutputValidation {
     state_binding: String,
     proof: OutputTemplateProof,
-    template_ast: SilExpr<'static>,
+    template_ast: sil::Expr<'static>,
 }
 
 impl PlannedOutputValidation {
     pub(in crate::compiler::codegen) fn direct_ast_statements<'ast>(
         self,
         target: &OutputStateTarget,
-        output_index: SilExpr<'ast>,
-        state: SilExpr<'ast>,
-    ) -> Option<Vec<SilStatement<'ast>>> {
-        let span = SilSpan::default();
+        output_index: sil::Expr<'ast>,
+        state: sil::Expr<'ast>,
+    ) -> Option<Vec<sil::Statement<'ast>>> {
         let mut statements = Vec::new();
         let state = if !target.is_unwrapped_authored_value() {
-            statements.push(SilStatement::VariableDefinition {
-                type_ref: SilTypeRef { base: SilTypeBase::Custom(target.physical_type().to_string()), array_dims: Vec::new() },
-                modifiers: Vec::new(),
-                name: self.state_binding.clone(),
-                expr: Some(state),
-                span,
-                type_span: span,
-                modifier_spans: Vec::new(),
-                name_span: span,
-            });
-            SilExpr::identifier(self.state_binding)
+            statements.push(sil::let_var(sil::ty_custom(target.physical_type()), &self.state_binding, state));
+            sil::ident(self.state_binding)
         } else {
             state
         };
@@ -560,17 +424,17 @@ impl PlannedOutputValidation {
             OutputTemplateProof::Current => "validateOutputState",
             OutputTemplateProof::BoundInput { input_index_ast, prefix_len, suffix_len, .. } => {
                 args.push(input_index_ast);
-                args.extend([prefix_len, suffix_len].map(SilExpr::identifier));
+                args.extend([prefix_len, suffix_len].map(sil::ident));
                 args.push(self.template_ast);
                 "validateOutputStateWithInputTemplate"
             }
             OutputTemplateProof::Witnessed { prefix, suffix, .. } => {
-                args.extend([prefix, suffix].map(SilExpr::identifier));
+                args.extend([prefix, suffix].map(sil::ident));
                 args.push(self.template_ast);
                 "validateOutputStateWithTemplate"
             }
         };
-        statements.push(SilStatement::FunctionCall { name: builtin.to_string(), args, span, name_span: span });
+        statements.push(sil::call_stmt(builtin, args));
         Some(statements)
     }
 }
@@ -579,8 +443,8 @@ impl PlannedOutputValidation {
 pub(in crate::compiler::codegen) enum OutputValidationContext<'a> {
     Actor { target: StaticActorId },
     Selector { selector: &'a TemplateSelector, template: String },
-    Observed { id: InteractionId, template: String, template_ast: Option<Box<SilExpr<'static>>> },
-    Spawned { id: InteractionId, template: String, template_ast: Option<Box<SilExpr<'static>>> },
+    Observed { id: InteractionId, template: String, template_ast: Option<Box<sil::Expr<'static>>> },
+    Spawned { id: InteractionId, template: String, template_ast: Option<Box<sil::Expr<'static>>> },
 }
 
 pub(in crate::compiler::codegen) fn plan_output_validation(
@@ -606,7 +470,7 @@ pub(in crate::compiler::codegen) fn plan_output_validation(
     let template_ast = match &context {
         OutputValidationContext::Observed { template_ast: Some(expr), .. }
         | OutputValidationContext::Spawned { template_ast: Some(expr), .. } => expr.as_ref().clone(),
-        _ => SilExpr::identifier(template.clone()),
+        _ => sil::ident(&template),
     };
     let proof = match requirement {
         OutputProofRequirement::Current => OutputTemplateProof::Current,
@@ -625,15 +489,9 @@ pub(in crate::compiler::codegen) fn plan_output_validation(
                             let position = reference
                                 .ranged_proof_input_position
                                 .ok_or_else(|| ArgentError::new("ranged consumed output proof has no planned input position"))?;
-                            SilExpr::call(
-                                "OpCovInputIdx",
-                                vec![SilExpr::identifier(hidden_cov_id_name()), SilExpr::int(position as i64)],
-                            )
+                            sil::call("OpCovInputIdx", [sil::ident(hidden_cov_id_name()), sil::int(position as i64)])
                         }
-                        Some(_) => {
-                            let index = hidden_input_idx_name(name);
-                            SilExpr::identifier(index)
-                        }
+                        Some(_) => sil::ident(hidden_input_idx_name(name)),
                         None => return Err(ArgentError::new("consumed output proof has no input location")),
                     }
                 }
@@ -704,7 +562,7 @@ pub(in crate::compiler::codegen) fn plan_output_validation(
     Ok(PlannedOutputValidation { state_binding: state_binding.into(), proof, template_ast })
 }
 
-fn observed_proof_input_index(reference: &InputReferenceRequirement, entry: &EntryDecl) -> Result<SilExpr<'static>> {
+fn observed_proof_input_index(reference: &InputReferenceRequirement, entry: &EntryDecl) -> Result<sil::Expr<'static>> {
     let path = reference.origin.source_path(entry)?;
     let [observe, _, handle] = path.as_slice() else {
         return Err(ArgentError::new("observed output proof has no input handle"));
@@ -713,9 +571,9 @@ fn observed_proof_input_index(reference: &InputReferenceRequirement, entry: &Ent
         return Err(ArgentError::new("observed output proof requires a guaranteed input"));
     }
     Ok(if let Some(position) = reference.ranged_proof_input_position {
-        SilExpr::call("OpCovInputIdx", vec![SilExpr::identifier(hidden_observe_cov_id_name(observe)), SilExpr::int(position as i64)])
+        sil::call("OpCovInputIdx", [sil::ident(hidden_observe_cov_id_name(observe)), sil::int(position as i64)])
     } else {
-        SilExpr::identifier(hidden_observed_input_idx_name(observe, handle))
+        sil::ident(hidden_observed_input_idx_name(observe, handle))
     })
 }
 
@@ -729,11 +587,11 @@ struct InputReferenceSpec {
 
 #[derive(Clone)]
 struct InputIndexExpr {
-    expr: SilExpr<'static>,
+    expr: sil::Expr<'static>,
 }
 
 impl InputIndexExpr {
-    fn ast(&self) -> SilExpr<'static> {
+    fn ast(&self) -> sil::Expr<'static> {
         self.expr.clone()
     }
 }
@@ -765,28 +623,19 @@ impl PlannedEntryInputReference {
         &self.access.source
     }
 
-    pub(in crate::compiler::codegen) fn read_statement(&self) -> SilStatement<'static> {
+    pub(in crate::compiler::codegen) fn read_statement(&self) -> sil::Statement<'static> {
         self.physical.as_ref().expect("only authenticated external references are emitted as reads").read_statement()
     }
 
-    pub(in crate::compiler::codegen) fn native_value_ast(&self) -> SilExpr<'static> {
-        let span = SilSpan::default();
-        let index = self.input_index.ast();
-        SilExpr::new(
-            SilExprKind::IndexedIntrospection {
-                kind: SilIndexedIntrospectionKind::InputValue,
-                index: Box::new(index),
-                field_span: span,
-            },
-            span,
-        )
+    pub(in crate::compiler::codegen) fn native_value_ast(&self) -> sil::Expr<'static> {
+        sil::input_value(self.input_index.ast())
     }
 
-    pub(in crate::compiler::codegen) fn covenant_id_ast(&self) -> SilExpr<'static> {
-        SilExpr::call("OpInputCovenantId", vec![self.input_index.ast()])
+    pub(in crate::compiler::codegen) fn covenant_id_ast(&self) -> sil::Expr<'static> {
+        sil::call("OpInputCovenantId", [self.input_index.ast()])
     }
 
-    pub(in crate::compiler::codegen) fn project_field_ast(&self, field_name: &str) -> Option<SilExpr<'static>> {
+    pub(in crate::compiler::codegen) fn project_field_ast(&self, field_name: &str) -> Option<sil::Expr<'static>> {
         self.access.fields.iter().find(|field| field.name == field_name)?.ast_value.clone()
     }
 
@@ -826,73 +675,56 @@ impl PlannedEntryInputReference {
         }
     }
 
-    pub(in crate::compiler::codegen) fn expanded_field_ast(&self, field_name: &str, component_name: &str) -> Option<SilExpr<'static>> {
+    pub(in crate::compiler::codegen) fn expanded_field_ast(
+        &self,
+        field_name: &str,
+        component_name: &str,
+    ) -> Option<sil::Expr<'static>> {
         let source = self.access.fields.iter().find(|field| field.name == field_name && field.trusted_storage.is_some())?;
-        let SilExprKind::StructLiteral { fields, .. } = &source.ast_value.as_ref()?.kind else { return None };
+        let sil::ExprKind::StructLiteral { fields, .. } = &source.ast_value.as_ref()?.kind else { return None };
         fields.iter().find(|field| field.name == component_name).map(|field| field.expr.clone())
     }
 
     pub(in crate::compiler::codegen) fn range_field_ast<'i>(
         &self,
         handle: &str,
-        index: SilExpr<'i>,
+        index: sil::Expr<'i>,
         field_name: &str,
-    ) -> Option<SilExpr<'i>> {
+    ) -> Option<sil::Expr<'i>> {
         self.access.fields.iter().find(|field| field.name == field_name && field.ast_value.is_some())?;
-        let span = SilSpan::default();
         if self.has_complete_range_cache() {
-            let item = SilExpr::new(
-                SilExprKind::ArrayIndex {
-                    source: Box::new(SilExpr::identifier(hidden_consumed_input_authored_cache_name(handle))),
-                    index: Box::new(index),
-                },
-                span,
-            );
-            Some(SilExpr::new(
-                SilExprKind::FieldAccess { source: Box::new(item), field: field_name.to_string(), field_span: span },
-                span,
-            ))
+            let item = sil::index(sil::ident(hidden_consumed_input_authored_cache_name(handle)), index);
+            Some(sil::field(item, field_name))
         } else {
-            Some(SilExpr::new(
-                SilExprKind::ArrayIndex {
-                    source: Box::new(SilExpr::identifier(hidden_consumed_input_field_cache_name(handle, field_name))),
-                    index: Box::new(index),
-                },
-                span,
-            ))
+            Some(sil::index(sil::ident(hidden_consumed_input_field_cache_name(handle, field_name)), index))
         }
     }
 
-    pub(in crate::compiler::codegen) fn complete_authored_ast(&self) -> Option<SilExpr<'static>> {
+    pub(in crate::compiler::codegen) fn complete_authored_ast(&self) -> Option<sil::Expr<'static>> {
         if let Some(complete) = &self.access.complete {
-            return crate::compiler::naming::is_identifier(complete).then(|| SilExpr::identifier(complete.clone()));
+            return crate::compiler::naming::is_identifier(complete).then(|| sil::ident(complete));
         }
-        let span = SilSpan::default();
         let fields = self
             .access
             .fields
             .iter()
-            .map(|field| Some(SilStateFieldExpr { name: field.name.clone(), expr: field.ast_value.clone()?, span, name_span: span }))
+            .map(|field| Some(sil::struct_field(&field.name, field.ast_value.clone()?)))
             .collect::<Option<Vec<_>>>()?;
-        Some(SilExpr::new(SilExprKind::StructLiteral { name: self.access.authored_sil_type.clone(), fields, name_span: span }, span))
+        Some(sil::struct_lit(&self.access.authored_sil_type, fields))
     }
 
-    pub(in crate::compiler::codegen) fn complete_range_item_ast<'i>(&self, handle: &str, index: SilExpr<'i>) -> Option<SilExpr<'i>> {
-        self.has_complete_range_cache().then(|| {
-            SilExpr::new(
-                SilExprKind::ArrayIndex {
-                    source: Box::new(SilExpr::identifier(hidden_consumed_input_authored_cache_name(handle))),
-                    index: Box::new(index),
-                },
-                SilSpan::default(),
-            )
-        })
+    pub(in crate::compiler::codegen) fn complete_range_item_ast<'i>(
+        &self,
+        handle: &str,
+        index: sil::Expr<'i>,
+    ) -> Option<sil::Expr<'i>> {
+        self.has_complete_range_cache().then(|| sil::index(sil::ident(hidden_consumed_input_authored_cache_name(handle)), index))
     }
 
     pub(in crate::compiler::codegen) fn authored_payload_digest_ast(
         &self,
         model: &AppCompilationContext<'_>,
-    ) -> Option<SilExpr<'static>> {
+    ) -> Option<sil::Expr<'static>> {
         let storage = model.storage_state_by_source(&self.access.source).ok()?;
         let mut parts = Vec::new();
         for field in self.access.source_to_storage.fields() {
@@ -900,46 +732,24 @@ impl PlannedEntryInputReference {
             let stored = storage.fields.iter().find(|candidate| candidate.name == field.storage().field())?;
             let source = self.access.fields.iter().find(|candidate| candidate.name == source_field_id.field())?;
             let value = match field.expanded_state() {
-                Some(_) => SilExpr::identifier(
-                    source.trusted_storage.as_ref().filter(|value| crate::compiler::naming::is_identifier(value))?.clone(),
-                ),
+                Some(_) => sil::ident(source.trusted_storage.as_ref().filter(|value| crate::compiler::naming::is_identifier(value))?),
                 None => source.ast_value.clone()?,
             };
             parts.push(packed_field_ast(&stored.ty, value)?);
         }
-        let span = SilSpan::default();
-        let bytes = parts
-            .into_iter()
-            .reduce(|left, right| {
-                SilExpr::new(
-                    SilExprKind::Binary { op: silverscript_lang::ast::BinaryOp::Add, left: Box::new(left), right: Box::new(right) },
-                    span,
-                )
-            })
-            .unwrap_or_else(|| SilExpr::bytes(Vec::new()));
-        Some(SilExpr::call("blake3", vec![SilExpr::call("byte[]", vec![bytes])]))
+        Some(sil::call("blake3", [sil::call("byte[]", [sil::concat_bytes(parts)])]))
     }
 
     fn has_complete_range_cache(&self) -> bool {
         self.access.fields.iter().all(|field| field.ast_value.is_some())
     }
 
-    pub(in crate::compiler::codegen) fn range_cache_declarations(&self, handle: &str) -> Vec<SilStatement<'static>> {
-        let span = SilSpan::default();
+    pub(in crate::compiler::codegen) fn range_cache_declarations(&self, handle: &str) -> Vec<sil::Statement<'static>> {
         if self.has_complete_range_cache() {
-            return vec![SilStatement::VariableDefinition {
-                type_ref: SilTypeRef {
-                    base: SilTypeBase::Custom(self.access.authored_sil_type.clone()),
-                    array_dims: vec![SilArrayDim::Dynamic],
-                },
-                modifiers: Vec::new(),
-                name: hidden_consumed_input_authored_cache_name(handle),
-                expr: None,
-                span,
-                type_span: span,
-                modifier_spans: Vec::new(),
-                name_span: span,
-            }];
+            return vec![sil::decl_var(
+                sil::ty_custom_array(&self.access.authored_sil_type),
+                hidden_consumed_input_authored_cache_name(handle),
+            )];
         }
         self.access
             .fields
@@ -947,54 +757,32 @@ impl PlannedEntryInputReference {
             .filter(|field| field.ast_value.is_some())
             .map(|field| {
                 let mut type_ref = field.sil_type_ref.clone();
-                type_ref.array_dims.push(SilArrayDim::Dynamic);
-                SilStatement::VariableDefinition {
-                    type_ref,
-                    modifiers: Vec::new(),
-                    name: hidden_consumed_input_field_cache_name(handle, &field.name),
-                    expr: None,
-                    span,
-                    type_span: span,
-                    modifier_spans: Vec::new(),
-                    name_span: span,
-                }
+                type_ref.array_dims.push(sil::ArrayDim::Dynamic);
+                sil::decl_var(type_ref, hidden_consumed_input_field_cache_name(handle, &field.name))
             })
             .collect()
     }
 
-    pub(in crate::compiler::codegen) fn range_cache_append(&self, handle: &str) -> Result<Vec<SilStatement<'static>>> {
-        let span = SilSpan::default();
+    pub(in crate::compiler::codegen) fn range_cache_append(&self, handle: &str) -> Result<Vec<sil::Statement<'static>>> {
         if self.has_complete_range_cache() {
             let cache = hidden_consumed_input_authored_cache_name(handle);
             let value = if let Some(complete) = &self.access.complete {
-                SilExpr::identifier(complete.clone())
+                sil::ident(complete)
             } else {
                 let fields = self
                     .access
                     .fields
                     .iter()
                     .map(|field| {
-                        Ok(SilStateFieldExpr {
-                            name: field.name.clone(),
-                            expr: field.ast_value.clone().ok_or_else(|| {
-                                ArgentError::new(format!("authenticated range field `{}` has no AST projection", field.name))
-                            })?,
-                            span,
-                            name_span: span,
-                        })
+                        let expr = field.ast_value.clone().ok_or_else(|| {
+                            ArgentError::new(format!("authenticated range field `{}` has no AST projection", field.name))
+                        })?;
+                        Ok(sil::struct_field(&field.name, expr))
                     })
                     .collect::<Result<Vec<_>>>()?;
-                SilExpr::new(SilExprKind::StructLiteral { name: self.access.authored_sil_type.clone(), fields, name_span: span }, span)
+                sil::struct_lit(&self.access.authored_sil_type, fields)
             };
-            return Ok(vec![SilStatement::Assign {
-                name: cache.clone(),
-                expr: SilExpr::new(
-                    SilExprKind::Append { source: Box::new(SilExpr::identifier(cache)), args: vec![value], span },
-                    span,
-                ),
-                span,
-                name_span: span,
-            }]);
+            return Ok(vec![sil::assign(&cache, sil::append(sil::ident(&cache), [value]))]);
         }
         self.access
             .fields
@@ -1006,15 +794,7 @@ impl PlannedEntryInputReference {
                     .ast_value
                     .clone()
                     .ok_or_else(|| ArgentError::new(format!("authenticated range field `{}` has no AST projection", field.name)))?;
-                Ok(SilStatement::Assign {
-                    name: cache.clone(),
-                    expr: SilExpr::new(
-                        SilExprKind::Append { source: Box::new(SilExpr::identifier(cache)), args: vec![value], span },
-                        span,
-                    ),
-                    span,
-                    name_span: span,
-                })
+                Ok(sil::assign(&cache, sil::append(sil::ident(&cache), [value])))
             })
             .collect()
     }
@@ -1030,8 +810,8 @@ pub(in crate::compiler::codegen) struct EntryInputReferencePlan {
 }
 
 impl EntryInputReferencePlan {
-    pub(in crate::compiler::codegen) fn reference_ast(&self, expr: &SilExpr<'_>) -> Option<&PlannedEntryInputReference> {
-        if !matches!(expr.kind, SilExprKind::Identifier(_) | SilExprKind::FieldAccess { .. }) {
+    pub(in crate::compiler::codegen) fn reference_ast(&self, expr: &sil::Expr<'_>) -> Option<&PlannedEntryInputReference> {
+        if !matches!(expr.kind, sil::ExprKind::Identifier(_) | sil::ExprKind::FieldAccess { .. }) {
             return None;
         }
         self.reference_uses.get(&(expr.span.start(), expr.span.end())).and_then(|id| self.reference(*id))
@@ -1102,7 +882,7 @@ pub(in crate::compiler::codegen) fn plan_entry_input_references(
             })?;
             let (prefix_len, suffix_len) = InputTemplateLength::shared_witnesses(&witness.actor, witness.form);
             let template = hidden_template_name(&witness.actor);
-            InputTemplateProof::Template { prefix_len, suffix_len, template_ast: Box::new(SilExpr::identifier(template.clone())) }
+            InputTemplateProof::Template { prefix_len, suffix_len, template_ast: Box::new(sil::ident(template)) }
         };
         if requirement.id.0 != references.len() {
             return Err(ArgentError::new("consumed input materialization differs from the planned reference order"));
@@ -1113,7 +893,7 @@ pub(in crate::compiler::codegen) fn plan_entry_input_references(
                 id,
                 reference: consume.name.clone(),
                 physical_expr: hidden_consumed_input_state_name(&consume.name),
-                input_index: InputIndexExpr { expr: SilExpr::identifier(hidden_input_idx_name(&consume.name)) },
+                input_index: InputIndexExpr { expr: sil::ident(hidden_input_idx_name(&consume.name)) },
                 direct_authored_state: requirement.direct_authored_state,
             },
             proof,
@@ -1177,28 +957,26 @@ pub(in crate::compiler::codegen) fn plan_entry_input_references(
                     )
                 };
                 let template_ast = match &spec.template_source {
-                    ObservedTemplateSource::FixedInApp(id) => {
-                        SilExpr::identifier(hidden_template_name(&model.types.display_names[id]))
-                    }
+                    ObservedTemplateSource::FixedInApp(id) => sil::ident(hidden_template_name(&model.types.display_names[id])),
                     ObservedTemplateSource::FixedLinked(id) => {
-                        SilExpr::identifier(hidden_imported_template_name(&ImportedTemplateSpec::from_linked(
+                        sil::ident(hidden_imported_template_name(&ImportedTemplateSpec::from_linked(
                             model
                                 .linked_actors
                                 .get(id)
                                 .ok_or_else(|| ArgentError::new("observed input has no planned fixed template target"))?,
                         )))
                     }
-                    ObservedTemplateSource::DynamicBinding => SilExpr::identifier(input.actor.clone()),
+                    ObservedTemplateSource::DynamicBinding => sil::ident(&input.actor),
                     ObservedTemplateSource::ActorTypeValue => match spec.source.as_ref() {
                         Some(ClauseActorTypeRef::StateField { field, .. }) => {
                             references[0].project_field_ast(field.field()).ok_or_else(|| {
                                 ArgentError::new(format!("observed actor type has no authenticated active field `{}`", field.field()))
                             })?
                         }
-                        Some(ClauseActorTypeRef::EntryArgument { name, .. }) => SilExpr::identifier(name.clone()),
+                        Some(ClauseActorTypeRef::EntryArgument { name, .. }) => sil::ident(name),
                         None => return Err(ArgentError::new("observed actor type has no planned value source")),
                     },
-                    ObservedTemplateSource::Witness => SilExpr::identifier(hidden_observed_actor_template_name(spec)),
+                    ObservedTemplateSource::Witness => sil::ident(hidden_observed_actor_template_name(spec)),
                 };
                 InputTemplateProof::Template { prefix_len, suffix_len, template_ast: Box::new(template_ast) }
             };
@@ -1211,7 +989,7 @@ pub(in crate::compiler::codegen) fn plan_entry_input_references(
                     id,
                     reference,
                     physical_expr,
-                    input_index: InputIndexExpr { expr: SilExpr::identifier(input_index) },
+                    input_index: InputIndexExpr { expr: sil::ident(input_index) },
                     direct_authored_state: requirement.direct_authored_state,
                 },
                 proof,
@@ -1257,7 +1035,7 @@ fn active_input_reference(
             let sil_type_ref = source_field_sil_type(field.source(), state_values, model)?;
             let availability = requirement.fields.get(field.source());
             let (ast_value, trusted_storage) = match availability {
-                Some(InputFieldAvailability::Direct) if field.is_identity() => (Some(SilExpr::identifier(name.clone())), None),
+                Some(InputFieldAvailability::Direct) if field.is_identity() => (Some(sil::ident(&name)), None),
                 Some(InputFieldAvailability::CheckedPreimage) if !field.is_identity() => {
                     let spec = expansion_specs
                         .iter()
@@ -1269,25 +1047,13 @@ fn active_input_reference(
                             ArgentError::new(format!("expanded state `{}` has no authored representation plan", spec.memory_state))
                         })
                         .and_then(|representation| render_sil_state_type(representation.sil_type()))?;
-                    let fields = model
+                    let ast_fields = model
                         .state_by_source(&spec.memory_source)?
                         .fields
                         .iter()
-                        .map(|field| (field.name.clone(), hidden_state_expansion_field_name(spec, &field.name)))
-                        .collect::<Vec<_>>();
-                    let span = SilSpan::default();
-                    let ast_fields = fields
-                        .iter()
-                        .map(|(name, binding)| SilStateFieldExpr {
-                            name: name.clone(),
-                            expr: SilExpr::identifier(binding.clone()),
-                            span,
-                            name_span: span,
-                        })
+                        .map(|field| sil::struct_field(&field.name, sil::ident(hidden_state_expansion_field_name(spec, &field.name))))
                         .collect();
-                    let ast_value =
-                        SilExpr::new(SilExprKind::StructLiteral { name: sil_type.clone(), fields: ast_fields, name_span: span }, span);
-                    (Some(ast_value), Some(name.clone()))
+                    (Some(sil::struct_lit(sil_type, ast_fields)), Some(name.clone()))
                 }
                 Some(InputFieldAvailability::Unavailable) => (None, None),
                 Some(_) | None => {
@@ -1308,9 +1074,7 @@ fn active_input_reference(
     Ok(PlannedEntryInputReference {
         id: EntryInputReferenceId(0),
         reference: word::SELF.to_string(),
-        input_index: InputIndexExpr {
-            expr: SilExpr::new(SilExprKind::Introspection(SilIntrospectionKind::ActiveInputIndex), SilSpan::default()),
-        },
+        input_index: InputIndexExpr { expr: sil::active_input() },
         access,
         physical: None,
     })
@@ -1359,16 +1123,7 @@ fn input_reference(
             Ok(PlannedSourceField {
                 name,
                 sil_type_ref,
-                ast_value: direct.then(|| {
-                    SilExpr::new(
-                        SilExprKind::FieldAccess {
-                            source: Box::new(SilExpr::identifier(physical_expr.clone())),
-                            field: field.sil_name().to_string(),
-                            field_span: SilSpan::default(),
-                        },
-                        SilSpan::default(),
-                    )
-                }),
+                ast_value: direct.then(|| sil::field(sil::ident(&physical_expr), field.sil_name())),
                 trusted_storage: None,
             })
         })
@@ -1388,7 +1143,7 @@ fn source_field_sil_type(
     field: &SourceFieldId,
     state_values: &StateValueTypes,
     model: &AppCompilationContext<'_>,
-) -> Result<SilTypeRef> {
+) -> Result<sil::TypeRef> {
     let source = field.state();
     let field_name = field.field();
     let storage_source = model.storage_source_id(source);

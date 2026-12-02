@@ -2,6 +2,7 @@
 //!
 //! Structured body lowering and AST materialization live here.
 
+mod ast;
 mod body;
 mod comments;
 mod contract;

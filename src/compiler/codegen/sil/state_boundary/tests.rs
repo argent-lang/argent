@@ -29,8 +29,8 @@ fn input_reference_plan(actor: &ActorDecl, entry: &EntryDecl, model: &AppCompila
     plan_entry_input_references(entry_id, actor, entry, model, &state_values).expect("input references plan")
 }
 
-fn struct_fields(expr: SilExpr<'static>, expected_type: &str) -> Vec<SilStateFieldExpr<'static>> {
-    let SilExprKind::StructLiteral { name, fields, .. } = expr.kind else { panic!("expected a struct expression") };
+fn struct_fields(expr: sil::Expr<'static>, expected_type: &str) -> Vec<sil::StateFieldExpr<'static>> {
+    let sil::ExprKind::StructLiteral { name, fields, .. } = expr.kind else { panic!("expected a struct expression") };
     assert_eq!(name, expected_type);
     fields
 }
@@ -78,17 +78,17 @@ fn aligned_active_input_is_direct_authored_state_with_the_covenant_domain_proof(
     assert_eq!(input.access.authored_sil_type, "State");
     assert!(input.access.complete.is_some());
     assert!(matches!(input.complete_authored_ast().expect("aligned input is authored").kind,
-        SilExprKind::Identifier(name) if name == "gen__other_state"));
+        sil::ExprKind::Identifier(name) if name == "gen__other_state"));
 
     let active = plan.active();
     assert!(matches!(
         active.native_value_ast().kind,
-        SilExprKind::IndexedIntrospection { kind: SilIndexedIntrospectionKind::InputValue, .. }
+        sil::ExprKind::IndexedIntrospection { kind: sil::IndexedIntrospectionKind::InputValue, .. }
     ));
     assert!(matches!(active.covenant_id_ast().kind,
-        SilExprKind::Call { name, .. } if name == "OpInputCovenantId"));
+        sil::ExprKind::Call { name, .. } if name == "OpInputCovenantId"));
     assert!(matches!(active.project_field_ast("count").expect("active field projects").kind,
-        SilExprKind::Identifier(name) if name == "count"));
+        sil::ExprKind::Identifier(name) if name == "count"));
     assert!(!struct_fields(active.complete_authored_ast().expect("active state reconstructs"), "State").is_empty());
 }
 
@@ -111,7 +111,7 @@ fn named_identity_input_is_already_an_authored_source_value() {
     assert!(input.access.complete.is_some());
     assert_eq!(input.access.source.as_str(), "PeerState");
     assert!(matches!(input.complete_authored_ast().expect("named input is authored").kind,
-        SilExprKind::Identifier(name) if name == "gen__peer_state"));
+        sil::ExprKind::Identifier(name) if name == "gen__peer_state"));
 }
 
 #[test]
@@ -152,8 +152,8 @@ fn augmented_input_projects_only_user_fields_from_its_actor_keyed_type() {
     let fields = struct_fields(input.complete_authored_ast().expect("identity user fields materialize"), "BoxState");
     assert_eq!(fields.len(), 1, "generated route fields must not enter authored state");
     assert_eq!(fields[0].name, "units");
-    assert!(matches!(&fields[0].expr.kind, SilExprKind::FieldAccess { source, field, .. }
-        if field == "units" && matches!(&source.kind, SilExprKind::Identifier(name) if name == "gen__peer_state")));
+    assert!(matches!(&fields[0].expr.kind, sil::ExprKind::FieldAccess { source, field, .. }
+        if field == "units" && matches!(&source.kind, sil::ExprKind::Identifier(name) if name == "gen__peer_state")));
 }
 
 #[test]
@@ -211,18 +211,16 @@ fn active_expanded_reference_reconstructs_from_validated_openings() {
     let active = plan.active();
 
     let strategy = struct_fields(active.project_field_ast("strategy").expect("validated opening projects"), "ForagerStrategy");
-    assert!(
-        strategy.iter().any(|field| field.name == "hunger"
-            && matches!(&field.expr.kind, SilExprKind::Identifier(name) if name == "gen__strategy_hunger"))
-    );
+    assert!(strategy.iter().any(|field| field.name == "hunger"
+        && matches!(&field.expr.kind, sil::ExprKind::Identifier(name) if name == "gen__strategy_hunger")));
 
     let authored = struct_fields(active.complete_authored_ast().expect("expanded active state reconstructs"), "ForagerState");
     assert!(authored.iter().any(|field| field.name == "strategy"
-        && matches!(&field.expr.kind, SilExprKind::StructLiteral { name, .. } if name == "ForagerStrategy")));
+        && matches!(&field.expr.kind, sil::ExprKind::StructLiteral { name, .. } if name == "ForagerStrategy")));
     assert!(
         authored
             .iter()
-            .any(|field| field.name == "energy" && matches!(&field.expr.kind, SilExprKind::Identifier(name) if name == "energy"))
+            .any(|field| field.name == "energy" && matches!(&field.expr.kind, sil::ExprKind::Identifier(name) if name == "energy"))
     );
 }
 
@@ -287,14 +285,14 @@ fn observed_input_plan_uses_the_canonical_reference_identity() {
     assert_eq!(input.reference(), "asset.inputs.src");
     assert_eq!(input.access.source.as_str(), "ForeignState");
     assert!(input.access.complete.is_some());
-    let SilStatement::VariableDefinition { type_ref, name, expr: Some(expr), .. } = input.read_statement() else {
+    let sil::Statement::VariableDefinition { type_ref, name, expr: Some(expr), .. } = input.read_statement() else {
         panic!("observed input must define an authenticated value")
     };
     assert_eq!(type_ref.type_name(), "ForeignState");
     assert_eq!(name, "gen__asset_src_state");
-    let SilExprKind::Call { name: builtin, args, .. } = expr.kind else { panic!("observed input read must be a call") };
+    let sil::ExprKind::Call { name: builtin, args, .. } = expr.kind else { panic!("observed input read must be a call") };
     assert_eq!(builtin, "readInputStateWithTemplate");
-    assert!(matches!(&args[0].kind, SilExprKind::Identifier(index) if index == "gen__asset_src_input_idx"));
+    assert!(matches!(&args[0].kind, sil::ExprKind::Identifier(index) if index == "gen__asset_src_input_idx"));
 }
 
 #[test]
@@ -323,10 +321,10 @@ fn retained_observed_input_reference_uses_bound_root() {
             .id;
         let statements = model.resolution.entry_body(entry_id)?;
         let AuthoredEntryStatement::Sil(statement) = &statements[0] else { panic!("first statement is an authored declaration") };
-        let SilStatement::VariableDefinition { expr: Some(state_call), .. } = statement.as_ref() else {
+        let sil::Statement::VariableDefinition { expr: Some(state_call), .. } = statement.as_ref() else {
             panic!("first statement initializes the previous state")
         };
-        let SilExprKind::Call { args, .. } = &state_call.kind else { panic!("previous state uses state(...)") };
+        let sil::ExprKind::Call { args, .. } = &state_call.kind else { panic!("previous state uses state(...)") };
         assert_ne!(args[0].span.as_str().trim(), "asset.inputs.src");
         assert_eq!(view.reference_ast(&args[0]).map(PlannedEntryInputReference::reference), Some("asset.inputs.src"));
         assert!(view.reference_ast(state_call).is_none());
@@ -405,7 +403,7 @@ fn augmented_output_materialization_injects_only_planned_generated_fields() {
     .expect("self output plans");
     let physical = target
         .materialize_authored_ast(
-            SilExpr::identifier("next_state".to_string()),
+            sil::Expr::identifier("next_state".to_string()),
             &BTreeMap::new(),
             model.state_lowering_by_id(model.types.names["Routed"]).expect("Routed lowering exists"),
             &model,
@@ -413,11 +411,11 @@ fn augmented_output_materialization_injects_only_planned_generated_fields() {
         .expect("authored output materializes");
     let fields = struct_fields(physical, target.physical_type());
     assert!(fields.iter().any(|field| field.name == "gen__foreign_template"
-        && matches!(&field.expr.kind, SilExprKind::Identifier(name) if name == "gen__foreign_template")));
+        && matches!(&field.expr.kind, sil::ExprKind::Identifier(name) if name == "gen__foreign_template")));
     for name in ["left", "right"] {
         assert!(fields.iter().any(|field| field.name == name
-            && matches!(&field.expr.kind, SilExprKind::FieldAccess { source, field: projected, .. }
-                if projected == name && matches!(&source.kind, SilExprKind::Identifier(root) if root == "next_state"))));
+            && matches!(&field.expr.kind, sil::ExprKind::FieldAccess { source, field: projected, .. }
+                if projected == name && matches!(&source.kind, sil::ExprKind::Identifier(root) if root == "next_state"))));
     }
 }
 
@@ -440,7 +438,7 @@ fn expanded_output_lowers_authored_values_to_digest_storage_before_physical_stat
     .expect("expanded self output plans");
     let physical = target
         .materialize_authored_ast(
-            SilExpr::identifier("next_state".to_string()),
+            sil::Expr::identifier("next_state".to_string()),
             &BTreeMap::new(),
             model.state_lowering_by_id(model.types.names["Forager"]).expect("Forager lowering exists"),
             &model,
@@ -450,9 +448,9 @@ fn expanded_output_lowers_authored_values_to_digest_storage_before_physical_stat
     assert!(
         fields
             .iter()
-            .any(|field| field.name == "strategy" && matches!(&field.expr.kind, SilExprKind::Call { name, .. } if name == "blake3"))
+            .any(|field| field.name == "strategy" && matches!(&field.expr.kind, sil::ExprKind::Call { name, .. } if name == "blake3"))
     );
     assert!(fields.iter().any(|field| field.name == "energy"
-        && matches!(&field.expr.kind, SilExprKind::FieldAccess { source, field: projected, .. }
-            if projected == "energy" && matches!(&source.kind, SilExprKind::Identifier(root) if root == "next_state"))));
+        && matches!(&field.expr.kind, sil::ExprKind::FieldAccess { source, field: projected, .. }
+            if projected == "energy" && matches!(&source.kind, sil::ExprKind::Identifier(root) if root == "next_state"))));
 }

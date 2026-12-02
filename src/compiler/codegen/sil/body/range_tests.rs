@@ -48,7 +48,7 @@ fn lower_test_body_result(source: &str, actor_name: &str) -> Result<String> {
             super::super::state_boundary::plan_entry_input_references(entry_id, actor, entry, &model, &state_values)?;
         let mut body = lower_entry_body(entry_id, actor, entry, &model, &input_references, &state_values)?;
         let function = body.take_entrypoint(entry.name.clone(), Vec::new(), Vec::new());
-        let span = SilSpan::default();
+        let span = sil::Span::default();
         let contract = silverscript_lang::ast::ContractAst {
             pragma: None,
             name: actor.name.clone(),
@@ -1144,8 +1144,8 @@ fn cov_id_arrays_preserve_dimensions_in_entry_bodies_and_planned_types() {
         },
         false,
     );
-    assert_eq!(fixed.base, SilTypeBase::Byte);
-    assert_eq!(fixed.array_dims, vec![SilArrayDim::Fixed(32), SilArrayDim::Fixed(2)]);
+    assert_eq!(fixed.base, sil::TypeBase::Byte);
+    assert_eq!(fixed.array_dims, vec![sil::ArrayDim::Fixed(32), sil::ArrayDim::Fixed(2)]);
 
     let dynamic = crate::compiler::codegen::sil::state_types::lower_planned_type(
         &crate::compiler::syntax::TypeRef {
@@ -1155,17 +1155,17 @@ fn cov_id_arrays_preserve_dimensions_in_entry_bodies_and_planned_types() {
         },
         false,
     );
-    assert_eq!(dynamic.base, SilTypeBase::Byte);
-    assert_eq!(dynamic.array_dims, vec![SilArrayDim::Fixed(32), SilArrayDim::Dynamic]);
+    assert_eq!(dynamic.base, sil::TypeBase::Byte);
+    assert_eq!(dynamic.array_dims, vec![sil::ArrayDim::Fixed(32), sil::ArrayDim::Dynamic]);
 }
 
 #[test]
 fn checked_range_index_keeps_bounds_check_for_negative_int_literals() {
     let range = RangeValueLocation { first_index: 0, count: "gen__items_count".to_string(), minimum: 2 };
-    let lowered_neg = EntryInputStateAstLowerer::checked_range_index(SilExpr::int(-1), &range);
-    let lowered_ok = EntryInputStateAstLowerer::checked_range_index(SilExpr::int(1), &range);
-    assert!(matches!(lowered_neg.kind, SilExprKind::Call { ref name, .. } if name == &hidden_checked_range_index_name()));
-    assert!(matches!(lowered_ok.kind, SilExprKind::Int(1)));
+    let lowered_neg = EntryInputStateAstLowerer::checked_range_index(sil::Expr::int(-1), &range);
+    let lowered_ok = EntryInputStateAstLowerer::checked_range_index(sil::Expr::int(1), &range);
+    assert!(matches!(lowered_neg.kind, sil::ExprKind::Call { ref name, .. } if name == &hidden_checked_range_index_name()));
+    assert!(matches!(lowered_ok.kind, sil::ExprKind::Int(1)));
 }
 
 #[test]
