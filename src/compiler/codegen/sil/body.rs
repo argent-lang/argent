@@ -2061,10 +2061,8 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                             value = projected;
                         }
                         // Retain authored identifier spans for the later bound-name lowering pass.
-                        let all_virtual_source = target.has_no_authored_fields();
                         let source = match &mut value.kind {
                             SilExprKind::Identifier(_) => value,
-                            SilExprKind::StructLiteral { fields, .. } if all_virtual_source && fields.is_empty() => value,
                             _ => {
                                 if let SilExprKind::StructLiteral { name, .. } = &mut value.kind {
                                     *name = target.authored_sil_type().to_string();
@@ -2467,10 +2465,8 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         {
             value = projected;
         }
-        let all_virtual_source = target.has_no_authored_fields();
         let source = match &mut value.kind {
             SilExprKind::Identifier(_) => value,
-            SilExprKind::StructLiteral { fields, .. } if all_virtual_source && fields.is_empty() => value,
             _ => {
                 if let SilExprKind::StructLiteral { name, .. } = &mut value.kind {
                     *name = target.authored_sil_type().to_string();

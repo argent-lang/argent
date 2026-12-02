@@ -341,6 +341,12 @@ struct:
 - A concrete actor that owns `Capsule` directly (or partially `expands` it)
   leaves unbound `virtual` slots unused; generated writes, `argent-runtime`,
   and `argent-genesis` fill those slots with 32 zero bytes (`[0u8; 32]`).
+- A state whose fields are all `virtual` (e.g. `state VaultBase { virtual policy; }`)
+  can be declared or imported as an `expands` base, but cannot be owned
+  directly, used in `actor_type<...>`, or used as an authored value. To observe
+  such an actor by identity, native value, or raw digest without adding a dummy
+  field to the actor, declare a non-virtual view with matching `byte[32]`
+  fields (e.g. `state RawVault { byte[32] policy; }`).
 - If an open-ICC observer explicitly needs to read or pin the raw 32-byte
   digest stored in a `virtual` slot, it can declare a local non-virtual copy
   replacing `virtual field;` with `byte[32] field;`. Both on-chain template

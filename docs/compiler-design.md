@@ -222,9 +222,15 @@ A state declaring one or more `virtual` fields without binding them via
    `require <obs>.outputs become` remain valid and allocate no virtual
    witnesses).
 
-If every field of an abstract state is `virtual`, Argent skips emitting an empty
-Silverscript `struct` (Silverscript requires at least one field per struct) and
-materializes `Base {}` directly into its physical struct at `become`.
+A state whose fields are **all** `virtual` (for example,
+`state VaultBase { virtual policy; }`) has no authored value fields and is
+valid only as a storage-layout base for `expands` (binding at least one slot
+gives the expanded state a real authored field). Direct actor ownership,
+`actor_type<VaultBase>`, and authored value uses of an unexpanded all-virtual
+state are rejected during model validation; an observer that cares only about
+identity, native value, or the raw 32-byte digest can observe the same layout
+through a plain non-virtual `byte[32]` state view. Ordinary empty states
+(`state Empty {}`) remain distinct and allowed.
 
 ### Authored values in functions and arrays
 

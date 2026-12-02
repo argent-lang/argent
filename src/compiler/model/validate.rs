@@ -300,6 +300,7 @@ impl AppCompilationContext<'_> {
     pub(super) fn validate_pre_layout(&self) -> Result<()> {
         self.validate_reserved_identifiers()?;
         self.validate_state_expansions()?;
+        self.validate_all_virtual_state_uses()?;
         self.validate_reserved_self_members()?;
         self.validate_generated_actor_suffixes()?;
         self.validate_function_namespaces()?;
@@ -618,6 +619,104 @@ impl AppCompilationContext<'_> {
                         ))
                     })?;
                 }
+            }
+        }
+        Ok(())
+    }
+
+    fn is_all_virtual_state(&self, state_id: crate::compiler::syntax::node::DeclId) -> Option<&str> {
+        let ResolvedDeclaration::State(state) = self.resolution.declaration(state_id) else {
+            return None;
+        };
+        (state.expansion.is_none() && !state.fields.is_empty() && state.fields.iter().all(|field| field.virtual_slot))
+            .then_some(state.name.as_str())
+    }
+
+    fn reject_all_virtual_state_use(
+        &self,
+        state_id: crate::compiler::syntax::node::DeclId,
+        context: impl std::fmt::Display,
+    ) -> Result<()> {
+        if let Some(name) = self.is_all_virtual_state(state_id) {
+            return Err(ArgentError::new(format!(
+                "state `{name}` has only `virtual` fields and can only be used as an `expands` base, not {context} (bind at least one slot via `expands`, add a concrete field, or declare a non-virtual `byte[32]` view)"
+            )));
+        }
+        Ok(())
+    }
+
+    fn reject_all_virtual_in_type(&self, ty: &super::ResolvedType, context: impl std::fmt::Display) -> Result<()> {
+        match ty.base {
+            ResolvedTypeBase::State(state_id) => self.reject_all_virtual_state_use(state_id, context),
+            ResolvedTypeBase::ActorHandle(state_id) => {
+                self.reject_all_virtual_state_use(state_id, format!("as `actor_type<...>` in {context}"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn validate_all_virtual_state_uses(&self) -> Result<()> {
+        for (actor_id, actor_name) in self.app_actors.iter_with_ids() {
+            if let Some(&state_id) = self.types.actor_states.get(&actor_id) {
+                self.reject_all_virtual_state_use(state_id, format!("as the owned state of actor `{actor_name}`"))?;
+            }
+        }
+        for (const_id, ty) in &self.types.constants {
+            let decl = self.resolution.declaration(*const_id);
+            self.reject_all_virtual_in_type(ty, format!("constant `{}`", decl.name()))?;
+        }
+        for ((state_id, field_index), ty) in &self.types.state_fields {
+            let ResolvedDeclaration::State(state) = self.resolution.declaration(*state_id) else {
+                continue;
+            };
+            let field_name = state.fields.get(*field_index).map(|field| field.name.as_str()).unwrap_or("field");
+            self.reject_all_virtual_in_type(ty, format!("state `{}` field `{field_name}`", state.name))?;
+        }
+        for (callable_id, signature) in &self.types.callables {
+            if callable_id.member.is_some() && !self.app_actors.ids.contains(&callable_id.owner) {
+                continue;
+            }
+            let fn_label = match (self.resolution.declaration(callable_id.owner), callable_id.member) {
+                (ResolvedDeclaration::Function(function), None) => format!("function `{}`", function.name),
+                (ResolvedDeclaration::Actor(actor), Some(index)) => {
+                    let name = actor.functions.get(index).map(|function| function.name.as_str()).unwrap_or("function");
+                    format!("actor function `{}::{name}`", actor.name)
+                }
+                _ => "function".to_string(),
+            };
+            for param in &signature.params {
+                self.reject_all_virtual_in_type(param, &fn_label)?;
+            }
+            if let Some(result) = &signature.result {
+                self.reject_all_virtual_in_type(result, &fn_label)?;
+            }
+        }
+        for ((actor_id, entry_index, _), ty) in &self.types.entry_params {
+            if !self.app_actors.ids.contains(actor_id) {
+                continue;
+            }
+            let actor = self.actor_by_decl(*actor_id)?;
+            let entry_name = actor.entries.get(*entry_index).map(|entry| entry.name.as_str()).unwrap_or("entry");
+            self.reject_all_virtual_in_type(ty, format!("entry `{}::{entry_name}`", actor.name))?;
+        }
+        for owner in self.types.display_names.keys().copied() {
+            if !matches!(owner.kind(), SymbolKind::Const | SymbolKind::State | SymbolKind::Function)
+                && !self.app_actors.ids.contains(&owner)
+            {
+                continue;
+            }
+            for (site, binding) in &self.resolution.bindings(owner).sites {
+                let Binding::Source(ResolvedName::Declaration(target)) = binding else {
+                    continue;
+                };
+                if target.kind != SymbolKind::State {
+                    continue;
+                }
+                let node = self.resolution.nodes().node(*site);
+                if matches!(node.address.root, RootSlot::StateBase) {
+                    continue;
+                }
+                self.reject_all_virtual_state_use(*target, format!("inside `{}`", self.resolution.declaration(owner).name()))?;
             }
         }
         Ok(())

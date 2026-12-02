@@ -778,8 +778,12 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
         }
         app PureVirtualOwner { actor Dummy; }
     "#;
-    crate::compile_inline("pure-virtual-owner.ag", own_pure_virtual)
-        .expect("a concrete actor owning an all-virtual state must zero-fill at become without emitting an empty struct");
+    let err =
+        crate::compile_inline("pure-virtual-owner.ag", own_pure_virtual).expect_err("directly owning an all-virtual state must fail");
+    assert!(
+        err.to_string().contains("state `PureVirtual` has only `virtual` fields and can only be used as an `expands` base"),
+        "unexpected error: {err}"
+    );
 
     let bare_virtual_read = r#"
         state Capsule { int amount; virtual policy; }
@@ -949,14 +953,67 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
         }
         app PureVirtualObs { actor Observer; }
     "#;
-    crate::compile_inline("pure-virtual-obs.ag", pure_virtual_obs)
-        .expect("all-virtual abstract state should materialize directly at become without emitting an empty struct");
+    let err = crate::compile_inline("pure-virtual-obs.ag", pure_virtual_obs)
+        .expect_err("using an all-virtual state in actor_type<...> must fail");
+    assert!(
+        err.to_string().contains("state `PureVirtual` has only `virtual` fields and can only be used as an `expands` base"),
+        "unexpected error: {err}"
+    );
 
-    let pure_virtual_range_input = r#"
+    let pure_virtual_entry_param = r#"
         state PureVirtual { virtual policy; }
-        state ObsState { cov_id target_id; actor_type<PureVirtual> target_type; }
+        state HostState { int tag; }
+        actor Host owns HostState {
+            entry bad(PureVirtual snap) emits none {
+                require(self.tag >= 0);
+            }
+        }
+        app PureVirtualParam { actor Host; }
+    "#;
+    let err = crate::compile_inline("pure-virtual-param.ag", pure_virtual_entry_param)
+        .expect_err("using an all-virtual state as an entry parameter must fail");
+    assert!(
+        err.to_string().contains("state `PureVirtual` has only `virtual` fields and can only be used as an `expands` base"),
+        "unexpected error: {err}"
+    );
+
+    let pure_virtual_helper_and_local = r#"
+        state PureVirtual { virtual policy; }
+        state HostState { int tag; }
+        fn make() -> PureVirtual {
+            return PureVirtual {};
+        }
+        actor Host owns HostState {
+            entry bad() emits none {
+                PureVirtual snap = make();
+                require(self.tag >= 0);
+            }
+        }
+        app PureVirtualHelper { actor Host; }
+    "#;
+    let err = crate::compile_inline("pure-virtual-helper.ag", pure_virtual_helper_and_local)
+        .expect_err("using an all-virtual state in a helper or local must fail");
+    assert!(
+        err.to_string().contains("state `PureVirtual` has only `virtual` fields and can only be used as an `expands` base"),
+        "unexpected error: {err}"
+    );
+
+    let pure_virtual_expanded_and_raw_observer = r#"
+        state VaultBase { virtual policy; }
+        state VaultPolicy { int limit; }
+        state VaultState expands VaultBase { policy: VaultPolicy; }
+        actor Vault owns VaultState {
+            entry spend() emits next: Vault {
+                require(policy.limit > 0);
+                require(next.value == self.value);
+                become next <- Vault(VaultState { policy: VaultPolicy { limit: policy.limit - 1 } });
+            }
+        }
+
+        state RawVaultView { byte[32] policy; }
+        state ObsState { cov_id target_id; actor_type<RawVaultView> target_type; }
         actor Observer owns ObsState {
-            entry count_only()
+            entry check()
             observes target by self.target_id {
                 inputs { items: self.target_type[0..=2] }
             }
@@ -969,59 +1026,21 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
                 become next <- self;
             }
         }
-        app PureVirtualRangeInput { actor Observer; }
-    "#;
-    let observer_sil = lower_test_contract(pure_virtual_range_input, "Observer");
-    assert!(
-        observer_sil.contains("readInputStateWithTemplate("),
-        "all-virtual input range must retain per-member template authentication:\n{observer_sil}"
-    );
-    assert!(
-        !observer_sil.contains("PureVirtual[]"),
-        "all-virtual input range must not allocate an omitted authored struct cache:\n{observer_sil}"
-    );
-    crate::compile_inline("pure-virtual-range-input.ag", pure_virtual_range_input)
-        .expect("all-virtual input range observer must compile through Silverscript");
 
-    let pure_virtual_range_state_read = r#"
-        state PureVirtual { virtual policy; }
-        state ObsState { cov_id target_id; actor_type<PureVirtual> target_type; }
-        actor Observer owns ObsState {
-            entry bad_read()
-            observes target by self.target_id {
-                inputs { items: self.target_type[1..=2] }
-                outputs { dst: self.target_type }
-            }
-            emits next: Observer {
-                require target.outputs become { dst <- self.target_type(state(target.inputs.items[0])) };
+        state EmptyState {}
+        actor EmptyActor owns EmptyState {
+            entry hold() emits next: EmptyActor {
                 require(next.value == self.value);
                 become next <- self;
             }
         }
-        app PureVirtualRangeRead { actor Observer; }
-    "#;
-    let err = crate::compile_inline("pure-virtual-range-read.ag", pure_virtual_range_state_read)
-        .expect_err("materializing an all-virtual ranged input item via state(...) must fail cleanly");
-    assert!(
-        err.to_string().contains("every field of `PureVirtual` is `virtual`, so there are no readable fields"),
-        "unexpected error: {err}"
-    );
 
-    let pure_virtual_local = r#"
-        state PureVirtual { virtual policy; }
-        actor PureOwner owns PureVirtual {
-            entry bad_local() emits next: PureOwner {
-                PureVirtual snap = state(self);
-                require(next.value == self.value);
-                become next <- PureOwner(snap);
-            }
+        app PureVirtualValidUses {
+            actor Vault;
+            actor Observer;
+            actor EmptyActor;
         }
-        app PureVirtualLocal { actor PureOwner; }
     "#;
-    let err = crate::compile_inline("pure-virtual-local.ag", pure_virtual_local)
-        .expect_err("assigning singleton state(self) on an all-virtual state must fail with the Argent diagnostic");
-    assert!(
-        err.to_string().contains("every field of `PureVirtual` is `virtual`, so there are no readable fields"),
-        "unexpected error: {err}"
-    );
+    crate::compile_inline("pure-virtual-valid-uses.ag", pure_virtual_expanded_and_raw_observer)
+        .expect("expanding an all-virtual base, observing via a raw byte[32] view, and owning an ordinary empty state must compile");
 }

@@ -180,10 +180,6 @@ impl OutputStateTarget {
         &self.authored_sil_type
     }
 
-    pub(in crate::compiler::codegen) fn has_no_authored_fields(&self) -> bool {
-        self.physical.source_to_storage().fields().iter().all(|field| field.source().is_none())
-    }
-
     pub(in crate::compiler::codegen) fn is_unwrapped_authored_value(&self) -> bool {
         self.physical.source_to_storage().is_identity()
             && self.physical.storage_to_physical().is_identity()
@@ -796,10 +792,6 @@ impl PlannedEntryInputReference {
         self.access.fields.iter().find(|field| field.name == field_name)?.ast_value.clone()
     }
 
-    fn is_all_virtual(&self) -> bool {
-        self.access.fields.is_empty() && self.access.source_to_storage.has_virtual_fields()
-    }
-
     pub(in crate::compiler::codegen) fn unavailable_authored_state(&self) -> ArgentError {
         if let Some(field) = self.access.fields.iter().find(|field| field.ast_value.is_none()) {
             ArgentError::new(format!(
@@ -807,12 +799,6 @@ impl PlannedEntryInputReference {
                 self.access.source.as_str(),
                 self.access.target,
                 field.name
-            ))
-        } else if self.is_all_virtual() {
-            let state = self.access.source.as_str();
-            ArgentError::new(format!(
-                "cannot read `state(...)` for `{}`: every field of `{state}` is `virtual`, so there are no readable fields (use `{state} {{}}` when constructing an output)",
-                self.reference
             ))
         } else {
             ArgentError::new(format!("cannot lower authored state for `{}`", self.reference))
@@ -880,9 +866,6 @@ impl PlannedEntryInputReference {
     }
 
     pub(in crate::compiler::codegen) fn complete_authored_ast(&self) -> Option<SilExpr<'static>> {
-        if self.is_all_virtual() {
-            return None;
-        }
         if let Some(complete) = &self.access.complete {
             return crate::compiler::naming::is_identifier(complete).then(|| SilExpr::identifier(complete.clone()));
         }
@@ -940,7 +923,7 @@ impl PlannedEntryInputReference {
     }
 
     fn has_complete_range_cache(&self) -> bool {
-        !self.is_all_virtual() && self.access.fields.iter().all(|field| field.ast_value.is_some())
+        self.access.fields.iter().all(|field| field.ast_value.is_some())
     }
 
     pub(in crate::compiler::codegen) fn range_cache_declarations(&self, handle: &str) -> Vec<SilStatement<'static>> {
