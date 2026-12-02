@@ -1331,6 +1331,10 @@ impl AppCompilationContext<'_> {
                 .open_state_targets
                 .get(&input_site)
                 .ok_or_else(|| ArgentError::new("open observed actor has no bound state"))?;
+            self.reject_all_virtual_state_use(
+                *bound_state,
+                format!("as `actor_type<...>` in entry `{}::{}` observe `{}`", actor.name, entry.name, observe.name),
+            )?;
             let state_id = self.source_state_id_by_decl(*bound_state)?;
             self.state_by_source(&state_id)?;
             if let Some(previous_state) = bindings.insert(input.actor.as_str(), state_id) {

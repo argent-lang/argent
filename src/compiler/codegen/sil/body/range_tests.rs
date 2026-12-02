@@ -960,6 +960,30 @@ fn abstract_virtual_state_rejects_direct_field_access_construction_ownership_and
         "unexpected error: {err}"
     );
 
+    let pure_virtual_inline_open_obs = r#"
+        state VaultBase { virtual policy; }
+        state ObsState { cov_id target_id; }
+        actor Observer owns ObsState {
+            entry count_only()
+            observes target by self.target_id {
+                inputs { item: actor_type<VaultBase> as vault }
+                outputs { dst: vault }
+            }
+            emits next: Observer {
+                require(target.inputs.item.value > 0);
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app PureVirtualInlineOpenObs { actor Observer; }
+    "#;
+    let err = crate::compile_inline("pure-virtual-inline-open-obs.ag", pure_virtual_inline_open_obs)
+        .expect_err("inline open observation over an all-virtual state must fail");
+    assert!(
+        err.to_string().contains("state `VaultBase` has only `virtual` fields and can only be used as an `expands` base"),
+        "unexpected error: {err}"
+    );
+
     let pure_virtual_entry_param = r#"
         state PureVirtual { virtual policy; }
         state HostState { int tag; }
