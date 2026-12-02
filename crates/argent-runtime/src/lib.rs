@@ -2032,7 +2032,8 @@ fn state_expansion_memory_for_field<'a>(artifact: &'a Artifact, state: &str, fie
         .map(|digest| digest.state.as_str())
 }
 
-fn artifact_app_alias(app: &str) -> String {
+/// Normalize an app declaration name to its canonical snake_case runtime bundle alias.
+pub fn artifact_app_alias(app: &str) -> String {
     to_snake(app)
 }
 

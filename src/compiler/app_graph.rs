@@ -79,7 +79,7 @@ impl AppGraphPlanner<'_, '_> {
                 app.source.display()
             )));
         }
-        let alias = crate::compiler::naming::to_snake(&app.app);
+        let alias = argent_runtime::artifact_app_alias(&app.app);
         if let Some(previous) = self.app_aliases.insert(alias.clone(), app.app.clone())
             && previous != app.app
         {
