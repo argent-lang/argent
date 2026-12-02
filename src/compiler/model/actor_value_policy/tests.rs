@@ -574,3 +574,62 @@ fn explicit_one_way_nominal_unwrap_casts_compile() {
     "#;
     compile_inline("explicit-nominal-unwrap.ag", source).expect("explicit one-way unwraps compile through Silverscript");
 }
+
+#[test]
+fn handle_byte_literals_accept_decimal_and_hex_elements_and_reject_invalid_values() {
+    let valid = r#"
+        state StateA { int a; }
+        state HolderState { actor_type<StateA> handle_a; }
+        actor Holder owns HolderState {
+            entry inspect() emits none {
+                actor_type<StateA> from_hex_cast = byte[32](0x0101010101010101010101010101010101010101010101010101010101010101);
+                actor_type<StateA> from_decimal = byte[32] {
+                    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                };
+                actor_type<StateA> from_braced_hex = byte[32] {
+                    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+                    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+                    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+                    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01
+                };
+                actor_type<StateA>[1] wrapped = byte[32][1] {
+                    byte[32] {
+                        0, 255, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+                    }
+                };
+                require(from_hex_cast == from_decimal);
+                require(from_decimal == from_braced_hex);
+                require(wrapped[0] != handle_a);
+            }
+        }
+        app Test { actor Holder; }
+    "#;
+    compile_inline("decimal-handle-byte-literal.ag", valid)
+        .expect("decimal and braced hex 32-byte literals compile for actor_type<S>");
+
+    let trailing_zeros = vec!["0"; 31].join(", ");
+    for (label, setup, first_element) in
+        [("out of range byte", "", "256"), ("negative byte", "", "-1"), ("non-literal variable element", "byte b = 0x01; ", "b")]
+    {
+        let source = format!(
+            r#"
+            state StateA {{ int a; }}
+            state HolderState {{ actor_type<StateA> handle_a; }}
+            actor Holder owns HolderState {{
+                entry inspect() emits none {{
+                    {setup}actor_type<StateA> bad = byte[32] {{ {first_element}, {trailing_zeros} }};
+                    require(bad == handle_a);
+                }}
+            }}
+            app Test {{ actor Holder; }}
+            "#
+        );
+        let err = compile_inline("invalid-handle-byte-literal.ag", &source).expect_err(label);
+        assert!(
+            err.to_string().contains("declares actor handle `bad` as actor_type<StateA>, but its initializer has byte[32]"),
+            "{label}: unexpected error: {err}"
+        );
+    }
+}
