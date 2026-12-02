@@ -305,3 +305,63 @@ pub(super) fn entrypoint_fn<'a>(name: impl Into<String>, params: Vec<ParamAst<'a
         body_span: span,
     }
 }
+
+// ---------------------------------------------------------------------------
+// Opcodes
+// ---------------------------------------------------------------------------
+
+pub(super) mod op {
+    use super::{Expr, call};
+
+    pub(in crate::compiler::codegen::sil) fn input_covenant_id<'a>(input_idx: Expr<'a>) -> Expr<'a> {
+        call("OpInputCovenantId", [input_idx])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn output_covenant_id<'a>(output_idx: Expr<'a>) -> Expr<'a> {
+        call("OpOutputCovenantId", [output_idx])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn cov_input_count<'a>(cov_id: Expr<'a>) -> Expr<'a> {
+        call("OpCovInputCount", [cov_id])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn cov_input_idx<'a>(cov_id: Expr<'a>, index: Expr<'a>) -> Expr<'a> {
+        call("OpCovInputIdx", [cov_id, index])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn cov_output_count<'a>(cov_id: Expr<'a>) -> Expr<'a> {
+        call("OpCovOutputCount", [cov_id])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn cov_output_idx<'a>(cov_id: Expr<'a>, index: Expr<'a>) -> Expr<'a> {
+        call("OpCovOutputIdx", [cov_id, index])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn auth_output_count<'a>(input_idx: Expr<'a>) -> Expr<'a> {
+        call("OpAuthOutputCount", [input_idx])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn auth_output_idx<'a>(input_idx: Expr<'a>, index: Expr<'a>) -> Expr<'a> {
+        call("OpAuthOutputIdx", [input_idx, index])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn outpoint_tx_id<'a>(input_idx: Expr<'a>) -> Expr<'a> {
+        call("OpOutpointTxId", [input_idx])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn outpoint_index<'a>(input_idx: Expr<'a>) -> Expr<'a> {
+        call("OpOutpointIndex", [input_idx])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn tx_output_spk_substr<'a>(
+        output_idx: Expr<'a>,
+        start: Expr<'a>,
+        end: Expr<'a>,
+    ) -> Expr<'a> {
+        call("OpTxOutputSpkSubstr", [output_idx, start, end])
+    }
+
+    pub(in crate::compiler::codegen::sil) fn bin2num<'a>(bytes: Expr<'a>) -> Expr<'a> {
+        call("OpBin2Num", [bytes])
+    }
+}

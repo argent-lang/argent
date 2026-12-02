@@ -41,8 +41,8 @@ impl ContractLowerer<'_, '_> {
             }
             let slice_expr = format!("{packed}.slice({offset}, {end})");
             match (ty.name.as_str(), ty.array) {
-                ("int", None) => Ok(sil::call("OpBin2Num", [slice])),
-                ("temporal", None) => Ok(sil::call("temporal", [sil::call("OpBin2Num", [slice])])),
+                ("int", None) => Ok(sil::op::bin2num(slice)),
+                ("temporal", None) => Ok(sil::call("temporal", [sil::op::bin2num(slice)])),
                 ("byte", Some(ArrayDim::Fixed(len))) => Ok(sil::call(format!("byte[{len}]"), [slice])),
                 ("pubkey", None) | (word::COVENANT_ID, None) => Ok(sil::call("byte[32]", [slice])),
                 ("sig", None) => Ok(sil::call("byte[65]", [slice])),
@@ -489,7 +489,7 @@ pub(in crate::compiler::codegen) fn plan_output_validation(
                             let position = reference
                                 .ranged_proof_input_position
                                 .ok_or_else(|| ArgentError::new("ranged consumed output proof has no planned input position"))?;
-                            sil::call("OpCovInputIdx", [sil::ident(hidden_cov_id_name()), sil::int(position as i64)])
+                            sil::op::cov_input_idx(sil::ident(hidden_cov_id_name()), sil::int(position as i64))
                         }
                         Some(_) => sil::ident(hidden_input_idx_name(name)),
                         None => return Err(ArgentError::new("consumed output proof has no input location")),
@@ -571,7 +571,7 @@ fn observed_proof_input_index(reference: &InputReferenceRequirement, entry: &Ent
         return Err(ArgentError::new("observed output proof requires a guaranteed input"));
     }
     Ok(if let Some(position) = reference.ranged_proof_input_position {
-        sil::call("OpCovInputIdx", [sil::ident(hidden_observe_cov_id_name(observe)), sil::int(position as i64)])
+        sil::op::cov_input_idx(sil::ident(hidden_observe_cov_id_name(observe)), sil::int(position as i64))
     } else {
         sil::ident(hidden_observed_input_idx_name(observe, handle))
     })
@@ -632,7 +632,7 @@ impl PlannedEntryInputReference {
     }
 
     pub(in crate::compiler::codegen) fn covenant_id_ast(&self) -> sil::Expr<'static> {
-        sil::call("OpInputCovenantId", [self.input_index.ast()])
+        sil::op::input_covenant_id(self.input_index.ast())
     }
 
     pub(in crate::compiler::codegen) fn project_field_ast(&self, field_name: &str) -> Option<sil::Expr<'static>> {

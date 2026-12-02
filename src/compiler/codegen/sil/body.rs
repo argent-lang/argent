@@ -174,14 +174,14 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         let outputs = self.model.entry_output_plan_by_id(entry_id)?;
         let mut statements = Vec::new();
         if let Some(count) = outputs.exact_current_output_count() {
-            statements.push(sil::require(sil::eq(sil::call("OpAuthOutputCount", [sil::active_input()]), sil::int(count as i64))));
+            statements.push(sil::require(sil::eq(sil::op::auth_output_count(sil::active_input()), sil::int(count as i64))));
         }
         for interaction in current.outputs() {
             let handle = interaction.handle();
             if let Some(bounds) = outputs.current_output_range(interaction.id()) {
                 statements.extend(Self::ranged_output_count(
                     hidden_output_count_name(handle),
-                    sil::call("OpAuthOutputCount", [sil::active_input()]),
+                    sil::op::auth_output_count(sil::active_input()),
                     bounds,
                 ));
                 continue;
@@ -189,21 +189,21 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
             let index = match interaction.location() {
                 InteractionLocation::FromStart(index) => sil::int(index as i64),
                 InteractionLocation::FromEnd(distance) => {
-                    sil::sub(sil::call("OpAuthOutputCount", [sil::active_input()]), sil::int(distance as i64))
+                    sil::sub(sil::op::auth_output_count(sil::active_input()), sil::int(distance as i64))
                 }
                 InteractionLocation::Range { .. } => unreachable!("singleton output has no range location"),
             };
             statements.push(sil::let_var(
                 sil::ty_int(),
                 hidden_output_idx_name(handle),
-                sil::call("OpAuthOutputIdx", [sil::active_input(), index]),
+                sil::op::auth_output_idx(sil::active_input(), index),
             ));
         }
         // The coordinated leader authorizes every current-covenant continuation.
         if outputs.coordinates_current_outputs() {
             statements.push(sil::require(sil::eq(
-                sil::call("OpCovOutputCount", [sil::ident(hidden_cov_id_name())]),
-                sil::call("OpAuthOutputCount", [sil::active_input()]),
+                sil::op::cov_output_count(sil::ident(hidden_cov_id_name())),
+                sil::op::auth_output_count(sil::active_input()),
             )));
         }
         Ok(statements)
@@ -254,12 +254,14 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                 }
             };
             statements.push(sil::let_var(sil::ty_bytes32(), &cov_id, source));
-            for (builtin, items) in [("OpCovInputCount", group.inputs()), ("OpCovOutputCount", group.outputs())] {
+            for (count_op, items) in
+                [(sil::op::cov_input_count as fn(_) -> _, group.inputs()), (sil::op::cov_output_count, group.outputs())]
+            {
                 if items.iter().any(|item| item.location().is_range()) {
                     // The range bounds check covers the full side, including its singletons.
                     continue;
                 }
-                statements.push(sil::require(sil::eq(sil::call(builtin, [sil::ident(&cov_id)]), sil::int(items.len() as i64))));
+                statements.push(sil::require(sil::eq(count_op(sil::ident(&cov_id)), sil::int(items.len() as i64))));
             }
             // Check the observed output count before computing any output indices.
             for output in group.outputs() {
@@ -269,7 +271,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                     let stem = range_output_stem(output.id(), output.handle());
                     statements.extend(Self::ranged_output_count(
                         hidden_output_count_name(&stem),
-                        sil::call("OpCovOutputCount", [sil::ident(&cov_id)]),
+                        sil::op::cov_output_count(sil::ident(&cov_id)),
                         (minimum, maximum, singleton_count),
                     ));
                 }
@@ -324,14 +326,14 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                 let index = match interaction.location() {
                     InteractionLocation::FromStart(index) => sil::int(index as i64),
                     InteractionLocation::FromEnd(distance) => {
-                        sil::sub(sil::call("OpCovInputCount", [sil::ident(&cov_id)]), sil::int(distance as i64))
+                        sil::sub(sil::op::cov_input_count(sil::ident(&cov_id)), sil::int(distance as i64))
                     }
                     InteractionLocation::Range { .. } => unreachable!("observed input has no range location"),
                 };
                 statements.push(sil::let_var(
                     sil::ty_int(),
                     hidden_observed_input_idx_name(&observe.name, &input.name),
-                    sil::call("OpCovInputIdx", [sil::ident(&cov_id), index]),
+                    sil::op::cov_input_idx(sil::ident(&cov_id), index),
                 ));
                 statements.push(reference.read_statement());
             }
@@ -342,14 +344,14 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                 let index = match interaction.location() {
                     InteractionLocation::FromStart(index) => sil::int(index as i64),
                     InteractionLocation::FromEnd(distance) => {
-                        sil::sub(sil::call("OpCovOutputCount", [sil::ident(&cov_id)]), sil::int(distance as i64))
+                        sil::sub(sil::op::cov_output_count(sil::ident(&cov_id)), sil::int(distance as i64))
                     }
                     InteractionLocation::Range { .. } => continue,
                 };
                 statements.push(sil::let_var(
                     sil::ty_int(),
                     hidden_observed_output_idx_name(&observe.name, &output.name),
-                    sil::call("OpCovOutputIdx", [sil::ident(&cov_id), index]),
+                    sil::op::cov_output_idx(sil::ident(&cov_id), index),
                 ));
             }
         }
@@ -367,16 +369,15 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         let mut statements = Vec::new();
         if input_plan.current_group_policy() != CurrentInputGroupPolicy::Batchable {
             let cov_id = hidden_cov_id_name();
-            statements.push(sil::let_var(sil::ty_bytes32(), &cov_id, sil::call("OpInputCovenantId", [sil::active_input()])));
+            statements.push(sil::let_var(sil::ty_bytes32(), &cov_id, sil::op::input_covenant_id(sil::active_input())));
             match input_plan.current_group_policy() {
                 CurrentInputGroupPolicy::LeaderRanged => statements
-                    .push(sil::require(sil::eq(sil::call("OpCovInputIdx", [sil::ident(&cov_id), sil::int(0)]), sil::active_input()))),
+                    .push(sil::require(sil::eq(sil::op::cov_input_idx(sil::ident(&cov_id), sil::int(0)), sil::active_input()))),
                 CurrentInputGroupPolicy::LeaderFixed { count } => {
-                    statements
-                        .push(sil::require(sil::eq(sil::call("OpCovInputCount", [sil::ident(&cov_id)]), sil::int(count as i64))));
+                    statements.push(sil::require(sil::eq(sil::op::cov_input_count(sil::ident(&cov_id)), sil::int(count as i64))));
                     if count > 1 {
                         statements.push(sil::require(sil::eq(
-                            sil::call("OpCovInputIdx", [sil::ident(&cov_id), sil::int(0)]),
+                            sil::op::cov_input_idx(sil::ident(&cov_id), sil::int(0)),
                             sil::active_input(),
                         )));
                     }
@@ -391,15 +392,13 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                         )));
                     };
                     // Leader at `cov[0]` plus at least this delegate (`self`) at some slot `>= 1`.
-                    statements.push(sil::require(sil::ge(sil::call("OpCovInputCount", [sil::ident(&cov_id)]), sil::int(2))));
-                    statements.push(sil::require(sil::ne(
-                        sil::call("OpCovInputIdx", [sil::ident(&cov_id), sil::int(0)]),
-                        sil::active_input(),
-                    )));
+                    statements.push(sil::require(sil::ge(sil::op::cov_input_count(sil::ident(&cov_id)), sil::int(2))));
+                    statements
+                        .push(sil::require(sil::ne(sil::op::cov_input_idx(sil::ident(&cov_id), sil::int(0)), sil::active_input())));
                     statements.push(sil::let_var(
                         sil::ty_int(),
                         hidden_input_idx_name(leader.handle()),
-                        sil::call("OpCovInputIdx", [sil::ident(&cov_id), sil::int(0)]),
+                        sil::op::cov_input_idx(sil::ident(&cov_id), sil::int(0)),
                     ));
                     statements.push(input_references.consumed(leader.id())?.read_statement());
                     debug_assert!(
@@ -424,11 +423,11 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                 let index = match interaction.location() {
                     InteractionLocation::FromStart(index) => sil::int((slot_offset + index) as i64),
                     InteractionLocation::FromEnd(distance) => {
-                        sil::sub(sil::call("OpCovInputCount", [sil::ident(&cov_id)]), sil::int(distance as i64))
+                        sil::sub(sil::op::cov_input_count(sil::ident(&cov_id)), sil::int(distance as i64))
                     }
                     InteractionLocation::Range { .. } => unreachable!("singleton input has no range location"),
                 };
-                statements.push(sil::let_var(sil::ty_int(), name, sil::call("OpCovInputIdx", [sil::ident(&cov_id), index])));
+                statements.push(sil::let_var(sil::ty_int(), name, sil::op::cov_input_idx(sil::ident(&cov_id), index)));
                 // A direct read is safe only when the input plan proves the
                 // singleton self-actor covenant domain. The reference owns the
                 // selected authenticated read builtin.
@@ -439,8 +438,8 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         // group position, even when independent inputs may be batched.
         if input_plan.requires_optional_delegate_guard() {
             let cov_id = hidden_cov_id_name();
-            statements.push(sil::let_var(sil::ty_bytes32(), &cov_id, sil::call("OpInputCovenantId", [sil::active_input()])));
-            statements.push(sil::require(sil::eq(sil::call("OpCovInputIdx", [sil::ident(cov_id), sil::int(0)]), sil::active_input())));
+            statements.push(sil::let_var(sil::ty_bytes32(), &cov_id, sil::op::input_covenant_id(sil::active_input())));
+            statements.push(sil::require(sil::eq(sil::op::cov_input_idx(sil::ident(cov_id), sil::int(0)), sil::active_input())));
         }
         Ok(statements)
     }
@@ -460,7 +459,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         let excluded = slot_offset + singleton_count;
         let stem = range_input_stem(interaction.id(), interaction.handle());
         let count = hidden_input_count_name(&stem);
-        let group_count = sil::call("OpCovInputCount", [sil::ident(cov_id)]);
+        let group_count = sil::op::cov_input_count(sil::ident(cov_id));
         let count_value = if excluded == 0 { group_count } else { sil::sub(group_count, sil::int(excluded as i64)) };
         let mut checks = vec![
             sil::let_var(sil::ty_int(), &count, count_value),
@@ -475,11 +474,8 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         } else {
             sil::add(sil::int(first_cov_index as i64), sil::ident(&position))
         };
-        let mut body = vec![sil::let_var(
-            sil::ty_int(),
-            hidden_input_idx_name(&stem),
-            sil::call("OpCovInputIdx", [sil::ident(cov_id), cov_index]),
-        )];
+        let mut body =
+            vec![sil::let_var(sil::ty_int(), hidden_input_idx_name(&stem), sil::op::cov_input_idx(sil::ident(cov_id), cov_index))];
         body.push(input_reference.read_statement());
         body.extend(input_reference.range_cache_append(&stem)?);
         let read = sil::for_stmt(position, sil::int(0), sil::ident(count), sil::int(maximum), body);
@@ -521,8 +517,8 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                 sil::int(outputs.len() as i64)
             };
             let mut parts = vec![
-                sil::call("OpOutpointTxId", [sil::active_input()]),
-                spawn_index_bytes(sil::call("OpOutpointIndex", [sil::active_input()])),
+                sil::op::outpoint_tx_id(sil::active_input()),
+                spawn_index_bytes(sil::op::outpoint_index(sil::active_input())),
                 spawn_int_bytes(count),
             ];
             if ranged.is_none() {
@@ -564,10 +560,8 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
             }
             // Consensus commits to the complete group. Matching its first member proves
             // the witnessed sequence covers the group under hash collision resistance.
-            statements.push(sil::require(sil::eq(
-                sil::call("OpOutputCovenantId", [sil::ident(&first_output_idx)]),
-                sil::ident(&spawn.covenant),
-            )));
+            statements
+                .push(sil::require(sil::eq(sil::op::output_covenant_id(sil::ident(&first_output_idx)), sil::ident(&spawn.covenant))));
             previous_first_output_idx = Some(first_output_idx);
         }
         Ok(statements)
@@ -658,9 +652,10 @@ fn spawn_preimage_output(index: &str) -> [sil::Expr<'static>; 5] {
         spawn_int_bytes(sil::output_value(sil::ident(index))),
         sil::bytes(P2SH_SPK_VERSION),
         spawn_int_bytes(sil::int(P2SH_SCRIPT_LEN as i64)),
-        sil::call(
-            "OpTxOutputSpkSubstr",
-            [sil::ident(index), sil::int(SPK_VERSION_LEN as i64), sil::int((SPK_VERSION_LEN + P2SH_SCRIPT_LEN) as i64)],
+        sil::op::tx_output_spk_substr(
+            sil::ident(index),
+            sil::int(SPK_VERSION_LEN as i64),
+            sil::int((SPK_VERSION_LEN + P2SH_SCRIPT_LEN) as i64),
         ),
     ]
 }
@@ -1212,10 +1207,10 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             let checked = Self::checked_range_index((**index).clone(), range);
             let index_value =
                 if range.first_index == 0 { checked.clone() } else { sil::add(sil::int(range.first_index as i64), checked.clone()) };
-            let input_index = sil::call("OpCovInputIdx", [sil::ident(covenant_id), index_value]);
+            let input_index = sil::op::cov_input_idx(sil::ident(covenant_id), index_value);
             let lowered = match field.as_str() {
                 word::VALUE => sil::input_value(input_index),
-                word::COVENANT_ID => sil::call("OpInputCovenantId", [input_index]),
+                word::COVENANT_ID => sil::op::input_covenant_id(input_index),
                 field => match reference.range_field_ast(stem, checked, field) {
                     Some(value) => value,
                     None => {
@@ -1235,7 +1230,7 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
         {
             let checked = Self::checked_range_index((**index).clone(), range);
             let offset = if range.first_index == 0 { checked } else { sil::add(sil::int(range.first_index as i64), checked) };
-            let output_index = sil::call("OpAuthOutputIdx", [sil::active_input(), offset]);
+            let output_index = sil::op::auth_output_idx(sil::active_input(), offset);
             *expr = sil::output_value(output_index);
             return;
         }
@@ -1256,7 +1251,7 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             let checked = Self::checked_range_index((**index).clone(), &range.location);
             let offset =
                 if range.location.first_index == 0 { checked } else { sil::add(sil::int(range.location.first_index as i64), checked) };
-            let output_index = sil::call("OpCovOutputIdx", [sil::ident(&range.covenant_id), offset]);
+            let output_index = sil::op::cov_output_idx(sil::ident(&range.covenant_id), offset);
             *expr = sil::output_value(output_index);
             return;
         }
@@ -1628,7 +1623,7 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                         )
                         .ok()?;
                         result.extend(self.ranged_output_route_ast(output, route, &target, validation, |index| {
-                            sil::call("OpAuthOutputIdx", [sil::active_input(), index])
+                            sil::op::auth_output_idx(sil::active_input(), index)
                         })?);
                         continue;
                     }
@@ -1931,7 +1926,7 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                 CovenantOutputContext::Existing { observe, .. } => {
                     let cov_id = hidden_observe_cov_id_name(&observe.name);
                     self.ranged_output_route_ast(output, route, &target, validation, |index| {
-                        sil::call("OpCovOutputIdx", [sil::ident(cov_id), index])
+                        sil::op::cov_output_idx(sil::ident(cov_id), index)
                     })
                 }
                 CovenantOutputContext::Genesis { .. } => {
