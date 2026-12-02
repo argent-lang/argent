@@ -74,6 +74,85 @@ fn self_is_reserved_for_constants_and_helper_signatures() {
 }
 
 #[test]
+fn this_and_tx_are_reserved_identifiers() {
+    for reserved in ["this", "tx"] {
+        for (case, source, expected) in [
+            (
+                "constant",
+                format!(
+                    "const int {reserved} = 1; state S {{ int count; }} \
+                     actor A owns S {{ entry check() emits none {{ require(count >= 0); }} }} app Test {{ actor A; }}"
+                ),
+                "constant identifier",
+            ),
+            (
+                "state field",
+                format!(
+                    "state S {{ int {reserved}; }} \
+                     actor A owns S {{ entry check() emits none {{ require(true); }} }} app Test {{ actor A; }}"
+                ),
+                "state `S` field identifier",
+            ),
+            (
+                "entry parameter",
+                format!(
+                    "state S {{ int count; }} \
+                     actor A owns S {{ entry check(int {reserved}) emits none {{ require(count >= 0); }} }} app Test {{ actor A; }}"
+                ),
+                "entry `A::check` parameter identifier",
+            ),
+            (
+                "entry local",
+                format!(
+                    "state S {{ int count; }} \
+                     actor A owns S {{ entry check() emits none {{ int {reserved} = 1; require(count >= 0); }} }} app Test {{ actor A; }}"
+                ),
+                "entry `A::check` binding identifier",
+            ),
+            (
+                "entry loop",
+                format!(
+                    "state S {{ int count; }} \
+                     actor A owns S {{ entry check() emits none {{ for ({reserved}, 0, 1, 1) {{ require(count >= 0); }} }} }} app Test {{ actor A; }}"
+                ),
+                "entry `A::check` binding identifier",
+            ),
+            (
+                "entry destructure",
+                format!(
+                    "state S {{ int count; }} \
+                     actor A owns S {{ entry check() emits none {{ S {{ count: int {reserved} }} = state(self); require(count >= 0); }} }} app Test {{ actor A; }}"
+                ),
+                "entry `A::check` binding identifier",
+            ),
+            (
+                "global helper parameter",
+                format!(
+                    "state S {{ int count; }} fn helper(int {reserved}) {{ require(true); }} \
+                     actor A owns S {{ entry check() emits none {{ helper(1); }} }} app Test {{ actor A; }}"
+                ),
+                "function `helper` parameter identifier",
+            ),
+            (
+                "actor helper local",
+                format!(
+                    "state S {{ int count; }} \
+                     actor A owns S {{ fn helper() {{ int {reserved} = 1; require(true); }} entry check() emits none {{ helper(); }} }} app Test {{ actor A; }}"
+                ),
+                "actor function `A::helper` binding identifier",
+            ),
+        ] {
+            let error =
+                crate::compile_inline("reserved-introspection.ag", &source).expect_err("this and tx must be rejected as identifiers");
+            assert!(
+                error.message.contains(&format!("{expected} `{reserved}` is reserved for transaction introspection")),
+                "{reserved} {case}: {error}"
+            );
+        }
+    }
+}
+
+#[test]
 fn registry_covers_every_entry_namespace_role() {
     let sources = SourceSet::discover_inline(
         PathBuf::from("entry-namespace.ag"),

@@ -5299,13 +5299,13 @@ fn expanded_bool_decoder_does_not_collide_with_sibling_byte_field() {
 }
 
 #[test]
-fn parenthesized_clock_tx_time_compares_field_while_bare_tx_time_enforces_locktime() {
+fn bare_tx_time_enforces_locktime_while_clock_field_compares_field() {
     let field_source = r#"
         state Clock { temporal time; }
         state S { temporal deadline; }
         actor Checker owns S {
-            entry check(Clock tx) emits none {
-                require((tx.time) >= deadline);
+            entry check(Clock clock) emits none {
+                require(clock.time >= deadline);
             }
         }
         app FieldClock { actor Checker; }
@@ -5314,19 +5314,19 @@ fn parenthesized_clock_tx_time_compares_field_while_bare_tx_time_enforces_lockti
         state Clock { temporal time; }
         state S { temporal deadline; }
         actor Checker owns S {
-            entry check(Clock tx) emits none {
+            entry check(Clock clock) emits none {
                 require(tx.time >= deadline);
             }
         }
         app LockClock { actor Checker; }
     "#;
-    let field_artifact = crate::compile_inline("field-clock.ag", field_source).expect("parenthesized field compare compiles");
+    let field_artifact = crate::compile_inline("field-clock.ag", field_source).expect("field compare compiles");
     let lock_artifact = crate::compile_inline("lock-clock.ag", lock_source).expect("bare timelock compiles");
 
     assert_ne!(
         field_artifact.sil_abi.contract("Checker").unwrap().compiled.template_hash,
         lock_artifact.sil_abi.contract("Checker").unwrap().compiled.template_hash,
-        "parenthesized `(tx.time) >= deadline` must compile differently from bare `tx.time >= deadline` timelock"
+        "`clock.time >= deadline` must compile differently from bare `tx.time >= deadline` timelock"
     );
 
     let deadline = 1_700_000_000_000i64;
@@ -5349,7 +5349,7 @@ fn parenthesized_clock_tx_time_compares_field_while_bare_tx_time_enforces_lockti
         builder.build(&ctx)
     };
 
-    // Parenthesized `(tx.time) >= deadline` checks the Clock parameter's field, NOT tx.lock_time.
+    // `clock.time >= deadline` checks the Clock parameter's field, NOT tx.lock_time.
     run(&field_artifact, after, 0).expect("param.time >= deadline succeeds even with lock_time == 0");
     run(&field_artifact, before, after as u64).expect_err("param.time < deadline fails even with lock_time >= deadline");
 

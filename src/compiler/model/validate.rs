@@ -819,6 +819,9 @@ impl AppCompilationContext<'_> {
                     (ResolvedDeclaration::Actor(actor), RootSlot::ActorFunction(index)) => {
                         format!("actor function `{}::{}` binding", actor.name, actor.functions[index].name)
                     }
+                    (ResolvedDeclaration::Actor(actor), RootSlot::Entry(index)) => {
+                        format!("entry `{}::{}` binding", actor.name, actor.entries[index].name)
+                    }
                     _ => continue,
                 };
                 reject_reserved_identifier(&context, name)?;
@@ -1590,6 +1593,9 @@ fn reject_reserved_identifier(context: &str, name: &str) -> Result<()> {
     }
     if name == word::SELF {
         return Err(ArgentError::new(format!("{context} identifier `{}` is reserved for the current actor context", word::SELF)));
+    }
+    if matches!(name, "this" | "tx") {
+        return Err(ArgentError::new(format!("{context} identifier `{name}` is reserved for transaction introspection")));
     }
     if name == "State" {
         return Err(ArgentError::new(format!("{context} identifier `State` is reserved for generated Silverscript state")));
