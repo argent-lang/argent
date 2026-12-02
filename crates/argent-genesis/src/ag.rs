@@ -62,7 +62,7 @@ impl ArgentCovenantBootstrap {
                     reason: "raw-script output has no authored actor state".into(),
                 });
             };
-            if actor.app.as_deref().is_some_and(|alias| alias != bundle.primary_alias()) {
+            if actor.app.as_deref().is_some_and(|qualifier| !bundle.is_primary_app(qualifier)) {
                 return Err(ArgentGenesisProofError::ExportOutput {
                     output_index,
                     reason: format!("actor `{actor}` is not in primary app `{}`", bundle.primary().app),

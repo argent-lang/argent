@@ -164,7 +164,7 @@ fn context_bootstrap_round_trip_matches_launch_and_first_spend_with_routes_and_e
         .actor_genesis_output(1, "launch::asset", "ReserveAsset", expanded_state(7), 2_000)
         .genesis_output(1, "launch::other", funding_script, 500)
         .actor_genesis_output(1, "launch::asset", ActorPath::qualified(bundle.primary_alias(), "WalletAsset"), expanded_state(-5), 3_000)
-        .actor_genesis_output(1, "launch::asset", "ReserveAsset", expanded_state(9), 2_000);
+        .actor_genesis_output(1, "launch::asset", ActorPath::qualified(&artifact.app, "ReserveAsset"), expanded_state(9), 2_000);
     let bootstrap = ArgentCovenantBootstrap::from_context(&bundle, &context, 1, "launch::asset").expect("bootstrap exports");
     assert_eq!(bootstrap.app, artifact.app);
     assert_eq!(bootstrap.authorizing_outpoint, outpoint());
@@ -266,6 +266,21 @@ fn context_bootstrap_export_rejects_missing_groups_and_unrepresentable_outputs()
         ArgentCovenantBootstrap::from_context(&bundle, &foreign, 0, "launch::asset"),
         Err(ArgentGenesisProofError::ExportOutput { output_index: 0, .. })
     ));
+    let non_canonical_alias = format!("_{}", bundle.primary_alias());
+    assert_eq!(argent_runtime::artifact_app_alias(&non_canonical_alias), bundle.primary_alias());
+    assert_ne!(non_canonical_alias, bundle.primary_alias());
+    assert_ne!(non_canonical_alias, artifact.app);
+    let misspelled = context().actor_genesis_output(
+        0,
+        "launch::asset",
+        ActorPath::qualified(non_canonical_alias, "ReserveAsset"),
+        expanded_state(7),
+        1_000,
+    );
+    assert!(matches!(
+        ArgentCovenantBootstrap::from_context(&bundle, &misspelled, 0, "launch::asset"),
+        Err(ArgentGenesisProofError::ExportOutput { output_index: 0, .. })
+    ));
     let calls = Cell::new(0);
     let mut deferred = context();
     deferred.outputs.push(ContextOutput {
@@ -301,6 +316,54 @@ fn context_bootstrap_export_rejects_missing_groups_and_unrepresentable_outputs()
             .authorizing_outpoint,
         outpoint(),
     );
+}
+
+#[test]
+fn context_bootstrap_export_resolves_camel_case_app_qualifier_like_builder() {
+    let source = r#"
+        state CounterState {
+            int count;
+        }
+
+        actor Counter owns CounterState {
+            entry bump() emits next: Counter {
+                require(next.value == self.value);
+                become next <- Counter(CounterState { count: self.count + 1 });
+            }
+        }
+
+        app CamelCase {
+            actor Counter;
+        }
+    "#;
+    let artifact = crate::compile_inline("camel-case-genesis.ag", source).expect("camel-case app compiles");
+    let bundle = ArtifactBundle::new(&artifact).expect("bundle accepts CamelCase");
+    let builder = TxBuilder::from_bundle(&bundle).expect("builder accepts CamelCase");
+    let funding_script = ScriptPublicKey::new(0, vec![OpTrue].into());
+    let base_context =
+        || TxContext::new().input(outpoint(), UtxoEntry::new(10_000, funding_script.clone(), 0, false, None), Vec::new(), 0);
+
+    let camel_context = base_context()
+        .actor_genesis_output(0, "launch::counter", "CamelCase::Counter", state! { count: 1 }, 2_000)
+        .actor_genesis_output(0, "launch::counter", "camel_case::Counter", state! { count: 2 }, 3_000);
+    let exported = ArgentCovenantBootstrap::from_context(&bundle, &camel_context, 0, "launch::counter")
+        .expect("bootstrap export accepts both exact CamelCase and canonical camel_case qualifiers");
+    assert_eq!(exported.outputs.len(), 2);
+    assert_eq!(exported.outputs[0].actor, "Counter");
+    assert_eq!(exported.outputs[1].actor, "Counter");
+
+    let proof = exported.compose(&bundle).expect("exported bootstrap composes");
+    let tx = builder.build(&camel_context).expect("builder accepts the same context");
+    let launched_id = tx.outputs[0].covenant.expect("genesis output has covenant").covenant_id;
+    proof.verify(&bundle, launched_id).expect("composed proof matches launched covenant");
+
+    let mismatched_context =
+        base_context().actor_genesis_output(0, "launch::counter", "Camel__Case::Counter", state! { count: 1 }, 2_000);
+    assert!(matches!(
+        ArgentCovenantBootstrap::from_context(&bundle, &mismatched_context, 0, "launch::counter"),
+        Err(ArgentGenesisProofError::ExportOutput { output_index: 0, .. })
+    ));
+    assert!(matches!(builder.build(&mismatched_context), Err(BuilderError::UnknownAppAlias(name)) if name == "Camel__Case"));
 }
 
 #[test]

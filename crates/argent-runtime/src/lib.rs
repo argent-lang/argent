@@ -743,17 +743,21 @@ impl<'a> ArtifactBundle<'a> {
         self.with_app(alias, artifact)
     }
 
-    fn app(&self, alias: &str) -> BuilderResult<&'a Artifact> {
-        if let Some(artifact) = self.apps.get(alias).copied() {
-            return Ok(artifact);
+    fn app_entry(&self, alias: &str) -> BuilderResult<(&str, &'a Artifact)> {
+        if let Some((key, artifact)) = self.apps.get_key_value(alias) {
+            return Ok((key.as_str(), *artifact));
         }
         let normalized = artifact_app_alias(alias);
-        if let Some(artifact) = self.apps.get(&normalized).copied()
+        if let Some((key, artifact)) = self.apps.get_key_value(&normalized)
             && artifact.app == alias
         {
-            return Ok(artifact);
+            return Ok((key.as_str(), *artifact));
         }
         Err(BuilderError::UnknownAppAlias(alias.to_string()))
+    }
+
+    fn app(&self, alias: &str) -> BuilderResult<&'a Artifact> {
+        self.app_entry(alias).map(|(_, artifact)| artifact)
     }
 
     /// Return the primary app's checked artifact.
@@ -764,6 +768,11 @@ impl<'a> ArtifactBundle<'a> {
     /// Return the canonical app alias used by qualified primary [`ActorPath`] values.
     pub fn primary_alias(&self) -> &str {
         &self.primary_alias
+    }
+
+    /// Return whether an [`ActorPath`] app qualifier resolves to the primary app.
+    pub fn is_primary_app(&self, qualifier: &str) -> bool {
+        self.app_entry(qualifier).is_ok_and(|(alias, _)| alias == self.primary_alias)
     }
 
     /// Return attached non-primary artifacts in canonical app-alias order.
