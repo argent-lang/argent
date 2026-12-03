@@ -1,7 +1,7 @@
 //! Checks source-level actor handle transfers before Sil erases their nominal types.
 
 use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut, walk_statement_mut};
-use silverscript_lang::ast::{Expr, ExprKind, Span, Statement};
+use silverscript_lang::ast::{ArrayDim, BinaryOp, Expr, ExprKind, Span, Statement, TypeBase, UnarySuffixKind};
 
 use crate::compiler::resolve::{Binding, ResolvedDeclaration, ResolvedModules, ResolvedName};
 use crate::compiler::syntax::node::{DeclId, EntryId, ReferenceRole, SymbolKind};
@@ -67,24 +67,127 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
                 (*expected_state != *actual_state && actual.literal_base != Some(*expected_state))
                     || expected.has_proven_shape_mismatch(actual)
             }
-            (ResolvedTypeBase::ActorHandle(_), ResolvedTypeBase::State(_))
-            | (ResolvedTypeBase::State(_) | ResolvedTypeBase::ActorEnum(_), ResolvedTypeBase::ActorHandle(_)) => true,
+            (ResolvedTypeBase::ActorEnum(expected_enum), ResolvedTypeBase::ActorEnum(actual_enum)) => {
+                *expected_enum != *actual_enum || expected.has_proven_shape_mismatch(actual)
+            }
+            (ResolvedTypeBase::ActorHandle(_), _)
+            | (_, ResolvedTypeBase::ActorHandle(_))
+            | (ResolvedTypeBase::ActorEnum(_), _)
+            | (_, ResolvedTypeBase::ActorEnum(_)) => true,
             _ => false,
         };
         if incompatible {
-            let expected = self.values.display(expected);
-            let actual = self.values.display(actual);
+            let expected_display = self.values.display(expected);
+            let actual_display = self.values.display(actual);
             let message = declaration.map_or_else(
-                || format!("cannot use `{actual}` as `{expected}`"),
-                |name| format!("declares actor handle `{name}` as {expected}, but its initializer has {actual}"),
+                || format!("cannot use `{actual_display}` as `{expected_display}`"),
+                |name| match expected.base {
+                    ResolvedTypeBase::ActorHandle(_) => {
+                        format!("declares actor handle `{name}` as {expected_display}, but its initializer has {actual_display}")
+                    }
+                    ResolvedTypeBase::ActorEnum(_) => {
+                        format!("declares actor enum value `{name}` as {expected_display}, but its initializer has {actual_display}")
+                    }
+                    _ => format!("cannot initialize `{name}` of type `{expected_display}` with `{actual_display}`"),
+                },
             );
             self.reject(span, message);
         }
     }
 
+    fn is_handle_byte_literal(expected: &SourceValueType, expression: &Expr<'_>) -> bool {
+        matches!(expected.base, ResolvedTypeBase::ActorHandle(_))
+            && expected.dimensions.is_empty()
+            && matches!(
+                &expression.kind,
+                ExprKind::Array { type_ref, values, .. }
+                    if matches!(type_ref.base, TypeBase::Byte)
+                        && matches!(type_ref.array_dims.as_slice(), [ArrayDim::Fixed(32)])
+                        && values.len() == 32
+                        && values.iter().all(|value| matches!(value.kind, ExprKind::Byte(_)))
+            )
+    }
+
+    fn is_handle_array_literal_carrier(expected: &SourceValueType, actual: &SourceValueType, expression: &Expr<'_>) -> bool {
+        if !matches!(expected.base, ResolvedTypeBase::ActorHandle(_)) || expected.dimensions.is_empty() {
+            return false;
+        }
+        if !matches!(expression.kind, ExprKind::Array { .. }) {
+            return false;
+        }
+        let ResolvedTypeBase::Builtin(name) = &actual.base else { return false };
+        if name != "byte" || actual.dimensions.first() != Some(&ArrayDim::Fixed(32)) {
+            return false;
+        }
+        let carrier = SourceValueType { base: expected.base.clone(), dimensions: actual.dimensions[1..].to_vec(), literal_base: None };
+        !expected.has_proven_shape_mismatch(&carrier)
+    }
+
+    /// Allows explicit one-way erasure of a scalar nominal actor value into its
+    /// underlying SilverScript carrier (`byte[32](h)`, `byte[](h)`, `int(e)`,
+    /// `e as byte`, `e as byte[N]`). Reverse wrapping into a nominal actor type
+    /// remains rejected, so handles and enums cannot be laundered through raw types.
+    fn is_explicit_nominal_unwrap(name: &str, target: &SourceValueType, actual: &SourceValueType) -> bool {
+        if !actual.dimensions.is_empty() {
+            return false;
+        }
+        let is_as_cast = name.starts_with("__as_cast_");
+        match (&actual.base, &target.base) {
+            (ResolvedTypeBase::ActorHandle(_), ResolvedTypeBase::Builtin(base)) if !is_as_cast && base == "byte" => {
+                matches!(target.dimensions.as_slice(), [ArrayDim::Fixed(32) | ArrayDim::Dynamic])
+            }
+            (ResolvedTypeBase::ActorEnum(_), ResolvedTypeBase::Builtin(base)) if !is_as_cast && base == "int" => {
+                target.dimensions.is_empty()
+            }
+            (ResolvedTypeBase::ActorEnum(_), ResolvedTypeBase::Builtin(base)) if is_as_cast && base == "byte" => {
+                target.dimensions.is_empty() || matches!(target.dimensions.as_slice(), [ArrayDim::Fixed(_) | ArrayDim::Constant(_)])
+            }
+            _ => false,
+        }
+    }
+
+    fn reject_scalar_handle_sequence_op(&mut self, source: &Expr<'_>, op: &str, span: Span<'_>) {
+        if let Some(actual) = self.values.expression(source)
+            && matches!(actual.base, ResolvedTypeBase::ActorHandle(_))
+            && actual.dimensions.is_empty()
+        {
+            let display = self.values.display(&actual);
+            self.reject(
+                span,
+                format!("cannot use `{op}` on scalar `{display}`; unwrap to bytes explicitly with `byte[32](...)` first"),
+            );
+        }
+    }
+
+    fn reject_unproven_nominal(&mut self, expected: &SourceValueType, span: Span<'_>, declaration: Option<&str>) {
+        let expected_display = self.values.display(expected);
+        let message = declaration.map_or_else(
+            || format!("cannot prove nominal actor type `{expected_display}` from expression"),
+            |name| format!("declares `{name}` as `{expected_display}`, but its initializer does not prove `{expected_display}`"),
+        );
+        self.reject(span, message);
+    }
+
     fn check_value(&mut self, expected: &SourceValueType, expression: &Expr<'_>, declaration: Option<&str>) {
-        if let Some(actual) = self.values.expression(expression) {
-            self.check_known(expected, &actual, expression.span, declaration);
+        if Self::is_handle_byte_literal(expected, expression) {
+            return;
+        }
+        if let ExprKind::Ternary { then_expr, else_expr, .. } = &expression.kind {
+            self.check_value(expected, then_expr, declaration);
+            self.check_value(expected, else_expr, declaration);
+            return;
+        }
+        match self.values.expression(expression) {
+            Some(actual) => {
+                if !Self::is_handle_array_literal_carrier(expected, &actual, expression) {
+                    self.check_known(expected, &actual, expression.span, declaration);
+                }
+            }
+            None if expected.is_nominal() => {
+                self.reject_unproven_nominal(expected, expression.span, declaration);
+                return;
+            }
+            None => {}
         }
         match &expression.kind {
             ExprKind::Array { values, .. } => {
@@ -115,14 +218,36 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
         }
     }
 
-    fn check_destructure(&mut self, source: Option<SourceValueType>, bindings: &[silverscript_lang::ast::StructBindingAst<'_>]) {
-        let Some(source) = source else { return };
-        for binding in bindings {
-            if let Some(expected) = self.values.type_at(binding.type_span)
-                && let Some(actual) = self.values.field(&source, &binding.field_name)
-            {
-                self.check_known(&expected, &actual, binding.span, Some(&binding.name));
+    fn check_destructure(
+        &mut self,
+        source: Option<SourceValueType>,
+        require_resolved: bool,
+        bindings: &[silverscript_lang::ast::StructBindingAst<'_>],
+    ) {
+        match source {
+            Some(source) => {
+                for binding in bindings {
+                    if let Some(expected) = self.values.type_at(binding.type_span) {
+                        match self.values.field(&source, &binding.field_name) {
+                            Some(actual) => self.check_known(&expected, &actual, binding.span, Some(&binding.name)),
+                            None if require_resolved && expected.is_nominal() => {
+                                self.reject_unproven_nominal(&expected, binding.span, Some(&binding.name));
+                            }
+                            None => {}
+                        }
+                    }
+                }
             }
+            None if require_resolved => {
+                for binding in bindings {
+                    if let Some(expected) = self.values.type_at(binding.type_span)
+                        && expected.is_nominal()
+                    {
+                        self.reject_unproven_nominal(&expected, binding.span, Some(&binding.name));
+                    }
+                }
+            }
+            None => {}
         }
     }
 }
@@ -148,34 +273,46 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                 }
             }
             Statement::FunctionCall { name_span, args, .. } => self.check_arguments(*name_span, args),
-            Statement::FunctionCallAssign { bindings, name_span, args, span, .. } => {
+            Statement::FunctionCallAssign { bindings, name, name_span, args, span, .. } => {
                 self.check_arguments(*name_span, args);
-                if let [binding] = bindings.as_slice()
-                    && let Some(expected) = self.values.type_at(binding.type_span)
-                    && let Some(actual) =
-                        self.values.callable(*name_span).and_then(|signature| signature.result.as_ref()).map(SourceValueType::declared)
-                {
-                    self.check_known(&expected, &actual, *span, Some(&binding.name));
+                let result = (bindings.len() == 1).then(|| self.values.call_result(name, *name_span, args)).flatten();
+                for binding in bindings {
+                    if let Some(expected) = self.values.type_at(binding.type_span) {
+                        match &result {
+                            Some(actual) => self.check_known(&expected, actual, *span, Some(&binding.name)),
+                            None if expected.is_nominal() => self.reject_unproven_nominal(&expected, *span, Some(&binding.name)),
+                            None => {}
+                        }
+                    }
                 }
             }
-            Statement::StructDestructure { bindings, expr, struct_name_span, .. } => {
-                self.check_destructure(self.values.type_at(*struct_name_span), bindings);
-                self.check_destructure(self.values.expression(expr), bindings);
+            Statement::StructDestructure { struct_name, bindings, expr, struct_name_span, .. } => {
+                if !struct_name.is_empty() {
+                    self.check_destructure(self.values.type_at(*struct_name_span), true, bindings);
+                }
+                self.check_destructure(self.values.expression(expr), true, bindings);
             }
-            Statement::StateFunctionCallAssign { bindings, name_span, args, target_struct_span, .. } => {
+            Statement::StateFunctionCallAssign { target_struct, bindings, name, name_span, args, target_struct_span, .. } => {
                 self.check_arguments(*name_span, args);
-                self.check_destructure(self.values.type_at(*target_struct_span), bindings);
-                let source =
-                    self.values.callable(*name_span).and_then(|signature| signature.result.as_ref()).map(SourceValueType::declared);
-                self.check_destructure(source, bindings);
+                if !target_struct.is_empty() {
+                    self.check_destructure(self.values.type_at(*target_struct_span), true, bindings);
+                }
+                let template_annotated = !target_struct.is_empty()
+                    && name == "readInputStateWithTemplate"
+                    && matches!(self.values.binding(*name_span), Some(Binding::Builtin));
+                if !template_annotated {
+                    let source = self.values.call_result(name, *name_span, args);
+                    self.check_destructure(source, true, bindings);
+                }
             }
             Statement::TupleAssignment { left_type_span, left_name, right_type_span, right_name, expr, .. } => {
-                if matches!(expr.kind, ExprKind::Split { .. })
-                    && let Some(part) = self.values.expression(expr)
-                {
-                    for (span, name) in [(*left_type_span, left_name), (*right_type_span, right_name)] {
-                        if let Some(expected) = self.values.type_at(span) {
-                            self.check_known(&expected, &part, expr.span, Some(name));
+                let part = matches!(expr.kind, ExprKind::Split { .. }).then(|| self.values.expression(expr)).flatten();
+                for (span, name) in [(*left_type_span, left_name), (*right_type_span, right_name)] {
+                    if let Some(expected) = self.values.type_at(span) {
+                        match &part {
+                            Some(actual) => self.check_known(&expected, actual, expr.span, Some(name)),
+                            None if expected.is_nominal() => self.reject_unproven_nominal(&expected, expr.span, Some(name)),
+                            None => {}
                         }
                     }
                 }
@@ -187,11 +324,55 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
 
     fn visit_expr(&mut self, expression: &mut Expr<'src>) {
         match &expression.kind {
-            ExprKind::Call { name_span, args, .. } => self.check_arguments(*name_span, args),
+            ExprKind::Call { name, name_span, args, .. } => {
+                self.check_arguments(*name_span, args);
+                if let Some(target) = self.values.cast_target(name, *name_span)
+                    && let [argument] = args.as_slice()
+                    && !self.values.expression(argument).is_some_and(|actual| Self::is_explicit_nominal_unwrap(name, &target, &actual))
+                {
+                    self.check_value(&target, argument, None);
+                }
+            }
+            ExprKind::Binary { op: BinaryOp::Add, left, right } => {
+                let left_ty = self.values.expression(left);
+                let right_ty = self.values.expression(right);
+                if left_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
+                    || right_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
+                {
+                    let valid =
+                        matches!((&left_ty, &right_ty), (Some(l), Some(r)) if SourceValueType::concat_nominal_arrays(l, r).is_some());
+                    if !valid {
+                        let left_display = left_ty.as_ref().map(|ty| self.values.display(ty)).unwrap_or_else(|| "unknown".to_string());
+                        let right_display =
+                            right_ty.as_ref().map(|ty| self.values.display(ty)).unwrap_or_else(|| "unknown".to_string());
+                        self.reject(expression.span, format!("cannot concatenate `{left_display}` and `{right_display}`"));
+                    }
+                }
+            }
             ExprKind::Append { source, args, .. } => {
+                self.reject_scalar_handle_sequence_op(source, "append", expression.span);
                 if let Some(expected) = self.values.expression(source).and_then(|ty| ty.element()) {
                     for argument in args {
                         self.check_value(&expected, argument, None);
+                    }
+                }
+            }
+            ExprKind::Split { source, .. } => self.reject_scalar_handle_sequence_op(source, "split", expression.span),
+            ExprKind::Slice { source, .. } => self.reject_scalar_handle_sequence_op(source, "slice", expression.span),
+            ExprKind::ArrayIndex { source, .. } => self.reject_scalar_handle_sequence_op(source, "index", expression.span),
+            ExprKind::UnarySuffix { source, kind: UnarySuffixKind::Length, .. } => {
+                self.reject_scalar_handle_sequence_op(source, "length", expression.span);
+            }
+            ExprKind::Array { type_span, values, .. } => {
+                if let Some(expected) = self.values.type_at(*type_span)
+                    && matches!(
+                        expected.base,
+                        ResolvedTypeBase::ActorHandle(_) | ResolvedTypeBase::ActorEnum(_) | ResolvedTypeBase::State(_)
+                    )
+                    && let Some(element) = expected.element()
+                {
+                    for value in values {
+                        self.check_value(&element, value, None);
                     }
                 }
             }

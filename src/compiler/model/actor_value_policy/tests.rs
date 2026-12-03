@@ -155,3 +155,422 @@ fn qualified_enum_diagnostics_use_a_source_namespace_path() {
         crate::build_file(temp.path().join("root.ag"), temp.path().join("out")).expect_err("qualified bare actors are not handles");
     assert!(error.to_string().contains("in-app actor `B` can only be referenced as a value through an actor enum group"), "{error}");
 }
+
+#[test]
+fn actor_handles_cannot_be_laundered_through_raw_bytes_or_casts() {
+    let program = |globals: &str, body: &str| {
+        format!(
+            r#"
+            state StateA {{ int a; }}
+            state StateB {{ int b; byte[32] extra; }}
+            state BoxA {{ actor_type<StateA> handle; }}
+            state BoxRaw {{ byte[32] raw; }}
+            state HolderState {{ actor_type<StateA> handle_a; actor_type<StateB> handle_b; byte[32] raw_field; }}
+            fn take_bytes(byte[32] raw) {{ require(raw == raw); }}
+            fn take_handle_b(actor_type<StateB> handle) {{ require(handle == handle); }}
+            fn make_bytes() -> byte[32] {{ return byte[32](0x0000000000000000000000000000000000000000000000000000000000000000); }}
+            {globals}
+            actor Holder owns HolderState {{
+                entry check(bool flag, byte[32] raw_param, BoxA box_a, BoxRaw box_raw) emits none {{ {body} }}
+            }}
+            app Test {{ actor Holder; }}
+            "#
+        )
+    };
+    for (label, globals, body, expected_diag) in [
+        ("handle-to-byte32-local", "", "byte[32] raw = handle_a; require(raw == raw);", "cannot initialize `raw`"),
+        (
+            "byte32-to-handle-local",
+            "",
+            "actor_type<StateB> forged = raw_param; require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "handle-to-byte32-assign",
+            "",
+            "byte[32] raw = raw_param; raw = handle_a; require(raw == raw);",
+            "cannot use `actor_type<StateA>` as `byte[32]`",
+        ),
+        (
+            "byte32-to-handle-assign",
+            "",
+            "actor_type<StateB> forged = handle_b; forged = raw_param; require(forged == handle_b);",
+            "cannot use `byte[32]` as `actor_type<StateB>`",
+        ),
+        ("handle-to-byte32-arg", "", "take_bytes(handle_a);", "cannot use `actor_type<StateA>` as `byte[32]`"),
+        ("byte32-to-handle-arg", "", "take_handle_b(raw_param);", "cannot use `byte[32]` as `actor_type<StateB>`"),
+        (
+            "handle-to-byte32-return",
+            "fn leak(actor_type<StateA> h) -> byte[32] { return h; }",
+            "",
+            "cannot use `actor_type<StateA>` as `byte[32]`",
+        ),
+        (
+            "byte32-to-handle-return",
+            "fn forge(byte[32] r) -> actor_type<StateB> { return r; }",
+            "",
+            "cannot use `byte[32]` as `actor_type<StateB>`",
+        ),
+        (
+            "handle-as-cast-to-byte32",
+            "",
+            "byte[32] raw = handle_a as byte[32]; require(raw == raw);",
+            "cannot use `actor_type<StateA>` as `byte[32]`",
+        ),
+        (
+            "handle-unwrap-cannot-rewrap",
+            "",
+            "byte[32] raw = byte[32](handle_a); actor_type<StateB> forged = raw; require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "handle-ctor-to-wrong-width",
+            "",
+            "byte[16] raw = byte[16](handle_a); require(raw == raw);",
+            "cannot use `actor_type<StateA>` as `byte[16]`",
+        ),
+        ("handle-ctor-to-int", "", "int n = int(handle_a); require(n >= 0);", "cannot use `actor_type<StateA>` as `int`"),
+        (
+            "byte32-ctor-to-handle",
+            "",
+            "actor_type<StateB> forged = byte[32](raw_param); require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "handle-ctor-directly-to-other-handle",
+            "",
+            "actor_type<StateB> forged = byte[32](handle_a); require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "blake2b-to-handle",
+            "",
+            "actor_type<StateB> forged = blake2b(raw_param); require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "unmodeled-sil-builtin-to-handle",
+            "",
+            "actor_type<StateB> forged = OpChainblockSeqCommit(0); require(forged == handle_b);",
+            "does not prove `actor_type<StateB>`",
+        ),
+        (
+            "unmodeled-sil-builtin-call-assign",
+            "",
+            "(actor_type<StateB> forged) = OpChainblockSeqCommit(0); require(forged == handle_b);",
+            "does not prove `actor_type<StateB>`",
+        ),
+        (
+            "cov-id-to-handle",
+            "",
+            "actor_type<StateB> forged = self.cov_id; require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "state-self-raw-field-to-handle",
+            "",
+            "actor_type<StateB> forged = state(self).raw_field; require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        ("state-self-handle-to-raw", "", "byte[32] raw = state(self).handle_a; require(raw == raw);", "cannot initialize `raw`"),
+        (
+            "state-self-wrong-handle",
+            "",
+            "actor_type<StateB> forged = state(self).handle_a; require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "state-self-destructure-raw-to-handle",
+            "",
+            "{ raw_field: actor_type<StateB> forged } = state(self); require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "state-self-destructure-handle-to-raw",
+            "",
+            "{ handle_a: byte[32] raw } = state(self); require(raw == raw);",
+            "cannot initialize `raw`",
+        ),
+        (
+            "unresolved-destructure-no-annot-to-handle",
+            "",
+            "{ raw: actor_type<StateB> forged } = readInputState(0); require(forged == handle_b);",
+            "does not prove `actor_type<StateB>`",
+        ),
+        (
+            "unresolved-destructure-with-annot-to-handle",
+            "",
+            "BoxA { handle: actor_type<StateA> forged } = readInputState(0); require(forged == handle_a);",
+            "does not prove `actor_type<StateA>`",
+        ),
+        (
+            "physical-state-destructure-wrong-handle",
+            "",
+            "State { handle_a: actor_type<StateB> forged } = readInputState(this.activeInputIndex); require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "physical-state-destructure-raw-to-handle",
+            "",
+            "State { raw_field: actor_type<StateB> forged } = readInputState(this.activeInputIndex); require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "byte32-array-literal-of-handle",
+            "",
+            "byte[32][1] arr = byte[32][1] { handle_a }; require(arr[0] == raw_param);",
+            "cannot use `actor_type<StateA>` as `byte[32]`",
+        ),
+        (
+            "handle-array-literal-of-raw",
+            "",
+            "actor_type<StateB>[1] arr = byte[32][1] { raw_param }; require(arr[0] == handle_b);",
+            "cannot use `byte[32]` as `actor_type<StateB>`",
+        ),
+        (
+            "mixed-handle-array-concat-operator",
+            "",
+            "actor_type<StateA>[1] a = byte[32][1] { handle_a }; actor_type<StateB>[1] b = byte[32][1] { handle_b }; require((a + b).length == 2);",
+            "cannot concatenate `actor_type<StateA>[1]` and `actor_type<StateB>[1]`",
+        ),
+        (
+            "handle-and-raw-array-concat-operator",
+            "",
+            "actor_type<StateA>[1] a = byte[32][1] { handle_a }; byte[32][1] r = byte[32][1] { raw_param }; require((a + r).length == 2);",
+            "cannot concatenate `actor_type<StateA>[1]` and `byte[32][1]`",
+        ),
+        (
+            "scalar-handle-byte-concat-operator",
+            "",
+            "byte[] joined = handle_a + raw_param; require(joined.length == 64);",
+            "cannot concatenate `actor_type<StateA>` and `byte[32]`",
+        ),
+        (
+            "struct-literal-handle-in-raw",
+            "",
+            "BoxRaw b = { raw: handle_a }; require(b.raw == raw_param);",
+            "cannot use `actor_type<StateA>` as `byte[32]`",
+        ),
+        (
+            "struct-literal-raw-in-handle",
+            "",
+            "BoxA b = { handle: raw_param }; require(b.handle == handle_a);",
+            "cannot use `byte[32]` as `actor_type<StateA>`",
+        ),
+        (
+            "destructure-handle-into-raw",
+            "",
+            "BoxA { handle: byte[32] raw } = box_a; require(raw == raw_param);",
+            "cannot initialize `raw`",
+        ),
+        (
+            "destructure-raw-into-handle",
+            "",
+            "BoxRaw { raw: actor_type<StateB> forged } = box_raw; require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "call-assign-raw-into-handle",
+            "",
+            "(actor_type<StateB> forged) = make_bytes(); require(forged == handle_b);",
+            "declares actor handle `forged`",
+        ),
+        (
+            "scalar-handle-split-tuple",
+            "",
+            "(byte[] left, byte[] right) = handle_a.split(16); require(left == right);",
+            "cannot use `split` on scalar `actor_type<StateA>`",
+        ),
+        (
+            "scalar-handle-split-proj",
+            "",
+            "byte[] left = handle_a.split(16).0; require(left == left);",
+            "cannot use `split` on scalar `actor_type<StateA>`",
+        ),
+        (
+            "scalar-handle-slice",
+            "",
+            "byte[] sub = handle_a.slice(0, 16); require(sub == sub);",
+            "cannot use `slice` on scalar `actor_type<StateA>`",
+        ),
+        ("scalar-handle-index", "", "byte b = handle_a[0]; require(b == b);", "cannot use `index` on scalar `actor_type<StateA>`"),
+        (
+            "scalar-handle-length",
+            "",
+            "int len = handle_a.length; require(len == 32);",
+            "cannot use `length` on scalar `actor_type<StateA>`",
+        ),
+    ] {
+        let error = compile_inline("handle-launder.ag", program(globals, body))
+            .expect_err(&format!("{label} must be rejected by ActorValuePolicy"));
+        let message = error.to_string();
+        assert!(message.contains(expected_diag), "{label}: expected `{expected_diag}` in `{message}`");
+        assert!(!message.contains("generated Silverscript"), "{label}: {message}");
+    }
+}
+
+#[test]
+fn actor_enums_enforce_nominal_identity_and_reject_raw_integers() {
+    let program = |globals: &str, body: &str| {
+        format!(
+            r#"
+            state S {{ int x; }}
+            actor A1 owns S {{ entry done() emits none {{ require(x >= 1); }} }}
+            actor A2 owns S {{ entry done() emits none {{ require(x >= 2); }} }}
+            actor B1 owns S {{ entry done() emits none {{ require(x >= 3); }} }}
+            actor B2 owns S {{ entry done() emits none {{ require(x >= 4); }} }}
+            actor enum EnumA {{ A1; A2; }}
+            actor enum EnumB {{ B1; B2; }}
+            fn take_a(EnumA a) {{ require(a == a); }}
+            fn take_int(int n) {{ require(n >= 0); }}
+            fn get_b() -> EnumB {{ return EnumB::B2; }}
+            {globals}
+            actor Hub owns S {{
+                entry check(bool flag, int raw, EnumA param_a, EnumB param_b) emits next: EnumA {{
+                    {body}
+                    require(next.value == self.value);
+                    S out = {{ x: x + 1 }};
+                    become next <- param_a(out);
+                }}
+            }}
+            app Test {{ actor Hub; actor A1; actor A2; actor B1; actor B2; }}
+            "#
+        )
+    };
+    for (label, globals, body, expected_diag) in [
+        ("cross-enum-param-reassign", "", "param_a = EnumB::B2;", "cannot use `EnumB` as `EnumA`"),
+        ("cross-enum-local-reassign", "", "EnumA target = EnumA::A1; target = EnumB::B2;", "cannot use `EnumB` as `EnumA`"),
+        ("cross-enum-uninit-reassign", "", "EnumA target; target = EnumB::B2;", "cannot use `EnumB` as `EnumA`"),
+        ("cross-enum-init", "", "EnumA target = EnumB::B2;", "declares actor enum value `target`"),
+        ("cross-enum-indexed-init", "", "EnumA target = EnumB[0];", "declares actor enum value `target`"),
+        ("cross-enum-const", "const EnumA BAD = EnumB::B2;", "", "declares actor enum value `BAD`"),
+        ("cross-enum-arg", "", "take_a(EnumB::B2);", "cannot use `EnumB` as `EnumA`"),
+        ("cross-enum-return", "fn bad() -> EnumA { return EnumB::B2; }", "", "cannot use `EnumB` as `EnumA`"),
+        ("cross-enum-call-assign", "", "(EnumA target) = get_b();", "declares actor enum value `target`"),
+        ("unmodeled-sil-builtin-to-enum", "", "param_a = OpTxInputDaaScore(0);", "cannot prove nominal actor type `EnumA`"),
+        (
+            "unmodeled-sil-builtin-call-assign-enum",
+            "",
+            "(EnumA target) = OpTxInputDaaScore(0); require(target == param_a);",
+            "does not prove `EnumA`",
+        ),
+        (
+            "cross-enum-array-element",
+            "",
+            "EnumA[2] items = EnumA[2] { EnumA::A1, EnumB::B2 }; require(items[0] == param_a);",
+            "cannot use `EnumB` as `EnumA`",
+        ),
+        (
+            "mixed-enum-array-concat",
+            "",
+            "EnumA[1] a = EnumA[1] { EnumA::A1 }; EnumB[1] b = EnumB[1] { EnumB::B1 }; require((a + b).length == 2);",
+            "cannot concatenate `EnumA[1]` and `EnumB[1]`",
+        ),
+        ("int-literal-init", "", "EnumA target = 1;", "declares actor enum value `target`"),
+        ("int-literal-reassign", "", "param_a = 1;", "cannot use `int` as `EnumA`"),
+        ("int-var-reassign", "", "param_a = raw;", "cannot use `int` as `EnumA`"),
+        ("int-arith-reassign", "", "param_a = EnumA::A1 + 1;", "cannot use `int` as `EnumA`"),
+        ("self-value-reassign", "", "param_a = self.value;", "cannot use `int` as `EnumA`"),
+        ("int-arg", "", "take_a(1);", "cannot use `int` as `EnumA`"),
+        ("int-return", "fn bad() -> EnumA { return 1; }", "", "cannot use `int` as `EnumA`"),
+        ("enum-to-int-local", "", "int n = EnumA::A1; require(n >= 0);", "cannot initialize `n`"),
+        ("enum-to-int-arg", "", "take_int(param_a);", "cannot use `EnumA` as `int`"),
+        ("enum-to-int-return", "fn bad(EnumA a) -> int { return a; }", "", "cannot use `EnumA` as `int`"),
+        ("enum-as-int-cast", "", "int n = param_a as int; require(n >= 0);", "cannot use `EnumA` as `int`"),
+        ("enum-unwrap-cannot-rewrap", "", "int n = int(param_b); param_a = n;", "cannot use `int` as `EnumA`"),
+        ("enum-unwrap-directly-to-other-enum", "", "param_a = int(param_b);", "cannot use `int` as `EnumA`"),
+    ] {
+        let error = compile_inline("actor-enum-policy.ag", program(globals, body))
+            .expect_err(&format!("{label} must be rejected by ActorValuePolicy"));
+        let message = error.to_string();
+        assert!(message.contains(expected_diag), "{label}: expected `{expected_diag}` in `{message}`");
+        assert!(!message.contains("generated Silverscript"), "{label}: {message}");
+    }
+}
+
+#[test]
+fn matching_nominal_array_concatenation_and_state_self_reads_compile() {
+    let source = r#"
+        state StateA { int a; }
+        state HolderState { actor_type<StateA> handle_a; }
+        actor A1 owns HolderState { entry done_a() emits none { require(handle_a == handle_a); } }
+        actor A2 owns HolderState { entry done_b(int n) emits none { require(n > 0); } }
+        actor enum Choice { A1; A2; }
+        actor Holder owns HolderState {
+            entry inspect(Choice selected) emits next: Choice {
+                HolderState snap = state(self);
+                actor_type<StateA> from_self = snap.handle_a;
+                HolderState { handle_a: actor_type<StateA> destructured } = snap;
+                actor_type<StateA>[1] left = byte[32][1] { from_self };
+                actor_type<StateA>[1] right = byte[32][1] { destructured };
+                actor_type<StateA>[2] pair = left + right;
+                actor_type<StateA>[] dyn_handles;
+                dyn_handles = dyn_handles.append(from_self);
+                actor_type<StateA>[] extended = dyn_handles + left;
+                Choice[1] c1 = Choice[1] { selected };
+                Choice[1] c2 = Choice[1] { Choice::A1 };
+                Choice[2] choices = c1 + c2;
+                require(pair[0] == pair[1]);
+                require(extended.length == 2);
+                require(choices[0] == selected);
+                unrestricted(next.value);
+                HolderState next_state = state(self);
+                become next <- selected(next_state);
+            }
+        }
+        app Test { actor Holder; actor A1; actor A2; }
+    "#;
+    compile_inline("nominal-concat-and-state-self.ag", source)
+        .expect("same-type nominal array concatenation and state(self) nominal reads compile");
+
+    let physical_state_read = r#"
+        state Item { int a; }
+        state HolderState { actor_type<Item> stored; }
+        actor Holder owns HolderState {
+            entry inspect() emits none {
+                State { stored: actor_type<Item> extracted } = readInputState(this.activeInputIndex);
+                require(extracted == stored);
+            }
+        }
+        app PhysicalStateRead { actor Holder; }
+    "#;
+    compile_inline("physical-state-destructure.ag", physical_state_read)
+        .expect("physical State destructuring preserves nominal actor_type fields");
+}
+
+#[test]
+fn explicit_one_way_nominal_unwrap_casts_compile() {
+    let source = r#"
+        state StateA { int a; }
+        state HolderState { actor_type<StateA> handle_a; }
+        actor A1 owns HolderState { entry done_a() emits none { require(handle_a == handle_a); } }
+        actor A2 owns HolderState { entry done_b(int n) emits none { require(n > 0); } }
+        actor enum Choice { A1; A2; }
+        actor Holder owns HolderState {
+            entry inspect(Choice selected) emits next: Choice {
+                byte[32] raw_fixed = byte[32](handle_a);
+                byte[] raw_dyn = byte[](handle_a);
+                (byte[] left, byte[] right) = byte[32](handle_a).split(16);
+                byte[] prefix = byte[32](handle_a).slice(0, 16);
+                byte first = byte[32](handle_a)[0];
+                byte[32] hashed = blake3(raw_dyn);
+                int ordinal = int(selected);
+                byte single = selected as byte;
+                byte[8] encoded = selected as byte[8];
+                require(raw_fixed == byte[32](handle_a));
+                require(left == prefix);
+                require(right.length == 16);
+                require(first == left[0]);
+                require(hashed == blake3(byte[](handle_a)));
+                require(ordinal >= 0);
+                require(unsigned(single) == ordinal);
+                require(encoded == ordinal as byte[8]);
+                unrestricted(next.value);
+                HolderState next_state = state(self);
+                become next <- selected(next_state);
+            }
+        }
+        app Test { actor Holder; actor A1; actor A2; }
+    "#;
+    compile_inline("explicit-nominal-unwrap.ag", source).expect("explicit one-way unwraps compile through Silverscript");
+}

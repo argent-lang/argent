@@ -895,13 +895,13 @@ fn retained_helper_ast_lowers_bound_actor_enum_variants() {
     let source = r#"
         state SharedState { int counter; }
         actor First owns SharedState {
-            entry check() emits none { require(second_variant() == 1); }
+            entry check() emits none { require(second_variant() == Choice::Second); }
         }
         actor Second owns SharedState {
             entry check() emits none { require(counter >= 0); }
         }
         actor enum Choice { First; Second; }
-        fn second_variant() -> int { return Choice::Second; }
+        fn second_variant() -> Choice { return Choice::Second; }
         app Test { actor First; actor Second; }
     "#;
     compile_inline("enum-helper.ag", source).expect("bound enum variant lowers to its ordinal");
