@@ -40,6 +40,7 @@ fn sweeps_a_typed_unbound_inbox_alongside_a_covenant_continuation() {
         .expect("the deposit creates a typed actor output without a covenant binding");
     let output = &deposit.outputs[0];
     assert_eq!(output.covenant, None);
+    assert_eq!(output.script_public_key, builder.script_public_key_for_actor("Inbox", inbox(7)).unwrap());
     let inbox_outpoint = TransactionOutpoint::new(deposit.id(), 0);
     let inbox_utxo = UtxoEntry::new(output.value, output.script_public_key.clone(), 0, false, None);
     let wallet_utxo = builder.covenant_utxo("Wallet", wallet.clone(), 2_000, 0, false, Some(covenant_id)).unwrap();
