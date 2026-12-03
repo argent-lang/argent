@@ -1,33 +1,35 @@
 {
   "schema_version": 1,
-  "id": "eb361d8593c48f4268e9fb8370bfc2732a7f82181bde386e188339d9af82677e",
+  "id": "effbe32ec4d2763d6a25dd268e7dc0fe6a544c3d6de7edb91e13e2261ff371aa",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "EntryRangeInputsOutputs",
-  "dependencies": [],
+  "dependencies": {},
   "root": "tests/fixtures/emit/entry_range_inputs_outputs/app.ag",
   "modules": [
     "tests/fixtures/emit/entry_range_inputs_outputs/app.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/batch",
-        "actor": "Batch",
-        "symbol": "gen__batch_template"
-      },
-      {
-        "id": "template/account",
-        "actor": "Account",
-        "symbol": "gen__account_template"
-      }
-    ],
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/batch",
+      "templates": {
+        "template/account": {
+          "actor": "Account",
+          "contract": "Account",
+          "symbol": "gen__account_template",
+          "sil_template_hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31],
+          "actor_type_handle": {
+            "state": "AccountState",
+            "context_fields": [],
+            "template": {
+              "prefix": [107],
+              "suffix": [108, 118, 4, 197, 53, 10, 163, 135, 99, 117, 185, 203, 0, 156, 105, 118, 0, 162, 105, 117, 81, 103, 106, 104],
+              "hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31]
+            }
+          }
+        },
+        "template/batch": {
           "actor": "Batch",
           "contract": "Batch",
           "symbol": "gen__batch_template",
@@ -65,27 +67,10 @@
               "hash": [62, 27, 59, 26, 20, 5, 19, 127, 230, 208, 98, 178, 255, 231, 125, 17, 142, 232, 128, 167, 223, 224, 139, 100, 170, 165, 139, 157, 210, 0, 107, 194]
             }
           }
-        },
-        {
-          "id": "template/account",
-          "actor": "Account",
-          "contract": "Account",
-          "symbol": "gen__account_template",
-          "sil_template_hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31],
-          "actor_type_handle": {
-            "state": "AccountState",
-            "context_fields": [],
-            "template": {
-              "prefix": [107],
-              "suffix": [108, 118, 4, 197, 53, 10, 163, 135, 99, 117, 185, 203, 0, 156, 105, 118, 0, 162, 105, 117, 81, 103, 106, 104],
-              "hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31]
-            }
-          }
         }
-      ],
-      "runtime_states": [
-        {
-          "contract": "Batch",
+      },
+      "runtime_states": {
+        "Batch": {
           "source": "BatchState",
           "field_roles": [
             {
@@ -97,13 +82,12 @@
             }
           ]
         }
-      ],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/account/template_prefix_bytes",
+      },
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/account/template_prefix_bytes": {
           "template_id": "template/account",
           "subject": {
             "kind": "actor",
@@ -114,8 +98,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/account/template_suffix_bytes",
+        "witness/account/template_suffix_bytes": {
           "template_id": "template/account",
           "subject": {
             "kind": "actor",
@@ -126,30 +109,25 @@
             "kind": "template_suffix_bytes"
           }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
-          "id": "interface/actor/Batch",
-          "app": "EntryRangeInputsOutputs",
-          "actor": "Batch",
-          "state": "BatchState",
-          "fingerprint_hex": "3bb2983359ada0855df4c9ed9bb7ebef00f4acb3d49660679a7bcd68bc4e9f72"
-        },
-        {
+      "exports": {
+        "Account": {
           "id": "interface/actor/Account",
-          "app": "EntryRangeInputsOutputs",
-          "actor": "Account",
           "state": "AccountState",
-          "fingerprint_hex": "ed191141ee6d64063979c45e344a12c9b3e4b738fd4b87e7461d1dc00cfa3a06"
+          "fingerprint_hex": "2339e2895eb3ad2a5e39cefddce1b4ba2363e39e09a5e49c6296c25edbcf7156"
+        },
+        "Batch": {
+          "id": "interface/actor/Batch",
+          "state": "BatchState",
+          "fingerprint_hex": "6f9dfa07677b2ed864caeff6585e31c7d7d946df04e2f8b8b4e39a3dc3a79b52"
         }
-      ],
-      "imports": []
+      },
+      "imports": {}
     },
-    "states": [
-      {
-        "name": "AccountState",
+    "states": {
+      "AccountState": {
         "fields": [
           {
             "name": "balance",
@@ -159,8 +137,7 @@
           }
         ]
       },
-      {
-        "name": "BatchState",
+      "BatchState": {
         "fields": [
           {
             "name": "marker",
@@ -170,54 +147,41 @@
           }
         ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Batch",
+    },
+    "actors": {
+      "Account": {
+        "state": "AccountState",
+        "abi": {
+          "contract": "Account"
+        },
+        "entries": {
+          "hold": {
+            "kind": "leader",
+            "abi": {
+              "contract": "Account",
+              "entry": "hold"
+            },
+            "hidden_params": [],
+            "template_selectors": [],
+            "consumes": [],
+            "emits": {
+              "kind": "none"
+            },
+            "routes": []
+          }
+        }
+      },
+      "Batch": {
         "state": "BatchState",
         "abi": {
           "contract": "Batch"
         },
-        "entries": [
-          {
-            "name": "rebalance",
+        "entries": {
+          "rebalance": {
             "kind": "leader",
             "abi": {
               "contract": "Batch",
               "entry": "rebalance"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Batch",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Batch",
-                "cov_index": 0
-              },
-              "consumes": [
-                {
-                  "name": "accounts",
-                  "actor": "Account",
-                  "cov_index": null
-                }
-              ],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": null,
-                  "actors": [
-                    "Account"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/account/template_prefix_bytes",
-                "witness/account/template_suffix_bytes"
-              ]
             },
             "hidden_params": [
               {
@@ -250,30 +214,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/account/template_prefix_bytes",
-                "param": "gen__account_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Account"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/account/template_suffix_bytes",
-                "param": "gen__account_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Account"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [
               {
                 "name": "accounts",
@@ -290,7 +230,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": null,
                   "actors": [
                     "Account"
                   ],
@@ -314,49 +253,9 @@
               }
             ]
           }
-        ]
-      },
-      {
-        "name": "Account",
-        "state": "AccountState",
-        "abi": {
-          "contract": "Account"
-        },
-        "entries": [
-          {
-            "name": "hold",
-            "kind": "leader",
-            "abi": {
-              "contract": "Account",
-              "entry": "hold"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Account",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Account",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
-            "hidden_params": [],
-            "template_selectors": [],
-            "witnesses": [],
-            "consumes": [],
-            "emits": {
-              "kind": "none"
-            },
-            "routes": []
-          }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

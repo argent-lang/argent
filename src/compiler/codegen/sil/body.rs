@@ -57,13 +57,8 @@ impl<'src> LoweredEntryBody<'src> {
         params: Vec<sil::ParamAst<'static>>,
         prefix: Vec<sil::Statement<'static>>,
     ) -> sil::FunctionAst<'src> {
-        let body = std::mem::take(&mut self.authored_statements);
         let mut statements: Vec<sil::Statement<'src>> = prefix;
-        if body.is_empty() {
-            statements.push(sil::require(sil::eq(sil::int(1), sil::int(1))));
-        } else {
-            statements.extend(body);
-        }
+        statements.extend(std::mem::take(&mut self.authored_statements));
         sil::entrypoint_fn(name, params, statements)
     }
 }

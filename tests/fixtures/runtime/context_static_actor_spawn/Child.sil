@@ -48,8 +48,6 @@ contract Child(
 
         // :: auth outputs
         require(OpAuthOutputCount(this.activeInputIndex) == 0);
-
-        require(1 == 1);
     }
 
     // :: leader entry (1:N)
@@ -60,8 +58,6 @@ contract Child(
 
         // :: auth outputs
         require(OpAuthOutputCount(this.activeInputIndex) == 0);
-
-        require(1 == 1);
     }
 
     // :: leader entry (1:N)

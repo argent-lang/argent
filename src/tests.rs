@@ -280,7 +280,7 @@ fn unused_import_does_not_change_linked_app_artifacts() {
     std::fs::write(temp.join("asset.ag"), source).unwrap();
     let baseline = build_file_app_bundle(temp.join("consumer.ag"), "ConsumerApp", temp.join("baseline")).expect("baseline links");
     let baseline_asset = baseline.app("AssetApp").unwrap();
-    assert_eq!(baseline_asset.argent.actors.iter().map(|actor| actor.name.as_str()).collect::<Vec<_>>(), ["Asset"]);
+    assert_eq!(baseline_asset.argent.actors.keys().map(String::as_str).collect::<Vec<_>>(), ["Asset"]);
     assert!(baseline_asset.sil_abi.contract("Asset").is_some());
 
     // Adding the unused import in either position must preserve both apps' artifacts.
@@ -352,9 +352,9 @@ fn static_cross_app_actor_values_use_shared_expression_lowering() {
         let artifact = bundle.primary();
         assert_eq!(bundle.apps().map(|(app, _)| app).collect::<Vec<_>>(), ["HostApp", "RemoteApp"]);
         assert_eq!(artifact.argent.interfaces.imports.len(), 1);
-        assert_eq!(artifact.argent.interfaces.imports[0].app, "RemoteApp");
-        assert_eq!(artifact.argent.interfaces.imports[0].actor, "Foreign");
-        let exported = &bundle.app("RemoteApp").unwrap().argent.template_plan.templates[0].actor_type_handle.template.hash;
+        assert!(artifact.argent.interfaces.imports["RemoteApp"].contains_key("Foreign"));
+        let exported =
+            &bundle.app("RemoteApp").unwrap().argent.template_plan.templates.values().next().unwrap().actor_type_handle.template.hash;
         let contract = artifact.sil_abi.contract("Host").unwrap();
         assert!(byte_occurrences(&contract.compiled.bytecode, exported) > 0);
         assert!(contract.entry("check").unwrap().params.is_empty(), "value-only imports add no witness parameters");
@@ -420,8 +420,10 @@ fn static_cross_app_actor_values_distinguish_same_named_exports() {
     let artifact = bundle.primary();
     assert_eq!(artifact.argent.interfaces.imports.len(), 2);
     assert_eq!(artifact.dependencies.len(), 2);
-    let first = &bundle.app("FirstApp").unwrap().argent.template_plan.templates[0].actor_type_handle.template.hash;
-    let second = &bundle.app("SecondApp").unwrap().argent.template_plan.templates[0].actor_type_handle.template.hash;
+    let first =
+        &bundle.app("FirstApp").unwrap().argent.template_plan.templates.values().next().unwrap().actor_type_handle.template.hash;
+    let second =
+        &bundle.app("SecondApp").unwrap().argent.template_plan.templates.values().next().unwrap().actor_type_handle.template.hash;
     assert_ne!(first, second);
     let bytecode = &artifact.sil_abi.contract("Host").unwrap().compiled.bytecode;
     assert!(byte_occurrences(bytecode, first) > 0);
@@ -881,8 +883,13 @@ fn retained_helper_ast_lowers_state_types() {
     assert!(aligned.contains("function global_identity(State gen__glob_value): State"), "{aligned}");
     assert!(aligned.contains("State {left: int gen__glob_copied_left"), "{aligned}");
     assert!(!aligned.contains("SharedState"), "{aligned}");
-    let aligned_template =
-        artifact.argent.template_plan.templates.iter().find(|template| template.actor == "Aligned").expect("Aligned template exists");
+    let aligned_template = artifact
+        .argent
+        .template_plan
+        .templates
+        .values()
+        .find(|template| template.actor == "Aligned")
+        .expect("Aligned template exists");
     assert_eq!(
         crate::codec::encode_hex(&aligned_template.sil_template_hash),
         "93509ef29827d95b79f405cf30f2c651fadbd01c06f0a7c73088678a10dfb4ef",
@@ -1110,7 +1117,7 @@ fn build_file_app_selects_one_root_app() {
     assert!(right.sil_abi.contract("Right").is_some());
     assert!(right.sil_abi.contract("RightAlt").is_some());
     assert!(right.sil_abi.contract("Left").is_none());
-    assert!(right.argent.actor_enums.iter().any(|actor_enum| actor_enum.name == "RightKind"));
+    assert!(right.argent.actor_enums.contains_key("RightKind"));
 
     let _ = std::fs::remove_dir_all(temp);
 }
@@ -1209,7 +1216,7 @@ app CtrlApp {
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "Shared")
         .expect("solo Shared template exists");
     let cohort_actor = compiled
@@ -1218,7 +1225,7 @@ app CtrlApp {
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "Shared")
         .expect("cohort Shared template exists");
     assert_ne!(
@@ -1378,18 +1385,15 @@ app RootApp {
     let leaf = compiled.app("LeafApp").expect("bundle contains LeafApp");
     let middle = compiled.app("MiddleApp").expect("bundle contains MiddleApp");
     assert!(leaf.dependencies.is_empty());
-    assert_eq!(middle.dependencies, [artifact::AppDependencyArtifact { app: "LeafApp".to_string(), artifact_id: leaf.id.clone() }]);
-    assert_eq!(
-        compiled.primary().dependencies,
-        [artifact::AppDependencyArtifact { app: "MiddleApp".to_string(), artifact_id: middle.id.clone() }]
-    );
+    assert_eq!(middle.dependencies, std::collections::BTreeMap::from([("LeafApp".to_string(), leaf.id.clone())]));
+    assert_eq!(compiled.primary().dependencies, std::collections::BTreeMap::from([("MiddleApp".to_string(), middle.id.clone())]));
     let middle_handle = compiled
         .app("MiddleApp")
         .expect("bundle contains MiddleApp")
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "Middle")
         .map(|template| &template.actor_type_handle)
         .expect("Middle exports a source-state handle that contains its Leaf dependency");
@@ -1773,7 +1777,7 @@ app RootApp {
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "Shared")
         .map(|template| template.actor_type_handle.template.hash)
         .expect("shared actor handle exists");
@@ -1866,11 +1870,14 @@ app ControllerApp {
     assert!(out_dir.join("apps/AssetApp/artifact.json").is_file());
     let controller_sil = std::fs::read_to_string(out_dir.join("sil/Controller.sil")).expect("controller Sil exists");
     assert!(controller_sil.contains("byte constant ASSET_TAG = 1;"), "{controller_sil}");
-    let observed =
-        &compiled.primary().argent.actors.iter().find(|actor| actor.name == "Controller").expect("controller artifact exists").entries
-            [0]
+    let observed = &compiled
+        .primary()
+        .actor("Controller")
+        .expect("controller artifact exists")
+        .entry("update")
+        .expect("update entry exists")
         .observes[0]
-            .inputs[0];
+        .inputs[0];
     assert!(matches!(
         &observed.target,
         artifact::ObservedTargetArtifact::StaticActor { app, actor }
@@ -2222,7 +2229,7 @@ fn transitive_linked_enum_variants_keep_their_defining_app() {
     .unwrap();
 
     let artifact = build_file(temp.join("root.ag"), temp.join("out")).unwrap();
-    assert_eq!(artifact.argent.actor_enums[0].variants, ["AssetApp::A", "AssetApp::B"]);
+    assert_eq!(artifact.argent.actor_enums.values().next().unwrap().variants, ["AssetApp::A", "AssetApp::B"]);
     std::fs::remove_dir_all(temp).unwrap();
 }
 

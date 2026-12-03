@@ -316,7 +316,7 @@ fn observed_input_ranges_authenticate_members_and_reuse_the_first_template() {
             "wrong proof source for `{index}`:\n{sil}"
         );
     }
-    let entry = artifact.argent.actors.iter().find(|actor| actor.name == "Reader").unwrap().entries.first().unwrap();
+    let entry = artifact.argent.actors.get("Reader").unwrap().entries.values().next().unwrap();
     assert_eq!(entry.hidden_params.iter().filter(|param| param.name.starts_with("gen__account_")).count(), 2);
 }
 
@@ -372,12 +372,12 @@ fn open_bulk_routes_require_the_handles_authored_state_array() {
 fn observed_output_ranges_pin_both_template_proof_paths() {
     let (sil, artifact) = emit_fixture("observed_input_output_ranges", "Observer");
     assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/observed_input_output_ranges/Observer.sil"));
-    let observer = artifact.argent.actors.iter().find(|actor| actor.name == "Observer").expect("Observer exists");
+    let observer = artifact.argent.actors.get("Observer").expect("Observer exists");
     for (name, slot, minimum, witnesses) in [
         ("inspect", 1, 1, ["gen__asset_prefix_len", "gen__asset_suffix_len"]),
         ("inspect_optional", 0, 0, ["gen__asset_prefix", "gen__asset_suffix"]),
     ] {
-        let entry = observer.entries.iter().find(|entry| entry.name == name).expect("Observer entry exists");
+        let entry = observer.entries.get(name).expect("Observer entry exists");
         assert_eq!(entry.observes[0].inputs[slot].cardinality, CardinalityArtifact::Range { minimum, maximum: 2 });
         assert_eq!(entry.observes[0].outputs[slot].cardinality, CardinalityArtifact::Range { minimum: 0, maximum: 3 });
         assert_eq!(
@@ -412,7 +412,7 @@ fn spawn_ranges_pin_mixed_and_range_only_lowering() {
     let (sil, artifact) = emit_fixture("spawn_ranges", "Launcher");
     assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/spawn_ranges/Launcher.sil"));
 
-    let launch = &artifact.argent.actors.iter().find(|actor| actor.name == "Launcher").unwrap().entries[0];
+    let launch = artifact.argent.actors.get("Launcher").unwrap().entries.values().next().unwrap();
     let index_witnesses = launch
         .hidden_params
         .iter()
@@ -758,9 +758,9 @@ fn leader_actors_close_all_leader_input_groups() {
     let unrelated_sil = &actor_sil["Unrelated"];
     assert!(!unrelated_sil.contains("OpCovInputCount"), "{unrelated_sil}");
 
-    let leader = artifact.argent.actors.iter().find(|actor| actor.name == "Leader").expect("Leader artifact exists");
+    let leader = artifact.argent.actors.get("Leader").expect("Leader artifact exists");
     assert_eq!(leader.leader_for, vec![EntryRefArtifact { actor: "Worker".to_string(), entry: "assist".to_string() }]);
-    let unrelated = artifact.argent.actors.iter().find(|actor| actor.name == "Unrelated").expect("Unrelated artifact exists");
+    let unrelated = artifact.argent.actors.get("Unrelated").expect("Unrelated artifact exists");
     assert!(unrelated.leader_for.is_empty());
 }
 
@@ -1917,11 +1917,9 @@ fn self_transition_uses_same_template_shortcut() {
     assert!(!sil.contains("validateOutputStateWithTemplate"), "{sil}");
     assert!(!sil.contains("byte[] gen__foo_prefix"), "{sil}");
 
-    let foo = artifact.argent.actors.iter().find(|actor| actor.name == "Foo").expect("Foo actor is present");
-    let bump = foo.entries.iter().find(|entry| entry.name == "bump").expect("bump entry is present");
+    let foo = artifact.argent.actors.get("Foo").expect("Foo actor is present");
+    let bump = foo.entries.get("bump").expect("bump entry is present");
     assert!(bump.hidden_params.is_empty());
-    assert!(bump.witnesses.is_empty());
-    assert!(bump.route_plan.witness_recipe_ids.is_empty());
 
     let sil_foo = artifact.sil_abi.contract("Foo").expect("Foo Sil ABI exists");
     let sil_bump = sil_foo.entry("bump").expect("bump Sil ABI exists");
@@ -2083,13 +2081,7 @@ fn named_exact_self_coexists_with_a_constructed_route() {
     assert!(sil.contains("== tx.inputs[this.activeInputIndex].scriptPubKey"), "{sil}");
     assert_eq!(sil.matches("validateOutputStateWithTemplate(").count(), 1, "{sil}");
 
-    let entry = artifact
-        .argent
-        .actors
-        .iter()
-        .find(|actor| actor.name == "Current")
-        .and_then(|actor| actor.entries.iter().find(|entry| entry.name == "step"))
-        .expect("Current::step artifact exists");
+    let entry = artifact.actor("Current").and_then(|actor| actor.entry("step")).expect("Current::step artifact exists");
     assert_eq!(entry.routes[0].output, "current");
     assert!(matches!(entry.routes[0].successor, RouteSuccessorArtifact::ExactSelf));
     assert_eq!(artifact_constructed_actor(&entry.routes[1]), "Peer");
@@ -2314,7 +2306,7 @@ fn state_valued_functions_are_characterized_in_aligned_and_augmented_contexts() 
     assert!(inspect.contains("SharedState indexed = global_fixed(fixed)[0];"), "{inspect}");
     assert!(inspect.contains("SharedState passed = global_identity(global_dynamic(dynamic)[0]);"), "{inspect}");
 
-    let shared = artifact.argent.states.iter().find(|state| state.name == "SharedState").expect("SharedState is recorded");
+    let shared = artifact.argent.states.get("SharedState").expect("SharedState is recorded");
     assert_eq!(shared.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["left", "right"]);
     assert_eq!(
         artifact.sil_abi.structs["SharedState"].fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(),
@@ -2341,8 +2333,8 @@ fn state_valued_functions_are_characterized_in_aligned_and_augmented_contexts() 
     );
 
     let templates = &artifact.argent.template_plan.templates;
-    let aligned_template = templates.iter().find(|template| template.actor == "Aligned").expect("Aligned template exists");
-    let routed_template = templates.iter().find(|template| template.actor == "Routed").expect("Routed template exists");
+    let aligned_template = templates.values().find(|template| template.actor == "Aligned").expect("Aligned template exists");
+    let routed_template = templates.values().find(|template| template.actor == "Routed").expect("Routed template exists");
     assert_eq!(encode_hex(&aligned_template.sil_template_hash), "93509ef29827d95b79f405cf30f2c651fadbd01c06f0a7c73088678a10dfb4ef");
     assert_eq!(encode_hex(&routed_template.sil_template_hash), "51b73db36d9fa9d0cdd8ef0ee1567c8507a5051b8075fd7a596567d875a6e261");
     assert!(aligned_template.actor_type_handle.context_fields.is_empty());
@@ -3880,8 +3872,8 @@ fn entry_state_params_use_selected_types_for_actor_function_calls() {
         note.entry("inspect_many").expect("inspect_many entry exists").params[0].ty,
         TypeArtifact::DynamicArray { item: Box::new(TypeArtifact::Struct { name: "State".to_string() }) }
     );
-    assert_eq!(artifact.argent.actors.iter().find(|actor| actor.name == "Note").expect("Note actor exists").state, "NoteState");
-    assert!(artifact.argent.states.iter().any(|state| state.name == "NoteState"));
+    assert_eq!(artifact.argent.actors.get("Note").expect("Note actor exists").state, "NoteState");
+    assert!(artifact.argent.states.contains_key("NoteState"));
 }
 
 #[test]
@@ -3941,7 +3933,7 @@ fn terminal_state_does_not_carry_its_own_template() {
         vec![("gen__terminal_template", RuntimeFieldRoleArtifact::Template { contract: "Terminal".to_string() })]
     );
     let source_template =
-        artifact.argent.template_plan.templates.iter().find(|template| template.actor == "Source").expect("Source template exists");
+        artifact.argent.template_plan.templates.values().find(|template| template.actor == "Source").expect("Source template exists");
     let source_handle = &source_template.actor_type_handle;
     assert_eq!(source_handle.state, "SourceState");
     assert_eq!(source_handle.context_fields, ["gen__terminal_template"]);
@@ -3979,14 +3971,9 @@ fn emits_portable_artifact_schema() {
     assert_eq!(artifact.generator.name, "argentc");
     assert_eq!(artifact.app, "Test");
     assert_eq!(artifact.root, "test.ag");
-    assert_eq!(artifact.argent.templates[0].symbol, "gen__foo_template");
-    assert_eq!(artifact.argent.templates[0].id, "template/foo");
-    assert_eq!(artifact.argent.template_plan.templates[0].id, "template/foo");
-    assert_eq!(
-        artifact.argent.template_plan.templates[0].sil_template_hash,
-        artifact.sil_abi.contract("Foo").unwrap().compiled.template_hash
-    );
-    let template = &artifact.argent.template_plan.templates[0];
+    let template = artifact.argent.template_plan.templates.get("template/foo").expect("template/foo exists");
+    assert_eq!(template.symbol, "gen__foo_template");
+    assert_eq!(template.sil_template_hash, artifact.sil_abi.contract("Foo").unwrap().compiled.template_hash);
     assert_eq!(template.actor_type_handle.state, "FooState");
     assert!(template.actor_type_handle.context_fields.is_empty());
     assert_eq!(
@@ -3997,7 +3984,7 @@ fn emits_portable_artifact_schema() {
     artifact.check_template_plan_consistency().expect("template plan receipt verifies");
     assert!(artifact.sil_abi.structs.is_empty(), "the equivalent authored struct is absent from the exact Sil ABI");
 
-    let state = artifact.argent.states.iter().find(|state| state.name == "FooState").expect("source state is present");
+    let state = artifact.argent.states.get("FooState").expect("source state is present");
     assert_eq!(
         state.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(),
         ["owner", "count"],
@@ -4006,7 +3993,7 @@ fn emits_portable_artifact_schema() {
     assert_eq!(state.fields[0].ty, TypeArtifact::FixedBytes { len: 32 });
     assert_eq!(state.fields[1].ty, TypeArtifact::Int);
 
-    let actor = artifact.argent.actors.iter().find(|actor| actor.name == "Foo").expect("actor is present");
+    let actor = artifact.argent.actors.get("Foo").expect("actor is present");
     assert_eq!(actor.abi.contract, "Foo");
     let sil_contract = artifact.sil_abi.contract(&actor.abi.contract).expect("outer actor should point at Sil ABI contract");
     assert_eq!(sil_contract.source_path, "sil/Foo.sil");
@@ -4018,36 +4005,20 @@ fn emits_portable_artifact_schema() {
     );
     assert!(runtime_state_plan(&artifact, "Foo").is_none(), "pure source runtime state should not need an Argent field-role overlay");
 
-    let entry = actor.entries.iter().find(|entry| entry.name == "step").expect("entry is present");
+    let entry = actor.entries.get("step").expect("entry is present");
     assert_eq!(entry.kind, EntryKindArtifact::Leader);
     assert_eq!(entry.abi.contract, "Foo");
     assert_eq!(entry.abi.entry, "step");
     assert!(entry.hidden_params.is_empty(), "exact same-state continuation should not expose template witnesses");
-    assert!(entry.witnesses.is_empty(), "exact same-state continuation should not expose route witnesses");
-    assert!(matches!(&entry.emits, EmitArtifact::Outputs { outputs } if outputs.len() == 1 && outputs[0].name == "next"));
+    assert!(matches!(&entry.emits, EmitArtifact::Outputs { outputs }
+        if outputs.len() == 1 && outputs[0].name == "next" && outputs[0].cardinality == CardinalityArtifact::One));
     assert_eq!(entry.routes[0].output, "next");
     assert!(matches!(entry.routes[0].successor, RouteSuccessorArtifact::ExactSelf));
-    assert_eq!(entry.route_plan.active_input.as_ref().map(|input| (input.actor.as_str(), input.cov_index)), Some(("Foo", Some(0))));
-    assert_eq!(entry.route_plan.outputs[0].auth_index, Some(0));
-    assert_eq!(entry.route_plan.outputs[0].name, "next");
 
     let sil_entry = sil_contract.entry(&entry.abi.entry).expect("outer entry should point at Sil ABI entry");
     assert_eq!(sil_entry.params.len(), 1);
     assert_eq!(sil_entry.params[0].name, "amount");
     assert_eq!(sil_entry.params[0].ty, TypeArtifact::Int);
-    assert_eq!(
-        entry
-            .witnesses
-            .iter()
-            .map(|witness| (witness.param.clone(), subject_label(&witness.subject).to_string(), witness.purpose))
-            .collect::<Vec<_>>(),
-        entry
-            .hidden_params
-            .iter()
-            .map(|param| (param.name.clone(), subject_label(&param.subject).to_string(), param.purpose))
-            .collect::<Vec<_>>(),
-        "outer witness recipes must correspond to outer hidden ABI params"
-    );
 }
 
 #[test]
@@ -4078,7 +4049,7 @@ fn argent_states_preserve_lossy_source_types() {
             "#,
     );
 
-    let state = artifact.argent.states.iter().find(|state| state.name == "HolderState").expect("HolderState exists");
+    let state = artifact.argent.states.get("HolderState").expect("HolderState exists");
     assert_eq!(state.fields[0].ty, TypeArtifact::FixedBytes { len: 32 });
     assert_eq!(
         state.fields[0].source_type,
@@ -4105,14 +4076,14 @@ fn state_expansion_uses_base_storage_layout() {
     assert!(sil.contains("validateOutputState(gen__next_output_idx, gen__0_route_physical_next);"), "{sil}");
     assert!(!sil.contains("validateOutputStateWithTemplate"), "{sil}");
 
-    let expansion = artifact.argent.state_expansions.first().expect("state expansion is recorded");
-    assert_eq!(expansion.state, "ForagerState");
+    let (expanded_state, expansion) = artifact.argent.state_expansions.iter().next().expect("state expansion is recorded");
+    assert_eq!(expanded_state, "ForagerState");
     assert_eq!(expansion.base, "AgentCapsule");
     assert_eq!(expansion.digests.len(), 1);
     assert_eq!(expansion.digests[0].field, "strategy");
     assert_eq!(expansion.digests[0].state, "ForagerStrategy");
 
-    let forager_state = artifact.argent.states.iter().find(|state| state.name == "ForagerState").expect("ForagerState exists");
+    let forager_state = artifact.argent.states.get("ForagerState").expect("ForagerState exists");
     assert_eq!(forager_state.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["strategy", "energy"]);
     assert!(forager_state.fields[0].virtual_slot);
     assert!(!forager_state.fields[1].virtual_slot);
@@ -4126,7 +4097,7 @@ fn state_expansion_uses_base_storage_layout() {
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "Forager")
         .expect("Forager template receipt exists");
     assert!(template.actor_type_handle.context_fields.is_empty());
@@ -4135,8 +4106,8 @@ fn state_expansion_uses_base_storage_layout() {
     assert_eq!(hold.params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(), ["gen__strategy_forager_strategy_preimage"]);
     assert_eq!(hold.params[0].ty, TypeArtifact::FixedBytes { len: 8 });
 
-    let actor = artifact.argent.actors.iter().find(|actor| actor.name == "Forager").expect("Forager actor is present");
-    let hold = actor.entries.iter().find(|entry| entry.name == "hold").expect("hold entry is present");
+    let actor = artifact.argent.actors.get("Forager").expect("Forager actor is present");
+    let hold = actor.entries.get("hold").expect("hold entry is present");
     assert_eq!(hold.hidden_params.len(), 1);
     assert_eq!(hold.hidden_params[0].name, "gen__strategy_forager_strategy_preimage");
     assert_eq!(hold.hidden_params[0].ty, TypeArtifact::FixedBytes { len: 8 });
@@ -4710,16 +4681,15 @@ fn expanded_actor_records_sil_and_capsule_template_cuts() {
         "7fcc79baaa34f0dce572b2d915ddd4697b487baab7f53d1e930d6aac0d82fedc"
     );
 
-    let source_state =
-        artifact.argent.states.iter().find(|state| state.name == "ReserveAssetState").expect("ReserveAssetState exists");
+    let source_state = artifact.argent.states.get("ReserveAssetState").expect("ReserveAssetState exists");
     assert_eq!(
         source_state.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(),
         ["owner_kind", "owner_id", "policy", "balance"]
     );
     assert!(source_state.fields[2].virtual_slot);
 
-    let wallet_actor = artifact.argent.actors.iter().find(|actor| actor.name == "WalletAsset").expect("WalletAsset actor exists");
-    let hold = wallet_actor.entries.iter().find(|entry| entry.name == "hold").expect("WalletAsset hold entry exists");
+    let wallet_actor = artifact.argent.actors.get("WalletAsset").expect("WalletAsset actor exists");
+    let hold = wallet_actor.entries.get("hold").expect("WalletAsset hold entry exists");
     assert!(matches!(hold.routes[0].successor, RouteSuccessorArtifact::ExactSelf));
 
     let runtime_plan = runtime_state_plan(&artifact, "ReserveAsset").expect("route context is recorded");
@@ -4746,7 +4716,7 @@ fn expanded_actor_records_sil_and_capsule_template_cuts() {
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "ReserveAsset")
         .expect("ReserveAsset template receipt exists");
     assert_eq!(receipt.sil_template_hash, contract.compiled.template_hash);
@@ -4785,7 +4755,7 @@ fn expanded_actor_records_sil_and_capsule_template_cuts() {
         .argent
         .template_plan
         .templates
-        .iter_mut()
+        .values_mut()
         .find(|template| template.actor == "ReserveAsset")
         .expect("ReserveAsset template receipt exists");
     let handle = &mut receipt.actor_type_handle;
@@ -4802,7 +4772,7 @@ fn expanded_actor_records_sil_and_capsule_template_cuts() {
         .argent
         .template_plan
         .templates
-        .iter_mut()
+        .values_mut()
         .find(|template| template.actor == "ReserveAsset")
         .map(|template| &mut template.actor_type_handle)
         .expect("ReserveAsset capsule handle exists");
@@ -4821,8 +4791,7 @@ fn expanded_actor_records_sil_and_capsule_template_cuts() {
     assert!(matches!(err, TemplatePlanError::ActorTypeHandleMismatch { .. }), "unexpected error: {err}");
 
     let mut corrupted = artifact.clone();
-    let capsule =
-        corrupted.argent.states.iter_mut().find(|state| state.name == "AssetCapsule").expect("AssetCapsule Argent layout exists");
+    let capsule = corrupted.argent.states.get_mut("AssetCapsule").expect("AssetCapsule Argent layout exists");
     capsule.fields.last_mut().expect("AssetCapsule has fields").ty = TypeArtifact::Bool;
     let err = corrupted.check_template_plan_consistency().expect_err("capsule state layout mismatch is rejected");
     assert!(matches!(err, TemplatePlanError::ActorTypeHandleMismatch { .. }), "unexpected error: {err}");
@@ -4832,7 +4801,7 @@ fn expanded_actor_records_sil_and_capsule_template_cuts() {
         .argent
         .template_plan
         .templates
-        .iter_mut()
+        .values_mut()
         .find(|template| template.actor == "ReserveAsset")
         .map(|template| &mut template.actor_type_handle)
         .expect("ReserveAsset capsule handle exists");
@@ -4985,8 +4954,8 @@ fn observes_blocks_are_recorded_in_artifact() {
             "#,
     );
 
-    let minter = artifact.argent.actors.iter().find(|actor| actor.name == "Minter").expect("Minter actor exists");
-    let mint = minter.entries.iter().find(|entry| entry.name == "mint").expect("mint entry exists");
+    let minter = artifact.argent.actors.get("Minter").expect("Minter actor exists");
+    let mint = minter.entries.get("mint").expect("mint entry exists");
 
     assert_eq!(mint.observes.len(), 1);
     let observe = &mint.observes[0];
@@ -5034,7 +5003,7 @@ fn observes_blocks_are_recorded_in_artifact() {
         ]
     );
     assert_eq!(
-        mint.route_plan.witness_recipe_ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        mint.hidden_params.iter().map(|param| param.recipe_id.as_str()).collect::<Vec<_>>(),
         vec![
             "witness/token/template_prefix_bytes",
             "witness/token/template_suffix_bytes",
@@ -5093,8 +5062,8 @@ fn observe_entry_argument_source_is_recorded_by_index() {
             "#,
     );
 
-    let local = artifact.argent.actors.iter().find(|actor| actor.name == "Local").expect("Local actor exists");
-    let step = local.entries.iter().find(|entry| entry.name == "step").expect("step entry exists");
+    let local = artifact.argent.actors.get("Local").expect("Local actor exists");
+    let step = local.entries.get("step").expect("step entry exists");
     assert_eq!(step.observes[0].covenant_id_source, CovenantIdSourceArtifact::EntryArgument { index: 1 });
 }
 
@@ -5276,7 +5245,7 @@ fn observed_actor_type_sources_have_distinct_witness_names() {
             "#,
     );
 
-    let inspect = artifact.argent.actors[0].entries.iter().find(|entry| entry.name == "inspect").expect("inspect entry exists");
+    let inspect = artifact.actor("Local").expect("Local actor exists").entry("inspect").expect("inspect entry exists");
     assert_eq!(
         inspect.hidden_params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
         vec![
@@ -5637,9 +5606,9 @@ fn in_app_observed_templates_use_shared_actor_witnesses() {
     assert!(sil.contains("ForeignState gen__asset_src_state = readInputStateWithTemplate("), "{sil}");
     assert!(sil.contains("validateOutputStateWithInputTemplate("), "{sil}");
 
-    let foreign_state = artifact.argent.states.iter().find(|state| state.name == "ForeignState").expect("ForeignState exists");
+    let foreign_state = artifact.argent.states.get("ForeignState").expect("ForeignState exists");
     assert_eq!(foreign_state.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["count"]);
-    let local_state = artifact.argent.states.iter().find(|state| state.name == "LocalState").expect("LocalState exists");
+    let local_state = artifact.argent.states.get("LocalState").expect("LocalState exists");
     assert_eq!(local_state.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["target_id"]);
 
     let foreign_contract = artifact.sil_abi.contract("Foreign").expect("Foreign contract exists");
@@ -5665,15 +5634,15 @@ fn in_app_observed_templates_use_shared_actor_witnesses() {
         vec![("gen__foreign_template", RuntimeFieldRoleArtifact::Template { contract: "Foreign".to_string() },)]
     );
 
-    let local_actor = artifact.argent.actors.iter().find(|actor| actor.name == "Local").expect("Local artifact actor exists");
-    let step = local_actor.entries.iter().find(|entry| entry.name == "step").expect("step entry exists");
+    let local_actor = artifact.argent.actors.get("Local").expect("Local artifact actor exists");
+    let step = local_actor.entries.get("step").expect("step entry exists");
     assert_eq!(step.observes[0].covenant_id_source, CovenantIdSourceArtifact::StateField { field: "target_id".to_string() });
     assert_eq!(
         step.hidden_params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
         vec!["gen__foreign_prefix_len", "gen__foreign_suffix_len"]
     );
     assert_eq!(
-        step.route_plan.witness_recipe_ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        step.hidden_params.iter().map(|param| param.recipe_id.as_str()).collect::<Vec<_>>(),
         vec!["witness/foreign/template_prefix_len", "witness/foreign/template_suffix_len",]
     );
 }
@@ -5714,12 +5683,17 @@ fn in_app_observe_preserves_observed_route_context() {
         ]
     );
 
-    let foreign_template =
-        artifact.argent.template_plan.templates.iter().find(|template| template.actor == "Foreign").expect("Foreign template exists");
+    let foreign_template = artifact
+        .argent
+        .template_plan
+        .templates
+        .values()
+        .find(|template| template.actor == "Foreign")
+        .expect("Foreign template exists");
     assert_eq!(foreign_template.actor_type_handle.context_fields, vec!["gen__target_template"]);
 
-    let local_actor = artifact.argent.actors.iter().find(|actor| actor.name == "Local").expect("Local actor exists");
-    let step = local_actor.entries.iter().find(|entry| entry.name == "step").expect("step entry exists");
+    let local_actor = artifact.argent.actors.get("Local").expect("Local actor exists");
+    let step = local_actor.entries.get("step").expect("step entry exists");
     assert_eq!(
         step.hidden_params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
         vec!["gen__foreign_prefix_len", "gen__foreign_suffix_len"]
@@ -5734,10 +5708,9 @@ fn consumed_route_reuses_input_template() {
     assert!(sil.contains("PeerState gen__peer_state = readInputStateWithTemplate("), "{sil}");
     assert!(sil.contains("validateOutputStateWithInputTemplate("), "{sil}");
 
-    let controller_state =
-        artifact.argent.states.iter().find(|state| state.name == "ControllerState").expect("ControllerState exists");
+    let controller_state = artifact.argent.states.get("ControllerState").expect("ControllerState exists");
     assert_eq!(controller_state.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["tick"]);
-    let peer_state = artifact.argent.states.iter().find(|state| state.name == "PeerState").expect("PeerState exists");
+    let peer_state = artifact.argent.states.get("PeerState").expect("PeerState exists");
     assert_eq!(peer_state.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["count"]);
 
     let controller_contract = artifact.sil_abi.contract("Controller").expect("Controller contract exists");
@@ -5763,8 +5736,8 @@ fn consumed_route_reuses_input_template() {
         [("gen__peer_template", RuntimeFieldRoleArtifact::Template { contract: "Peer".to_string() })]
     );
 
-    let controller = artifact.argent.actors.iter().find(|actor| actor.name == "Controller").expect("Controller actor exists");
-    let step = controller.entries.iter().find(|entry| entry.name == "step").expect("step entry exists");
+    let controller = artifact.argent.actors.get("Controller").expect("Controller actor exists");
+    let step = controller.entries.get("step").expect("step entry exists");
     assert_eq!(
         step.hidden_params.iter().map(|param| (param.name.as_str(), param.purpose)).collect::<Vec<_>>(),
         vec![
@@ -5773,7 +5746,7 @@ fn consumed_route_reuses_input_template() {
         ]
     );
     assert_eq!(
-        step.route_plan.witness_recipe_ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        step.hidden_params.iter().map(|param| param.recipe_id.as_str()).collect::<Vec<_>>(),
         vec!["witness/peer/template_prefix_len", "witness/peer/template_suffix_len"]
     );
 }
@@ -5790,7 +5763,7 @@ fn single_actor_self_consume_uses_direct_state_reads() {
     assert!(sil.contains("copied = global_identity(gen__other_state);"), "{sil}");
     assert!(sil.contains("validateOutputState(gen__next_output_idx, next_state);"), "{sil}");
 
-    let source_state = artifact.argent.states.iter().find(|state| state.name == "CounterState").expect("CounterState exists");
+    let source_state = artifact.argent.states.get("CounterState").expect("CounterState exists");
     assert_eq!(source_state.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["count"]);
     let contract = artifact.sil_abi.contract("Counter").expect("Counter contract exists");
     assert_eq!(contract.runtime_state.fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>(), ["count"]);
@@ -5799,16 +5772,15 @@ fn single_actor_self_consume_uses_direct_state_reads() {
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "Counter")
         .expect("Counter template receipt exists");
     assert!(template.actor_type_handle.context_fields.is_empty());
     assert_eq!(template.sil_template_hash, contract.compiled.template_hash);
 
-    let counter = artifact.argent.actors.iter().find(|actor| actor.name == "Counter").expect("Counter actor exists");
-    let merge = counter.entries.iter().find(|entry| entry.name == "merge").expect("merge entry exists");
+    let counter = artifact.argent.actors.get("Counter").expect("Counter actor exists");
+    let merge = counter.entries.get("merge").expect("merge entry exists");
     assert!(merge.hidden_params.is_empty());
-    assert!(merge.route_plan.witness_recipe_ids.is_empty());
     assert!(runtime_state_plan(&artifact, "Counter").is_none());
 }
 
@@ -5818,9 +5790,16 @@ fn ranged_current_inputs_lower_to_a_pinned_input_reference_cache() {
 
     assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/entry_range_inputs/Batch.sil"));
     assert_fixture_artifact("entry_range_inputs", &artifact);
-    let batch = artifact.argent.actors.iter().find(|actor| actor.name == "Batch").expect("Batch actor exists");
-    assert_eq!(batch.entries[0].consumes[1].cardinality, CardinalityArtifact::Range { minimum: 1, maximum: 3 });
-    assert_eq!(batch.entries[0].route_plan.consumes.iter().map(|input| input.cov_index).collect::<Vec<_>>(), [Some(1), None, None]);
+    let batch = artifact.argent.actors.get("Batch").expect("Batch actor exists");
+    let batch_entry = batch.entries.values().next().expect("Batch entry exists");
+    assert_eq!(
+        batch_entry.consumes.iter().map(|input| (input.name.as_str(), input.cardinality)).collect::<Vec<_>>(),
+        [
+            ("first", CardinalityArtifact::One),
+            ("accounts", CardinalityArtifact::Range { minimum: 1, maximum: 3 }),
+            ("last", CardinalityArtifact::One)
+        ]
+    );
 }
 
 #[test]
@@ -5935,13 +5914,19 @@ fn ranged_current_outputs_lower_to_a_pinned_validation_loop() {
 
     assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/entry_range_outputs/Batch.sil"));
     assert_fixture_artifact("entry_range_outputs", &artifact);
-    let batch = artifact.argent.actors.iter().find(|actor| actor.name == "Batch").expect("Batch actor exists");
-    let EmitArtifact::Outputs { outputs } = &batch.entries[0].emits else {
+    let batch = artifact.argent.actors.get("Batch").expect("Batch actor exists");
+    let batch_entry = batch.entries.values().next().expect("Batch entry exists");
+    let EmitArtifact::Outputs { outputs } = &batch_entry.emits else {
         panic!("Batch::distribute emits outputs");
     };
-    assert_eq!(outputs[1].cardinality, CardinalityArtifact::Range { minimum: 1, maximum: 3 });
-    assert_eq!(outputs.iter().map(|output| output.auth_index).collect::<Vec<_>>(), [Some(0), None, None]);
-    assert_eq!(batch.entries[0].route_plan.outputs.iter().map(|output| output.auth_index).collect::<Vec<_>>(), [Some(0), None, None]);
+    assert_eq!(
+        outputs.iter().map(|output| (output.name.as_str(), output.cardinality)).collect::<Vec<_>>(),
+        [
+            ("first", CardinalityArtifact::One),
+            ("next", CardinalityArtifact::Range { minimum: 1, maximum: 3 }),
+            ("last", CardinalityArtifact::One),
+        ]
+    );
 
     let manifest = emit_fixture_manifest("entry_range_outputs");
     let manifest_batch = manifest["actors"]
@@ -5971,8 +5956,8 @@ fn ranged_inputs_and_outputs_lower_to_pinned_optional_template_paths() {
 
     assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/entry_range_inputs_outputs/Batch.sil"));
     assert_fixture_artifact("entry_range_inputs_outputs", &artifact);
-    let batch = artifact.argent.actors.iter().find(|actor| actor.name == "Batch").expect("Batch actor exists");
-    let entry = &batch.entries[0];
+    let batch = artifact.argent.actors.get("Batch").expect("Batch actor exists");
+    let entry = batch.entries.values().next().expect("Batch entry exists");
     assert_eq!(entry.consumes[0].cardinality, CardinalityArtifact::Range { minimum: 0, maximum: 2 });
     let EmitArtifact::Outputs { outputs } = &entry.emits else {
         panic!("Batch::rebalance emits outputs");
@@ -6140,8 +6125,8 @@ fn static_current_actor_targets_do_not_request_template_witnesses() {
                 assert_eq!(sil.matches(&format!("int({constant})")).count(), usize::from(reads_current), "{case}: {sil}");
             }
             let artifact = emit_artifact(&program, &model).unwrap_or_else(|err| panic!("{case}: {err}"));
-            let counter = artifact.argent.actors.iter().find(|actor| actor.name == "Counter").expect("Counter artifact exists");
-            let entry = &counter.entries[0];
+            let counter = artifact.argent.actors.get("Counter").expect("Counter artifact exists");
+            let entry = counter.entries.values().next().expect("Counter entry exists");
             assert!(
                 entry
                     .hidden_params
@@ -6149,7 +6134,7 @@ fn static_current_actor_targets_do_not_request_template_witnesses() {
                     .all(|param| param.name != "gen__counter_prefix_len" && param.name != "gen__counter_suffix_len"),
                 "{case}"
             );
-            assert!(entry.route_plan.witness_recipe_ids.iter().all(|id| !id.starts_with("witness/counter/template_")), "{case}");
+            assert!(entry.hidden_params.iter().all(|param| !param.recipe_id.starts_with("witness/counter/template_")), "{case}");
             artifact.check_consistency().unwrap_or_else(|err| panic!("{case}: {err}"));
         }
     }
@@ -6200,10 +6185,9 @@ fn selected_app_actor_count_controls_self_consume_template_authentication() {
     let sil = &actor_sil["Counter"];
 
     assert!(sil.contains("State gen__other_state = readInputStateWithTemplate("), "{sil}");
-    let counter = artifact.argent.actors.iter().find(|actor| actor.name == "Counter").expect("Counter actor exists");
-    let merge = counter.entries.iter().find(|entry| entry.name == "merge").expect("merge entry exists");
+    let counter = artifact.argent.actors.get("Counter").expect("Counter actor exists");
+    let merge = counter.entries.get("merge").expect("merge entry exists");
     assert!(merge.hidden_params.is_empty());
-    assert!(merge.route_plan.witness_recipe_ids.is_empty());
     assert!(sil.contains("entry merge()"), "{sil}");
     assert!(sil.contains("int gen__counter_prefix_len = int(gen__const_counter_prefix_len);"), "{sil}");
     assert!(sil.contains("int gen__counter_suffix_len = int(gen__const_counter_suffix_len);"), "{sil}");
@@ -6273,8 +6257,13 @@ fn unselected_actors_do_not_shape_selected_app_state() {
             }
             "#;
     let (_, artifact) = emit_selected_inline("app_state_isolation.ag", source, "CurrentApp");
-    let template =
-        artifact.argent.template_plan.templates.iter().find(|template| template.actor == "Current").expect("Current template exists");
+    let template = artifact
+        .argent
+        .template_plan
+        .templates
+        .values()
+        .find(|template| template.actor == "Current")
+        .expect("Current template exists");
 
     assert!(runtime_state_plan(&artifact, "Current").is_none());
     assert!(template.actor_type_handle.context_fields.is_empty());
@@ -6289,8 +6278,8 @@ fn open_observed_actor_binding_lowers_to_runtime_template_handle() {
 
     assert!(runtime_state_plan(&artifact, "Cell").is_none(), "{:#?}", artifact.argent.template_plan.runtime_states);
 
-    let cell_actor = artifact.argent.actors.iter().find(|actor| actor.name == "Cell").expect("Cell artifact actor exists");
-    let advance = cell_actor.entries.iter().find(|entry| entry.name == "advance").expect("advance entry exists");
+    let cell_actor = artifact.argent.actors.get("Cell").expect("Cell artifact actor exists");
+    let advance = cell_actor.entries.get("advance").expect("advance entry exists");
     let observe = advance.observes.first().expect("advance observes remote");
     assert_eq!(observe.inputs[0].target, ObservedTargetArtifact::DynamicActor { state: "AgentCapsule".to_string() });
     assert_eq!(observe.outputs[0].target, ObservedTargetArtifact::DynamicActor { state: "AgentCapsule".to_string() });
@@ -6312,8 +6301,8 @@ fn open_observed_state_handle_lowers_to_source_actor_type() {
 
     assert!(runtime_state_plan(&artifact, "Cell").is_none(), "{:#?}", artifact.argent.template_plan.runtime_states);
 
-    let cell_actor = artifact.argent.actors.iter().find(|actor| actor.name == "Cell").expect("Cell artifact actor exists");
-    let advance = cell_actor.entries.iter().find(|entry| entry.name == "advance").expect("advance entry exists");
+    let cell_actor = artifact.argent.actors.get("Cell").expect("Cell artifact actor exists");
+    let advance = cell_actor.entries.get("advance").expect("advance entry exists");
     let observe = advance.observes.first().expect("advance observes remote");
     assert_eq!(observe.inputs[0].target, ObservedTargetArtifact::DynamicActor { state: "AgentCapsule".to_string() });
     assert_eq!(observe.outputs[0].target, ObservedTargetArtifact::DynamicActor { state: "AgentCapsule".to_string() });
@@ -6569,12 +6558,11 @@ fn stones_embed_current_lengths_and_keep_foreign_template_witnesses() {
     assert!(league_sil.contains("== tx.inputs[this.activeInputIndex].scriptPubKey"), "{league_sil}");
     assert!(league_sil.contains("validateOutputStateWithTemplate(gen__player_output_idx,"), "{league_sil}");
 
-    let player_actor = artifact.argent.actors.iter().find(|actor| actor.name == "Player").expect("Player actor exists");
-    let accept_start = player_actor.entries.iter().find(|entry| entry.name == "accept_start").expect("accept_start ABI exists");
+    let player_actor = artifact.argent.actors.get("Player").expect("Player actor exists");
+    let accept_start = player_actor.entries.get("accept_start").expect("accept_start ABI exists");
     assert!(accept_start.hidden_params.is_empty());
-    assert!(accept_start.route_plan.witness_recipe_ids.is_empty());
 
-    let start_game = player_actor.entries.iter().find(|entry| entry.name == "start_game").expect("start_game ABI exists");
+    let start_game = player_actor.entries.get("start_game").expect("start_game ABI exists");
     assert_eq!(
         start_game
             .hidden_params
@@ -6604,8 +6592,8 @@ fn stones_embed_current_lengths_and_keep_foreign_template_witnesses() {
         vec![("owner_sig", TypeArtifact::Sig), ("owner_pk", TypeArtifact::Pubkey)]
     );
 
-    let league_actor = artifact.argent.actors.iter().find(|actor| actor.name == "League").expect("League actor exists");
-    let register_player = league_actor.entries.iter().find(|entry| entry.name == "register_player").expect("register_player exists");
+    let league_actor = artifact.argent.actors.get("League").expect("League actor exists");
+    let register_player = league_actor.entries.get("register_player").expect("register_player exists");
     assert_eq!(
         register_player
             .hidden_params
@@ -7190,8 +7178,8 @@ fn in_app_observed_output_opens_the_target_family_cut() {
             "#,
     );
 
-    let observer = artifact.argent.actors.iter().find(|actor| actor.name == "Observer").expect("Observer artifact exists");
-    let advance = observer.entries.iter().find(|entry| entry.name == "advance").expect("advance entry exists");
+    let observer = artifact.argent.actors.get("Observer").expect("Observer artifact exists");
+    let advance = observer.entries.get("advance").expect("advance entry exists");
     assert!(advance.hidden_params.iter().any(|param| param.purpose == HiddenParamPurposeArtifact::RouteFamilyTable));
     assert!(advance.hidden_params.iter().any(|param| {
         param.name == "gen__mux_prefix" && param.subject == HiddenParamSubjectArtifact::Actor { actor: "Mux".to_string() }
@@ -7263,8 +7251,8 @@ fn in_app_observed_input_uses_a_direct_template_dependency() {
             .collect::<Vec<_>>(),
         vec![("gen__foreign_template", RuntimeFieldRoleArtifact::Template { contract: "Foreign".to_string() })]
     );
-    let local = artifact.argent.actors.iter().find(|actor| actor.name == "Local").expect("Local artifact exists");
-    let inspect = local.entries.iter().find(|entry| entry.name == "inspect").expect("inspect entry exists");
+    let local = artifact.argent.actors.get("Local").expect("Local artifact exists");
+    let inspect = local.entries.get("inspect").expect("inspect entry exists");
     assert_eq!(
         inspect.hidden_params.iter().map(|param| (param.name.as_str(), &param.subject, param.purpose)).collect::<Vec<_>>(),
         vec![
@@ -7326,8 +7314,8 @@ fn in_app_observed_output_reuses_a_current_input_template() {
             "#,
     );
 
-    let local = artifact.argent.actors.iter().find(|actor| actor.name == "Local").expect("Local artifact exists");
-    let step = local.entries.iter().find(|entry| entry.name == "step").expect("step entry exists");
+    let local = artifact.argent.actors.get("Local").expect("Local artifact exists");
+    let step = local.entries.get("step").expect("step entry exists");
     assert_eq!(
         step.hidden_params.iter().map(|param| (param.name.as_str(), &param.subject, param.purpose)).collect::<Vec<_>>(),
         vec![
@@ -7385,8 +7373,8 @@ fn in_app_current_output_reuses_an_observed_input_template() {
             "#,
     );
 
-    let local = artifact.argent.actors.iter().find(|actor| actor.name == "Local").expect("Local artifact exists");
-    let step = local.entries.iter().find(|entry| entry.name == "step").expect("step entry exists");
+    let local = artifact.argent.actors.get("Local").expect("Local artifact exists");
+    let step = local.entries.get("step").expect("step entry exists");
     assert_eq!(
         step.hidden_params.iter().map(|param| (param.name.as_str(), &param.subject, param.purpose)).collect::<Vec<_>>(),
         vec![
@@ -7620,9 +7608,9 @@ fn route_neutral_state_locals_convert_at_actor_routes() {
 #[test]
 fn direct_route_families_are_inferred_without_hints() {
     let artifact = inline_artifact("toy-chess-family", &toy_chess_source());
-    let families = artifact.argent.template_plan.route_families.iter().map(|family| {
+    let families = artifact.argent.template_plan.route_families.iter().map(|(id, family)| {
         (
-            family.id.as_str(),
+            id.as_str(),
             family.state.as_str(),
             family.representative_actor.as_str(),
             family.entry_actors.iter().map(String::as_str).collect::<Vec<_>>(),
@@ -7647,8 +7635,7 @@ fn direct_route_families_are_inferred_without_hints() {
         .argent
         .template_plan
         .route_tables
-        .iter()
-        .find(|table| table.id == route_template_table_receipt_id("BoardState", "gen__mux_routes"))
+        .get(&route_template_table_receipt_id("BoardState", "gen__mux_routes"))
         .expect("BoardState route table exists");
     assert_eq!(board_table.byte_len, 64);
     assert_eq!(
@@ -7664,12 +7651,8 @@ fn direct_route_families_are_inferred_without_hints() {
             .argent
             .actor_enums
             .iter()
-            .map(|actor_enum| {
-                (
-                    actor_enum.name.as_str(),
-                    actor_enum.state.as_str(),
-                    actor_enum.variants.iter().map(String::as_str).collect::<Vec<_>>(),
-                )
+            .map(|(name, actor_enum)| {
+                (name.as_str(), actor_enum.state.as_str(), actor_enum.variants.iter().map(String::as_str).collect::<Vec<_>>())
             })
             .collect::<Vec<_>>(),
         vec![("MoveActor", "BoardState", vec!["Pawn", "Knight"])]
@@ -7699,8 +7682,8 @@ fn direct_route_families_are_inferred_without_hints() {
         ]
     );
 
-    let player_actor = artifact.argent.actors.iter().find(|actor| actor.name == "Player").expect("Player actor exists");
-    let enter_mux = player_actor.entries.iter().find(|entry| entry.name == "enter_mux").expect("enter_mux entry exists");
+    let player_actor = artifact.argent.actors.get("Player").expect("Player actor exists");
+    let enter_mux = player_actor.entries.get("enter_mux").expect("enter_mux entry exists");
     assert_eq!(
         enter_mux
             .hidden_params
@@ -7714,8 +7697,8 @@ fn direct_route_families_are_inferred_without_hints() {
         ]
     );
 
-    let mux_actor = artifact.argent.actors.iter().find(|actor| actor.name == "Mux").expect("Mux actor exists");
-    let choose = mux_actor.entries.iter().find(|entry| entry.name == "choose").expect("choose entry exists");
+    let mux_actor = artifact.argent.actors.get("Mux").expect("Mux actor exists");
+    let choose = mux_actor.entries.get("choose").expect("choose entry exists");
     assert_eq!(
         choose
             .template_selectors
@@ -7743,8 +7726,7 @@ fn direct_route_families_are_inferred_without_hints() {
             ("gen__target_suffix", "target", HiddenParamPurposeArtifact::TemplateSuffixBytes),
         ]
     );
-    let choose_knight_const =
-        mux_actor.entries.iter().find(|entry| entry.name == "choose_knight_const").expect("choose_knight_const entry exists");
+    let choose_knight_const = mux_actor.entries.get("choose_knight_const").expect("choose_knight_const entry exists");
     assert_eq!(
         choose_knight_const
             .template_selectors
@@ -7913,8 +7895,7 @@ fn actor_enum_order_drives_route_table_order() {
         .argent
         .template_plan
         .route_tables
-        .iter()
-        .find(|table| table.id == route_template_table_receipt_id("BoardState", "gen__mux_routes"))
+        .get(&route_template_table_receipt_id("BoardState", "gen__mux_routes"))
         .expect("BoardState route table exists");
     assert_eq!(
         board_table.entries.iter().map(|entry| entry.leaf.clone()).collect::<Vec<_>>(),
@@ -7981,7 +7962,7 @@ fn gate_less_family_appends_rep_after_selector_variants() {
             "#,
     );
 
-    let family = artifact.argent.template_plan.route_families.first().expect("route family is inferred");
+    let family = artifact.argent.template_plan.route_families.values().next().expect("route family is inferred");
     assert!(family.entry_actors.is_empty());
     assert_eq!(family.representative_actor, "Mux");
 
@@ -7989,8 +7970,7 @@ fn gate_less_family_appends_rep_after_selector_variants() {
         .argent
         .template_plan
         .route_tables
-        .iter()
-        .find(|table| table.id == route_template_table_receipt_id("BoardState", "gen__mux_routes"))
+        .get(&route_template_table_receipt_id("BoardState", "gen__mux_routes"))
         .expect("BoardState route table exists");
     assert_eq!(
         board_table.entries.iter().map(|entry| entry.leaf.clone()).collect::<Vec<_>>(),
@@ -8001,8 +7981,8 @@ fn gate_less_family_appends_rep_after_selector_variants() {
         ]
     );
 
-    let mux_actor = artifact.argent.actors.iter().find(|actor| actor.name == "Mux").expect("Mux actor exists");
-    let choose_knight_const = mux_actor.entries.iter().find(|entry| entry.name == "choose_knight_const").expect("entry exists");
+    let mux_actor = artifact.argent.actors.get("Mux").expect("Mux actor exists");
+    let choose_knight_const = mux_actor.entries.get("choose_knight_const").expect("entry exists");
     assert_eq!(
         choose_knight_const
             .template_selectors
@@ -8066,8 +8046,8 @@ fn actor_enum_local_drives_selector_domain_and_route_expansion() {
             "#,
     );
 
-    let mux = artifact.argent.actors.iter().find(|actor| actor.name == "Mux").expect("Mux actor exists");
-    let choose = mux.entries.iter().find(|entry| entry.name == "choose").expect("choose entry exists");
+    let mux = artifact.argent.actors.get("Mux").expect("Mux actor exists");
+    let choose = mux.entries.get("choose").expect("choose entry exists");
     assert_eq!(choose.template_selectors.iter().map(|selector| selector.name.as_str()).collect::<Vec<_>>(), vec!["target"]);
     assert_eq!(choose.routes.iter().map(artifact_constructed_actor).collect::<Vec<_>>(), vec!["Pawn", "Knight"]);
 
@@ -8420,9 +8400,9 @@ fn route_family_state_can_have_multiple_disconnected_families() {
         .template_plan
         .route_families
         .iter()
-        .map(|family| {
+        .map(|(id, family)| {
             (
-                family.id.as_str(),
+                id.as_str(),
                 family.representative_actor.as_str(),
                 family.actors.iter().map(String::as_str).collect::<Vec<_>>(),
                 family.table_id.as_str(),
@@ -8443,7 +8423,7 @@ fn route_family_state_can_have_multiple_disconnected_families() {
             .template_plan
             .route_tables
             .iter()
-            .map(|table| { (table.id.as_str(), table.entries.iter().map(|entry| entry.leaf.clone()).collect::<Vec<_>>(),) })
+            .map(|(id, table)| { (id.as_str(), table.entries.iter().map(|entry| entry.leaf.clone()).collect::<Vec<_>>(),) })
             .collect::<Vec<_>>(),
         vec![
             (
@@ -8673,8 +8653,8 @@ fn route_family_with_multiple_external_entries_uses_first_entry_as_representativ
             "#,
     );
 
-    let family = artifact.argent.template_plan.route_families.first().expect("route family is inferred");
-    assert_eq!(family.id, "route_family/BoardState/hub_b");
+    let (family_id, family) = artifact.argent.template_plan.route_families.iter().next().expect("route family is inferred");
+    assert_eq!(family_id, "route_family/BoardState/hub_b");
     assert_eq!(family.representative_actor, "HubB");
     assert_eq!(family.entry_actors, vec!["HubB", "HubA"]);
     assert_eq!(family.actors, vec!["HubB", "HubA", "LeafA", "LeafB"]);
@@ -9030,14 +9010,13 @@ fn genesis_spawn_lowers_to_pinned_sil_and_artifact_metadata() {
         &controller_sil,
         include_str!("../../../../tests/fixtures/runtime/context_genesis_spawn/Controller.sil"),
     );
-    let launch =
-        controller_artifact.argent.actors[0].entries.iter().find(|entry| entry.name == "launch").expect("launch entry exists");
+    let launch = controller_artifact.actor("Controller").unwrap().entry("launch").expect("launch entry exists");
     assert_eq!(launch.spawns.len(), 1);
     assert_eq!(launch.spawns[0].name, "new_pair");
     assert_eq!(launch.spawns[0].covenant, "pair_id");
     assert_eq!(
-        launch.spawns[0].outputs.iter().map(|output| (output.name.as_str(), output.group_index)).collect::<Vec<_>>(),
-        vec![("left", 0), ("right", 1)]
+        launch.spawns[0].outputs.iter().map(|output| (output.name.as_str(), output.cardinality)).collect::<Vec<_>>(),
+        [("left", CardinalityArtifact::One), ("right", CardinalityArtifact::One)]
     );
     assert_eq!(
         launch.hidden_params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
@@ -9049,14 +9028,15 @@ fn genesis_spawn_lowers_to_pinned_sil_and_artifact_metadata() {
         ]
     );
     controller_artifact.check_template_plan_consistency().expect("spawn metadata verifies");
-    let mut malformed = controller_artifact.clone();
-    malformed.argent.actors[0].entries[0].spawns[0].outputs[1].group_index = 2;
-    assert!(
-        matches!(malformed.check_template_plan_consistency(), Err(TemplatePlanError::InvalidSpawnMetadata { .. })),
-        "malformed spawn output order must be rejected"
-    );
     let mut noncanonical_template_subject = controller_artifact.clone();
-    let prefix = noncanonical_template_subject.argent.actors[0].entries[0]
+    let prefix = noncanonical_template_subject
+        .argent
+        .actors
+        .get_mut("Controller")
+        .unwrap()
+        .entries
+        .get_mut("launch")
+        .unwrap()
         .hidden_params
         .iter_mut()
         .find(|param| param.purpose == HiddenParamPurposeArtifact::TemplatePrefixBytes)
@@ -9082,24 +9062,14 @@ fn multiple_genesis_spawns_lower_to_pinned_sil_and_artifact_metadata() {
         &controller_sil,
         include_str!("../../../../tests/fixtures/runtime/context_multiple_genesis_spawns/Controller.sil"),
     );
-    let launch =
-        controller_artifact.argent.actors[0].entries.iter().find(|entry| entry.name == "launch").expect("launch entry exists");
+    let launch = controller_artifact.actor("Controller").unwrap().entry("launch").expect("launch entry exists");
     assert_eq!(
         launch
             .spawns
             .iter()
-            .map(|spawn| {
-                (
-                    spawn.name.as_str(),
-                    spawn.outputs.iter().map(|output| (output.name.as_str(), output.group_index)).collect::<Vec<_>>(),
-                )
-            })
+            .map(|spawn| (spawn.name.as_str(), spawn.outputs.iter().map(|output| output.name.as_str()).collect::<Vec<_>>()))
             .collect::<Vec<_>>(),
-        vec![
-            ("first_pair", vec![("left", 0), ("right", 1)]),
-            ("second_pair", vec![("pair", 0)]),
-            ("third_pair", vec![("left", 0), ("right", 1)]),
-        ]
+        [("first_pair", vec!["left", "right"]), ("second_pair", vec!["pair"]), ("third_pair", vec!["left", "right"])]
     );
     assert_eq!(
         launch.hidden_params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
@@ -9131,8 +9101,7 @@ fn observed_and_spawned_source_actor_share_pinned_witnesses() {
         include_str!("../../../../tests/fixtures/runtime/context_shared_actor_witness/Controller.sil"),
     );
 
-    let advance =
-        controller_artifact.argent.actors[0].entries.iter().find(|entry| entry.name == "advance").expect("advance entry exists");
+    let advance = controller_artifact.actor("Controller").unwrap().entry("advance").expect("advance entry exists");
     assert_eq!(
         advance.hidden_params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
         vec![
@@ -9167,7 +9136,14 @@ fn observed_and_spawned_source_actor_share_pinned_witnesses() {
     controller_artifact.check_template_plan_consistency().expect("shared observe/spawn witness metadata verifies");
 
     let mut malformed = controller_artifact.clone();
-    let prefix = malformed.argent.actors[0].entries[0]
+    let prefix = malformed
+        .argent
+        .actors
+        .get_mut("Controller")
+        .unwrap()
+        .entries
+        .get_mut("advance")
+        .unwrap()
         .hidden_params
         .iter_mut()
         .find(|param| param.name == "gen__actor_type_self_pair_type_prefix")
@@ -9236,7 +9212,7 @@ fn spawn_actor_type_sources_have_distinct_witness_names() {
             "#,
     );
 
-    let launch = artifact.argent.actors[0].entries.iter().find(|entry| entry.name == "launch").expect("launch entry exists");
+    let launch = artifact.actor("Launcher").unwrap().entry("launch").expect("launch entry exists");
     assert_eq!(
         launch.hidden_params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
         vec![
@@ -9303,9 +9279,9 @@ fn spawn_witness_recipe_ids_are_scoped_to_the_entry() {
             "#,
     );
 
-    let launcher = &artifact.argent.actors[0];
-    let first = launcher.entries.iter().find(|entry| entry.name == "launch_first").expect("first entry exists");
-    let second = launcher.entries.iter().find(|entry| entry.name == "launch_second").expect("second entry exists");
+    let launcher = artifact.actor("Launcher").unwrap();
+    let first = launcher.entries.get("launch_first").expect("first entry exists");
+    let second = launcher.entries.get("launch_second").expect("second entry exists");
     let first_recipe = first
         .hidden_params
         .iter()
@@ -9469,10 +9445,11 @@ fn fixed_actor_spawn_uses_compiler_owned_template_and_keeps_its_closure() {
             }
         "#;
     let artifact = inline_artifact("fixed_actor_spawn", source);
-    let launcher = artifact.argent.actors.iter().find(|actor| actor.name == "Launcher").expect("Launcher artifact exists");
-    assert_eq!(launcher.entries[0].spawns[0].outputs[0].actor, "Child");
+    let launcher = artifact.argent.actors.get("Launcher").expect("Launcher artifact exists");
+    let launch_entry = launcher.entries.values().next().expect("Launcher entry exists");
+    assert_eq!(launch_entry.spawns[0].outputs[0].actor, "Child");
     assert_eq!(
-        launcher.entries[0]
+        launch_entry
             .hidden_params
             .iter()
             .filter(|param| {
@@ -9485,10 +9462,10 @@ fn fixed_actor_spawn_uses_compiler_owned_template_and_keeps_its_closure() {
         2,
         "two fixed outputs for one actor share one prefix/suffix pair"
     );
-    assert!(launcher.entries[0].hidden_params.iter().any(|param| {
+    assert!(launch_entry.hidden_params.iter().any(|param| {
         param.name == "gen__child_prefix" && param.subject == HiddenParamSubjectArtifact::Actor { actor: "Child".to_string() }
     }));
-    assert!(!launcher.entries[0].hidden_params.iter().any(|param| {
+    assert!(!launch_entry.hidden_params.iter().any(|param| {
         matches!(param.subject, HiddenParamSubjectArtifact::SpawnActor { .. })
             && matches!(
                 param.purpose,
@@ -9497,7 +9474,17 @@ fn fixed_actor_spawn_uses_compiler_owned_template_and_keeps_its_closure() {
     }));
     artifact.check_template_plan_consistency().expect("fixed spawn template closure verifies");
     let mut malformed = artifact.clone();
-    malformed.argent.actors[0].entries[0].hidden_params.retain(|param| param.name != "gen__child_suffix");
+    malformed
+        .argent
+        .actors
+        .get_mut("Launcher")
+        .unwrap()
+        .entries
+        .values_mut()
+        .next()
+        .unwrap()
+        .hidden_params
+        .retain(|param| param.name != "gen__child_suffix");
     assert!(
         matches!(malformed.check_template_plan_consistency(), Err(TemplatePlanError::InvalidSpawnMetadata { .. })),
         "static spawn metadata must retain one complete actor-scoped template pair"
@@ -9519,7 +9506,7 @@ fn fixed_actor_spawn_reuses_consumed_template_in_pinned_sil() {
         include_str!("../../../../tests/fixtures/runtime/context_static_actor_spawn/Launcher.sil"),
     );
     assert_pinned_sil_semantics(&child_sil, include_str!("../../../../tests/fixtures/runtime/context_static_actor_spawn/Child.sil"));
-    let launch = launcher_artifact.argent.actors[0].entries.iter().find(|entry| entry.name == "launch").expect("launch entry exists");
+    let launch = launcher_artifact.actor("Launcher").unwrap().entry("launch").expect("launch entry exists");
     assert_eq!(
         launch.hidden_params.iter().map(|param| (param.name.as_str(), &param.subject, param.purpose)).collect::<Vec<_>>(),
         vec![
@@ -9582,7 +9569,7 @@ fn fixed_actor_self_spawn_uses_the_active_template() {
     );
 
     assert!(runtime_state_plan(&artifact, "Node").is_none(), "self-spawning Node needs no stored route context");
-    let fork = artifact.argent.actors[0].entries.iter().find(|entry| entry.name == "fork").expect("fork entry exists");
+    let fork = artifact.actor("Node").unwrap().entry("fork").expect("fork entry exists");
     assert!(!fork.hidden_params.iter().any(|param| {
         matches!(
             param.purpose,
@@ -9660,8 +9647,8 @@ fn fixed_actor_spawn_opens_the_target_family_cut() {
             "#,
     );
 
-    let launcher = artifact.argent.actors.iter().find(|actor| actor.name == "Launcher").expect("Launcher artifact exists");
-    let launch = launcher.entries.iter().find(|entry| entry.name == "launch").expect("launch entry exists");
+    let launcher = artifact.argent.actors.get("Launcher").expect("Launcher artifact exists");
+    let launch = launcher.entries.get("launch").expect("launch entry exists");
     assert!(launch.hidden_params.iter().any(|param| param.purpose == HiddenParamPurposeArtifact::RouteFamilyTable));
     assert!(launch.hidden_params.iter().any(|param| {
         param.name == "gen__mux_prefix" && param.subject == HiddenParamSubjectArtifact::Actor { actor: "Mux".to_string() }
@@ -10469,20 +10456,15 @@ fn assert_example_build_artifact(input: &str, name: &str, expected_hashes: &[(&s
 
     let expected_hashes = expected_hashes.iter().copied().collect::<BTreeMap<_, _>>();
     assert!(!artifact.argent.actors.is_empty(), "artifact should contain Argent actors");
-    for actor in &artifact.argent.actors {
+    for (actor_name, actor) in &artifact.argent.actors {
         let sil_contract = artifact
             .sil_abi
             .contract(&actor.abi.contract)
-            .unwrap_or_else(|| panic!("actor `{}` should reference a Sil ABI contract", actor.name));
+            .unwrap_or_else(|| panic!("actor `{actor_name}` should reference a Sil ABI contract"));
         assert_compiled_projection(&actor.abi.contract, &sil_contract.compiled);
         assert_runtime_state_round_trip(&artifact.sil_abi, &actor.abi.contract, sil_contract, &sil_contract.compiled);
         if let Some(expected_hash) = expected_hashes.get(actor.abi.contract.as_str()) {
-            assert_eq!(
-                &encode_hex(&sil_contract.compiled.template_hash),
-                expected_hash,
-                "actor `{}` template hash changed",
-                actor.name
-            );
+            assert_eq!(&encode_hex(&sil_contract.compiled.template_hash), expected_hash, "actor `{actor_name}` template hash changed");
         }
     }
 
@@ -10513,7 +10495,7 @@ fn assert_compiled_projection(actor: &str, compiled: &CompiledContractArtifact) 
 }
 
 fn runtime_state_plan<'a>(artifact: &'a Artifact, contract: &str) -> Option<&'a RuntimeStatePlanArtifact> {
-    artifact.argent.template_plan.runtime_states.iter().find(|state| state.contract == contract)
+    artifact.argent.template_plan.runtime_states.get(contract)
 }
 
 fn subject_label(subject: &HiddenParamSubjectArtifact) -> &str {
@@ -10533,4 +10515,28 @@ fn artifact_constructed_actor(route: &RouteArtifact) -> &str {
         panic!("expected constructed successor artifact")
     };
     actor
+}
+
+#[test]
+fn empty_entry_body_does_not_emit_tautological_require() {
+    let source = r#"
+        state TokenState {
+            int amount;
+        }
+
+        actor Token owns TokenState {
+            entry burn() emits none {}
+        }
+
+        app BurnApp {
+            actor Token;
+        }
+    "#;
+
+    let sil = emit_inline_actor(source, "Token");
+    assert!(!sil.contains("require(1 == 1);"), "unexpected tautological require in generated Sil:\n{sil}");
+    assert!(sil.contains("require(OpAuthOutputCount(this.activeInputIndex) == 0);"), "missing auth output check:\n{sil}");
+
+    let artifact = crate::compile_inline("empty_entry.ag", source).expect("empty-body entry compiles cleanly");
+    artifact.check_consistency().expect("artifact is consistent");
 }

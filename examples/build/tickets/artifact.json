@@ -1,33 +1,20 @@
 {
   "schema_version": 1,
-  "id": "8319875f4a99583b7f8d2f9a2d08ab6e9fb0cc427efe64b99687151122560743",
+  "id": "cef1d00364d24ae589dd2c6e97e115c19c3f6ffd9d16e17cda4beb307d7465c0",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "Tickets",
-  "dependencies": [],
+  "dependencies": {},
   "root": "examples/tickets.ag",
   "modules": [
     "examples/tickets.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/issuer",
-        "actor": "Issuer",
-        "symbol": "gen__issuer_template"
-      },
-      {
-        "id": "template/ticket",
-        "actor": "Ticket",
-        "symbol": "gen__ticket_template"
-      }
-    ],
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/issuer",
+      "templates": {
+        "template/issuer": {
           "actor": "Issuer",
           "contract": "Issuer",
           "symbol": "gen__issuer_template",
@@ -50,8 +37,7 @@
             }
           }
         },
-        {
-          "id": "template/ticket",
+        "template/ticket": {
           "actor": "Ticket",
           "contract": "Ticket",
           "symbol": "gen__ticket_template",
@@ -70,10 +56,9 @@
             }
           }
         }
-      ],
-      "runtime_states": [
-        {
-          "contract": "Issuer",
+      },
+      "runtime_states": {
+        "Issuer": {
           "source": "IssuerState",
           "field_roles": [
             {
@@ -85,13 +70,12 @@
             }
           ]
         }
-      ],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/ticket/template_prefix_bytes",
+      },
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/ticket/template_prefix_bytes": {
           "template_id": "template/ticket",
           "subject": {
             "kind": "actor",
@@ -102,8 +86,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/ticket/template_suffix_bytes",
+        "witness/ticket/template_suffix_bytes": {
           "template_id": "template/ticket",
           "subject": {
             "kind": "actor",
@@ -114,30 +97,25 @@
             "kind": "template_suffix_bytes"
           }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
+      "exports": {
+        "Issuer": {
           "id": "interface/actor/Issuer",
-          "app": "Tickets",
-          "actor": "Issuer",
           "state": "IssuerState",
-          "fingerprint_hex": "20b572fbaee97ea2e0d441daf4f25124b860ee10bb5d31de431c4a9745d37fe2"
+          "fingerprint_hex": "ef82409681ee1f22802c261a9514b63268df966f20d8b7e27f8384d3d3c4a5df"
         },
-        {
+        "Ticket": {
           "id": "interface/actor/Ticket",
-          "app": "Tickets",
-          "actor": "Ticket",
           "state": "TicketState",
-          "fingerprint_hex": "85eef97c5ab770f5e92c48969aaaab0665cf1a50a028a64d68cde6886a94dec5"
+          "fingerprint_hex": "743721b5f220c554e1196777efa1d834d8651db26e682401547df75da1e411ca"
         }
-      ],
-      "imports": []
+      },
+      "imports": {}
     },
-    "states": [
-      {
-        "name": "IssuerState",
+    "states": {
+      "IssuerState": {
         "fields": [
           {
             "name": "admin",
@@ -154,8 +132,7 @@
           }
         ]
       },
-      {
-        "name": "TicketState",
+      "TicketState": {
         "fields": [
           {
             "name": "owner",
@@ -178,55 +155,19 @@
           }
         ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Issuer",
+    },
+    "actors": {
+      "Issuer": {
         "state": "IssuerState",
         "abi": {
           "contract": "Issuer"
         },
-        "entries": [
-          {
-            "name": "issue",
+        "entries": {
+          "issue": {
             "kind": "leader",
             "abi": {
               "contract": "Issuer",
               "entry": "issue"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Issuer",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Issuer",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "issuer",
-                  "auth_index": 0,
-                  "actors": [
-                    "Issuer"
-                  ]
-                },
-                {
-                  "name": "ticket",
-                  "auth_index": 1,
-                  "actors": [
-                    "Ticket"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/ticket/template_prefix_bytes",
-                "witness/ticket/template_suffix_bytes"
-              ]
             },
             "hidden_params": [
               {
@@ -261,44 +202,18 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/ticket/template_prefix_bytes",
-                "param": "gen__ticket_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Ticket"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/ticket/template_suffix_bytes",
-                "param": "gen__ticket_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Ticket"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
               "outputs": [
                 {
                   "name": "issuer",
-                  "auth_index": 0,
                   "actors": [
                     "Issuer"
                   ]
                 },
                 {
                   "name": "ticket",
-                  "auth_index": 1,
                   "actors": [
                     "Ticket"
                   ]
@@ -326,55 +241,28 @@
               }
             ]
           }
-        ]
+        }
       },
-      {
-        "name": "Ticket",
+      "Ticket": {
         "state": "TicketState",
         "abi": {
           "contract": "Ticket"
         },
-        "entries": [
-          {
-            "name": "redeem",
+        "entries": {
+          "redeem": {
             "kind": "leader",
             "abi": {
               "contract": "Ticket",
               "entry": "redeem"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Ticket",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Ticket",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Ticket"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "outputs",
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Ticket"
                   ]
@@ -393,9 +281,9 @@
               }
             ]
           }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

@@ -201,7 +201,6 @@ pub struct SpawnOutputDecl {
     pub name: String,
     pub actor: String,
     pub cardinality: Cardinality,
-    pub group_index: usize,
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]

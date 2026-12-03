@@ -38,15 +38,15 @@ impl Artifact {
     /// Transaction-specific input and output counts are checked when a runtime
     /// context is bound.
     pub fn check_cardinality_consistency(&self) -> Result<(), ArtifactCardinalityError> {
-        for actor in &self.argent.actors {
-            for entry in &actor.entries {
+        for (actor_name, actor) in &self.argent.actors {
+            for (entry_name, entry) in &actor.entries {
                 let check = |section, handle: &str, cardinality| {
                     if let CardinalityArtifact::Range { minimum, maximum } = cardinality
                         && (minimum < 0 || minimum > maximum || maximum > MAX_ENTRY_RANGE_CARDINALITY)
                     {
                         return Err(ArtifactCardinalityError::InvalidRange {
-                            actor: actor.name.clone(),
-                            entry: entry.name.clone(),
+                            actor: actor_name.clone(),
+                            entry: entry_name.clone(),
                             section,
                             handle: handle.to_string(),
                             minimum,
@@ -59,8 +59,8 @@ impl Artifact {
                     check(section, handle, cardinality)?;
                     if matches!(cardinality, CardinalityArtifact::Range { .. }) {
                         return Err(ArtifactCardinalityError::UnsupportedRange {
-                            actor: actor.name.clone(),
-                            entry: entry.name.clone(),
+                            actor: actor_name.clone(),
+                            entry: entry_name.clone(),
                             section,
                             handle: handle.to_string(),
                         });
@@ -71,8 +71,8 @@ impl Artifact {
                 if entry.kind == EntryKindArtifact::Delegate {
                     if entry.consumes.len() != 1 {
                         return Err(ArtifactCardinalityError::InvalidDelegateConsumeCount {
-                            actor: actor.name.clone(),
-                            entry: entry.name.clone(),
+                            actor: actor_name.clone(),
+                            entry: entry_name.clone(),
                             count: entry.consumes.len(),
                         });
                     }
@@ -134,8 +134,8 @@ impl Artifact {
                         let CardinalityArtifact::Range { minimum, .. } = output.cardinality else {
                             if !supported_target {
                                 return Err(ArtifactCardinalityError::UnsupportedRange {
-                                    actor: actor.name.clone(),
-                                    entry: entry.name.clone(),
+                                    actor: actor_name.clone(),
+                                    entry: entry_name.clone(),
                                     section: "spawn output",
                                     handle,
                                 });
@@ -151,8 +151,8 @@ impl Artifact {
                     }
                     if !requires_output {
                         return Err(ArtifactCardinalityError::ZeroMinimumSpawnGroup {
-                            actor: actor.name.clone(),
-                            entry: entry.name.clone(),
+                            actor: actor_name.clone(),
+                            entry: entry_name.clone(),
                             spawn: spawn.name.clone(),
                         });
                     }
@@ -170,15 +170,19 @@ mod tests {
     use super::*;
     use crate::{
         ARTIFACT_SCHEMA_VERSION, ActorAbiRefArtifact, ActorArtifact, ActorTargetArtifact, ArgentArtifact, ConsumeArtifact,
-        CovenantIdSourceArtifact, EmitOutputArtifact, EntryAbiRefArtifact, EntryArtifact, EntryRoutePlanArtifact, GeneratorArtifact,
-        InterfaceSetArtifact, ObserveArtifact, ObservedActorArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact, SpawnArtifact,
-        SpawnOutputArtifact, TemplatePlanArtifact,
+        CovenantIdSourceArtifact, EmitOutputArtifact, EntryAbiRefArtifact, EntryArtifact, GeneratorArtifact, InterfaceSetArtifact,
+        ObserveArtifact, ObservedActorArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact, SpawnArtifact, SpawnOutputArtifact,
+        TemplatePlanArtifact,
     };
+
+    fn merge_entry_mut(artifact: &mut Artifact) -> &mut EntryArtifact {
+        artifact.argent.actors.get_mut("Counter").unwrap().entries.get_mut("merge").unwrap()
+    }
 
     #[test]
     fn accepts_supported_entry_ranges() {
         let mut artifact = artifact_with_entry();
-        let entry = &mut artifact.argent.actors[0].entries[0];
+        let entry = merge_entry_mut(&mut artifact);
         entry.consumes.push(ranged_consume("accounts", 0, 3));
         entry.emits = EmitArtifact::Outputs { outputs: vec![ranged_emit("next", &["Counter"], 1, 3)] };
         let mut first = observe("asset", vec![ranged_observed_actor("accounts", 0)]);
@@ -201,7 +205,7 @@ mod tests {
     #[test]
     fn accepts_open_observed_and_dynamic_spawn_ranges() {
         let mut artifact = artifact_with_entry();
-        let entry = &mut artifact.argent.actors[0].entries[0];
+        let entry = merge_entry_mut(&mut artifact);
         let mut observed = observe("asset", vec![ranged_open_actor("inputs", 0)]);
         observed.outputs.push(ranged_open_actor("outputs", 0));
         entry.observes.push(observed);
@@ -221,7 +225,7 @@ mod tests {
     fn rejects_invalid_ranges() {
         for (minimum, maximum) in [(-1, 3), (4, 3), (0, MAX_ENTRY_RANGE_CARDINALITY + 1)] {
             let mut artifact = artifact_with_entry();
-            artifact.argent.actors[0].entries[0].consumes.push(ranged_consume("accounts", minimum, maximum));
+            merge_entry_mut(&mut artifact).consumes.push(ranged_consume("accounts", minimum, maximum));
 
             assert_eq!(
                 artifact.check_cardinality_consistency().expect_err("invalid range must be rejected"),
@@ -240,28 +244,28 @@ mod tests {
     #[test]
     fn rejects_unsupported_range_shapes() {
         let mut delegate = artifact_with_entry();
-        let entry = &mut delegate.argent.actors[0].entries[0];
+        let entry = merge_entry_mut(&mut delegate);
         entry.kind = EntryKindArtifact::Delegate;
         entry.consumes.push(ranged_consume("accounts", 1, 3));
         assert_unsupported(delegate, "delegate consume", "accounts");
 
         let mut consumes = artifact_with_entry();
-        consumes.argent.actors[0].entries[0].consumes = vec![ranged_consume("first", 0, 2), ranged_consume("second", 0, 2)];
+        merge_entry_mut(&mut consumes).consumes = vec![ranged_consume("first", 0, 2), ranged_consume("second", 0, 2)];
         assert_unsupported(consumes, "consume", "second");
 
         let mut emits = artifact_with_entry();
-        emits.argent.actors[0].entries[0].emits = EmitArtifact::Outputs {
+        merge_entry_mut(&mut emits).emits = EmitArtifact::Outputs {
             outputs: vec![ranged_emit("first", &["Counter"], 0, 2), ranged_emit("second", &["Counter"], 0, 2)],
         };
         assert_unsupported(emits, "emit", "second");
 
         let mut dynamic_emit = artifact_with_entry();
-        dynamic_emit.argent.actors[0].entries[0].emits =
+        merge_entry_mut(&mut dynamic_emit).emits =
             EmitArtifact::Outputs { outputs: vec![ranged_emit("next", &["Counter", "Archive"], 0, 2)] };
         assert_unsupported(dynamic_emit, "emit", "next");
 
         let mut second_observed_input = artifact_with_entry();
-        second_observed_input.argent.actors[0].entries[0]
+        merge_entry_mut(&mut second_observed_input)
             .observes
             .push(observe("asset", vec![ranged_observed_actor("first", 0), ranged_open_actor("second", 0)]));
         assert_unsupported(second_observed_input, "observed input", "asset.second");
@@ -269,7 +273,7 @@ mod tests {
         let mut second_observed_output = artifact_with_entry();
         let mut observed = observe("asset", Vec::new());
         observed.outputs = vec![ranged_open_actor("first", 0), ranged_observed_actor("second", 1)];
-        second_observed_output.argent.actors[0].entries[0].observes.push(observed);
+        merge_entry_mut(&mut second_observed_output).observes.push(observed);
         assert_unsupported(second_observed_output, "observed output", "asset.second");
 
         let noncanonical = SpawnOutputArtifact {
@@ -285,7 +289,7 @@ mod tests {
             [vec![dynamic_target], vec![noncanonical], vec![ranged_spawn_output("first", 1), ranged_dynamic_spawn_output("items", 1)]]
         {
             let mut artifact = artifact_with_entry();
-            artifact.argent.actors[0].entries[0].spawns.push(spawn(outputs));
+            merge_entry_mut(&mut artifact).spawns.push(spawn(outputs));
             assert_unsupported(artifact, "spawn output", "children.items");
         }
     }
@@ -293,7 +297,7 @@ mod tests {
     #[test]
     fn rejects_delegate_without_single_leader_consume() {
         let mut empty = artifact_with_entry();
-        empty.argent.actors[0].entries[0].kind = EntryKindArtifact::Delegate;
+        merge_entry_mut(&mut empty).kind = EntryKindArtifact::Delegate;
         assert_eq!(
             empty.check_cardinality_consistency().expect_err("delegate with no consumes must be rejected"),
             ArtifactCardinalityError::InvalidDelegateConsumeCount {
@@ -304,7 +308,7 @@ mod tests {
         );
 
         let mut multiple = artifact_with_entry();
-        let entry = &mut multiple.argent.actors[0].entries[0];
+        let entry = merge_entry_mut(&mut multiple);
         entry.kind = EntryKindArtifact::Delegate;
         entry.consumes = vec![
             ConsumeArtifact { name: "leader".to_string(), actor: "Counter".to_string(), cardinality: CardinalityArtifact::One },
@@ -324,7 +328,7 @@ mod tests {
     fn rejects_spawn_group_without_required_outputs() {
         for range in [ranged_spawn_output("items", 0), ranged_dynamic_spawn_output("items", 0)] {
             let mut artifact = artifact_with_entry();
-            artifact.argent.actors[0].entries[0].spawns.push(spawn(vec![range]));
+            merge_entry_mut(&mut artifact).spawns.push(spawn(vec![range]));
             assert_eq!(
                 artifact.check_cardinality_consistency().expect_err("the genesis group must require at least one output"),
                 ArtifactCardinalityError::ZeroMinimumSpawnGroup {
@@ -342,36 +346,37 @@ mod tests {
             id: String::new(),
             generator: GeneratorArtifact { name: "argentc".to_string(), version: "0.1.0".to_string() },
             app: "Tiny".to_string(),
-            dependencies: Vec::new(),
+            dependencies: BTreeMap::new(),
             root: "tiny.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
-                templates: Vec::new(),
                 template_plan: TemplatePlanArtifact::default(),
                 interfaces: InterfaceSetArtifact::default(),
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
-                actors: vec![ActorArtifact {
-                    name: "Counter".to_string(),
-                    state: "CounterState".to_string(),
-                    abi: ActorAbiRefArtifact { contract: "Counter".to_string() },
-                    leader_for: Vec::new(),
-                    entries: vec![EntryArtifact {
-                        name: "merge".to_string(),
-                        kind: EntryKindArtifact::Leader,
-                        abi: EntryAbiRefArtifact { contract: "Counter".to_string(), entry: "merge".to_string() },
-                        route_plan: EntryRoutePlanArtifact::default(),
-                        hidden_params: Vec::new(),
-                        template_selectors: Vec::new(),
-                        observes: Vec::new(),
-                        spawns: Vec::new(),
-                        witnesses: Vec::new(),
-                        consumes: Vec::new(),
-                        emits: EmitArtifact::None,
-                        routes: Vec::new(),
-                    }],
-                }],
+                states: BTreeMap::new(),
+                state_expansions: BTreeMap::new(),
+                actor_enums: BTreeMap::new(),
+                actors: BTreeMap::from([(
+                    "Counter".to_string(),
+                    ActorArtifact {
+                        state: "CounterState".to_string(),
+                        abi: ActorAbiRefArtifact { contract: "Counter".to_string() },
+                        leader_for: Vec::new(),
+                        entries: BTreeMap::from([(
+                            "merge".to_string(),
+                            EntryArtifact {
+                                kind: EntryKindArtifact::Leader,
+                                abi: EntryAbiRefArtifact { contract: "Counter".to_string(), entry: "merge".to_string() },
+                                hidden_params: Vec::new(),
+                                template_selectors: Vec::new(),
+                                observes: Vec::new(),
+                                spawns: Vec::new(),
+                                consumes: Vec::new(),
+                                emits: EmitArtifact::None,
+                                routes: Vec::new(),
+                            },
+                        )]),
+                    },
+                )]),
             },
             sil_abi: SilAbiArtifact {
                 schema_version: SIL_ABI_SCHEMA_VERSION,
@@ -393,7 +398,6 @@ mod tests {
     fn ranged_emit(name: &str, actors: &[&str], minimum: i64, maximum: i64) -> EmitOutputArtifact {
         EmitOutputArtifact {
             name: name.to_string(),
-            auth_index: None,
             actors: actors.iter().map(|actor| (*actor).to_string()).collect(),
             cardinality: CardinalityArtifact::Range { minimum, maximum },
         }
@@ -428,10 +432,7 @@ mod tests {
         ActorTargetArtifact::StaticActor { app: "Tiny".to_string(), actor: "Counter".to_string() }
     }
 
-    fn spawn(mut outputs: Vec<SpawnOutputArtifact>) -> SpawnArtifact {
-        for (group_index, output) in outputs.iter_mut().enumerate() {
-            output.group_index = group_index;
-        }
+    fn spawn(outputs: Vec<SpawnOutputArtifact>) -> SpawnArtifact {
         SpawnArtifact { name: "children".to_string(), covenant: "child_id".to_string(), outputs }
     }
 
@@ -440,7 +441,6 @@ mod tests {
             name: name.to_string(),
             actor: "Counter".to_string(),
             state: "CounterState".to_string(),
-            group_index: 0,
             cardinality: CardinalityArtifact::Range { minimum, maximum: 3 },
             target: None,
         }

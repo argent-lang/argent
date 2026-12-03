@@ -708,12 +708,7 @@ fn models_covenant_groups_and_preserves_source_nodes() {
         spawns: vec![SpawnDecl {
             name: "launch".to_string(),
             covenant: "child".to_string(),
-            outputs: vec![SpawnOutputDecl {
-                name: "child".to_string(),
-                actor: "Child".to_string(),
-                cardinality: range(),
-                group_index: 0,
-            }],
+            outputs: vec![SpawnOutputDecl { name: "child".to_string(), actor: "Child".to_string(), cardinality: range() }],
         }],
         emits: EmitSpec::Outputs(vec![EmitOutput {
             name: "next".to_string(),

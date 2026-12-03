@@ -1,34 +1,23 @@
 {
   "schema_version": 1,
-  "id": "875a86749c68be8889567ead65f36efd515ffc3865aac6b546d61598790d0ba6",
+  "id": "2de5be0e9148306d9784f3e2c8c069ba934a663fd3468565eecebdb101ca2b49",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "TokenMintController",
-  "dependencies": [
-    {
-      "app": "TokenAsset",
-      "artifact_id": "d0b7545866c2c72ca39f4baef796c6a33f14d1063a38bd1b7c34e665bab48cbc"
-    }
-  ],
+  "dependencies": {
+    "TokenAsset": "49eac4ad6c9422d17acdcb5b4e9fef0d032ad52da5a9e9b162198e1d0ce5a287"
+  },
   "root": "examples/icc/minter.ag",
   "modules": [
     "examples/icc/minter.ag",
     "examples/icc/token_asset.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/minter",
-        "actor": "Minter",
-        "symbol": "gen__minter_template"
-      }
-    ],
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/minter",
+      "templates": {
+        "template/minter": {
           "actor": "Minter",
           "contract": "Minter",
           "symbol": "gen__minter_template",
@@ -56,14 +45,13 @@
             }
           }
         }
-      ],
-      "runtime_states": [],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/token_asset__minter_proxy/template_prefix_len",
+      },
+      "runtime_states": {},
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/token_asset__minter_proxy/template_prefix_len": {
           "subject": {
             "kind": "actor",
             "actor": "TokenAsset::MinterProxy"
@@ -73,8 +61,7 @@
             "kind": "template_prefix_len"
           }
         },
-        {
-          "id": "witness/token_asset__minter_proxy/template_suffix_len",
+        "witness/token_asset__minter_proxy/template_suffix_len": {
           "subject": {
             "kind": "actor",
             "actor": "TokenAsset::MinterProxy"
@@ -84,8 +71,7 @@
             "kind": "template_suffix_len"
           }
         },
-        {
-          "id": "witness/token_asset__token/template_prefix_bytes",
+        "witness/token_asset__token/template_prefix_bytes": {
           "subject": {
             "kind": "actor",
             "actor": "TokenAsset::Token"
@@ -95,8 +81,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/token_asset__token/template_suffix_bytes",
+        "witness/token_asset__token/template_suffix_bytes": {
           "subject": {
             "kind": "actor",
             "actor": "TokenAsset::Token"
@@ -106,38 +91,33 @@
             "kind": "template_suffix_bytes"
           }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
+      "exports": {
+        "Minter": {
           "id": "interface/actor/Minter",
-          "app": "TokenMintController",
-          "actor": "Minter",
           "state": "MinterState",
-          "fingerprint_hex": "68aacf4de45b24dd5e00d3cd06d17080e2660e6adc8afb042829f670a14b3759"
+          "fingerprint_hex": "bd483be82087c54d3ea0ac675877d77b0f943da86c49286de76377c21c1d8dc0"
         }
-      ],
-      "imports": [
-        {
-          "id": "interface/actor/MinterProxy",
-          "app": "TokenAsset",
-          "actor": "MinterProxy",
-          "state": "MinterProxyState",
-          "fingerprint_hex": "4dd5ba65df016e929fba11370992b80bee534a0954dceee5b8ebe3a819147a4b"
-        },
-        {
-          "id": "interface/actor/Token",
-          "app": "TokenAsset",
-          "actor": "Token",
-          "state": "TokenState",
-          "fingerprint_hex": "10769f82343adef4f44aa8357aff1a1ca958b871547145d276155ac0809f27f4"
+      },
+      "imports": {
+        "TokenAsset": {
+          "MinterProxy": {
+            "id": "interface/actor/MinterProxy",
+            "state": "MinterProxyState",
+            "fingerprint_hex": "2e39c20f75260eb4ade25ec9847454b933841a09575112484646b3909f68ba3f"
+          },
+          "Token": {
+            "id": "interface/actor/Token",
+            "state": "TokenState",
+            "fingerprint_hex": "18ba342789dda3aa27f6b4aa7059297fcf8c24003be5294411c2c711baef70c6"
+          }
         }
-      ]
+      }
     },
-    "states": [
-      {
-        "name": "MinterProxyState",
+    "states": {
+      "MinterProxyState": {
         "fields": [
           {
             "name": "controller_id",
@@ -151,8 +131,7 @@
           }
         ]
       },
-      {
-        "name": "MinterState",
+      "MinterState": {
         "fields": [
           {
             "name": "owner",
@@ -184,8 +163,7 @@
           }
         ]
       },
-      {
-        "name": "TokenState",
+      "TokenState": {
         "fields": [
           {
             "name": "owner_identifier",
@@ -208,50 +186,19 @@
           }
         ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Minter",
+    },
+    "actors": {
+      "Minter": {
         "state": "MinterState",
         "abi": {
           "contract": "Minter"
         },
-        "entries": [
-          {
-            "name": "mint",
+        "entries": {
+          "mint": {
             "kind": "leader",
             "abi": {
               "contract": "Minter",
               "entry": "mint"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Minter",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Minter",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "controller",
-                  "auth_index": 0,
-                  "actors": [
-                    "Minter"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/token_asset__minter_proxy/template_prefix_len",
-                "witness/token_asset__minter_proxy/template_suffix_len",
-                "witness/token_asset__token/template_prefix_bytes",
-                "witness/token_asset__token/template_suffix_bytes"
-              ]
             },
             "hidden_params": [
               {
@@ -350,59 +297,12 @@
                 ]
               }
             ],
-            "witnesses": [
-              {
-                "recipe_id": "witness/token_asset__minter_proxy/template_prefix_len",
-                "param": "gen__token_asset__minter_proxy_prefix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "TokenAsset::MinterProxy"
-                },
-                "purpose": {
-                  "kind": "template_prefix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/token_asset__minter_proxy/template_suffix_len",
-                "param": "gen__token_asset__minter_proxy_suffix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "TokenAsset::MinterProxy"
-                },
-                "purpose": {
-                  "kind": "template_suffix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/token_asset__token/template_prefix_bytes",
-                "param": "gen__token_asset__token_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "TokenAsset::Token"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/token_asset__token/template_suffix_bytes",
-                "param": "gen__token_asset__token_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "TokenAsset::Token"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
               "outputs": [
                 {
                   "name": "controller",
-                  "auth_index": 0,
                   "actors": [
                     "Minter"
                   ]
@@ -421,9 +321,9 @@
               }
             ]
           }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

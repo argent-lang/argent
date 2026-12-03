@@ -654,7 +654,7 @@ impl<'src> Parser<'src> {
             let cursor = children.into_iter().fold(cursor, |cursor, edge| cursor.child(edge));
             self.index_expression(&cursor, &actor_expr, Some(ReferenceRole::ActorTarget));
             self.actor_targets.insert(node, actor_expr);
-            outputs.push(SpawnOutputDecl { name, actor, cardinality, group_index: outputs.len() });
+            outputs.push(SpawnOutputDecl { name, actor, cardinality });
             self.expect_list_separator_or_end('}')?;
         }
         self.expect_symbol('}')?;

@@ -123,14 +123,7 @@ fn authored_package_retains_artifacts_and_rechecks_serialized_claims() {
     let GenesisProofLayer::Argent(authored) = &mut injected.proof else {
         panic!("Argent layer is retained");
     };
-    let role = &artifact
-        .argent
-        .template_plan
-        .runtime_states
-        .iter()
-        .find(|plan| plan.contract == "ReserveAsset")
-        .expect("route context exists")
-        .field_roles[0];
+    let role = &artifact.argent.template_plan.runtime_states.get("ReserveAsset").expect("route context exists").field_roles[0];
     authored.proof.outputs[0].authored_state.insert(role.name.clone(), ArtifactValue::Bytes(vec![0xee; 32]));
     assert!(matches!(
         round_trip_package(&injected).verify_argent(proof.claimed_covenant_id),
@@ -179,17 +172,13 @@ fn context_bootstrap_round_trip_matches_launch_and_first_spend_with_routes_and_e
     assert_eq!(sil.outputs[1].contract, "WalletAsset");
 
     // The proof derives route context and expansion digests, not caller-supplied bytes.
-    let runtime_plan = artifact
-        .argent
-        .template_plan
-        .runtime_states
-        .iter()
-        .find(|plan| plan.contract == "ReserveAsset")
-        .expect("ReserveAsset has generated route context");
+    let runtime_plan =
+        artifact.argent.template_plan.runtime_states.get("ReserveAsset").expect("ReserveAsset has generated route context");
     assert!(!runtime_plan.field_roles.is_empty());
     for role in &runtime_plan.field_roles {
-        let expected = crate::artifact::fixed_runtime_context_value(&artifact.argent.template_plan, runtime_plan, role)
-            .expect("route commitment derives from the plan");
+        let expected =
+            crate::artifact::fixed_runtime_context_value(&artifact.argent.template_plan, "ReserveAsset", runtime_plan, role)
+                .expect("route commitment derives from the plan");
         assert_eq!(sil.outputs[0].runtime_state[&role.name], ArtifactValue::Bytes(expected));
     }
     // Fixed-width ScriptNum uses sign-magnitude; -5 has its sign bit in the last byte.
@@ -378,16 +367,10 @@ fn authored_proof_rejects_unknown_actors_and_caller_supplied_physical_state() {
         Err(ArgentGenesisProofError::OutputState { output_index: 2, source, .. })
             if matches!(*source, BuilderError::UnknownActor(ref actor) if actor == "Missing")
     ));
-    let hidden_field = artifact
-        .argent
-        .template_plan
-        .runtime_states
-        .iter()
-        .find(|plan| plan.contract == "ReserveAsset")
-        .expect("ReserveAsset has a runtime plan")
-        .field_roles[0]
-        .name
-        .clone();
+    let hidden_field =
+        artifact.argent.template_plan.runtime_states.get("ReserveAsset").expect("ReserveAsset has a runtime plan").field_roles[0]
+            .name
+            .clone();
     let mut injected = expanded_state(7);
     injected.insert(hidden_field.clone(), ArtifactValue::Bytes(vec![0xee; 32]));
     assert!(matches!(

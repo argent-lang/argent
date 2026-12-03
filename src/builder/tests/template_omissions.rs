@@ -74,7 +74,7 @@ fn static_template_bytes_follow_the_actual_successor() {
 
     // Legacy artifacts have no usage metadata and keep every witness populated.
     let mut legacy = artifact.clone();
-    for entry in legacy.argent.actors.iter_mut().flat_map(|actor| &mut actor.entries) {
+    for entry in legacy.argent.actors.values_mut().flat_map(|actor| actor.entries.values_mut()) {
         for hidden in &mut entry.hidden_params {
             hidden.usage = HiddenParamUsage::General;
         }
@@ -87,7 +87,9 @@ fn static_template_bytes_follow_the_actual_successor() {
 
     // Usage belongs to each argument, even when prefix/suffix share one subject.
     let mut mixed = artifact.clone();
-    mixed.argent.actors[0].entries[0].hidden_params[1].usage = HiddenParamUsage::General;
+    mixed.argent.actors.get_mut("Counter").expect("Counter actor").entries.get_mut("advance").expect("advance entry").hidden_params
+        [1]
+    .usage = HiddenParamUsage::General;
     mixed.id = mixed.computed_id_hex().expect("mixed identity");
     let mixed_builder = TxBuilder::new(&mixed).expect("mixed builder");
     let transaction = mixed_builder.build(&context(false, "Counter", 5)).expect("only the annotated prefix is omitted");
@@ -505,7 +507,17 @@ fn linked_spawn_bytes_remain_outside_current_successor_pruning() {
         .actor_output("Launcher", count_state(5), CovenantBinding::new(0, covenant_id), 900)
         .actor_genesis_output(0, "spawn::children", "child_app::Finished", count_state(4), 100);
     let transaction = builder.build(&context).expect("linked spawn executes");
-    let child = &compiled.app("ChildApp").expect("ChildApp").argent.template_plan.templates[0].actor_type_handle.template;
+    let child = &compiled
+        .app("ChildApp")
+        .expect("ChildApp")
+        .argent
+        .template_plan
+        .templates
+        .values()
+        .next()
+        .expect("ChildApp template")
+        .actor_type_handle
+        .template;
     assert!(!child.prefix.is_empty() || !child.suffix.is_empty());
     let entry = entry_artifact(artifact, "Launcher", "launch");
     assert_eq!(

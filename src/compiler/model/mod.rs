@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::artifact::{AppDependencyArtifact, EntryRefArtifact};
+use crate::artifact::EntryRefArtifact;
 use crate::compiler::resolve::{Binding, ResolvedModules, ResolvedName};
 use crate::compiler::syntax::node::{DeclId, EntryId, RootSlot, SourceNodeCursor, SymbolKind};
 use crate::compiler::syntax::{ActorDecl, ConstDecl, EntryDecl, FunctionDecl, ObserveDecl, ObservedActorDecl, StateDecl};
@@ -67,8 +67,8 @@ pub(crate) struct AppCompilationContext<'a> {
     pub(crate) app_name: String,
     pub(crate) types: TypeTable,
     pub(crate) declaration_origins: BTreeMap<String, link::DeclarationOrigin>,
-    /// Direct artifacts used to link the selected app.
-    pub(crate) app_dependencies: Vec<AppDependencyArtifact>,
+    /// Direct artifacts used to link the selected app, keyed by app name.
+    pub(crate) app_dependencies: BTreeMap<String, String>,
     pub(crate) app_actors: AppActors,
     pub(crate) route_families: Vec<RouteFamily>,
     pub(crate) consts: Vec<(DeclId, &'a ConstDecl)>,

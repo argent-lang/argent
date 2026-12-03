@@ -13,7 +13,7 @@ use super::compile::CompiledActors;
 use super::manifest_path;
 use crate::artifact::*;
 use crate::compiler::loader::ResolvedModules;
-use crate::compiler::model::{AppCompilationContext, InteractionSource, ResolvedSuccessor};
+use crate::compiler::model::{AppCompilationContext, InteractionLocation, InteractionSource, ResolvedSuccessor};
 use crate::compiler::syntax::body::RouteArity;
 use crate::compiler::syntax::word;
 use crate::compiler::syntax::*;
@@ -77,9 +77,13 @@ fn emit_manifest(program: &ResolvedModules, model: &AppCompilationContext<'_>) -
                             let InteractionSource::CurrentOutput(output) = interaction.source() else {
                                 unreachable!("current entry outputs are emits outputs");
                             };
+                            let auth_index = match interaction.location() {
+                                InteractionLocation::FromStart(index) => Some(index),
+                                InteractionLocation::Range { .. } | InteractionLocation::FromEnd(_) => None,
+                            };
                             let mut value = json!({
                                 "name": &output.name,
-                                "auth_index": artifact::fixed_interaction_index(interaction.location(), 0),
+                                "auth_index": auth_index,
                                 "actors": &output.actors,
                             });
                             if let Some((minimum, maximum)) = interaction.cardinality().range_bounds() {

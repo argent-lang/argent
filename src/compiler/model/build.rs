@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::artifact::{AppDependencyArtifact, EntryRefArtifact};
+use crate::artifact::EntryRefArtifact;
 use crate::compiler::loader::{ResolvedDeclaration, ResolvedModules};
 use crate::compiler::syntax::node::{DeclId, RootSlot, SymbolKind};
 use crate::compiler::syntax::*;
@@ -152,10 +152,7 @@ impl<'a> AppCompilationContext<'a> {
             declaration_origins,
             app_dependencies: dependencies
                 .iter()
-                .map(|(app, linked_dependency)| AppDependencyArtifact {
-                    app: app.clone(),
-                    artifact_id: linked_dependency.artifact.id.clone(),
-                })
+                .map(|(app, linked_dependency)| (app.clone(), linked_dependency.artifact.id.clone()))
                 .collect(),
             app_actors,
             route_families,

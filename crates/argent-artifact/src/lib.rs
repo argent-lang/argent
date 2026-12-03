@@ -16,6 +16,8 @@ mod verify_spawns;
 pub use cardinality::{ArtifactCardinalityError, MAX_ENTRY_RANGE_CARDINALITY};
 pub use template_frames::{TemplateFrameLengths, TemplateFrameVerificationError};
 
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -34,7 +36,8 @@ pub struct Artifact {
     pub id: String,
     pub generator: GeneratorArtifact,
     pub app: String,
-    pub dependencies: Vec<AppDependencyArtifact>,
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, String>,
     pub root: String,
     pub modules: Vec<String>,
     pub argent: ArgentArtifact,
@@ -63,16 +66,6 @@ pub enum ArtifactVerificationError {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum StructureVerificationError {
-    #[error("duplicate dependency `{app}` in artifact `{artifact_app}`")]
-    DuplicateDependency { artifact_app: String, app: String },
-    #[error("duplicate state `{state}` in artifact `{app}`")]
-    DuplicateState { app: String, state: String },
-    #[error("duplicate actor `{actor}` in artifact `{app}`")]
-    DuplicateActor { app: String, actor: String },
-    #[error("duplicate entry `{actor}::{entry}` in artifact `{app}`")]
-    DuplicateEntry { app: String, actor: String, entry: String },
-    #[error("duplicate state expansion for `{state}`")]
-    DuplicateStateExpansion { state: String },
     #[error("state expansion `{state}` references unknown state `{missing}`")]
     UnknownStateExpansionTarget { state: String, missing: String },
     #[error("invalid state expansion `{state}`: {message}")]
@@ -87,18 +80,12 @@ pub enum StructureVerificationError {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum InterfaceVerificationError {
-    #[error("duplicate exported actor interface `{actor}`")]
-    DuplicateExport { actor: String },
-    #[error("duplicate imported actor interface `{app}::{actor}`")]
-    DuplicateImport { app: String, actor: String },
     #[error("exported actor interface `{actor}` does not match any local actor")]
     UnknownExportedActor { actor: String },
     #[error("missing exported actor interface for local actor `{actor}`")]
     MissingExport { actor: String },
     #[error("exported actor interface `{actor}` has unexpected id `{found}`, expected `{expected}`")]
     ExportIdMismatch { actor: String, expected: String, found: String },
-    #[error("exported actor interface `{actor}` has unexpected app `{found}`, expected `{expected}`")]
-    ExportAppMismatch { actor: String, expected: String, found: String },
     #[error("exported actor interface `{actor}` has unexpected state `{found}`, expected `{expected}`")]
     ExportStateMismatch { actor: String, expected: String, found: String },
     #[error("exported actor interface `{actor}` fingerprint mismatch: expected `{expected}`, found `{found}`")]
@@ -114,29 +101,21 @@ pub enum InterfaceVerificationError {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AppDependencyArtifact {
-    pub app: String,
-    pub artifact_id: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArgentArtifact {
-    pub templates: Vec<TemplateRefArtifact>,
     #[serde(default)]
     pub template_plan: TemplatePlanArtifact,
     #[serde(default)]
     pub interfaces: InterfaceSetArtifact,
-    pub states: Vec<ArgentStateArtifact>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub state_expansions: Vec<StateExpansionArtifact>,
-    #[serde(default)]
-    pub actor_enums: Vec<ActorEnumArtifact>,
-    pub actors: Vec<ActorArtifact>,
+    pub states: BTreeMap<String, ArgentStateArtifact>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub state_expansions: BTreeMap<String, StateExpansionArtifact>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub actor_enums: BTreeMap<String, ActorEnumArtifact>,
+    pub actors: BTreeMap<String, ActorArtifact>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArgentStateArtifact {
-    pub name: String,
     pub fields: Vec<ArgentFieldArtifact>,
 }
 
@@ -197,66 +176,49 @@ impl Artifact {
         Ok(())
     }
 
+    pub fn actor(&self, name: &str) -> Option<&ActorArtifact> {
+        self.argent.actors.get(name)
+    }
+
+    pub fn state(&self, name: &str) -> Option<&ArgentStateArtifact> {
+        self.argent.states.get(name)
+    }
+
     pub fn check_structure_consistency(&self) -> std::result::Result<(), StructureVerificationError> {
-        use std::collections::{BTreeMap, BTreeSet};
-
-        let mut seen_dependencies = BTreeSet::new();
-        for dependency in &self.dependencies {
-            if !seen_dependencies.insert(dependency.app.as_str()) {
-                return Err(StructureVerificationError::DuplicateDependency {
-                    artifact_app: self.app.clone(),
-                    app: dependency.app.clone(),
-                });
-            }
-        }
-
-        let mut states_by_name = BTreeMap::new();
-        for state in &self.argent.states {
-            if states_by_name.insert(state.name.as_str(), state).is_some() {
-                return Err(StructureVerificationError::DuplicateState { app: self.app.clone(), state: state.name.clone() });
-            }
-        }
-
-        let mut expansions_by_state = BTreeMap::new();
-        for expansion in &self.argent.state_expansions {
-            if expansions_by_state.insert(expansion.state.as_str(), expansion).is_some() {
-                return Err(StructureVerificationError::DuplicateStateExpansion { state: expansion.state.clone() });
-            }
-        }
-        for expansion in &self.argent.state_expansions {
-            let Some(expanded_state) = states_by_name.get(expansion.state.as_str()).copied() else {
+        for (state_name, expansion) in &self.argent.state_expansions {
+            let Some(expanded_state) = self.argent.states.get(state_name) else {
                 return Err(StructureVerificationError::UnknownStateExpansionTarget {
-                    state: expansion.state.clone(),
-                    missing: expansion.state.clone(),
+                    state: state_name.clone(),
+                    missing: state_name.clone(),
                 });
             };
-            let Some(base_state) = states_by_name.get(expansion.base.as_str()).copied() else {
+            let Some(base_state) = self.argent.states.get(&expansion.base) else {
                 return Err(StructureVerificationError::UnknownStateExpansionTarget {
-                    state: expansion.state.clone(),
+                    state: state_name.clone(),
                     missing: expansion.base.clone(),
                 });
             };
-            if expansion.state == expansion.base {
+            if *state_name == expansion.base {
                 return Err(StructureVerificationError::InvalidStateExpansion {
-                    state: expansion.state.clone(),
+                    state: state_name.clone(),
                     message: "state cannot expand itself".to_string(),
                 });
             }
-            if expansions_by_state.contains_key(expansion.base.as_str()) {
+            if self.argent.state_expansions.contains_key(&expansion.base) {
                 return Err(StructureVerificationError::InvalidStateExpansion {
-                    state: expansion.state.clone(),
+                    state: state_name.clone(),
                     message: format!("base state `{}` cannot itself be an expanded state", expansion.base),
                 });
             }
             if expanded_state.fields != base_state.fields {
                 return Err(StructureVerificationError::InvalidStateExpansion {
-                    state: expansion.state.clone(),
+                    state: state_name.clone(),
                     message: format!("storage fields do not match base state `{}`", expansion.base),
                 });
             }
             if expansion.digests.is_empty() {
                 return Err(StructureVerificationError::InvalidStateExpansion {
-                    state: expansion.state.clone(),
+                    state: state_name.clone(),
                     message: "state expansion must bind at least one virtual slot".to_string(),
                 });
             }
@@ -264,43 +226,43 @@ impl Artifact {
             for digest in &expansion.digests {
                 if !seen_fields.insert(digest.field.as_str()) {
                     return Err(StructureVerificationError::InvalidStateExpansion {
-                        state: expansion.state.clone(),
+                        state: state_name.clone(),
                         message: format!("duplicate digest expansion for virtual field `{}`", digest.field),
                     });
                 }
                 if !base_state.fields.iter().any(|field| field.name == digest.field && field.virtual_slot) {
                     return Err(StructureVerificationError::InvalidStateExpansion {
-                        state: expansion.state.clone(),
+                        state: state_name.clone(),
                         message: format!("field `{}` is not a virtual slot on base state `{}`", digest.field, expansion.base),
                     });
                 }
-                let Some(memory_state) = states_by_name.get(digest.state.as_str()).copied() else {
+                let Some(memory_state) = self.argent.states.get(&digest.state) else {
                     return Err(StructureVerificationError::UnknownStateExpansionTarget {
-                        state: expansion.state.clone(),
+                        state: state_name.clone(),
                         missing: digest.state.clone(),
                     });
                 };
-                if digest.state == expansion.state {
+                if digest.state == *state_name {
                     return Err(StructureVerificationError::InvalidStateExpansion {
-                        state: expansion.state.clone(),
-                        message: format!("digest field `{}` cannot recursively reference `{}`", digest.field, expansion.state),
+                        state: state_name.clone(),
+                        message: format!("digest field `{}` cannot recursively reference `{state_name}`", digest.field),
                     });
                 }
-                if expansions_by_state.contains_key(digest.state.as_str()) {
+                if self.argent.state_expansions.contains_key(&digest.state) {
                     return Err(StructureVerificationError::InvalidStateExpansion {
-                        state: expansion.state.clone(),
+                        state: state_name.clone(),
                         message: format!("digest memory state `{}` cannot itself be an expanded state", digest.state),
                     });
                 }
                 if memory_state.fields.is_empty() {
                     return Err(StructureVerificationError::InvalidStateExpansion {
-                        state: expansion.state.clone(),
+                        state: state_name.clone(),
                         message: format!("digest memory state `{}` cannot be empty", digest.state),
                     });
                 }
                 if let Some(virtual_field) = memory_state.fields.iter().find(|field| field.virtual_slot) {
                     return Err(StructureVerificationError::InvalidStateExpansion {
-                        state: expansion.state.clone(),
+                        state: state_name.clone(),
                         message: format!(
                             "digest memory state `{}` cannot contain virtual field `{}`",
                             digest.state, virtual_field.name
@@ -310,42 +272,30 @@ impl Artifact {
             }
         }
 
-        let mut seen_actors = BTreeSet::new();
-        for actor in &self.argent.actors {
-            if !seen_actors.insert(actor.name.as_str()) {
-                return Err(StructureVerificationError::DuplicateActor { app: self.app.clone(), actor: actor.name.clone() });
-            }
-            let Some(sil_contract) = (actor.abi.contract == actor.name).then(|| self.sil_abi.contract(&actor.abi.contract)).flatten()
+        for (actor_name, actor) in &self.argent.actors {
+            let Some(sil_contract) = (actor.abi.contract == *actor_name).then(|| self.sil_abi.contract(&actor.abi.contract)).flatten()
             else {
                 return Err(StructureVerificationError::InvalidActorAbi {
-                    actor: actor.name.clone(),
+                    actor: actor_name.clone(),
                     contract: actor.abi.contract.clone(),
                 });
             };
-            let mut seen_entries = BTreeSet::new();
-            for entry in &actor.entries {
-                if !seen_entries.insert(entry.name.as_str()) {
-                    return Err(StructureVerificationError::DuplicateEntry {
-                        app: self.app.clone(),
-                        actor: actor.name.clone(),
-                        entry: entry.name.clone(),
-                    });
-                }
-                let Some(sil_entry) = (entry.abi.contract == actor.abi.contract && entry.abi.entry == entry.name)
+            for (entry_name, entry) in &actor.entries {
+                let Some(sil_entry) = (entry.abi.contract == actor.abi.contract && entry.abi.entry == *entry_name)
                     .then(|| sil_contract.entry(&entry.abi.entry))
                     .flatten()
                 else {
                     return Err(StructureVerificationError::InvalidEntryAbi {
-                        actor: actor.name.clone(),
-                        entry: entry.name.clone(),
+                        actor: actor_name.clone(),
+                        entry: entry_name.clone(),
                         contract: entry.abi.contract.clone(),
                         abi_entry: entry.abi.entry.clone(),
                     });
                 };
                 if sil_entry.params.len() < entry.hidden_params.len() {
                     return Err(StructureVerificationError::HiddenParamsAbiMismatch {
-                        actor: actor.name.clone(),
-                        entry: entry.name.clone(),
+                        actor: actor_name.clone(),
+                        entry: entry_name.clone(),
                         abi_entry: entry.abi.entry.clone(),
                         message: format!(
                             "Sil entry has {} params, fewer than {} hidden params",
@@ -357,8 +307,8 @@ impl Artifact {
                 let hidden_start = sil_entry.params.len() - entry.hidden_params.len();
                 if let Some(undeclared) = sil_entry.params[..hidden_start].iter().find(|param| param.name.starts_with("gen__")) {
                     return Err(StructureVerificationError::HiddenParamsAbiMismatch {
-                        actor: actor.name.clone(),
-                        entry: entry.name.clone(),
+                        actor: actor_name.clone(),
+                        entry: entry_name.clone(),
                         abi_entry: entry.abi.entry.clone(),
                         message: format!(
                             "Sil entry has undeclared generated hidden param `{}` before declared hidden suffix",
@@ -372,8 +322,8 @@ impl Artifact {
                         || sil_param.ty != hidden_param.ty
                     {
                         return Err(StructureVerificationError::HiddenParamsAbiMismatch {
-                            actor: actor.name.clone(),
-                            entry: entry.name.clone(),
+                            actor: actor_name.clone(),
+                            entry: entry_name.clone(),
                             abi_entry: entry.abi.entry.clone(),
                             message: format!(
                                 "expected trailing hidden param `{}` ({:?}), found `{}` ({:?})",
@@ -389,24 +339,20 @@ impl Artifact {
 
     pub fn compute_exported_actor_interface(
         &self,
+        actor_name: &str,
         actor: &ActorArtifact,
     ) -> std::result::Result<ActorInterfaceArtifact, InterfaceVerificationError> {
-        use std::collections::{BTreeMap, VecDeque};
-
         let contract = self
             .sil_abi
-            .contract(&actor.name)
-            .ok_or_else(|| InterfaceVerificationError::MissingSilContract { actor: actor.name.clone() })?;
+            .contract(actor_name)
+            .ok_or_else(|| InterfaceVerificationError::MissingSilContract { actor: actor_name.to_string() })?;
         let template = self
             .argent
             .template_plan
             .templates
-            .iter()
-            .find(|candidate| candidate.actor == actor.name)
-            .ok_or_else(|| InterfaceVerificationError::MissingTemplateReceipt { actor: actor.name.clone() })?;
-
-        let states_by_name = self.argent.states.iter().map(|state| (state.name.as_str(), state)).collect::<BTreeMap<_, _>>();
-        let expansions_by_state = self.argent.state_expansions.iter().map(|exp| (exp.state.as_str(), exp)).collect::<BTreeMap<_, _>>();
+            .values()
+            .find(|candidate| candidate.actor == actor_name)
+            .ok_or_else(|| InterfaceVerificationError::MissingTemplateReceipt { actor: actor_name.to_string() })?;
 
         let mut pending = VecDeque::new();
         pending.push_back(actor.state.as_str());
@@ -420,8 +366,8 @@ impl Artifact {
             if closure_states.contains_key(state_name) {
                 continue;
             }
-            let state = states_by_name.get(state_name).copied().ok_or_else(|| InterfaceVerificationError::MissingState {
-                actor: actor.name.clone(),
+            let state = self.argent.states.get(state_name).ok_or_else(|| InterfaceVerificationError::MissingState {
+                actor: actor_name.to_string(),
                 state: state_name.to_string(),
             })?;
             closure_states.insert(state_name, state);
@@ -429,12 +375,12 @@ impl Artifact {
             for field in &state.fields {
                 collect_struct_type_names(&field.ty, &mut pending);
                 if let Some(target_state) = field.source_type.as_ref().and_then(|source| source.actor_state.as_deref())
-                    && states_by_name.contains_key(target_state)
+                    && self.argent.states.contains_key(target_state)
                 {
                     pending.push_back(target_state);
                 }
             }
-            if let Some(expansion) = expansions_by_state.get(state_name).copied() {
+            if let Some(expansion) = self.argent.state_expansions.get(state_name) {
                 closure_expansions.insert(state_name, expansion);
                 pending.push_back(expansion.base.as_str());
                 for digest in &expansion.digests {
@@ -443,87 +389,65 @@ impl Artifact {
             }
         }
 
-        let states = closure_states.into_values().collect::<Vec<_>>();
-        let state_expansions = closure_expansions.into_values().collect::<Vec<_>>();
         let fingerprint_hex = actor_interface_fingerprint_hex(
             &self.app,
-            &actor.name,
+            actor_name,
             &actor.state,
             &contract.runtime_state.fields,
-            &states,
-            &state_expansions,
+            &closure_states,
+            &closure_expansions,
             &template.actor_type_handle.state,
             &template.actor_type_handle.template.hash,
         )
-        .map_err(|err| InterfaceVerificationError::FingerprintCompute { actor: actor.name.clone(), message: err.to_string() })?;
+        .map_err(|err| InterfaceVerificationError::FingerprintCompute { actor: actor_name.to_string(), message: err.to_string() })?;
 
-        Ok(ActorInterfaceArtifact {
-            id: actor_interface_id(&actor.name),
-            app: self.app.clone(),
-            actor: actor.name.clone(),
-            state: actor.state.clone(),
-            fingerprint_hex,
-        })
+        Ok(ActorInterfaceArtifact { id: actor_interface_id(actor_name), state: actor.state.clone(), fingerprint_hex })
     }
 
-    pub fn compute_exported_actor_interfaces(&self) -> std::result::Result<Vec<ActorInterfaceArtifact>, InterfaceVerificationError> {
-        self.argent.actors.iter().map(|actor| self.compute_exported_actor_interface(actor)).collect()
+    pub fn compute_exported_actor_interfaces(
+        &self,
+    ) -> std::result::Result<BTreeMap<String, ActorInterfaceArtifact>, InterfaceVerificationError> {
+        self.argent
+            .actors
+            .iter()
+            .map(|(name, actor)| Ok((name.clone(), self.compute_exported_actor_interface(name, actor)?)))
+            .collect()
     }
 
     pub fn check_interface_consistency(&self) -> std::result::Result<(), InterfaceVerificationError> {
-        use std::collections::{BTreeMap, BTreeSet};
-
-        let mut seen_imports = BTreeSet::new();
-        for import in &self.argent.interfaces.imports {
-            if !seen_imports.insert((import.app.as_str(), import.actor.as_str())) {
-                return Err(InterfaceVerificationError::DuplicateImport { app: import.app.clone(), actor: import.actor.clone() });
-            }
-        }
-
-        let actors_by_name = self.argent.actors.iter().map(|actor| (actor.name.as_str(), actor)).collect::<BTreeMap<_, _>>();
-        let mut seen_exports = BTreeSet::new();
-        for export in &self.argent.interfaces.exports {
-            if !seen_exports.insert(export.actor.as_str()) {
-                return Err(InterfaceVerificationError::DuplicateExport { actor: export.actor.clone() });
-            }
-            let actor = actors_by_name
-                .get(export.actor.as_str())
-                .copied()
-                .ok_or_else(|| InterfaceVerificationError::UnknownExportedActor { actor: export.actor.clone() })?;
-            let expected = self.compute_exported_actor_interface(actor)?;
+        for (actor_name, export) in &self.argent.interfaces.exports {
+            let actor = self
+                .argent
+                .actors
+                .get(actor_name)
+                .ok_or_else(|| InterfaceVerificationError::UnknownExportedActor { actor: actor_name.clone() })?;
+            let expected = self.compute_exported_actor_interface(actor_name, actor)?;
             if export.id != expected.id {
                 return Err(InterfaceVerificationError::ExportIdMismatch {
-                    actor: export.actor.clone(),
+                    actor: actor_name.clone(),
                     expected: expected.id,
                     found: export.id.clone(),
                 });
             }
-            if export.app != expected.app {
-                return Err(InterfaceVerificationError::ExportAppMismatch {
-                    actor: export.actor.clone(),
-                    expected: expected.app,
-                    found: export.app.clone(),
-                });
-            }
             if export.state != expected.state {
                 return Err(InterfaceVerificationError::ExportStateMismatch {
-                    actor: export.actor.clone(),
+                    actor: actor_name.clone(),
                     expected: expected.state,
                     found: export.state.clone(),
                 });
             }
             if export.fingerprint_hex != expected.fingerprint_hex {
                 return Err(InterfaceVerificationError::ExportFingerprintMismatch {
-                    actor: export.actor.clone(),
+                    actor: actor_name.clone(),
                     expected: expected.fingerprint_hex,
                     found: export.fingerprint_hex.clone(),
                 });
             }
         }
 
-        for actor in &self.argent.actors {
-            if !seen_exports.contains(actor.name.as_str()) {
-                return Err(InterfaceVerificationError::MissingExport { actor: actor.name.clone() });
+        for actor_name in self.argent.actors.keys() {
+            if !self.argent.interfaces.exports.contains_key(actor_name) {
+                return Err(InterfaceVerificationError::MissingExport { actor: actor_name.clone() });
             }
         }
         Ok(())
@@ -587,15 +511,7 @@ pub struct GeneratorArtifact {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TemplateRefArtifact {
-    pub id: String,
-    pub actor: String,
-    pub symbol: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActorEnumArtifact {
-    pub name: String,
     pub state: String,
     pub variants: Vec<String>,
 }
@@ -603,23 +519,20 @@ pub struct ActorEnumArtifact {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InterfaceSetArtifact {
     #[serde(default)]
-    pub exports: Vec<ActorInterfaceArtifact>,
+    pub exports: BTreeMap<String, ActorInterfaceArtifact>,
     #[serde(default)]
-    pub imports: Vec<ActorInterfaceArtifact>,
+    pub imports: BTreeMap<String, BTreeMap<String, ActorInterfaceArtifact>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActorInterfaceArtifact {
     pub id: String,
-    pub app: String,
-    pub actor: String,
     pub state: String,
     pub fingerprint_hex: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StateExpansionArtifact {
-    pub state: String,
     pub base: String,
     pub digests: Vec<StateDigestExpansionArtifact>,
 }
@@ -632,21 +545,21 @@ pub struct StateDigestExpansionArtifact {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TemplatePlanArtifact {
-    pub templates: Vec<TemplateReceiptArtifact>,
+    /// One receipt per local actor, keyed by receipt ID.
+    pub templates: BTreeMap<String, TemplateReceiptArtifact>,
     #[serde(default)]
-    pub runtime_states: Vec<RuntimeStatePlanArtifact>,
+    pub runtime_states: BTreeMap<String, RuntimeStatePlanArtifact>,
     #[serde(default)]
-    pub route_tables: Vec<RouteTemplateTableArtifact>,
+    pub route_tables: BTreeMap<String, RouteTemplateTableArtifact>,
     #[serde(default)]
-    pub route_proofs: Vec<RouteTemplateProofArtifact>,
+    pub route_proofs: BTreeMap<String, RouteTemplateProofArtifact>,
     #[serde(default)]
-    pub route_families: Vec<RouteTemplateFamilyArtifact>,
-    pub witness_recipes: Vec<WitnessRecipeArtifact>,
+    pub route_families: BTreeMap<String, RouteTemplateFamilyArtifact>,
+    pub witness_recipes: BTreeMap<String, WitnessRecipeArtifact>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TemplateReceiptArtifact {
-    pub id: String,
     pub actor: String,
     pub contract: String,
     pub symbol: String,
@@ -707,37 +620,19 @@ pub trait TemplateHashLookup {
 
 /// Supplies the completed route commitments that fix compiler-owned context.
 pub trait TemplatePlanLookup: TemplateHashLookup {
-    fn route_tables(&self) -> &[RouteTemplateTableArtifact];
-    fn route_proofs(&self) -> &[RouteTemplateProofArtifact];
-    fn route_families(&self) -> &[RouteTemplateFamilyArtifact];
+    fn route_tables(&self) -> &BTreeMap<String, RouteTemplateTableArtifact>;
+    fn route_proofs(&self) -> &BTreeMap<String, RouteTemplateProofArtifact>;
+    fn route_families(&self) -> &BTreeMap<String, RouteTemplateFamilyArtifact>;
 }
 
-impl TemplateHashLookup for [TemplateReceiptArtifact] {
+impl TemplateHashLookup for BTreeMap<String, TemplateReceiptArtifact> {
     fn template_hash_by_id(&self, id: &str) -> Option<TemplateHashRef<'_>> {
-        self.iter().find(|template| template.id == id).map(|template| TemplateHashRef {
-            id: &template.id,
-            actor: &template.actor,
-            hash: &template.sil_template_hash,
-        })
+        self.get_key_value(id).map(|(id, template)| TemplateHashRef { id, actor: &template.actor, hash: &template.sil_template_hash })
     }
 
     fn template_hash_by_actor(&self, actor: &str) -> Option<TemplateHashRef<'_>> {
-        self.iter().find(|template| template.actor == actor).map(|template| TemplateHashRef {
-            id: &template.id,
-            actor: &template.actor,
-            hash: &template.sil_template_hash,
-        })
-    }
-}
-
-impl TemplateHashLookup for std::collections::BTreeMap<&str, &TemplateReceiptArtifact> {
-    fn template_hash_by_id(&self, id: &str) -> Option<TemplateHashRef<'_>> {
-        self.get(id).map(|template| TemplateHashRef { id: &template.id, actor: &template.actor, hash: &template.sil_template_hash })
-    }
-
-    fn template_hash_by_actor(&self, actor: &str) -> Option<TemplateHashRef<'_>> {
-        self.values().find(|template| template.actor == actor).map(|template| TemplateHashRef {
-            id: &template.id,
+        self.iter().find(|(_, template)| template.actor == actor).map(|(id, template)| TemplateHashRef {
+            id,
             actor: &template.actor,
             hash: &template.sil_template_hash,
         })
@@ -746,34 +641,30 @@ impl TemplateHashLookup for std::collections::BTreeMap<&str, &TemplateReceiptArt
 
 impl TemplateHashLookup for TemplatePlanArtifact {
     fn template_hash_by_id(&self, id: &str) -> Option<TemplateHashRef<'_>> {
-        self.templates.as_slice().template_hash_by_id(id)
+        self.templates.template_hash_by_id(id)
     }
 
     fn template_hash_by_actor(&self, actor: &str) -> Option<TemplateHashRef<'_>> {
-        self.templates.as_slice().template_hash_by_actor(actor)
+        self.templates.template_hash_by_actor(actor)
     }
 }
 
 impl TemplatePlanLookup for TemplatePlanArtifact {
-    fn route_tables(&self) -> &[RouteTemplateTableArtifact] {
+    fn route_tables(&self) -> &BTreeMap<String, RouteTemplateTableArtifact> {
         &self.route_tables
     }
 
-    fn route_proofs(&self) -> &[RouteTemplateProofArtifact] {
+    fn route_proofs(&self) -> &BTreeMap<String, RouteTemplateProofArtifact> {
         &self.route_proofs
     }
 
-    fn route_families(&self) -> &[RouteTemplateFamilyArtifact] {
+    fn route_families(&self) -> &BTreeMap<String, RouteTemplateFamilyArtifact> {
         &self.route_families
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeStatePlanArtifact {
-    /// Silverscript contract whose runtime `State` this plan describes.
-    ///
-    /// This name joins the plan to the contract ABI and its Argent actor.
-    pub contract: String,
     /// State type declared as owned by the Argent actor, before storage and
     /// physical layout lowering.
     ///
@@ -829,7 +720,6 @@ pub enum RuntimeRouteLeafArtifact {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RouteTemplateTableArtifact {
-    pub id: String,
     pub state: String,
     pub field: String,
     pub byte_len: usize,
@@ -846,7 +736,6 @@ pub struct RouteTemplateTableEntryArtifact {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RouteTemplateProofArtifact {
-    pub id: String,
     pub table_id: String,
     pub state: String,
     pub field: String,
@@ -886,8 +775,6 @@ pub enum RouteTemplateLeafArtifact {
 /// One state-local family represented by direct templates and one route table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RouteTemplateFamilyArtifact {
-    /// Stable ID used to reference this family from fields and witnesses.
-    pub id: String,
     /// Argent state type owned by every actor in the family.
     pub state: String,
     /// Family member used to derive stable family identity and generated names.
@@ -918,7 +805,6 @@ pub enum RouteTemplateProofSideArtifact {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WitnessRecipeArtifact {
-    pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub template_id: Option<String>,
     pub subject: HiddenParamSubjectArtifact,
@@ -930,7 +816,6 @@ pub struct WitnessRecipeArtifact {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActorArtifact {
-    pub name: String,
     pub state: String,
     pub abi: ActorAbiRefArtifact,
     /// Delegate entries that trust this actor's contract at covenant input
@@ -938,7 +823,13 @@ pub struct ActorArtifact {
     /// entry must constrain its complete same-covenant input group.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub leader_for: Vec<EntryRefArtifact>,
-    pub entries: Vec<EntryArtifact>,
+    pub entries: BTreeMap<String, EntryArtifact>,
+}
+
+impl ActorArtifact {
+    pub fn entry(&self, name: &str) -> Option<&EntryArtifact> {
+        self.entries.get(name)
+    }
 }
 
 /// Identifies an entry by its declaring actor and source-level name.
@@ -955,11 +846,8 @@ pub struct ActorAbiRefArtifact {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EntryArtifact {
-    pub name: String,
     pub kind: EntryKindArtifact,
     pub abi: EntryAbiRefArtifact,
-    #[serde(default)]
-    pub route_plan: EntryRoutePlanArtifact,
     #[serde(default)]
     pub hidden_params: Vec<HiddenParamArtifact>,
     #[serde(default)]
@@ -968,7 +856,6 @@ pub struct EntryArtifact {
     pub observes: Vec<ObserveArtifact>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spawns: Vec<SpawnArtifact>,
-    pub witnesses: Vec<WitnessArtifact>,
     pub consumes: Vec<ConsumeArtifact>,
     pub emits: EmitArtifact,
     pub routes: Vec<RouteArtifact>,
@@ -978,6 +865,7 @@ pub struct EntryArtifact {
 pub struct SpawnArtifact {
     pub name: String,
     pub covenant: String,
+    /// Outputs in declaration order.
     pub outputs: Vec<SpawnOutputArtifact>,
 }
 
@@ -987,8 +875,6 @@ pub struct SpawnOutputArtifact {
     /// Source actor expression; dynamic targets use it for actor-type lookup.
     pub actor: String,
     pub state: String,
-    /// Declaration position within the spawn, not an offset into transaction outputs.
-    pub group_index: usize,
     #[serde(default, skip_serializing_if = "CardinalityArtifact::is_one")]
     pub cardinality: CardinalityArtifact,
     /// Canonical dependency target for a statically linked actor.
@@ -1050,16 +936,6 @@ pub enum ActorTargetArtifact {
 pub struct EntryAbiRefArtifact {
     pub contract: String,
     pub entry: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WitnessArtifact {
-    pub recipe_id: String,
-    pub param: String,
-    pub subject: HiddenParamSubjectArtifact,
-    pub purpose: HiddenParamPurposeArtifact,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub route_proof_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1153,14 +1029,15 @@ pub struct ConsumeArtifact {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EmitArtifact {
     None,
-    Outputs { outputs: Vec<EmitOutputArtifact> },
+    Outputs {
+        /// Outputs in declaration order.
+        outputs: Vec<EmitOutputArtifact>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmitOutputArtifact {
     pub name: String,
-    /// Exact authorized-output index when it does not depend on a preceding range length.
-    pub auth_index: Option<usize>,
     pub actors: Vec<String>,
     #[serde(default, skip_serializing_if = "CardinalityArtifact::is_one")]
     pub cardinality: CardinalityArtifact,
@@ -1184,31 +1061,6 @@ impl CardinalityArtifact {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct EntryRoutePlanArtifact {
-    pub active_input: Option<RouteInputArtifact>,
-    pub leader_input: Option<RouteInputArtifact>,
-    pub consumes: Vec<RouteInputArtifact>,
-    pub outputs: Vec<RouteOutputHandleArtifact>,
-    pub witness_recipe_ids: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RouteInputArtifact {
-    pub name: String,
-    pub actor: String,
-    /// Exact covenant-input index when it does not depend on a preceding range length.
-    pub cov_index: Option<usize>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RouteOutputHandleArtifact {
-    pub name: String,
-    /// Exact authorized-output index when it does not depend on a preceding range length.
-    pub auth_index: Option<usize>,
-    pub actors: Vec<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RouteArtifact {
     pub output: String,
@@ -1224,24 +1076,16 @@ pub enum RouteSuccessorArtifact {
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum TemplatePlanError {
-    #[error("duplicate template receipt id `{0}`")]
-    DuplicateTemplateId(String),
-    #[error("duplicate route template table id `{0}`")]
-    DuplicateRouteTableId(String),
-    #[error("duplicate route template proof id `{0}`")]
-    DuplicateRouteProofId(String),
-    #[error("duplicate witness recipe id `{0}`")]
-    DuplicateWitnessRecipeId(String),
-    #[error("template ref `{actor}` points at missing receipt `{id}`")]
-    MissingTemplateReceipt { actor: String, id: String },
+    #[error("actor `{actor}` is missing a template receipt")]
+    MissingTemplateReceipt { actor: String },
+    #[error("template receipt `{id}` references unknown local actor `{actor}`")]
+    UnknownTemplateActor { id: String, actor: String },
+    #[error("actor `{actor}` has more than one template receipt")]
+    DuplicateTemplateActor { actor: String },
     #[error("unknown Sil contract `{0}` in template plan")]
     UnknownContract(String),
     #[error("template receipt `{id}` actor `{actor}` does not match contract `{contract}`")]
     TemplateContractMismatch { id: String, actor: String, contract: String },
-    #[error("template receipt `{id}` does not match template ref for actor `{actor}`")]
-    TemplateRefMismatch { id: String, actor: String },
-    #[error("template receipt `{id}` is not referenced by an Argent template ref")]
-    UnreferencedTemplateReceipt { id: String },
     #[error("template receipt `{id}` Sil template hash mismatch: expected `{expected}`, found `{found}`")]
     TemplateHashMismatch { id: String, expected: String, found: String },
     #[error("template receipt `{id}` actor_type handle is invalid: {message}")]
@@ -1266,8 +1110,6 @@ pub enum TemplatePlanError {
     MissingRuntimeRouteTable { contract: String, field: String, id: String },
     #[error("runtime state `{contract}` field `{field}` route table `{id}` has contracts that do not match the field role")]
     RuntimeRouteTableMismatch { contract: String, field: String, id: String },
-    #[error("duplicate runtime state plan for contract `{0}`")]
-    DuplicateRuntimeStatePlan(String),
     #[error("runtime state plan for contract `{contract}` is invalid: {message}")]
     RuntimeStatePlanMismatch { contract: String, message: String },
     #[error("route template table `{id}` is not referenced by any runtime state field")]
@@ -1288,8 +1130,6 @@ pub enum TemplatePlanError {
     RecursiveRouteFamilyLeaf { id: String, family_id: String },
     #[error("route template family `{id}` table `{table_id}` contains nested route family leaf `{family_id}`")]
     NestedRouteFamilyLeaf { id: String, table_id: String, family_id: String },
-    #[error("duplicate route template family receipt `{0}`")]
-    DuplicateRouteFamilyId(String),
     #[error("route template family `{id}` must contain at least two actors")]
     RouteFamilyTooSmall { id: String },
     #[error("route template family `{id}` repeats actor `{actor}`")]
@@ -1322,20 +1162,12 @@ pub enum TemplatePlanError {
     MissingHiddenParamRecipe { entry: String, param: String, recipe_id: String },
     #[error("hidden param `{entry}::{param}` does not match witness recipe `{recipe_id}`")]
     HiddenParamRecipeMismatch { entry: String, param: String, recipe_id: String },
-    #[error("entry witness `{entry}::{param}` points at missing witness recipe `{recipe_id}`")]
-    MissingEntryWitnessRecipe { entry: String, param: String, recipe_id: String },
-    #[error("entry witness `{entry}::{param}` does not match witness recipe `{recipe_id}`")]
-    EntryWitnessRecipeMismatch { entry: String, param: String, recipe_id: String },
     #[error("spawn metadata for `{entry}` is invalid: {message}")]
     InvalidSpawnMetadata { entry: String, message: String },
     #[error("route `{entry}` to actor `{actor}` points at missing template receipt `{template_id}`")]
     MissingRouteTemplate { entry: String, actor: String, template_id: String },
     #[error("route `{entry}` to actor `{actor}` points at template receipt `{template_id}` for actor `{template_actor}`")]
     RouteTemplateMismatch { entry: String, actor: String, template_id: String, template_actor: String },
-    #[error("route plan for `{entry}` points at witness recipe `{recipe_id}` that is not exposed by the entry")]
-    RoutePlanRecipeNotExposed { entry: String, recipe_id: String },
-    #[error("route plan for `{entry}` points at missing witness recipe `{recipe_id}`")]
-    MissingRoutePlanRecipe { entry: String, recipe_id: String },
 }
 
 #[derive(Debug, Error)]
@@ -1361,126 +1193,99 @@ impl TemplatePlanArtifact {
     /// compiler-enforced invariants. It does not attest compilation provenance or
     /// validate arbitrary attacker-supplied bytecode.
     pub fn check_consistency(&self, artifact: &Artifact) -> std::result::Result<(), TemplatePlanError> {
-        use std::collections::{BTreeMap, BTreeSet};
-
         // TODO: Extract template receipt and actor-type handle verification into dedicated helpers.
-        let mut template_ids = BTreeSet::new();
-        let mut templates_by_id = BTreeMap::new();
-        for template in &self.templates {
-            if !template_ids.insert(template.id.as_str()) {
-                return Err(TemplatePlanError::DuplicateTemplateId(template.id.clone()));
-            }
+        let mut receipt_actors = BTreeSet::new();
+        for (template_id, template) in &self.templates {
             let contract = artifact
                 .sil_abi
                 .contract(&template.contract)
                 .ok_or_else(|| TemplatePlanError::UnknownContract(template.contract.clone()))?;
             if template.actor != template.contract {
                 return Err(TemplatePlanError::TemplateContractMismatch {
-                    id: template.id.clone(),
+                    id: template_id.clone(),
                     actor: template.actor.clone(),
                     contract: template.contract.clone(),
                 });
+            }
+            if !artifact.argent.actors.contains_key(&template.actor) {
+                return Err(TemplatePlanError::UnknownTemplateActor { id: template_id.clone(), actor: template.actor.clone() });
+            }
+            if !receipt_actors.insert(template.actor.as_str()) {
+                return Err(TemplatePlanError::DuplicateTemplateActor { actor: template.actor.clone() });
             }
             // The plan carries a denormalized copy for route-proof leaves. Keep
             // that receipt consistent with the authoritative Sil ABI value.
             let expected_hash = contract.compiled.template_hash;
             if template.sil_template_hash != expected_hash {
                 return Err(TemplatePlanError::TemplateHashMismatch {
-                    id: template.id.clone(),
+                    id: template_id.clone(),
                     expected: encode_hex(&expected_hash),
                     found: encode_hex(&template.sil_template_hash),
                 });
             }
-            templates_by_id.insert(template.id.as_str(), template);
         }
 
-        let mut referenced_template_ids = BTreeSet::new();
-        for template_ref in &artifact.argent.templates {
-            let Some(template) = templates_by_id.get(template_ref.id.as_str()) else {
-                return Err(TemplatePlanError::MissingTemplateReceipt {
-                    actor: template_ref.actor.clone(),
-                    id: template_ref.id.clone(),
-                });
-            };
-            referenced_template_ids.insert(template_ref.id.as_str());
-            if template.actor != template_ref.actor || template.symbol != template_ref.symbol {
-                return Err(TemplatePlanError::TemplateRefMismatch { id: template.id.clone(), actor: template_ref.actor.clone() });
-            }
-        }
-        for template in &self.templates {
-            if !referenced_template_ids.contains(template.id.as_str()) {
-                return Err(TemplatePlanError::UnreferencedTemplateReceipt { id: template.id.clone() });
+        for actor in artifact.argent.actors.keys() {
+            if !receipt_actors.contains(actor.as_str()) {
+                return Err(TemplatePlanError::MissingTemplateReceipt { actor: actor.clone() });
             }
         }
 
-        let actor_states =
-            artifact.argent.actors.iter().map(|actor| (actor.name.as_str(), actor.state.as_str())).collect::<BTreeMap<_, _>>();
         // TODO: Extract route-family membership verification into dedicated helpers.
-        let mut route_family_ids = BTreeSet::new();
-        let mut route_families_by_id = BTreeMap::new();
-        for family in &self.route_families {
-            if !route_family_ids.insert(family.id.as_str()) {
-                return Err(TemplatePlanError::DuplicateRouteFamilyId(family.id.clone()));
-            }
+        for (family_id, family) in &self.route_families {
             if family.actors.len() < 2 {
-                return Err(TemplatePlanError::RouteFamilyTooSmall { id: family.id.clone() });
+                return Err(TemplatePlanError::RouteFamilyTooSmall { id: family_id.clone() });
             }
             let mut family_actors = BTreeSet::new();
             for actor in &family.actors {
                 if !family_actors.insert(actor.as_str()) {
-                    return Err(TemplatePlanError::DuplicateRouteFamilyActor { id: family.id.clone(), actor: actor.clone() });
+                    return Err(TemplatePlanError::DuplicateRouteFamilyActor { id: family_id.clone(), actor: actor.clone() });
                 }
             }
             if !family_actors.contains(family.representative_actor.as_str()) {
                 return Err(TemplatePlanError::RouteFamilyRepresentativeOutsideFamily {
-                    id: family.id.clone(),
+                    id: family_id.clone(),
                     representative: family.representative_actor.clone(),
                 });
             }
             let mut entry_actors = BTreeSet::new();
             for actor in &family.entry_actors {
                 if !entry_actors.insert(actor.as_str()) {
-                    return Err(TemplatePlanError::DuplicateRouteFamilyEntryActor { id: family.id.clone(), actor: actor.clone() });
+                    return Err(TemplatePlanError::DuplicateRouteFamilyEntryActor { id: family_id.clone(), actor: actor.clone() });
                 }
                 if !family_actors.contains(actor.as_str()) {
-                    return Err(TemplatePlanError::MissingRouteFamilyEntryActor { id: family.id.clone(), actor: actor.clone() });
+                    return Err(TemplatePlanError::MissingRouteFamilyEntryActor { id: family_id.clone(), actor: actor.clone() });
                 }
             }
-            for actor in &family.actors {
-                let Some(found_state) = actor_states.get(actor.as_str()) else {
-                    return Err(TemplatePlanError::MissingRouteFamilyActor { id: family.id.clone(), actor: actor.clone() });
+            for actor_name in &family.actors {
+                let Some(actor) = artifact.argent.actors.get(actor_name) else {
+                    return Err(TemplatePlanError::MissingRouteFamilyActor { id: family_id.clone(), actor: actor_name.clone() });
                 };
-                if *found_state != family.state {
+                if actor.state != family.state {
                     return Err(TemplatePlanError::RouteFamilyStateMismatch {
-                        id: family.id.clone(),
-                        actor: actor.clone(),
+                        id: family_id.clone(),
+                        actor: actor_name.clone(),
                         expected: family.state.clone(),
-                        found: (*found_state).to_string(),
+                        found: actor.state.clone(),
                     });
                 }
             }
-            route_families_by_id.insert(family.id.as_str(), family);
         }
 
         let sil_contracts_by_name = &artifact.sil_abi.contracts;
         // TODO: Extract runtime-state field-role verification into dedicated helpers.
-        let mut runtime_states_by_contract = BTreeMap::new();
-        for runtime_state in &self.runtime_states {
-            if runtime_states_by_contract.insert(runtime_state.contract.as_str(), runtime_state).is_some() {
-                return Err(TemplatePlanError::DuplicateRuntimeStatePlan(runtime_state.contract.clone()));
-            }
-            let Some(contract) = sil_contracts_by_name.get(&runtime_state.contract) else {
-                return Err(TemplatePlanError::UnknownContract(runtime_state.contract.clone()));
+        for (contract_name, runtime_state) in &self.runtime_states {
+            let Some(contract) = sil_contracts_by_name.get(contract_name) else {
+                return Err(TemplatePlanError::UnknownContract(contract_name.clone()));
             };
-            let actor_state =
-                actor_states.get(runtime_state.contract.as_str()).ok_or_else(|| TemplatePlanError::RuntimeStatePlanMismatch {
-                    contract: runtime_state.contract.clone(),
-                    message: "contract has no matching Argent actor".to_string(),
-                })?;
-            if runtime_state.source != *actor_state {
+            let actor = artifact.argent.actors.get(contract_name).ok_or_else(|| TemplatePlanError::RuntimeStatePlanMismatch {
+                contract: contract_name.clone(),
+                message: "contract has no matching Argent actor".to_string(),
+            })?;
+            if runtime_state.source != actor.state {
                 return Err(TemplatePlanError::RuntimeStatePlanMismatch {
-                    contract: runtime_state.contract.clone(),
-                    message: format!("source `{}` does not match actor state `{}`", runtime_state.source, actor_state),
+                    contract: contract_name.clone(),
+                    message: format!("source `{}` does not match actor state `{}`", runtime_state.source, actor.state),
                 });
             }
             let sil_fields_by_name =
@@ -1489,13 +1294,13 @@ impl TemplatePlanArtifact {
             for plan_field in &runtime_state.field_roles {
                 if !field_role_names.insert(plan_field.name.as_str()) {
                     return Err(TemplatePlanError::RuntimeStatePlanMismatch {
-                        contract: runtime_state.contract.clone(),
+                        contract: contract_name.clone(),
                         message: format!("field role `{}` is duplicated", plan_field.name),
                     });
                 }
                 if !sil_fields_by_name.contains_key(plan_field.name.as_str()) {
                     return Err(TemplatePlanError::RuntimeStatePlanMismatch {
-                        contract: runtime_state.contract.clone(),
+                        contract: contract_name.clone(),
                         message: format!("field role `{}` does not match any Sil ABI runtime field", plan_field.name),
                     });
                 }
@@ -1503,20 +1308,11 @@ impl TemplatePlanArtifact {
         }
 
         // TODO: Extract route-table structure and template-reference verification into dedicated helpers.
-        let mut route_table_ids = BTreeSet::new();
-        let mut route_tables_by_id = BTreeMap::new();
-        for table in &self.route_tables {
-            if !route_table_ids.insert(table.id.as_str()) {
-                return Err(TemplatePlanError::DuplicateRouteTableId(table.id.clone()));
-            }
-            route_tables_by_id.insert(table.id.as_str(), table);
-        }
-
-        for table in &self.route_tables {
+        for (table_id, table) in &self.route_tables {
             let expected_byte_len = table.entries.len() * 32;
             if table.byte_len != expected_byte_len {
                 return Err(TemplatePlanError::RouteTableLenMismatch {
-                    id: table.id.clone(),
+                    id: table_id.clone(),
                     byte_len: table.byte_len,
                     expected: expected_byte_len,
                 });
@@ -1525,7 +1321,7 @@ impl TemplatePlanArtifact {
                 let expected_offset = expected_index * 32;
                 if entry.index != expected_index || entry.offset != expected_offset {
                     return Err(TemplatePlanError::RouteTableOffsetMismatch {
-                        id: table.id.clone(),
+                        id: table_id.clone(),
                         index: entry.index,
                         offset: entry.offset,
                         expected: expected_offset,
@@ -1533,16 +1329,16 @@ impl TemplatePlanArtifact {
                 }
                 match &entry.leaf {
                     RouteTemplateLeafArtifact::Template { actor, template_id } => {
-                        let Some(template) = templates_by_id.get(template_id.as_str()) else {
+                        let Some(template) = self.templates.get(template_id) else {
                             return Err(TemplatePlanError::MissingRouteTableTemplate {
-                                id: table.id.clone(),
+                                id: table_id.clone(),
                                 actor: actor.clone(),
                                 template_id: template_id.clone(),
                             });
                         };
                         if template.actor != *actor {
                             return Err(TemplatePlanError::RouteTableTemplateMismatch {
-                                id: table.id.clone(),
+                                id: table_id.clone(),
                                 actor: actor.clone(),
                                 template_id: template_id.clone(),
                                 template_actor: template.actor.clone(),
@@ -1550,22 +1346,22 @@ impl TemplatePlanArtifact {
                         }
                     }
                     RouteTemplateLeafArtifact::RouteFamily { family_id, proof_id } => {
-                        let Some(family) = route_families_by_id.get(family_id.as_str()) else {
+                        let Some(family) = self.route_families.get(family_id) else {
                             return Err(TemplatePlanError::MissingRouteTableFamily {
-                                id: table.id.clone(),
+                                id: table_id.clone(),
                                 family_id: family_id.clone(),
                             });
                         };
-                        let Some(family_table) = route_tables_by_id.get(family.table_id.as_str()) else {
+                        let Some(family_table) = self.route_tables.get(&family.table_id) else {
                             return Err(TemplatePlanError::MissingRouteFamilyTable {
-                                id: family.id.clone(),
+                                id: family_id.clone(),
                                 table_id: family.table_id.clone(),
                             });
                         };
                         let expected_proof_id = route_template_proof_receipt_id(&family_table.state, &family_table.field);
                         if proof_id != &expected_proof_id {
                             return Err(TemplatePlanError::RouteTableFamilyProofMismatch {
-                                id: table.id.clone(),
+                                id: table_id.clone(),
                                 family_id: family_id.clone(),
                                 proof_id: proof_id.clone(),
                                 expected: expected_proof_id,
@@ -1578,16 +1374,9 @@ impl TemplatePlanArtifact {
 
         // TODO: Extract runtime-state-to-route-table binding verification into dedicated helpers.
         let mut referenced_route_table_ids = BTreeSet::new();
-        let imported_templates = artifact
-            .argent
-            .interfaces
-            .imports
-            .iter()
-            .map(|interface| (interface.app.as_str(), interface.actor.as_str()))
-            .collect::<BTreeSet<_>>();
-        for runtime_state in &self.runtime_states {
+        for (contract_name, runtime_state) in &self.runtime_states {
             let contract = sil_contracts_by_name
-                .get(runtime_state.contract.as_str())
+                .get(contract_name)
                 .expect("runtime state contract existence was checked when indexing runtime plans");
             let sil_fields_by_name =
                 contract.runtime_state.fields.iter().map(|field| (field.name.as_str(), field)).collect::<BTreeMap<_, _>>();
@@ -1604,7 +1393,7 @@ impl TemplatePlanArtifact {
                         (leaves, TypeArtifact::FixedBytes { len: contracts.len() * 32 })
                     }
                     RuntimeFieldRoleArtifact::TemplateDigest { id } => {
-                        if !route_families_by_id.contains_key(id.as_str()) {
+                        if !self.route_families.contains_key(id) {
                             return Err(TemplatePlanError::MissingWitnessRouteFamily {
                                 id: field.name.clone(),
                                 family_id: id.clone(),
@@ -1612,7 +1401,7 @@ impl TemplatePlanArtifact {
                         }
                         if sil_field.ty != (TypeArtifact::FixedBytes { len: 32 }) {
                             return Err(TemplatePlanError::RuntimeRouteTableMismatch {
-                                contract: runtime_state.contract.clone(),
+                                contract: contract_name.clone(),
                                 field: field.name.clone(),
                                 id: id.clone(),
                             });
@@ -1621,27 +1410,27 @@ impl TemplatePlanArtifact {
                     }
                     RuntimeFieldRoleArtifact::TemplateRoot { leaves } => (leaves.clone(), TypeArtifact::FixedBytes { len: 32 }),
                     RuntimeFieldRoleArtifact::Template { contract: target_contract } => {
-                        if !self.templates.iter().any(|template| template.actor == *target_contract) {
+                        if !self.templates.values().any(|template| template.actor == *target_contract) {
                             return Err(TemplatePlanError::UnknownContract(target_contract.clone()));
                         }
                         if sil_field.ty != (TypeArtifact::FixedBytes { len: 32 }) {
                             return Err(TemplatePlanError::RuntimeStatePlanMismatch {
-                                contract: runtime_state.contract.clone(),
+                                contract: contract_name.clone(),
                                 message: format!("template field `{}` must have type `byte[32]`", field.name),
                             });
                         }
                         continue;
                     }
                 };
-                let id = route_template_table_receipt_id(&runtime_state.source, &field.name);
-                let Some(table) = route_tables_by_id.get(id.as_str()) else {
+                let table_id = route_template_table_receipt_id(&runtime_state.source, &field.name);
+                let Some(table) = self.route_tables.get(&table_id) else {
                     return Err(TemplatePlanError::MissingRuntimeRouteTable {
-                        contract: runtime_state.contract.clone(),
+                        contract: contract_name.clone(),
                         field: field.name.clone(),
-                        id,
+                        id: table_id,
                     });
                 };
-                referenced_route_table_ids.insert(table.id.as_str());
+                referenced_route_table_ids.insert(table_id.clone());
                 let table_leaves = table.entries.iter().map(|entry| runtime_leaf_for_route_leaf(&entry.leaf)).collect::<Vec<_>>();
                 if table.state != runtime_state.source
                     || table.field != field.name
@@ -1650,53 +1439,42 @@ impl TemplatePlanArtifact {
                     || sil_field.ty != expected_field_ty
                 {
                     return Err(TemplatePlanError::RuntimeRouteTableMismatch {
-                        contract: runtime_state.contract.clone(),
+                        contract: contract_name.clone(),
                         field: field.name.clone(),
-                        id: table.id.clone(),
+                        id: table_id,
                     });
                 }
             }
         }
-        for table in &self.route_tables {
-            if !referenced_route_table_ids.contains(table.id.as_str()) {
-                return Err(TemplatePlanError::UnreferencedRouteTable { id: table.id.clone() });
+        for table_id in self.route_tables.keys() {
+            if !referenced_route_table_ids.contains(table_id) {
+                return Err(TemplatePlanError::UnreferencedRouteTable { id: table_id.clone() });
             }
         }
 
         // TODO: Extract route-proof and route-family table verification into dedicated helpers.
-        let mut route_proof_ids = BTreeSet::new();
-        let mut route_proofs_by_id = BTreeMap::new();
-        for proof in &self.route_proofs {
-            if !route_proof_ids.insert(proof.id.as_str()) {
-                return Err(TemplatePlanError::DuplicateRouteProofId(proof.id.clone()));
-            }
-            if !route_tables_by_id.contains_key(proof.table_id.as_str()) {
-                return Err(TemplatePlanError::MissingRouteProofTable { id: proof.id.clone(), table_id: proof.table_id.clone() });
-            }
-            route_proofs_by_id.insert(proof.id.as_str(), proof);
+        for (proof_id, proof) in &self.route_proofs {
+            let Some(table) = self.route_tables.get(&proof.table_id) else {
+                return Err(TemplatePlanError::MissingRouteProofTable { id: proof_id.clone(), table_id: proof.table_id.clone() });
+            };
+            verify_route_template_proof(proof_id, proof, &proof.table_id, table, &self.templates, &self.route_proofs)?;
         }
-        for proof in &self.route_proofs {
-            let table = route_tables_by_id
-                .get(proof.table_id.as_str())
-                .expect("route proof table existence was checked when indexing route proofs");
-            verify_route_template_proof(proof, table, &templates_by_id, &route_proofs_by_id)?;
-        }
-        for table in &self.route_tables {
+        for (table_id, table) in &self.route_tables {
             let expected_proof_id = route_template_proof_receipt_id(&table.state, &table.field);
-            if !route_proof_ids.contains(expected_proof_id.as_str()) {
-                return Err(TemplatePlanError::MissingRouteProof { table_id: table.id.clone() });
+            if !self.route_proofs.contains_key(&expected_proof_id) {
+                return Err(TemplatePlanError::MissingRouteProof { table_id: table_id.clone() });
             }
         }
-        for family in &self.route_families {
-            let Some(table) = route_tables_by_id.get(family.table_id.as_str()) else {
-                return Err(TemplatePlanError::MissingRouteFamilyTable { id: family.id.clone(), table_id: family.table_id.clone() });
+        for (family_id, family) in &self.route_families {
+            let Some(table) = self.route_tables.get(&family.table_id) else {
+                return Err(TemplatePlanError::MissingRouteFamilyTable { id: family_id.clone(), table_id: family.table_id.clone() });
             };
             for entry in &table.entries {
-                if let RouteTemplateLeafArtifact::RouteFamily { family_id, .. } = &entry.leaf {
+                if let RouteTemplateLeafArtifact::RouteFamily { family_id: nested_family_id, .. } = &entry.leaf {
                     return Err(TemplatePlanError::NestedRouteFamilyLeaf {
-                        id: family.id.clone(),
+                        id: family_id.clone(),
                         table_id: family.table_id.clone(),
-                        family_id: family_id.clone(),
+                        family_id: nested_family_id.clone(),
                     });
                 }
             }
@@ -1718,7 +1496,7 @@ impl TemplatePlanArtifact {
                 || table_actor_set != expected_table_actor_set
             {
                 return Err(TemplatePlanError::RouteFamilyTableMismatch {
-                    id: family.id.clone(),
+                    id: family_id.clone(),
                     table_id: family.table_id.clone(),
                     expected: format!("state {} table actors {:?}", family.state, expected_table_actors),
                 });
@@ -1727,42 +1505,38 @@ impl TemplatePlanArtifact {
 
         // Handle verification depends on the complete route plan. Validate it
         // only after all fixed compiler context has been checked.
-        for template in &self.templates {
+        for (template_id, template) in &self.templates {
             let contract = sil_contracts_by_name
                 .get(template.contract.as_str())
                 .expect("template contract existence was checked when indexing template receipts");
-            verify_actor_type_handle(self, artifact, template, &template.contract, contract)?;
+            verify_actor_type_handle(self, artifact, template_id, template, &template.contract, contract)?;
         }
 
         // TODO: Extract witness recipe registry verification into dedicated helpers.
-        let mut recipe_ids = BTreeSet::new();
-        let mut recipes_by_id = BTreeMap::new();
-        for recipe in &self.witness_recipes {
-            if !recipe_ids.insert(recipe.id.as_str()) {
-                return Err(TemplatePlanError::DuplicateWitnessRecipeId(recipe.id.clone()));
-            }
+        for (recipe_id, recipe) in &self.witness_recipes {
             match &recipe.subject {
                 HiddenParamSubjectArtifact::Actor { actor } => {
                     if let Some(template_id) = &recipe.template_id {
-                        let Some(template) = templates_by_id.get(template_id.as_str()) else {
+                        let Some(template) = self.templates.get(template_id) else {
                             return Err(TemplatePlanError::MissingWitnessTemplate {
-                                id: recipe.id.clone(),
+                                id: recipe_id.clone(),
                                 template_id: template_id.clone(),
                             });
                         };
                         if *actor != template.actor {
                             return Err(TemplatePlanError::WitnessTemplateMismatch {
-                                id: recipe.id.clone(),
+                                id: recipe_id.clone(),
                                 actor: actor.clone(),
                                 template_actor: template.actor.clone(),
                             });
                         }
                     } else {
-                        let imported =
-                            actor.split_once("::").is_some_and(|(app, contract)| imported_templates.contains(&(app, contract)));
+                        let imported = actor.split_once("::").is_some_and(|(app, contract)| {
+                            artifact.argent.interfaces.imports.get(app).is_some_and(|actors| actors.contains_key(contract))
+                        });
                         if !imported {
                             return Err(TemplatePlanError::MissingWitnessImportedTemplate {
-                                id: recipe.id.clone(),
+                                id: recipe_id.clone(),
                                 actor: actor.clone(),
                             });
                         }
@@ -1772,9 +1546,9 @@ impl TemplatePlanArtifact {
                 HiddenParamSubjectArtifact::SpawnActor { .. } => {}
                 HiddenParamSubjectArtifact::ObservedOutputField { .. } => {}
                 HiddenParamSubjectArtifact::RouteFamily { family_id } => {
-                    if !route_families_by_id.contains_key(family_id.as_str()) {
+                    if !self.route_families.contains_key(family_id) {
                         return Err(TemplatePlanError::MissingWitnessRouteFamily {
-                            id: recipe.id.clone(),
+                            id: recipe_id.clone(),
                             family_id: family_id.clone(),
                         });
                     }
@@ -1783,26 +1557,24 @@ impl TemplatePlanArtifact {
                 HiddenParamSubjectArtifact::StateExpansion { .. } => {}
             }
             if let Some(route_proof_id) = &recipe.route_proof_id
-                && !route_proof_ids.contains(route_proof_id.as_str())
+                && !self.route_proofs.contains_key(route_proof_id)
             {
                 return Err(TemplatePlanError::MissingWitnessRouteProof {
-                    id: recipe.id.clone(),
+                    id: recipe_id.clone(),
                     route_proof_id: route_proof_id.clone(),
                 });
             }
-            recipes_by_id.insert(recipe.id.as_str(), recipe);
         }
 
-        // TODO: Extract generic per-entry recipe, witness, and route verification into dedicated helpers.
-        for actor in &artifact.argent.actors {
-            for entry in &actor.entries {
-                let entry_id = format!("{}::{}", actor.name, entry.name);
-                let entry_recipe_ids = entry.hidden_params.iter().map(|param| param.recipe_id.as_str()).collect::<BTreeSet<_>>();
+        // TODO: Extract generic per-entry recipe and route verification into dedicated helpers.
+        for (actor_name, actor) in &artifact.argent.actors {
+            for (entry_name, entry) in &actor.entries {
+                let entry_id = format!("{actor_name}::{entry_name}");
 
                 verify_spawns::verify_entry_spawns(&entry_id, entry)?;
 
                 for param in &entry.hidden_params {
-                    let Some(recipe) = recipes_by_id.get(param.recipe_id.as_str()) else {
+                    let Some(recipe) = self.witness_recipes.get(&param.recipe_id) else {
                         return Err(TemplatePlanError::MissingHiddenParamRecipe {
                             entry: entry_id.clone(),
                             param: param.name.clone(),
@@ -1822,31 +1594,9 @@ impl TemplatePlanArtifact {
                     }
                 }
 
-                for witness in &entry.witnesses {
-                    let Some(recipe) = recipes_by_id.get(witness.recipe_id.as_str()) else {
-                        return Err(TemplatePlanError::MissingEntryWitnessRecipe {
-                            entry: entry_id.clone(),
-                            param: witness.param.clone(),
-                            recipe_id: witness.recipe_id.clone(),
-                        });
-                    };
-                    if recipe.param != witness.param
-                        || recipe.subject != witness.subject
-                        || recipe.purpose != witness.purpose
-                        || recipe.route_proof_id != witness.route_proof_id
-                    {
-                        return Err(TemplatePlanError::EntryWitnessRecipeMismatch {
-                            entry: entry_id.clone(),
-                            param: witness.param.clone(),
-                            recipe_id: witness.recipe_id.clone(),
-                        });
-                    }
-                }
-
-                self.verify_route_recipe_ids(&entry_id, &entry.route_plan.witness_recipe_ids, &entry_recipe_ids, &recipes_by_id)?;
                 for route in &entry.routes {
                     if let RouteSuccessorArtifact::Constructed { actor, template_id, .. } = &route.successor {
-                        self.verify_route_template(&entry_id, actor, template_id, &templates_by_id)?;
+                        self.verify_route_template(&entry_id, actor, template_id)?;
                     }
                 }
             }
@@ -1855,14 +1605,8 @@ impl TemplatePlanArtifact {
         Ok(())
     }
 
-    fn verify_route_template(
-        &self,
-        entry: &str,
-        actor: &str,
-        template_id: &str,
-        templates_by_id: &std::collections::BTreeMap<&str, &TemplateReceiptArtifact>,
-    ) -> std::result::Result<(), TemplatePlanError> {
-        let Some(template) = templates_by_id.get(template_id) else {
+    fn verify_route_template(&self, entry: &str, actor: &str, template_id: &str) -> std::result::Result<(), TemplatePlanError> {
+        let Some(template) = self.templates.get(template_id) else {
             return Err(TemplatePlanError::MissingRouteTemplate {
                 entry: entry.to_string(),
                 actor: actor.to_string(),
@@ -1879,24 +1623,6 @@ impl TemplatePlanArtifact {
         }
         Ok(())
     }
-
-    fn verify_route_recipe_ids(
-        &self,
-        entry: &str,
-        recipe_ids: &[String],
-        entry_recipe_ids: &std::collections::BTreeSet<&str>,
-        recipes_by_id: &std::collections::BTreeMap<&str, &WitnessRecipeArtifact>,
-    ) -> std::result::Result<(), TemplatePlanError> {
-        for recipe_id in recipe_ids {
-            if !recipes_by_id.contains_key(recipe_id.as_str()) {
-                return Err(TemplatePlanError::MissingRoutePlanRecipe { entry: entry.to_string(), recipe_id: recipe_id.clone() });
-            }
-            if !entry_recipe_ids.contains(recipe_id.as_str()) {
-                return Err(TemplatePlanError::RoutePlanRecipeNotExposed { entry: entry.to_string(), recipe_id: recipe_id.clone() });
-            }
-        }
-        Ok(())
-    }
 }
 
 /// Verifies one exported actor-type handle against its actor, physical layout,
@@ -1904,39 +1630,30 @@ impl TemplatePlanArtifact {
 fn verify_actor_type_handle(
     plan: &TemplatePlanArtifact,
     artifact: &Artifact,
+    template_id: &str,
     template: &TemplateReceiptArtifact,
     contract_name: &str,
     contract: &SilContractArtifact,
 ) -> std::result::Result<(), TemplatePlanError> {
-    let mismatch = |message| TemplatePlanError::ActorTypeHandleMismatch { id: template.id.clone(), message };
+    let mismatch = |message| TemplatePlanError::ActorTypeHandleMismatch { id: template_id.to_string(), message };
 
     // An expanded actor exposes its base state through the external handle.
     // Other actors expose their owned state directly.
-    let actor = artifact
-        .argent
-        .actors
-        .iter()
-        .find(|actor| actor.name == template.actor)
-        .ok_or_else(|| mismatch(format!("missing actor `{}`", template.actor)))?;
-    let expanded_base = artifact
-        .argent
-        .state_expansions
-        .iter()
-        .find(|expansion| expansion.state == actor.state)
-        .map(|expansion| expansion.base.as_str());
+    let actor = artifact.argent.actors.get(&template.actor).ok_or_else(|| mismatch(format!("missing actor `{}`", template.actor)))?;
+    let expanded_base = artifact.argent.state_expansions.get(&actor.state).map(|expansion| expansion.base.as_str());
     let source_state = expanded_base.unwrap_or(&actor.state);
 
     let handle = &template.actor_type_handle;
     if source_state != handle.state {
         return Err(mismatch(format!(
             "handle state `{}` does not match actor `{}` (base) state `{source_state}`",
-            handle.state, actor.name,
+            handle.state, template.actor,
         )));
     }
 
     // Split the physical state into leading compiler-owned context and the
     // source state that remains open in the handle.
-    let runtime_plan = plan.runtime_states.iter().find(|runtime_state| runtime_state.contract == contract_name);
+    let runtime_plan = plan.runtime_states.get(contract_name);
     let expected_context_fields = runtime_plan
         .map(|runtime_state| runtime_state.field_roles.iter().map(|field| field.name.clone()).collect::<Vec<_>>())
         .unwrap_or_default();
@@ -1955,8 +1672,7 @@ fn verify_actor_type_handle(
     let handle_state = artifact
         .argent
         .states
-        .iter()
-        .find(|state| state.name == handle.state)
+        .get(&handle.state)
         .ok_or_else(|| mismatch(format!("missing Argent state layout `{}`", handle.state)))?;
     let open_runtime_fields = &contract.runtime_state.fields[handle.context_fields.len()..];
     if open_runtime_fields.len() != handle_state.fields.len()
@@ -2008,7 +1724,7 @@ fn verify_actor_type_handle(
     // Finally, compare the actual commitments with the planned routes.
     if let Some(runtime_plan) = runtime_plan {
         for field in &runtime_plan.field_roles {
-            let expected = fixed_runtime_context_value(plan, runtime_plan, field)?;
+            let expected = fixed_runtime_context_value(plan, contract_name, runtime_plan, field)?;
             if decoded_context.get(&field.name) != Some(&silverscript_abi::ArtifactValue::Bytes(expected)) {
                 return Err(mismatch(format!("context field `{}` does not contain its canonical commitment", field.name)));
             }
@@ -2021,11 +1737,12 @@ fn verify_actor_type_handle(
 /// artifact's canonical route plan.
 pub fn fixed_runtime_context_value(
     plan: &(impl TemplatePlanLookup + ?Sized),
+    contract_name: &str,
     runtime_state: &RuntimeStatePlanArtifact,
     field: &RuntimeFieldRolePlanArtifact,
 ) -> std::result::Result<Vec<u8>, TemplatePlanError> {
     let invalid = |message| TemplatePlanError::RuntimeStatePlanMismatch {
-        contract: runtime_state.contract.clone(),
+        contract: contract_name.to_string(),
         message: format!("field `{}` cannot be fixed as template context: {message}", field.name),
     };
     match &field.role {
@@ -2038,34 +1755,26 @@ pub fn fixed_runtime_context_value(
             Ok(table)
         }
         RuntimeFieldRoleArtifact::TemplateDigest { id } => {
-            let family = plan
-                .route_families()
-                .iter()
-                .find(|family| family.id == *id)
-                .ok_or_else(|| invalid(format!("missing route family `{id}`")))?;
+            let family = plan.route_families().get(id).ok_or_else(|| invalid(format!("missing route family `{id}`")))?;
             let table = plan
                 .route_tables()
-                .iter()
-                .find(|table| table.id == family.table_id)
+                .get(&family.table_id)
                 .ok_or_else(|| invalid(format!("missing route table `{}`", family.table_id)))?;
-            let bytes = fixed_route_table_bytes(plan, runtime_state, table)?;
+            let bytes = fixed_route_table_bytes(plan, contract_name, &family.table_id, table)?;
             Ok(blake3::hash(&bytes).as_bytes().to_vec())
         }
         RuntimeFieldRoleArtifact::TemplateRoot { .. } => {
             let proof_id = route_template_proof_receipt_id(&runtime_state.source, &field.name);
-            let proof = plan
-                .route_proofs()
-                .iter()
-                .find(|proof| proof.id == proof_id)
-                .ok_or_else(|| invalid(format!("missing route proof `{proof_id}`")))?;
+            let proof = plan.route_proofs().get(&proof_id).ok_or_else(|| invalid(format!("missing route proof `{proof_id}`")))?;
             Ok(decode_hash_hex(&proof_id, &proof.root_hex)?.to_vec())
         }
     }
 }
 
 fn fixed_route_table_bytes(
-    plan: &(impl TemplatePlanLookup + ?Sized),
-    runtime_state: &RuntimeStatePlanArtifact,
+    plan: &(impl TemplateHashLookup + ?Sized),
+    contract_name: &str,
+    table_id: &str,
     table: &RouteTemplateTableArtifact,
 ) -> std::result::Result<Vec<u8>, TemplatePlanError> {
     let mut bytes = Vec::with_capacity(table.byte_len);
@@ -2076,8 +1785,8 @@ fn fixed_route_table_bytes(
             }
             RouteTemplateLeafArtifact::RouteFamily { family_id, .. } => {
                 return Err(TemplatePlanError::RuntimeStatePlanMismatch {
-                    contract: runtime_state.contract.clone(),
-                    message: format!("field `{}` route table `{}` contains nested family `{family_id}`", table.field, table.id),
+                    contract: contract_name.to_string(),
+                    message: format!("field `{}` route table `{table_id}` contains nested family `{family_id}`", table.field),
                 });
             }
         }
@@ -2094,7 +1803,7 @@ pub fn actor_interface_id(actor: &str) -> String {
     format!("interface/actor/{actor}")
 }
 
-fn collect_struct_type_names<'a>(ty: &'a TypeArtifact, out: &mut std::collections::VecDeque<&'a str>) {
+fn collect_struct_type_names<'a>(ty: &'a TypeArtifact, out: &mut VecDeque<&'a str>) {
     match ty {
         TypeArtifact::Struct { name } => out.push_back(name.as_str()),
         TypeArtifact::FixedArray { item, .. } | TypeArtifact::DynamicArray { item } => collect_struct_type_names(item, out),
@@ -2108,8 +1817,8 @@ pub fn actor_interface_fingerprint_hex(
     actor: &str,
     state: &str,
     runtime_fields: &[RuntimeFieldArtifact],
-    states: &[&ArgentStateArtifact],
-    state_expansions: &[&StateExpansionArtifact],
+    states: &BTreeMap<&str, &ArgentStateArtifact>,
+    state_expansions: &BTreeMap<&str, &StateExpansionArtifact>,
     actor_type_handle_state: &str,
     actor_type_handle_hash: &[u8; 32],
 ) -> std::result::Result<String, ArtifactIdentityError> {
@@ -2120,8 +1829,8 @@ pub fn actor_interface_fingerprint_hex(
         actor: &'a str,
         state: &'a str,
         runtime_fields: &'a [RuntimeFieldArtifact],
-        states: &'a [&'a ArgentStateArtifact],
-        state_expansions: &'a [&'a StateExpansionArtifact],
+        states: &'a BTreeMap<&'a str, &'a ArgentStateArtifact>,
+        state_expansions: &'a BTreeMap<&'a str, &'a StateExpansionArtifact>,
         actor_type_handle_state: &'a str,
         actor_type_handle_hash_hex: String,
     }
@@ -2167,7 +1876,7 @@ fn route_template_leaf_hash(
     table_id: &str,
     leaf: &RouteTemplateLeafArtifact,
     templates: &(impl TemplateHashLookup + ?Sized),
-    digest_roots: &std::collections::BTreeMap<String, String>,
+    digest_roots: &BTreeMap<String, String>,
 ) -> std::result::Result<[u8; 32], TemplatePlanError> {
     match leaf {
         RouteTemplateLeafArtifact::Template { actor, template_id } => {
@@ -2203,14 +1912,15 @@ fn route_template_leaf_hash(
 }
 
 pub fn route_template_proof_from_table(
+    table_id: &str,
     table: &RouteTemplateTableArtifact,
     templates: &(impl TemplateHashLookup + ?Sized),
-    digest_roots: &std::collections::BTreeMap<String, String>,
-) -> std::result::Result<RouteTemplateProofArtifact, TemplatePlanError> {
+    digest_roots: &BTreeMap<String, String>,
+) -> std::result::Result<(String, RouteTemplateProofArtifact), TemplatePlanError> {
     let mut leaf_hashes = Vec::with_capacity(table.entries.len());
     let mut leaves = Vec::with_capacity(table.entries.len());
     for entry in &table.entries {
-        let leaf_hash = route_template_leaf_hash(&table.id, &entry.leaf, templates, digest_roots)?;
+        let leaf_hash = route_template_leaf_hash(table_id, &entry.leaf, templates, digest_roots)?;
         leaf_hashes.push(leaf_hash);
     }
 
@@ -2225,64 +1935,65 @@ pub fn route_template_proof_from_table(
         });
     }
 
-    Ok(RouteTemplateProofArtifact {
-        id: route_template_proof_receipt_id(&table.state, &table.field),
-        table_id: table.id.clone(),
-        state: table.state.clone(),
-        field: table.field.clone(),
-        root_hex,
-        leaves,
-    })
+    Ok((
+        route_template_proof_receipt_id(&table.state, &table.field),
+        RouteTemplateProofArtifact {
+            table_id: table_id.to_string(),
+            state: table.state.clone(),
+            field: table.field.clone(),
+            root_hex,
+            leaves,
+        },
+    ))
 }
 
 fn verify_route_template_proof(
+    proof_id: &str,
     proof: &RouteTemplateProofArtifact,
+    table_id: &str,
     table: &RouteTemplateTableArtifact,
     templates: &(impl TemplateHashLookup + ?Sized),
-    route_proofs_by_id: &std::collections::BTreeMap<&str, &RouteTemplateProofArtifact>,
+    route_proofs: &BTreeMap<String, RouteTemplateProofArtifact>,
 ) -> std::result::Result<(), TemplatePlanError> {
     let expected_id = route_template_proof_receipt_id(&table.state, &table.field);
-    if proof.id != expected_id
-        || proof.table_id != table.id
+    if proof_id != expected_id
+        || proof.table_id != table_id
         || proof.state != table.state
         || proof.field != table.field
         || proof.leaves.len() != table.entries.len()
     {
-        return Err(TemplatePlanError::RouteProofTableMismatch { id: proof.id.clone(), table_id: proof.table_id.clone() });
+        return Err(TemplatePlanError::RouteProofTableMismatch { id: proof_id.to_string(), table_id: proof.table_id.clone() });
     }
 
-    let digest_roots = route_proofs_by_id
-        .iter()
-        .map(|(id, proof)| ((*id).to_string(), proof.root_hex.clone()))
-        .collect::<std::collections::BTreeMap<_, _>>();
+    let digest_roots = route_proofs.iter().map(|(id, proof)| (id.clone(), proof.root_hex.clone())).collect::<BTreeMap<_, _>>();
     let mut expected_leaf_hashes = Vec::with_capacity(table.entries.len());
     for entry in &table.entries {
-        expected_leaf_hashes.push(route_template_leaf_hash(&table.id, &entry.leaf, templates, &digest_roots)?);
+        expected_leaf_hashes.push(route_template_leaf_hash(table_id, &entry.leaf, templates, &digest_roots)?);
     }
     let expected_layers = route_template_merkle_layers(&expected_leaf_hashes);
     let expected_root_hex = route_template_merkle_root_hex(&expected_layers);
     if proof.root_hex != expected_root_hex {
         return Err(TemplatePlanError::RouteProofRootMismatch {
-            id: proof.id.clone(),
+            id: proof_id.to_string(),
             expected: expected_root_hex,
             found: proof.root_hex.clone(),
         });
     }
 
-    let root = decode_hash_hex(&proof.id, &proof.root_hex)?;
+    let root = decode_hash_hex(proof_id, &proof.root_hex)?;
     for (index, (leaf, entry)) in proof.leaves.iter().zip(table.entries.iter()).enumerate() {
         if leaf.index != entry.index || leaf.leaf != entry.leaf {
-            return Err(TemplatePlanError::RouteProofTableMismatch { id: proof.id.clone(), table_id: proof.table_id.clone() });
+            return Err(TemplatePlanError::RouteProofTableMismatch { id: proof_id.to_string(), table_id: proof.table_id.clone() });
         }
-        if let RouteTemplateLeafArtifact::RouteFamily { family_id, proof_id } = &leaf.leaf
-            && proof_id == &proof.id
+        if let RouteTemplateLeafArtifact::RouteFamily { family_id, proof_id: leaf_proof_id } = &leaf.leaf
+            && leaf_proof_id == proof_id
         {
-            return Err(TemplatePlanError::RecursiveRouteFamilyLeaf { id: proof.id.clone(), family_id: family_id.clone() });
+            return Err(TemplatePlanError::RecursiveRouteFamilyLeaf { id: proof_id.to_string(), family_id: family_id.clone() });
         }
         let expected_hash_hex = encode_hex(&expected_leaf_hashes[index]);
         if leaf.hash_hex != expected_hash_hex {
             return Err(TemplatePlanError::RouteProofLeafHashMismatch {
-                id: proof.id.clone(),
+                id: proof_id.to_string(),
                 index,
                 expected: expected_hash_hex,
                 found: leaf.hash_hex.clone(),
@@ -2290,18 +2001,18 @@ fn verify_route_template_proof(
         }
         let expected_proof = route_template_merkle_proof(&expected_layers, index);
         if leaf.proof != expected_proof {
-            let resolved = route_template_merkle_proof_root(&proof.id, &leaf.hash_hex, &leaf.proof)?;
+            let resolved = route_template_merkle_proof_root(proof_id, &leaf.hash_hex, &leaf.proof)?;
             return Err(TemplatePlanError::RouteProofMismatch {
-                id: proof.id.clone(),
+                id: proof_id.to_string(),
                 index,
                 expected: encode_hex(&root),
                 found: encode_hex(&resolved),
             });
         }
-        let resolved = route_template_merkle_proof_root(&proof.id, &leaf.hash_hex, &leaf.proof)?;
+        let resolved = route_template_merkle_proof_root(proof_id, &leaf.hash_hex, &leaf.proof)?;
         if resolved != root {
             return Err(TemplatePlanError::RouteProofMismatch {
-                id: proof.id.clone(),
+                id: proof_id.to_string(),
                 index,
                 expected: encode_hex(&root),
                 found: encode_hex(&resolved),
@@ -2496,16 +2207,14 @@ mod tests {
           "schema_version": 1,
           "generator": { "name": "argentc", "version": "0.1.0" },
           "app": "Tiny",
-          "dependencies": [],
+          "dependencies": {},
           "root": "examples/tiny.ag",
           "modules": ["examples/tiny.ag"],
           "argent": {
-            "templates": [{ "id": "template/foo", "actor": "Foo", "symbol": "gen__foo_template" }],
             "template_plan": {
-              "templates": [],
-              "runtime_states": [
-                {
-                  "contract": "Foo",
+              "templates": {},
+              "runtime_states": {
+                "Foo": {
                   "source": "FooState",
                   "field_roles": [
                     {
@@ -2514,23 +2223,21 @@ mod tests {
                     }
                   ]
                 }
-              ],
-              "witness_recipes": []
+              },
+              "witness_recipes": {}
             },
-            "states": [
-              {
-                "name": "FooState",
+            "states": {
+              "FooState": {
                 "fields": [{ "name": "owner", "type": { "kind": "fixed_bytes", "len": 32 } }]
               }
-            ],
-            "actors": [
-              {
-                "name": "Foo",
+            },
+            "actors": {
+              "Foo": {
                 "state": "FooState",
                 "abi": { "contract": "Foo" },
-                "entries": []
+                "entries": {}
               }
-            ]
+            }
           },
           "sil_abi": {
             "schema_version": 1,
@@ -2577,14 +2284,14 @@ mod tests {
 
         let artifact: Artifact = serde_json::from_str(json).expect("artifact should deserialize");
         artifact.check_schema_version().expect("schema version should be supported");
-        assert_eq!(artifact.argent.actors[0].abi.contract, "Foo");
-        assert_eq!(artifact.argent.template_plan.runtime_states[0].field_roles[0].name, "gen__foo_template");
+        assert_eq!(artifact.actor("Foo").expect("Foo actor exists").abi.contract, "Foo");
+        assert_eq!(artifact.argent.template_plan.runtime_states["Foo"].field_roles[0].name, "gen__foo_template");
         assert!(artifact.sil_abi.contract("Foo").expect("Foo contract exists").compiled.bytecode.is_empty());
     }
 
     #[test]
     fn artifact_id_is_independent_of_root_and_module_paths() {
-        let mut first = artifact_with_route_families(Vec::new());
+        let mut first = artifact_with_route_families(BTreeMap::new());
         first.root = "checkout-a/app.ag".to_string();
         first.modules = vec!["checkout-a/app.ag".to_string(), "checkout-a/types.ag".to_string()];
 
@@ -2599,9 +2306,9 @@ mod tests {
 
     #[test]
     fn artifact_id_binds_direct_dependency_ids() {
-        let first = artifact_with_route_families(Vec::new());
+        let first = artifact_with_route_families(BTreeMap::new());
         let mut second = first.clone();
-        second.dependencies.push(AppDependencyArtifact { app: "Dependency".to_string(), artifact_id: "11".repeat(32) });
+        second.dependencies.insert("Dependency".to_string(), "11".repeat(32));
 
         assert_ne!(first.computed_id_hex().expect("first id computes"), second.computed_id_hex().expect("second id computes"));
     }
@@ -2620,30 +2327,32 @@ mod tests {
         let explicit: HiddenParamArtifact = serde_json::from_value(explicit_general).expect("explicit general");
         assert_eq!(serde_json::to_value(explicit).expect("general JSON"), legacy_param);
 
-        let mut artifact = artifact_with_route_families(Vec::new());
-        artifact.argent.actors[0].entries.push(EntryArtifact {
-            name: "step".to_string(),
-            kind: EntryKindArtifact::Leader,
-            abi: EntryAbiRefArtifact { contract: "Mux".to_string(), entry: "step".to_string() },
-            route_plan: EntryRoutePlanArtifact::default(),
-            hidden_params: vec![hidden],
-            template_selectors: Vec::new(),
-            observes: Vec::new(),
-            spawns: Vec::new(),
-            witnesses: Vec::new(),
-            consumes: Vec::new(),
-            emits: EmitArtifact::None,
-            routes: Vec::new(),
-        });
+        let mut artifact = artifact_with_route_families(BTreeMap::new());
+        artifact.argent.actors.get_mut("Mux").unwrap().entries.insert(
+            "step".to_string(),
+            EntryArtifact {
+                kind: EntryKindArtifact::Leader,
+                abi: EntryAbiRefArtifact { contract: "Mux".to_string(), entry: "step".to_string() },
+                hidden_params: vec![hidden],
+                template_selectors: Vec::new(),
+                observes: Vec::new(),
+                spawns: Vec::new(),
+                consumes: Vec::new(),
+                emits: EmitArtifact::None,
+                routes: Vec::new(),
+            },
+        );
         artifact.id = artifact.computed_id_hex().expect("legacy identity");
         let legacy_json = serde_json::to_value(&artifact).expect("legacy JSON");
-        assert!(legacy_json["argent"]["actors"][0]["entries"][0]["hidden_params"][0].get("usage").is_none());
+        assert!(legacy_json["argent"]["actors"]["Mux"]["entries"]["step"]["hidden_params"][0].get("usage").is_none());
         let mut decoded: Artifact = serde_json::from_value(legacy_json.clone()).expect("legacy artifact");
         assert_eq!(decoded.computed_id_hex().expect("round-trip identity"), artifact.id);
         assert_eq!(serde_json::to_value(&decoded).expect("round-trip JSON"), legacy_json);
-        decoded.argent.actors[0].entries[0].hidden_params[0].usage = HiddenParamUsage::CurrentOutputsOnly;
+        decoded.argent.actors.get_mut("Mux").unwrap().entries.get_mut("step").unwrap().hidden_params[0].usage =
+            HiddenParamUsage::CurrentOutputsOnly;
         assert_eq!(
-            serde_json::to_value(&decoded).expect("annotated JSON")["argent"]["actors"][0]["entries"][0]["hidden_params"][0]["usage"],
+            serde_json::to_value(&decoded).expect("annotated JSON")["argent"]["actors"]["Mux"]["entries"]["step"]["hidden_params"][0]
+                ["usage"],
             "current_outputs_only"
         );
         assert_ne!(decoded.computed_id_hex().expect("annotated identity"), artifact.id);
@@ -2660,18 +2369,20 @@ mod tests {
     #[test]
     fn aggregate_verification_checks_template_plan_before_identity() {
         let mut artifact = empty_artifact();
-        artifact.argent.template_plan.templates.push(TemplateReceiptArtifact {
-            id: "template/missing".to_string(),
-            actor: "Missing".to_string(),
-            contract: "Missing".to_string(),
-            symbol: "gen__missing_template".to_string(),
-            sil_template_hash: [0; 32],
-            actor_type_handle: ActorTypeHandleArtifact {
-                state: "MissingState".to_string(),
-                context_fields: Vec::new(),
-                template: ActorTemplateArtifact { prefix: Vec::new(), suffix: Vec::new(), hash: [0; 32] },
+        artifact.argent.template_plan.templates.insert(
+            "template/missing".to_string(),
+            TemplateReceiptArtifact {
+                actor: "Missing".to_string(),
+                contract: "Missing".to_string(),
+                symbol: "gen__missing_template".to_string(),
+                sil_template_hash: [0; 32],
+                actor_type_handle: ActorTypeHandleArtifact {
+                    state: "MissingState".to_string(),
+                    context_fields: Vec::new(),
+                    template: ActorTemplateArtifact { prefix: Vec::new(), suffix: Vec::new(), hash: [0; 32] },
+                },
             },
-        });
+        );
 
         assert!(matches!(
             artifact.check_consistency(),
@@ -2693,30 +2404,8 @@ mod tests {
 
     #[test]
     fn rejects_unknown_argent_schema_version() {
-        let artifact = Artifact {
-            schema_version: ARTIFACT_SCHEMA_VERSION + 1,
-            id: String::new(),
-            generator: GeneratorArtifact { name: "argentc".to_string(), version: "0.1.0".to_string() },
-            app: "Tiny".to_string(),
-            dependencies: Vec::new(),
-            root: "tiny.ag".to_string(),
-            modules: Vec::new(),
-            argent: ArgentArtifact {
-                templates: Vec::new(),
-                template_plan: TemplatePlanArtifact::default(),
-                interfaces: InterfaceSetArtifact::default(),
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
-                actors: Vec::new(),
-            },
-            sil_abi: SilAbiArtifact {
-                schema_version: SIL_ABI_SCHEMA_VERSION,
-                compiler_version: "test".to_string(),
-                structs: std::collections::BTreeMap::new(),
-                contracts: std::collections::BTreeMap::new(),
-            },
-        };
+        let mut artifact = empty_artifact();
+        artifact.schema_version = ARTIFACT_SCHEMA_VERSION + 1;
 
         let err = artifact.check_schema_version().expect_err("future schema must be rejected");
         assert_eq!(err.artifact, "Argent artifact");
@@ -2725,30 +2414,8 @@ mod tests {
 
     #[test]
     fn rejects_unknown_sil_abi_schema_version() {
-        let artifact = Artifact {
-            schema_version: ARTIFACT_SCHEMA_VERSION,
-            id: String::new(),
-            generator: GeneratorArtifact { name: "argentc".to_string(), version: "0.1.0".to_string() },
-            app: "Tiny".to_string(),
-            dependencies: Vec::new(),
-            root: "tiny.ag".to_string(),
-            modules: Vec::new(),
-            argent: ArgentArtifact {
-                templates: Vec::new(),
-                template_plan: TemplatePlanArtifact::default(),
-                interfaces: InterfaceSetArtifact::default(),
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
-                actors: Vec::new(),
-            },
-            sil_abi: SilAbiArtifact {
-                schema_version: SIL_ABI_SCHEMA_VERSION + 1,
-                compiler_version: "test".to_string(),
-                structs: std::collections::BTreeMap::new(),
-                contracts: std::collections::BTreeMap::new(),
-            },
-        };
+        let mut artifact = empty_artifact();
+        artifact.sil_abi.schema_version = SIL_ABI_SCHEMA_VERSION + 1;
 
         let err = artifact.check_schema_version().expect_err("future Sil ABI schema must be rejected");
         assert_eq!(err.artifact, "Sil ABI artifact");
@@ -2757,58 +2424,67 @@ mod tests {
 
     #[test]
     fn accepts_sil_contract_without_runtime_state_plan() {
-        let artifact = Artifact {
-            schema_version: ARTIFACT_SCHEMA_VERSION,
-            id: String::new(),
-            generator: GeneratorArtifact { name: "argentc".to_string(), version: "0.1.0".to_string() },
-            app: "Tiny".to_string(),
-            dependencies: Vec::new(),
-            root: "tiny.ag".to_string(),
-            modules: Vec::new(),
-            argent: ArgentArtifact {
-                templates: Vec::new(),
-                template_plan: TemplatePlanArtifact::default(),
-                interfaces: InterfaceSetArtifact::default(),
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
-                actors: Vec::new(),
+        let mut artifact = empty_artifact();
+        artifact.sil_abi.contracts.insert(
+            "Foo".to_string(),
+            SilContractArtifact {
+                source_path: "sil/Foo.sil".to_string(),
+                runtime_state: RuntimeStateArtifact { source: "State".to_string(), fields: Vec::new() },
+                entries: BTreeMap::new(),
+                cov_decl_to_abi: BTreeMap::new(),
+                delegate_entry_abi: None,
+                compiled: CompiledContractArtifact {
+                    bytecode: Vec::new(),
+                    template_hash: [0; 32],
+                    state_span: StateSpanArtifact { offset: 0, len: 0 },
+                },
             },
-            sil_abi: SilAbiArtifact {
-                schema_version: SIL_ABI_SCHEMA_VERSION,
-                compiler_version: "test".to_string(),
-                structs: std::collections::BTreeMap::new(),
-                contracts: std::collections::BTreeMap::from([(
-                    "Foo".to_string(),
-                    SilContractArtifact {
-                        source_path: "sil/Foo.sil".to_string(),
-                        runtime_state: RuntimeStateArtifact { source: "State".to_string(), fields: Vec::new() },
-                        entries: std::collections::BTreeMap::new(),
-                        cov_decl_to_abi: std::collections::BTreeMap::new(),
-                        delegate_entry_abi: None,
-                        compiled: CompiledContractArtifact {
-                            bytecode: Vec::new(),
-                            template_hash: [0; 32],
-                            state_span: StateSpanArtifact { offset: 0, len: 0 },
-                        },
-                    },
-                )]),
-            },
-        };
+        );
 
         artifact.check_template_plan_consistency().expect("missing runtime state plan means all fields are source");
     }
 
     #[test]
+    fn template_plan_requires_one_receipt_per_local_actor() {
+        let artifact = artifact_with_route_families(BTreeMap::new());
+        artifact.check_template_plan_consistency().expect("one receipt per local actor is consistent");
+
+        let id = test_template_receipt_id("Mux");
+        let mut missing = artifact.clone();
+        missing.argent.template_plan.templates.remove(&id);
+        assert_eq!(
+            missing.check_template_plan_consistency(),
+            Err(TemplatePlanError::MissingTemplateReceipt { actor: "Mux".to_string() })
+        );
+
+        let mut duplicate = artifact.clone();
+        let receipt = artifact.argent.template_plan.templates[&id].clone();
+        duplicate.argent.template_plan.templates.insert("template/another_mux".to_string(), receipt);
+        assert_eq!(
+            duplicate.check_template_plan_consistency(),
+            Err(TemplatePlanError::DuplicateTemplateActor { actor: "Mux".to_string() })
+        );
+
+        let mut unknown = artifact;
+        unknown.argent.actors.remove("Mux");
+        assert_eq!(
+            unknown.check_template_plan_consistency(),
+            Err(TemplatePlanError::UnknownTemplateActor { id, actor: "Mux".to_string() })
+        );
+    }
+
+    #[test]
     fn rejects_duplicate_actor_in_route_family_receipt() {
-        let artifact = artifact_with_route_families(vec![RouteTemplateFamilyArtifact {
-            id: "route_family/BoardState/mux".to_string(),
-            state: "BoardState".to_string(),
-            representative_actor: "Mux".to_string(),
-            entry_actors: vec!["Mux".to_string()],
-            table_id: "route_table/BoardState/gen__mux_routes".to_string(),
-            actors: vec!["Mux".to_string(), "Mux".to_string()],
-        }]);
+        let artifact = artifact_with_route_families(BTreeMap::from([(
+            "route_family/BoardState/mux".to_string(),
+            RouteTemplateFamilyArtifact {
+                state: "BoardState".to_string(),
+                representative_actor: "Mux".to_string(),
+                entry_actors: vec!["Mux".to_string()],
+                table_id: "route_table/BoardState/gen__mux_routes".to_string(),
+                actors: vec!["Mux".to_string(), "Mux".to_string()],
+            },
+        )]));
 
         let err = artifact.check_template_plan_consistency().expect_err("duplicate actor must be rejected");
         assert_eq!(
@@ -2819,14 +2495,16 @@ mod tests {
 
     #[test]
     fn rejects_route_family_representative_outside_the_family() {
-        let artifact = artifact_with_route_families(vec![RouteTemplateFamilyArtifact {
-            id: "route_family/BoardState/unknown".to_string(),
-            state: "BoardState".to_string(),
-            representative_actor: "Unknown".to_string(),
-            entry_actors: Vec::new(),
-            table_id: "route_table/BoardState/gen__unknown_routes".to_string(),
-            actors: vec!["Mux".to_string(), "Player".to_string()],
-        }]);
+        let artifact = artifact_with_route_families(BTreeMap::from([(
+            "route_family/BoardState/unknown".to_string(),
+            RouteTemplateFamilyArtifact {
+                state: "BoardState".to_string(),
+                representative_actor: "Unknown".to_string(),
+                entry_actors: Vec::new(),
+                table_id: "route_table/BoardState/gen__unknown_routes".to_string(),
+                actors: vec!["Mux".to_string(), "Player".to_string()],
+            },
+        )]));
 
         let err = artifact.check_template_plan_consistency().expect_err("foreign representative must be rejected");
         assert_eq!(
@@ -2840,14 +2518,16 @@ mod tests {
 
     #[test]
     fn rejects_route_family_state_mismatch() {
-        let artifact = artifact_with_route_families(vec![RouteTemplateFamilyArtifact {
-            id: "route_family/BoardState/mux".to_string(),
-            state: "BoardState".to_string(),
-            representative_actor: "Mux".to_string(),
-            entry_actors: vec!["Mux".to_string()],
-            table_id: "route_table/BoardState/gen__mux_routes".to_string(),
-            actors: vec!["Mux".to_string(), "Player".to_string()],
-        }]);
+        let artifact = artifact_with_route_families(BTreeMap::from([(
+            "route_family/BoardState/mux".to_string(),
+            RouteTemplateFamilyArtifact {
+                state: "BoardState".to_string(),
+                representative_actor: "Mux".to_string(),
+                entry_actors: vec!["Mux".to_string()],
+                table_id: "route_table/BoardState/gen__mux_routes".to_string(),
+                actors: vec!["Mux".to_string(), "Player".to_string()],
+            },
+        )]));
 
         let err = artifact.check_template_plan_consistency().expect_err("state mismatch must be rejected");
         assert_eq!(
@@ -2866,23 +2546,27 @@ mod tests {
         let template_hash_hex = "00".repeat(32);
         let templates = ["Mux", "Pawn", "Knight", "Bishop"]
             .into_iter()
-            .map(|actor| TemplateReceiptArtifact {
-                id: test_template_receipt_id(actor),
-                actor: actor.to_string(),
-                contract: actor.to_string(),
-                symbol: format!("gen__{}_template", actor.to_ascii_lowercase()),
-                sil_template_hash: [0; 32],
-                actor_type_handle: ActorTypeHandleArtifact {
-                    state: "BoardState".to_string(),
-                    context_fields: Vec::new(),
-                    template: ActorTemplateArtifact { prefix: Vec::new(), suffix: Vec::new(), hash: [0; 32] },
-                },
+            .map(|actor| {
+                (
+                    test_template_receipt_id(actor),
+                    TemplateReceiptArtifact {
+                        actor: actor.to_string(),
+                        contract: actor.to_string(),
+                        symbol: format!("gen__{}_template", actor.to_ascii_lowercase()),
+                        sil_template_hash: [0; 32],
+                        actor_type_handle: ActorTypeHandleArtifact {
+                            state: "BoardState".to_string(),
+                            context_fields: Vec::new(),
+                            template: ActorTemplateArtifact { prefix: Vec::new(), suffix: Vec::new(), hash: [0; 32] },
+                        },
+                    },
+                )
             })
-            .collect::<Vec<_>>();
+            .collect::<BTreeMap<_, _>>();
 
         let inner_family_id = "route_family/BoardState/knight".to_string();
+        let inner_table_id = route_template_table_receipt_id("BoardState", "gen__knight_routes");
         let inner_table = RouteTemplateTableArtifact {
-            id: route_template_table_receipt_id("BoardState", "gen__knight_routes"),
             state: "BoardState".to_string(),
             field: "gen__knight_routes".to_string(),
             byte_len: 32,
@@ -2895,11 +2579,12 @@ mod tests {
                 },
             }],
         };
-        let inner_proof = route_template_proof_from_table(&inner_table, templates.as_slice(), &std::collections::BTreeMap::new())
-            .expect("inner proof is valid");
+        let (inner_proof_id, inner_proof) =
+            route_template_proof_from_table(&inner_table_id, &inner_table, &templates, &BTreeMap::new())
+                .expect("inner proof is valid");
 
+        let outer_table_id = route_template_table_receipt_id("BoardState", "gen__mux_routes");
         let outer_table = RouteTemplateTableArtifact {
-            id: route_template_table_receipt_id("BoardState", "gen__mux_routes"),
             state: "BoardState".to_string(),
             field: "gen__mux_routes".to_string(),
             byte_len: 64,
@@ -2917,99 +2602,103 @@ mod tests {
                     offset: 32,
                     leaf: RouteTemplateLeafArtifact::RouteFamily {
                         family_id: inner_family_id.clone(),
-                        proof_id: inner_proof.id.clone(),
+                        proof_id: inner_proof_id.clone(),
                     },
                 },
             ],
         };
-        let digest_roots = std::collections::BTreeMap::from([(inner_proof.id.clone(), inner_proof.root_hex.clone())]);
-        let outer_proof =
-            route_template_proof_from_table(&outer_table, templates.as_slice(), &digest_roots).expect("outer proof is valid");
+        let digest_roots = BTreeMap::from([(inner_proof_id.clone(), inner_proof.root_hex.clone())]);
+        let (outer_proof_id, outer_proof) =
+            route_template_proof_from_table(&outer_table_id, &outer_table, &templates, &digest_roots).expect("outer proof is valid");
 
         let artifact = Artifact {
             schema_version: ARTIFACT_SCHEMA_VERSION,
             id: String::new(),
             generator: GeneratorArtifact { name: "argentc".to_string(), version: "0.1.0".to_string() },
             app: "NestedFamily".to_string(),
-            dependencies: Vec::new(),
+            dependencies: BTreeMap::new(),
             root: "nested.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
-                templates: templates
-                    .iter()
-                    .map(|template| TemplateRefArtifact {
-                        id: template.id.clone(),
-                        actor: template.actor.clone(),
-                        symbol: template.symbol.clone(),
-                    })
-                    .collect(),
                 interfaces: InterfaceSetArtifact::default(),
                 template_plan: TemplatePlanArtifact {
                     templates,
-                    runtime_states: vec![
-                        RuntimeStatePlanArtifact {
-                            contract: "Mux".to_string(),
-                            source: "BoardState".to_string(),
-                            field_roles: vec![RuntimeFieldRolePlanArtifact {
-                                name: "gen__mux_routes".to_string(),
-                                role: RuntimeFieldRoleArtifact::TemplateRoot {
-                                    leaves: vec![
-                                        RuntimeRouteLeafArtifact::Contract { contract: "Pawn".to_string() },
-                                        RuntimeRouteLeafArtifact::Digest { id: inner_family_id.clone() },
-                                    ],
-                                },
-                            }],
-                        },
-                        RuntimeStatePlanArtifact {
-                            contract: "Knight".to_string(),
-                            source: "BoardState".to_string(),
-                            field_roles: vec![RuntimeFieldRolePlanArtifact {
-                                name: "gen__knight_routes".to_string(),
-                                role: RuntimeFieldRoleArtifact::TemplateTable { contracts: vec!["Bishop".to_string()] },
-                            }],
-                        },
-                    ],
-                    route_tables: vec![outer_table, inner_table],
-                    route_proofs: vec![outer_proof, inner_proof],
-                    route_families: vec![
-                        RouteTemplateFamilyArtifact {
-                            id: "route_family/BoardState/mux".to_string(),
-                            state: "BoardState".to_string(),
-                            representative_actor: "Mux".to_string(),
-                            entry_actors: vec!["Mux".to_string()],
-                            table_id: route_template_table_receipt_id("BoardState", "gen__mux_routes"),
-                            actors: vec!["Mux".to_string(), "Pawn".to_string()],
-                        },
-                        RouteTemplateFamilyArtifact {
-                            id: inner_family_id.clone(),
-                            state: "BoardState".to_string(),
-                            representative_actor: "Knight".to_string(),
-                            entry_actors: vec!["Knight".to_string()],
-                            table_id: route_template_table_receipt_id("BoardState", "gen__knight_routes"),
-                            actors: vec!["Knight".to_string(), "Bishop".to_string()],
-                        },
-                    ],
-                    witness_recipes: Vec::new(),
+                    runtime_states: BTreeMap::from([
+                        (
+                            "Mux".to_string(),
+                            RuntimeStatePlanArtifact {
+                                source: "BoardState".to_string(),
+                                field_roles: vec![RuntimeFieldRolePlanArtifact {
+                                    name: "gen__mux_routes".to_string(),
+                                    role: RuntimeFieldRoleArtifact::TemplateRoot {
+                                        leaves: vec![
+                                            RuntimeRouteLeafArtifact::Contract { contract: "Pawn".to_string() },
+                                            RuntimeRouteLeafArtifact::Digest { id: inner_family_id.clone() },
+                                        ],
+                                    },
+                                }],
+                            },
+                        ),
+                        (
+                            "Knight".to_string(),
+                            RuntimeStatePlanArtifact {
+                                source: "BoardState".to_string(),
+                                field_roles: vec![RuntimeFieldRolePlanArtifact {
+                                    name: "gen__knight_routes".to_string(),
+                                    role: RuntimeFieldRoleArtifact::TemplateTable { contracts: vec!["Bishop".to_string()] },
+                                }],
+                            },
+                        ),
+                    ]),
+                    route_tables: BTreeMap::from([(outer_table_id.clone(), outer_table), (inner_table_id.clone(), inner_table)]),
+                    route_proofs: BTreeMap::from([(outer_proof_id, outer_proof), (inner_proof_id, inner_proof)]),
+                    route_families: BTreeMap::from([
+                        (
+                            "route_family/BoardState/mux".to_string(),
+                            RouteTemplateFamilyArtifact {
+                                state: "BoardState".to_string(),
+                                representative_actor: "Mux".to_string(),
+                                entry_actors: vec!["Mux".to_string()],
+                                table_id: outer_table_id,
+                                actors: vec!["Mux".to_string(), "Pawn".to_string()],
+                            },
+                        ),
+                        (
+                            inner_family_id.clone(),
+                            RouteTemplateFamilyArtifact {
+                                state: "BoardState".to_string(),
+                                representative_actor: "Knight".to_string(),
+                                entry_actors: vec!["Knight".to_string()],
+                                table_id: inner_table_id,
+                                actors: vec!["Knight".to_string(), "Bishop".to_string()],
+                            },
+                        ),
+                    ]),
+                    witness_recipes: BTreeMap::new(),
                 },
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
+                states: BTreeMap::new(),
+                state_expansions: BTreeMap::new(),
+                actor_enums: BTreeMap::new(),
                 actors: ["Mux", "Pawn", "Knight", "Bishop"]
                     .into_iter()
-                    .map(|actor| ActorArtifact {
-                        name: actor.to_string(),
-                        state: "BoardState".to_string(),
-                        abi: ActorAbiRefArtifact { contract: actor.to_string() },
-                        leader_for: Vec::new(),
-                        entries: Vec::new(),
+                    .map(|actor| {
+                        (
+                            actor.to_string(),
+                            ActorArtifact {
+                                state: "BoardState".to_string(),
+                                abi: ActorAbiRefArtifact { contract: actor.to_string() },
+                                leader_for: Vec::new(),
+                                entries: BTreeMap::new(),
+                            },
+                        )
                     })
                     .collect(),
             },
             sil_abi: SilAbiArtifact {
                 schema_version: SIL_ABI_SCHEMA_VERSION,
                 compiler_version: "test".to_string(),
-                structs: std::collections::BTreeMap::new(),
-                contracts: std::collections::BTreeMap::from([
+                structs: BTreeMap::new(),
+                contracts: BTreeMap::from([
                     (
                         "Mux".to_string(),
                         test_contract(
@@ -3051,46 +2740,38 @@ mod tests {
         );
     }
 
-    fn artifact_with_route_families(route_families: Vec<RouteTemplateFamilyArtifact>) -> Artifact {
-        Artifact {
-            schema_version: ARTIFACT_SCHEMA_VERSION,
-            id: String::new(),
-            generator: GeneratorArtifact { name: "argentc".to_string(), version: "0.1.0".to_string() },
-            app: "Tiny".to_string(),
-            dependencies: Vec::new(),
-            root: "tiny.ag".to_string(),
-            modules: Vec::new(),
-            argent: ArgentArtifact {
-                templates: Vec::new(),
-                template_plan: TemplatePlanArtifact { route_families, ..TemplatePlanArtifact::default() },
-                interfaces: InterfaceSetArtifact::default(),
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
-                actors: vec![
-                    ActorArtifact {
-                        name: "Mux".to_string(),
-                        state: "BoardState".to_string(),
-                        abi: ActorAbiRefArtifact { contract: "Mux".to_string() },
-                        leader_for: Vec::new(),
-                        entries: Vec::new(),
+    fn artifact_with_route_families(route_families: BTreeMap<String, RouteTemplateFamilyArtifact>) -> Artifact {
+        let mut artifact = empty_artifact();
+        artifact.argent.template_plan.route_families = route_families;
+        let hash = silverscript_abi::template_hash(&[], &[]);
+        for (actor, state) in [("Mux", "BoardState"), ("Player", "PlayerState")] {
+            artifact.argent.actors.insert(
+                actor.to_string(),
+                ActorArtifact {
+                    state: state.to_string(),
+                    abi: ActorAbiRefArtifact { contract: actor.to_string() },
+                    leader_for: Vec::new(),
+                    entries: BTreeMap::new(),
+                },
+            );
+            artifact.argent.states.insert(state.to_string(), ArgentStateArtifact { fields: Vec::new() });
+            artifact.sil_abi.contracts.insert(actor.to_string(), test_contract(actor, state, Vec::new(), &encode_hex(&hash)));
+            artifact.argent.template_plan.templates.insert(
+                test_template_receipt_id(actor),
+                TemplateReceiptArtifact {
+                    actor: actor.to_string(),
+                    contract: actor.to_string(),
+                    symbol: format!("gen__{}_template", actor.to_ascii_lowercase()),
+                    sil_template_hash: hash,
+                    actor_type_handle: ActorTypeHandleArtifact {
+                        state: state.to_string(),
+                        context_fields: Vec::new(),
+                        template: ActorTemplateArtifact { prefix: Vec::new(), suffix: Vec::new(), hash },
                     },
-                    ActorArtifact {
-                        name: "Player".to_string(),
-                        state: "PlayerState".to_string(),
-                        abi: ActorAbiRefArtifact { contract: "Player".to_string() },
-                        leader_for: Vec::new(),
-                        entries: Vec::new(),
-                    },
-                ],
-            },
-            sil_abi: SilAbiArtifact {
-                schema_version: SIL_ABI_SCHEMA_VERSION,
-                compiler_version: "test".to_string(),
-                structs: std::collections::BTreeMap::new(),
-                contracts: std::collections::BTreeMap::new(),
-            },
+                },
+            );
         }
+        artifact
     }
 
     fn empty_artifact() -> Artifact {
@@ -3099,23 +2780,22 @@ mod tests {
             id: String::new(),
             generator: GeneratorArtifact { name: "argentc".to_string(), version: "0.1.0".to_string() },
             app: "Tiny".to_string(),
-            dependencies: Vec::new(),
+            dependencies: BTreeMap::new(),
             root: "tiny.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
-                templates: Vec::new(),
                 template_plan: TemplatePlanArtifact::default(),
                 interfaces: InterfaceSetArtifact::default(),
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
-                actors: Vec::new(),
+                states: BTreeMap::new(),
+                state_expansions: BTreeMap::new(),
+                actor_enums: BTreeMap::new(),
+                actors: BTreeMap::new(),
             },
             sil_abi: SilAbiArtifact {
                 schema_version: SIL_ABI_SCHEMA_VERSION,
                 compiler_version: "test".to_string(),
-                structs: std::collections::BTreeMap::new(),
-                contracts: std::collections::BTreeMap::new(),
+                structs: BTreeMap::new(),
+                contracts: BTreeMap::new(),
             },
         }
     }
@@ -3124,8 +2804,8 @@ mod tests {
         SilContractArtifact {
             source_path: format!("sil/{name}.sil"),
             runtime_state: RuntimeStateArtifact { source: state.to_string(), fields },
-            entries: std::collections::BTreeMap::new(),
-            cov_decl_to_abi: std::collections::BTreeMap::new(),
+            entries: BTreeMap::new(),
+            cov_decl_to_abi: BTreeMap::new(),
             delegate_entry_abi: None,
             compiled: CompiledContractArtifact {
                 bytecode: Vec::new(),
@@ -3140,23 +2820,28 @@ mod tests {
     }
 
     #[test]
-    fn structure_consistency_rejects_duplicate_actors_invalid_expansions_and_abi_drift() {
+    fn structure_consistency_rejects_invalid_expansions_and_abi_drift() {
         let mut base = empty_artifact();
-        base.argent.states.push(ArgentStateArtifact {
-            name: "Base".to_string(),
-            fields: vec![ArgentFieldArtifact {
-                name: "slot".to_string(),
-                ty: TypeArtifact::FixedBytes { len: 32 },
-                source_type: None,
-                virtual_slot: true,
-            }],
-        });
-        base.argent.states.push(ArgentStateArtifact {
-            name: "Mem".to_string(),
-            fields: vec![ArgentFieldArtifact { name: "n".to_string(), ty: TypeArtifact::Int, source_type: None, virtual_slot: false }],
-        });
-        base.argent.states.push(ArgentStateArtifact { name: "Exp1".to_string(), fields: base.argent.states[0].fields.clone() });
-        base.argent.states.push(ArgentStateArtifact { name: "Exp2".to_string(), fields: base.argent.states[0].fields.clone() });
+        let base_fields = vec![ArgentFieldArtifact {
+            name: "slot".to_string(),
+            ty: TypeArtifact::FixedBytes { len: 32 },
+            source_type: None,
+            virtual_slot: true,
+        }];
+        base.argent.states.insert("Base".to_string(), ArgentStateArtifact { fields: base_fields.clone() });
+        base.argent.states.insert(
+            "Mem".to_string(),
+            ArgentStateArtifact {
+                fields: vec![ArgentFieldArtifact {
+                    name: "n".to_string(),
+                    ty: TypeArtifact::Int,
+                    source_type: None,
+                    virtual_slot: false,
+                }],
+            },
+        );
+        base.argent.states.insert("Exp1".to_string(), ArgentStateArtifact { fields: base_fields.clone() });
+        base.argent.states.insert("Exp2".to_string(), ArgentStateArtifact { fields: base_fields });
         let mut contract = test_contract("Foo", "Base", Vec::new(), &"11".repeat(32));
         contract.entries.insert(
             "run".to_string(),
@@ -3167,59 +2852,53 @@ mod tests {
         );
         base.sil_abi.contracts.insert("Foo".to_string(), contract);
         let actor = ActorArtifact {
-            name: "Foo".to_string(),
             state: "Base".to_string(),
             abi: ActorAbiRefArtifact { contract: "Foo".to_string() },
             leader_for: Vec::new(),
-            entries: vec![EntryArtifact {
-                name: "run".to_string(),
-                kind: EntryKindArtifact::Leader,
-                abi: EntryAbiRefArtifact { contract: "Foo".to_string(), entry: "run".to_string() },
-                route_plan: EntryRoutePlanArtifact::default(),
-                hidden_params: Vec::new(),
-                template_selectors: Vec::new(),
-                observes: Vec::new(),
-                spawns: Vec::new(),
-                witnesses: Vec::new(),
-                consumes: Vec::new(),
-                emits: EmitArtifact::None,
-                routes: Vec::new(),
-            }],
+            entries: BTreeMap::from([(
+                "run".to_string(),
+                EntryArtifact {
+                    kind: EntryKindArtifact::Leader,
+                    abi: EntryAbiRefArtifact { contract: "Foo".to_string(), entry: "run".to_string() },
+                    hidden_params: Vec::new(),
+                    template_selectors: Vec::new(),
+                    observes: Vec::new(),
+                    spawns: Vec::new(),
+                    consumes: Vec::new(),
+                    emits: EmitArtifact::None,
+                    routes: Vec::new(),
+                },
+            )]),
         };
-        base.argent.actors.push(actor.clone());
+        base.argent.actors.insert("Foo".to_string(), actor);
         base.check_structure_consistency().expect("baseline structure is valid");
-
-        // Duplicate actor name
-        let mut dup_actor = base.clone();
-        dup_actor.argent.actors.push(actor);
-        assert!(matches!(dup_actor.check_structure_consistency(), Err(StructureVerificationError::DuplicateActor { .. })));
 
         // Self-cyclic expansion
         let mut cyclic = base.clone();
-        cyclic.argent.state_expansions.push(StateExpansionArtifact {
-            state: "Base".to_string(),
-            base: "Base".to_string(),
-            digests: Vec::new(),
-        });
+        cyclic
+            .argent
+            .state_expansions
+            .insert("Base".to_string(), StateExpansionArtifact { base: "Base".to_string(), digests: Vec::new() });
         assert!(matches!(cyclic.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
 
         // Chained multi-hop expansion
         let mut chained = base.clone();
-        chained.argent.state_expansions.push(StateExpansionArtifact {
-            state: "Exp1".to_string(),
-            base: "Base".to_string(),
-            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "Mem".to_string() }],
-        });
-        chained.argent.state_expansions.push(StateExpansionArtifact {
-            state: "Exp2".to_string(),
-            base: "Exp1".to_string(),
-            digests: Vec::new(),
-        });
+        chained.argent.state_expansions.insert(
+            "Exp1".to_string(),
+            StateExpansionArtifact {
+                base: "Base".to_string(),
+                digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "Mem".to_string() }],
+            },
+        );
+        chained
+            .argent
+            .state_expansions
+            .insert("Exp2".to_string(), StateExpansionArtifact { base: "Exp1".to_string(), digests: Vec::new() });
         assert!(matches!(chained.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
 
         // Missing entry ABI
         let mut bad_abi = base.clone();
-        bad_abi.argent.actors[0].entries[0].abi.entry = "missing".to_string();
+        bad_abi.argent.actors.get_mut("Foo").unwrap().entries.get_mut("run").unwrap().abi.entry = "missing".to_string();
         assert!(matches!(bad_abi.check_structure_consistency(), Err(StructureVerificationError::InvalidEntryAbi { .. })));
 
         // Cross-mapped entry ABI to a different existing Sil entry
@@ -3231,12 +2910,12 @@ mod tests {
                 params: vec![ParamArtifact { name: "x".to_string(), ty: TypeArtifact::Int }],
             },
         );
-        cross_abi.argent.actors[0].entries[0].abi.entry = "other".to_string();
+        cross_abi.argent.actors.get_mut("Foo").unwrap().entries.get_mut("run").unwrap().abi.entry = "other".to_string();
         assert!(matches!(cross_abi.check_structure_consistency(), Err(StructureVerificationError::InvalidEntryAbi { .. })));
 
         // Mismatched trailing hidden_params
         let mut bad_hidden = base.clone();
-        bad_hidden.argent.actors[0].entries[0].hidden_params.push(HiddenParamArtifact {
+        bad_hidden.argent.actors.get_mut("Foo").unwrap().entries.get_mut("run").unwrap().hidden_params.push(HiddenParamArtifact {
             name: "gen__missing".to_string(),
             ty: TypeArtifact::Bytes,
             recipe_id: "recipe/0".to_string(),
@@ -3253,7 +2932,7 @@ mod tests {
             ParamArtifact { name: "gen__prefix".to_string(), ty: TypeArtifact::Bytes },
             ParamArtifact { name: "gen__suffix".to_string(), ty: TypeArtifact::Bytes },
         ]);
-        partial_hidden.argent.actors[0].entries[0].hidden_params.push(HiddenParamArtifact {
+        partial_hidden.argent.actors.get_mut("Foo").unwrap().entries.get_mut("run").unwrap().hidden_params.push(HiddenParamArtifact {
             name: "gen__suffix".to_string(),
             ty: TypeArtifact::Bytes,
             recipe_id: "recipe/1".to_string(),
@@ -3269,25 +2948,29 @@ mod tests {
 
         // Valid 1-hop expansion (memory state uses explicit byte[32], not virtual)
         let mut valid_exp = base.clone();
-        valid_exp.argent.states.push(ArgentStateArtifact {
-            name: "MemWithDigest".to_string(),
-            fields: vec![ArgentFieldArtifact {
-                name: "inner_digest".to_string(),
-                ty: TypeArtifact::FixedBytes { len: 32 },
-                source_type: None,
-                virtual_slot: false,
-            }],
-        });
-        valid_exp.argent.state_expansions.push(StateExpansionArtifact {
-            state: "Exp1".to_string(),
-            base: "Base".to_string(),
-            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "MemWithDigest".to_string() }],
-        });
+        valid_exp.argent.states.insert(
+            "MemWithDigest".to_string(),
+            ArgentStateArtifact {
+                fields: vec![ArgentFieldArtifact {
+                    name: "inner_digest".to_string(),
+                    ty: TypeArtifact::FixedBytes { len: 32 },
+                    source_type: None,
+                    virtual_slot: false,
+                }],
+            },
+        );
+        valid_exp.argent.state_expansions.insert(
+            "Exp1".to_string(),
+            StateExpansionArtifact {
+                base: "Base".to_string(),
+                digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "MemWithDigest".to_string() }],
+            },
+        );
         valid_exp.check_structure_consistency().expect("valid 1-hop expansion with concrete memory state passes");
 
         // Expanded state storage fields disagree with base state
         let mut mismatched_storage = valid_exp.clone();
-        mismatched_storage.argent.states.iter_mut().find(|s| s.name == "Exp1").unwrap().fields.push(ArgentFieldArtifact {
+        mismatched_storage.argent.states.get_mut("Exp1").unwrap().fields.push(ArgentFieldArtifact {
             name: "extra".to_string(),
             ty: TypeArtifact::Int,
             source_type: None,
@@ -3300,11 +2983,13 @@ mod tests {
 
         // Digest memory target itself is an expanded state (2-hop through memory target)
         let mut expanded_memory = valid_exp.clone();
-        expanded_memory.argent.state_expansions.push(StateExpansionArtifact {
-            state: "Exp2".to_string(),
-            base: "Base".to_string(),
-            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "Exp1".to_string() }],
-        });
+        expanded_memory.argent.state_expansions.insert(
+            "Exp2".to_string(),
+            StateExpansionArtifact {
+                base: "Base".to_string(),
+                digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "Exp1".to_string() }],
+            },
+        );
         assert!(matches!(
             expanded_memory.check_structure_consistency(),
             Err(StructureVerificationError::InvalidStateExpansion { .. })
@@ -3312,42 +2997,47 @@ mod tests {
 
         // Empty expansion digests
         let mut empty_digests = base.clone();
-        empty_digests.argent.state_expansions.push(StateExpansionArtifact {
-            state: "Exp1".to_string(),
-            base: "Base".to_string(),
-            digests: Vec::new(),
-        });
+        empty_digests
+            .argent
+            .state_expansions
+            .insert("Exp1".to_string(), StateExpansionArtifact { base: "Base".to_string(), digests: Vec::new() });
         assert!(matches!(empty_digests.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
 
         // Empty memory state
         let mut empty_mem = base.clone();
-        empty_mem.argent.states.push(ArgentStateArtifact { name: "EmptyMem".to_string(), fields: Vec::new() });
-        empty_mem.argent.state_expansions.push(StateExpansionArtifact {
-            state: "Exp1".to_string(),
-            base: "Base".to_string(),
-            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "EmptyMem".to_string() }],
-        });
+        empty_mem.argent.states.insert("EmptyMem".to_string(), ArgentStateArtifact { fields: Vec::new() });
+        empty_mem.argent.state_expansions.insert(
+            "Exp1".to_string(),
+            StateExpansionArtifact {
+                base: "Base".to_string(),
+                digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "EmptyMem".to_string() }],
+            },
+        );
         assert!(matches!(empty_mem.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
 
         // Memory state containing a virtual field
         let mut virtual_mem = base;
-        virtual_mem.argent.states.push(ArgentStateArtifact {
-            name: "VirtualMem".to_string(),
-            fields: vec![
-                ArgentFieldArtifact { name: "count".to_string(), ty: TypeArtifact::Int, source_type: None, virtual_slot: false },
-                ArgentFieldArtifact {
-                    name: "nested_virtual".to_string(),
-                    ty: TypeArtifact::FixedBytes { len: 32 },
-                    source_type: None,
-                    virtual_slot: true,
-                },
-            ],
-        });
-        virtual_mem.argent.state_expansions.push(StateExpansionArtifact {
-            state: "Exp1".to_string(),
-            base: "Base".to_string(),
-            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "VirtualMem".to_string() }],
-        });
+        virtual_mem.argent.states.insert(
+            "VirtualMem".to_string(),
+            ArgentStateArtifact {
+                fields: vec![
+                    ArgentFieldArtifact { name: "count".to_string(), ty: TypeArtifact::Int, source_type: None, virtual_slot: false },
+                    ArgentFieldArtifact {
+                        name: "nested_virtual".to_string(),
+                        ty: TypeArtifact::FixedBytes { len: 32 },
+                        source_type: None,
+                        virtual_slot: true,
+                    },
+                ],
+            },
+        );
+        virtual_mem.argent.state_expansions.insert(
+            "Exp1".to_string(),
+            StateExpansionArtifact {
+                base: "Base".to_string(),
+                digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "VirtualMem".to_string() }],
+            },
+        );
         assert!(matches!(
             virtual_mem.check_structure_consistency(),
             Err(StructureVerificationError::InvalidStateExpansion { ref message, .. }) if message.contains("cannot contain virtual field `nested_virtual`")

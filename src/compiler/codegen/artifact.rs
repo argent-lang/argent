@@ -1,14 +1,14 @@
 //! Projects completed semantics and compiled actor instances to the portable artifact.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::artifact::*;
 use crate::compiler::loader::ResolvedModules;
 use crate::compiler::model::{
     ActorTypeSourceWitnessProvider, AppCompilationContext, ClauseActorTypeRef, CovenantGroup, CovenantIdSource, EntryInteraction,
-    EntryModel, InteractionLocation, InteractionSource, ObservedActorSide, ObservedActorWitnessSpec, ObservedOutputFieldWitnessSpec,
-    ResolvedRoute, ResolvedSuccessor, SpawnActorWitnessSpec, StateExpansionWitnessSpec, StaticActorTarget, TemplateWitnessForm,
-    WitnessAbiType, WitnessComponent, WitnessRole, observed_open_state_for_decl, spawn_target_state,
+    EntryModel, InteractionSource, ObservedActorSide, ObservedActorWitnessSpec, ObservedOutputFieldWitnessSpec, ResolvedRoute,
+    ResolvedSuccessor, SpawnActorWitnessSpec, StateExpansionWitnessSpec, StaticActorTarget, TemplateWitnessForm, WitnessAbiType,
+    WitnessComponent, WitnessRole, observed_open_state_for_decl, spawn_target_state,
 };
 use crate::compiler::naming::to_snake;
 use crate::compiler::resolve::ResolvedName;
@@ -46,7 +46,6 @@ pub(super) fn emit_artifact_compiled(
     requests: &BTreeMap<DeclId, ContextRequest>,
     contexts: &BTreeMap<DeclId, CompiledContract<'_>>,
 ) -> Result<Artifact> {
-    let templates = model.app_actors.iter().map(|actor| template_ref_artifact(actor)).collect::<Vec<_>>();
     let state_sources =
         model.states.keys().chain(model.linked_states.keys()).map(|name| model.source_state_id(name)).collect::<Result<Vec<_>>>()?;
 
@@ -82,9 +81,9 @@ pub(super) fn emit_artifact_compiled(
                     }
                 })
                 .collect();
-            Ok(ArgentStateArtifact { name: source.as_str().to_string(), fields })
+            Ok((source.as_str().to_string(), ArgentStateArtifact { fields }))
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<Result<BTreeMap<_, _>>>()?;
     let state_expansions = state_sources
         .iter()
         .map(|source| {
@@ -110,33 +109,29 @@ pub(super) fn emit_artifact_compiled(
                     Ok(StateDigestExpansionArtifact { field: digest.field.clone(), state })
                 })
                 .collect::<Result<Vec<_>>>()?;
-            Ok(StateExpansionArtifact { state: source.as_str().to_string(), base, digests })
+            Ok((source.as_str().to_string(), StateExpansionArtifact { base, digests }))
         })
-        .collect::<Result<Vec<_>>>()?;
+        .collect::<Result<BTreeMap<_, _>>>()?;
 
     let actor_enums = model
         .actor_enums
         .values()
-        .map(|actor_enum| ActorEnumArtifact {
-            name: actor_enum.name.clone(),
-            state: actor_enum.state.clone(),
-            variants: actor_enum.variants.clone(),
+        .map(|actor_enum| {
+            (actor_enum.name.clone(), ActorEnumArtifact { state: actor_enum.state.clone(), variants: actor_enum.variants.clone() })
         })
-        .collect::<Vec<_>>();
+        .collect::<BTreeMap<_, _>>();
     let argent_actors = model
         .app_actors
         .iter_with_ids()
-        .map(|(id, _)| actor_artifact(id, model.actor_by_decl(id)?, model))
-        .collect::<Result<Vec<_>>>()?;
+        .map(|(id, name)| Ok((name.to_string(), actor_artifact(id, model.actor_by_decl(id)?, model)?)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
     for (actor_id, _) in model.app_actors.iter_with_ids() {
         let actor = model.actor_by_decl(actor_id)?;
         let compiled = sil_abi
             .contract(&actor.name)
             .ok_or_else(|| ArgentError::new(format!("missing compiled Sil contract for actor `{}`", actor.name)))?;
-        let projected = argent_actors
-            .iter()
-            .find(|candidate| candidate.name == actor.name)
-            .ok_or_else(|| ArgentError::new(format!("missing artifact actor `{}`", actor.name)))?;
+        let projected =
+            argent_actors.get(&actor.name).ok_or_else(|| ArgentError::new(format!("missing artifact actor `{}`", actor.name)))?;
         for (index, entry) in actor.entries.iter().enumerate() {
             let roles = &model.witness_plan_by_id(EntryId { actor: actor_id, index })?.roles;
             let compiled_entry = compiled
@@ -144,8 +139,7 @@ pub(super) fn emit_artifact_compiled(
                 .ok_or_else(|| ArgentError::new(format!("missing compiled Sil entry `{}::{}`", actor.name, entry.name)))?;
             let projected_entry = projected
                 .entries
-                .iter()
-                .find(|candidate| candidate.name == entry.name)
+                .get(&entry.name)
                 .ok_or_else(|| ArgentError::new(format!("missing artifact entry `{}::{}`", actor.name, entry.name)))?;
             if compiled_entry.params.len() != entry.params.len() + roles.len() || projected_entry.hidden_params.len() != roles.len() {
                 return Err(ArgentError::new(format!(
@@ -177,9 +171,8 @@ pub(super) fn emit_artifact_compiled(
         root: manifest_path(program.root_path()),
         modules: program.module_paths().map(manifest_path).collect(),
         argent: ArgentArtifact {
-            templates,
             template_plan,
-            interfaces: InterfaceSetArtifact { exports: Vec::new(), imports },
+            interfaces: InterfaceSetArtifact { exports: BTreeMap::new(), imports },
             states: argent_states,
             state_expansions,
             actor_enums,
@@ -211,22 +204,20 @@ fn source_type_annotation(ty: &TypeRef) -> Option<SourceTypeArtifact> {
     (ty.name == word::COVENANT_ID || ty.is_actor_type()).then(|| source_type_artifact(ty))
 }
 
-fn imported_interfaces_artifact(model: &AppCompilationContext<'_>) -> Result<Vec<ActorInterfaceArtifact>> {
-    let mut imports = BTreeMap::new();
+fn imported_interfaces_artifact(
+    model: &AppCompilationContext<'_>,
+) -> Result<BTreeMap<String, BTreeMap<String, ActorInterfaceArtifact>>> {
+    let mut imports = BTreeMap::<String, BTreeMap<String, ActorInterfaceArtifact>>::new();
     for (actor_id, _) in model.app_actors.iter_with_ids() {
         for id in model.contract_imported_templates(actor_id) {
             let linked = model.linked_actors.get(&id).ok_or_else(|| {
                 ArgentError::new(format!("planned imported template `{}::{}` has no linked actor", id.app, id.actor))
             })?;
-            imports.entry((linked.app.clone(), linked.actor.clone())).or_insert_with(|| linked.interface.clone());
+            imports.entry(linked.app.clone()).or_default().entry(linked.actor.clone()).or_insert_with(|| linked.interface.clone());
         }
     }
 
-    Ok(imports.into_values().collect())
-}
-
-fn template_ref_artifact(actor: &str) -> TemplateRefArtifact {
-    TemplateRefArtifact { id: template_receipt_id(actor), actor: actor.to_string(), symbol: hidden_template_name(actor) }
+    Ok(imports)
 }
 
 #[derive(Debug)]
@@ -246,10 +237,10 @@ pub(super) struct TemplatePlanDraft {
     templates: Vec<TemplateReceiptDraft>,
     templates_by_id: BTreeMap<String, usize>,
     templates_by_actor: BTreeMap<String, usize>,
-    runtime_states: Vec<RuntimeStatePlanArtifact>,
-    route_tables: Vec<RouteTemplateTableArtifact>,
-    route_proofs: Vec<RouteTemplateProofArtifact>,
-    route_families: Vec<RouteTemplateFamilyArtifact>,
+    runtime_states: BTreeMap<String, RuntimeStatePlanArtifact>,
+    route_tables: BTreeMap<String, RouteTemplateTableArtifact>,
+    route_proofs: BTreeMap<String, RouteTemplateProofArtifact>,
+    route_families: BTreeMap<String, RouteTemplateFamilyArtifact>,
 }
 
 pub(super) struct ContextRequest {
@@ -279,15 +270,15 @@ impl TemplateHashLookup for TemplatePlanDraft {
 }
 
 impl TemplatePlanLookup for TemplatePlanDraft {
-    fn route_tables(&self) -> &[RouteTemplateTableArtifact] {
+    fn route_tables(&self) -> &BTreeMap<String, RouteTemplateTableArtifact> {
         &self.route_tables
     }
 
-    fn route_proofs(&self) -> &[RouteTemplateProofArtifact] {
+    fn route_proofs(&self) -> &BTreeMap<String, RouteTemplateProofArtifact> {
         &self.route_proofs
     }
 
-    fn route_families(&self) -> &[RouteTemplateFamilyArtifact] {
+    fn route_families(&self) -> &BTreeMap<String, RouteTemplateFamilyArtifact> {
         &self.route_families
     }
 }
@@ -298,18 +289,18 @@ impl TemplatePlanDraft {
             .app_actors
             .iter_with_ids()
             .map(|(actor_id, actor_name)| {
-                let template = template_ref_artifact(actor_name);
+                let id = template_receipt_id(actor_name);
                 let contract = sil_contracts
-                    .get(&template.actor)
-                    .ok_or_else(|| ArgentError::new(format!("missing Sil ABI contract for template actor `{}`", template.actor)))?;
+                    .get(actor_name)
+                    .ok_or_else(|| ArgentError::new(format!("missing Sil ABI contract for template actor `{actor_name}`")))?;
                 let state = model.source_state_id_by_decl(model.types.actor_states[&actor_id])?;
                 let source_state = model.storage_source_id(&state).as_str();
                 Ok(TemplateReceiptDraft {
                     actor_id,
-                    id: template.id.clone(),
-                    actor: template.actor.clone(),
-                    contract: template.actor.clone(),
-                    symbol: template.symbol.clone(),
+                    id,
+                    actor: actor_name.to_string(),
+                    contract: actor_name.to_string(),
+                    symbol: hidden_template_name(actor_name),
                     source_state: source_state.to_string(),
                     sil_template_hash: contract.compiled.template_hash,
                     compiled_template: extract_sil_template(&contract.compiled)?,
@@ -317,10 +308,10 @@ impl TemplatePlanDraft {
             })
             .collect::<Result<Vec<_>>>()?;
 
-        let mut runtime_states = Vec::new();
-        for (actor_id, _) in model.app_actors.iter_with_ids() {
-            if let Some(runtime_state) = runtime_state_plan_artifact(actor_id, model.actor_by_decl(actor_id)?, model)? {
-                runtime_states.push(runtime_state);
+        let mut runtime_states = BTreeMap::new();
+        for (actor_id, actor_name) in model.app_actors.iter_with_ids() {
+            if let Some(runtime_state) = runtime_state_plan_artifact(actor_id, model)? {
+                runtime_states.insert(actor_name.to_string(), runtime_state);
             }
         }
         let route_tables = route_template_tables_artifact(&runtime_states, sil_contracts)?;
@@ -333,7 +324,7 @@ impl TemplatePlanDraft {
             templates_by_actor,
             runtime_states,
             route_tables,
-            route_proofs: Vec::new(),
+            route_proofs: BTreeMap::new(),
             route_families,
         };
         draft.route_proofs = route_template_proofs_artifact(&draft.route_tables, &draft)?;
@@ -344,37 +335,33 @@ impl TemplatePlanDraft {
 
 fn template_plan_artifact(
     model: &AppCompilationContext<'_>,
-    actors: &[ActorArtifact],
+    actors: &BTreeMap<String, ActorArtifact>,
     draft: TemplatePlanDraft,
     requests: &BTreeMap<DeclId, ContextRequest>,
     contexts: &BTreeMap<DeclId, CompiledContract<'_>>,
 ) -> Result<TemplatePlanArtifact> {
-    let mut seen = BTreeSet::new();
-    let mut witness_recipes = Vec::new();
-    for actor in actors {
-        for entry in &actor.entries {
+    let mut witness_recipes = BTreeMap::new();
+    for actor in actors.values() {
+        for entry in actor.entries.values() {
             for param in &entry.hidden_params {
-                if seen.insert(param.recipe_id.clone()) {
-                    witness_recipes.push(WitnessRecipeArtifact {
-                        id: param.recipe_id.clone(),
-                        template_id: match &param.subject {
-                            HiddenParamSubjectArtifact::Actor { actor } if model.app_actors.contains(actor) => {
-                                Some(template_receipt_id(actor))
-                            }
-                            HiddenParamSubjectArtifact::Actor { .. } => None,
-                            HiddenParamSubjectArtifact::ObservedActor { .. } => None,
-                            HiddenParamSubjectArtifact::SpawnActor { .. } => None,
-                            HiddenParamSubjectArtifact::ObservedOutputField { .. } => None,
-                            HiddenParamSubjectArtifact::RouteFamily { .. } => None,
-                            HiddenParamSubjectArtifact::TemplateSelector { .. } => None,
-                            HiddenParamSubjectArtifact::StateExpansion { .. } => None,
-                        },
-                        subject: param.subject.clone(),
-                        param: param.name.clone(),
-                        purpose: param.purpose,
-                        route_proof_id: param.route_proof_id.clone(),
-                    });
-                }
+                witness_recipes.entry(param.recipe_id.clone()).or_insert_with(|| WitnessRecipeArtifact {
+                    template_id: match &param.subject {
+                        HiddenParamSubjectArtifact::Actor { actor } if model.app_actors.contains(actor) => {
+                            Some(template_receipt_id(actor))
+                        }
+                        HiddenParamSubjectArtifact::Actor { .. } => None,
+                        HiddenParamSubjectArtifact::ObservedActor { .. } => None,
+                        HiddenParamSubjectArtifact::SpawnActor { .. } => None,
+                        HiddenParamSubjectArtifact::ObservedOutputField { .. } => None,
+                        HiddenParamSubjectArtifact::RouteFamily { .. } => None,
+                        HiddenParamSubjectArtifact::TemplateSelector { .. } => None,
+                        HiddenParamSubjectArtifact::StateExpansion { .. } => None,
+                    },
+                    subject: param.subject.clone(),
+                    param: param.name.clone(),
+                    purpose: param.purpose,
+                    route_proof_id: param.route_proof_id.clone(),
+                });
             }
         }
     }
@@ -388,13 +375,17 @@ fn template_plan_artifact(
         .templates
         .into_iter()
         .zip(handles)
-        .map(|(template, actor_type_handle)| TemplateReceiptArtifact {
-            id: template.id,
-            actor: template.actor,
-            contract: template.contract,
-            symbol: template.symbol,
-            sil_template_hash: template.sil_template_hash,
-            actor_type_handle,
+        .map(|(template, actor_type_handle)| {
+            (
+                template.id,
+                TemplateReceiptArtifact {
+                    actor: template.actor,
+                    contract: template.contract,
+                    symbol: template.symbol,
+                    sil_template_hash: template.sil_template_hash,
+                    actor_type_handle,
+                },
+            )
         })
         .collect();
     Ok(TemplatePlanArtifact {
@@ -413,7 +404,7 @@ impl TemplatePlanDraft {
         for template in &self.templates {
             let actor = model.actor_by_decl(template.actor_id)?;
             let source_state = template.source_state.as_str();
-            let runtime_plan = self.runtime_states.iter().find(|runtime_state| runtime_state.contract == actor.name);
+            let runtime_plan = self.runtime_states.get(&actor.name);
             let context_fields = runtime_plan
                 .map(|runtime_state| runtime_state.field_roles.iter().map(|field| field.name.clone()).collect::<Vec<_>>())
                 .unwrap_or_default();
@@ -426,7 +417,7 @@ impl TemplatePlanDraft {
                         .field_roles
                         .iter()
                         .map(|field| {
-                            fixed_runtime_context_value(self, runtime_state, field)
+                            fixed_runtime_context_value(self, &actor.name, runtime_state, field)
                                 .map_err(|err| ArgentError::new(format!("cannot derive fixed source-state context: {err}")))
                         })
                         .collect::<Result<Vec<_>>>()
@@ -522,36 +513,37 @@ fn actor_type_handle_artifact(
     })
 }
 
-fn route_template_families_artifact(model: &AppCompilationContext<'_>) -> Vec<RouteTemplateFamilyArtifact> {
+fn route_template_families_artifact(model: &AppCompilationContext<'_>) -> BTreeMap<String, RouteTemplateFamilyArtifact> {
     model
         .route_families
         .iter()
-        .map(|family| RouteTemplateFamilyArtifact {
-            id: family.id.clone(),
-            state: family.state.clone(),
-            representative_actor: family.rep().to_string(),
-            entry_actors: family.entry_actors.clone(),
-            table_id: route_template_table_receipt_id(&family.state, &hidden_route_family_table_name(family)),
-            actors: family.actors.clone(),
+        .map(|family| {
+            (
+                family.id.clone(),
+                RouteTemplateFamilyArtifact {
+                    state: family.state.clone(),
+                    representative_actor: family.rep().to_string(),
+                    entry_actors: family.entry_actors.clone(),
+                    table_id: route_template_table_receipt_id(&family.state, &hidden_route_family_table_name(family)),
+                    actors: family.actors.clone(),
+                },
+            )
         })
         .collect()
 }
 
 fn route_template_tables_artifact(
-    runtime_states: &[RuntimeStatePlanArtifact],
+    runtime_states: &BTreeMap<String, RuntimeStatePlanArtifact>,
     sil_contracts: &BTreeMap<String, SilContractArtifact>,
-) -> Result<Vec<RouteTemplateTableArtifact>> {
+) -> Result<BTreeMap<String, RouteTemplateTableArtifact>> {
     let mut tables = BTreeMap::<String, RouteTemplateTableArtifact>::new();
-    for runtime_state in runtime_states {
+    for (contract_name, runtime_state) in runtime_states {
         let contract = sil_contracts
-            .get(&runtime_state.contract)
-            .ok_or_else(|| ArgentError::new(format!("missing Sil ABI contract for runtime state `{}`", runtime_state.contract)))?;
+            .get(contract_name)
+            .ok_or_else(|| ArgentError::new(format!("missing Sil ABI contract for runtime state `{contract_name}`")))?;
         for field in &runtime_state.field_roles {
             let sil_field = contract.runtime_state.fields.iter().find(|sil_field| sil_field.name == field.name).ok_or_else(|| {
-                ArgentError::new(format!(
-                    "runtime role for `{}::{}` points at a missing Sil ABI state field",
-                    runtime_state.contract, field.name
-                ))
+                ArgentError::new(format!("runtime role for `{contract_name}::{}` points at a missing Sil ABI state field", field.name))
             })?;
             let (leaves, expected_field_ty) = match &field.role {
                 RuntimeFieldRoleArtifact::TemplateTable { contracts } => {
@@ -577,13 +569,8 @@ fn route_template_tables_artifact(
                     leaf: route_table_leaf_for_runtime_leaf(leaf),
                 })
                 .collect::<Vec<_>>();
-            let table = RouteTemplateTableArtifact {
-                id: id.clone(),
-                state: runtime_state.source.clone(),
-                field: field.name.clone(),
-                byte_len,
-                entries,
-            };
+            let table =
+                RouteTemplateTableArtifact { state: runtime_state.source.clone(), field: field.name.clone(), byte_len, entries };
             if sil_field.ty != expected_field_ty {
                 return Err(ArgentError::new(format!("runtime route template table `{id}` field type does not match generated role")));
             }
@@ -596,32 +583,32 @@ fn route_template_tables_artifact(
             tables.insert(id, table);
         }
     }
-    Ok(tables.into_values().collect())
+    Ok(tables)
 }
 
 fn route_template_proofs_artifact(
-    route_tables: &[RouteTemplateTableArtifact],
+    route_tables: &BTreeMap<String, RouteTemplateTableArtifact>,
     templates: &(impl TemplateHashLookup + ?Sized),
-) -> Result<Vec<RouteTemplateProofArtifact>> {
+) -> Result<BTreeMap<String, RouteTemplateProofArtifact>> {
     let mut pending = route_tables.iter().collect::<Vec<_>>();
     let mut digest_roots = BTreeMap::<String, String>::new();
-    let mut proofs = Vec::new();
+    let mut proofs = BTreeMap::new();
     while !pending.is_empty() {
         let before = pending.len();
         let mut next_pending = Vec::new();
-        for table in pending {
+        for (table_id, table) in pending {
             let ready = table.entries.iter().all(|entry| match &entry.leaf {
                 RouteTemplateLeafArtifact::Template { .. } => true,
                 RouteTemplateLeafArtifact::RouteFamily { proof_id, .. } => digest_roots.contains_key(proof_id),
             });
             if !ready {
-                next_pending.push(table);
+                next_pending.push((table_id, table));
                 continue;
             }
-            let proof =
-                route_template_proof_from_table(table, templates, &digest_roots).map_err(|err| ArgentError::new(err.to_string()))?;
-            digest_roots.insert(proof.id.clone(), proof.root_hex.clone());
-            proofs.push(proof);
+            let (proof_id, proof) = route_template_proof_from_table(table_id, table, templates, &digest_roots)
+                .map_err(|err| ArgentError::new(err.to_string()))?;
+            digest_roots.insert(proof_id.clone(), proof.root_hex.clone());
+            proofs.insert(proof_id, proof);
         }
         if next_pending.len() == before {
             return Err(ArgentError::new("route template tables contain an unresolved family digest dependency"));
@@ -636,12 +623,11 @@ fn actor_artifact(actor_id: DeclId, actor: &ActorDecl, model: &AppCompilationCon
         .entries
         .iter()
         .enumerate()
-        .map(|(index, entry)| entry_artifact(EntryId { actor: actor_id, index }, actor, entry, model))
-        .collect::<Result<Vec<_>>>()?;
+        .map(|(index, entry)| Ok((entry.name.clone(), entry_artifact(EntryId { actor: actor_id, index }, actor, entry, model)?)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
     let leader_for = model.leader_for(actor_id).to_vec();
 
     Ok(ActorArtifact {
-        name: actor.name.clone(),
         state: model.types.display_names[&model.types.actor_states[&actor_id]].clone(),
         abi: ActorAbiRefArtifact { contract: actor.name.clone() },
         leader_for,
@@ -810,24 +796,12 @@ fn entry_artifact(
     let hidden_params = hidden_params_for_entry(entry_id, actor, entry, model)?;
     let entry_model = model.entry_model_by_id(entry_id)?;
     let expanded_routes = model.expanded_routes_by_id(entry_id)?;
-    let witnesses = hidden_params
-        .iter()
-        .map(|param| WitnessArtifact {
-            recipe_id: param.recipe_id.clone(),
-            param: param.name.clone(),
-            subject: param.subject.clone(),
-            purpose: param.purpose,
-            route_proof_id: param.route_proof_id.clone(),
-        })
-        .collect::<Vec<_>>();
     Ok(EntryArtifact {
-        name: entry.name.clone(),
         kind: match entry.kind {
             EntryKind::Leader => EntryKindArtifact::Leader,
             EntryKind::Delegate => EntryKindArtifact::Delegate,
         },
         abi: EntryAbiRefArtifact { contract: actor.name.clone(), entry: entry.name.clone() },
-        route_plan: entry_route_plan_artifact(actor, entry_model, &witnesses, model)?,
         hidden_params,
         template_selectors: entry_model
             .template_selectors()
@@ -848,7 +822,6 @@ fn entry_artifact(
             .genesis_groups()
             .map(|group| spawn_artifact(entry_id, actor, entry, model, group))
             .collect::<Result<Vec<_>>>()?,
-        witnesses,
         consumes: entry_model
             .current()
             .inputs()
@@ -904,7 +877,6 @@ fn spawn_artifact(
                     name: output.name.clone(),
                     actor: model.witness_plan_by_id(entry_id)?.spawn_output(interaction.id())?.actor.clone(),
                     state: state.as_str().to_string(),
-                    group_index: output.group_index,
                     cardinality: cardinality_artifact(interaction),
                     target,
                 })
@@ -977,69 +949,6 @@ fn observed_actor_artifact(
     Ok(ObservedActorArtifact { name: observed.name.clone(), target, cardinality: cardinality_artifact(interaction) })
 }
 
-fn entry_route_plan_artifact(
-    actor: &ActorDecl,
-    entry_model: &EntryModel<'_>,
-    witnesses: &[WitnessArtifact],
-    model: &AppCompilationContext<'_>,
-) -> Result<EntryRoutePlanArtifact> {
-    let entry = entry_model.source();
-    let active_input = RouteInputArtifact {
-        name: "self".to_string(),
-        actor: actor.name.clone(),
-        cov_index: matches!(entry.kind, EntryKind::Leader).then_some(0),
-    };
-    let consumes = entry_model
-        .current()
-        .inputs()
-        .iter()
-        .map(|interaction| {
-            let InteractionSource::Consume(consume) = interaction.source() else {
-                unreachable!("current entry inputs are consumes");
-            };
-            RouteInputArtifact {
-                name: consume.name.clone(),
-                actor: consume.actor.clone(),
-                cov_index: fixed_interaction_index(interaction.location(), usize::from(entry.kind == EntryKind::Leader)),
-            }
-        })
-        .collect::<Vec<_>>();
-    let leader_input = match entry.kind {
-        EntryKind::Leader => Some(active_input.clone()),
-        EntryKind::Delegate => consumes.first().cloned(),
-    };
-    let outputs = route_output_handles(entry_model, model)?;
-    Ok(EntryRoutePlanArtifact {
-        active_input: Some(active_input),
-        leader_input,
-        consumes,
-        outputs,
-        witness_recipe_ids: witnesses.iter().map(|witness| witness.recipe_id.clone()).collect(),
-    })
-}
-
-pub(super) fn fixed_interaction_index(location: InteractionLocation, section_offset: usize) -> Option<usize> {
-    match location {
-        InteractionLocation::FromStart(index) => Some(section_offset + index),
-        InteractionLocation::Range { .. } | InteractionLocation::FromEnd(_) => None,
-    }
-}
-
-fn route_output_handles(entry: &EntryModel<'_>, model: &AppCompilationContext<'_>) -> Result<Vec<RouteOutputHandleArtifact>> {
-    entry
-        .current()
-        .outputs()
-        .iter()
-        .map(|output| {
-            Ok(RouteOutputHandleArtifact {
-                name: output.handle().to_string(),
-                auth_index: fixed_interaction_index(output.location(), 0),
-                actors: output.target().artifact_references(model)?,
-            })
-        })
-        .collect()
-}
-
 fn emit_spec_artifact(entry: &EntryModel<'_>, model: &AppCompilationContext<'_>) -> Result<EmitArtifact> {
     match &entry.source().emits {
         EmitSpec::None => Ok(EmitArtifact::None),
@@ -1055,7 +964,6 @@ fn emit_spec_artifact(entry: &EntryModel<'_>, model: &AppCompilationContext<'_>)
                     debug_assert_eq!(interaction.handle(), output.name);
                     Ok(EmitOutputArtifact {
                         name: interaction.handle().to_string(),
-                        auth_index: fixed_interaction_index(interaction.location(), 0),
                         actors: interaction.target().artifact_references(model)?,
                         cardinality: cardinality_artifact(interaction),
                     })

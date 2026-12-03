@@ -1,34 +1,21 @@
 {
   "schema_version": 1,
-  "id": "d8ee68ae558d18055892373869a68608d9671a1c064a2ac08b3e1dd2350480eb",
+  "id": "abee16b61c611ce3f878ce65387a36864c0a6551daa3beb58b12d49dc075f8ae",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "OpenAgent",
-  "dependencies": [],
+  "dependencies": {},
   "root": "examples/open_icc/agent.ag",
   "modules": [
     "examples/open_icc/agent.ag",
     "examples/open_icc/core.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/agent",
-        "actor": "Agent",
-        "symbol": "gen__agent_template"
-      },
-      {
-        "id": "template/forager",
-        "actor": "Forager",
-        "symbol": "gen__forager_template"
-      }
-    ],
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/agent",
+      "templates": {
+        "template/agent": {
           "actor": "Agent",
           "contract": "Agent",
           "symbol": "gen__agent_template",
@@ -50,8 +37,7 @@
             }
           }
         },
-        {
-          "id": "template/forager",
+        "template/forager": {
           "actor": "Forager",
           "contract": "Forager",
           "symbol": "gen__forager_template",
@@ -72,14 +58,13 @@
             }
           }
         }
-      ],
-      "runtime_states": [],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/state_expansion/ForagerState/strategy/forager_strategy/state_expansion_preimage",
+      },
+      "runtime_states": {},
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/state_expansion/ForagerState/strategy/forager_strategy/state_expansion_preimage": {
           "subject": {
             "kind": "state_expansion",
             "state": "ForagerState",
@@ -91,30 +76,25 @@
             "kind": "state_expansion_preimage"
           }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
+      "exports": {
+        "Agent": {
           "id": "interface/actor/Agent",
-          "app": "OpenAgent",
-          "actor": "Agent",
           "state": "AgentCapsule",
-          "fingerprint_hex": "87954594a058e51951b8d76d91a04a7604f16abf603f5890fe987dbcbd050aa6"
+          "fingerprint_hex": "d7d7bb9fcf8e867125cc27fabc988ea3cdb1ab432f4fec1cff39928bb5252867"
         },
-        {
+        "Forager": {
           "id": "interface/actor/Forager",
-          "app": "OpenAgent",
-          "actor": "Forager",
           "state": "ForagerState",
-          "fingerprint_hex": "47dfa6bfc11b6699f78433053fc4e08784ee92e0ed53bf37b3fd3be9bd3d9da6"
+          "fingerprint_hex": "abe71822e529e9844b3fa2d7f3f0688094a4311044d8657d30e10f3d7fc3ce70"
         }
-      ],
-      "imports": []
+      },
+      "imports": {}
     },
-    "states": [
-      {
-        "name": "AgentCapsule",
+    "states": {
+      "AgentCapsule": {
         "fields": [
           {
             "name": "world_id",
@@ -188,8 +168,7 @@
           }
         ]
       },
-      {
-        "name": "CellState",
+      "CellState": {
         "fields": [
           {
             "name": "world_id",
@@ -246,8 +225,7 @@
           }
         ]
       },
-      {
-        "name": "ForagerState",
+      "ForagerState": {
         "fields": [
           {
             "name": "world_id",
@@ -321,8 +299,7 @@
           }
         ]
       },
-      {
-        "name": "ForagerStrategy",
+      "ForagerStrategy": {
         "fields": [
           {
             "name": "hunger",
@@ -345,10 +322,9 @@
           }
         ]
       }
-    ],
-    "state_expansions": [
-      {
-        "state": "ForagerState",
+    },
+    "state_expansions": {
+      "ForagerState": {
         "base": "AgentCapsule",
         "digests": [
           {
@@ -357,56 +333,28 @@
           }
         ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Agent",
+    },
+    "actors": {
+      "Agent": {
         "state": "AgentCapsule",
         "abi": {
           "contract": "Agent"
         },
-        "entries": [
-          {
-            "name": "step",
+        "entries": {
+          "step": {
             "kind": "leader",
             "abi": {
               "contract": "Agent",
               "entry": "step"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Agent",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Agent",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "agent",
-                  "auth_index": 0,
-                  "actors": [
-                    "Agent"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "outputs",
               "outputs": [
                 {
                   "name": "agent",
-                  "auth_index": 0,
                   "actors": [
                     "Agent"
                   ]
@@ -425,46 +373,19 @@
               }
             ]
           }
-        ]
+        }
       },
-      {
-        "name": "Forager",
+      "Forager": {
         "state": "ForagerState",
         "abi": {
           "contract": "Forager"
         },
-        "entries": [
-          {
-            "name": "step",
+        "entries": {
+          "step": {
             "kind": "leader",
             "abi": {
               "contract": "Forager",
               "entry": "step"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Forager",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Forager",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "agent",
-                  "auth_index": 0,
-                  "actors": [
-                    "Forager"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/state_expansion/ForagerState/strategy/forager_strategy/state_expansion_preimage"
-              ]
             },
             "hidden_params": [
               {
@@ -486,28 +407,12 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/state_expansion/ForagerState/strategy/forager_strategy/state_expansion_preimage",
-                "param": "gen__strategy_forager_strategy_preimage",
-                "subject": {
-                  "kind": "state_expansion",
-                  "state": "ForagerState",
-                  "field": "strategy",
-                  "memory_state": "ForagerStrategy"
-                },
-                "purpose": {
-                  "kind": "state_expansion_preimage"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
               "outputs": [
                 {
                   "name": "agent",
-                  "auth_index": 0,
                   "actors": [
                     "Forager"
                   ]
@@ -526,9 +431,9 @@
               }
             ]
           }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,
