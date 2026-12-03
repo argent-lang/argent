@@ -396,8 +396,6 @@ pub enum BuilderError {
     GenesisAuthorizingInputIndexOverflow(usize),
     #[error("genesis output index {0} does not fit a covenant group")]
     GenesisOutputIndexOverflow(usize),
-    #[error("actor output {output_index} `{actor}` must have an existing or genesis covenant binding")]
-    UnboundActorOutput { output_index: usize, actor: String },
     #[error(
         "actor output {output_index} from app `{target_app}` cannot continue actor input {authorizing_input} from app `{source_app}`"
     )]
@@ -417,6 +415,8 @@ pub enum BuilderError {
     UnknownEntry { actor: String, entry: String },
     #[error("actor input {input_index} `{actor}` has no covenant id")]
     MissingActorInputCovenantId { input_index: usize, actor: String },
+    #[error("unbound actor input {input_index} `{actor}` must not have a covenant id")]
+    UnexpectedActorInputCovenantId { input_index: usize, actor: String },
     #[error("actor input {input_index} `{actor}` UTXO script does not match its declared state")]
     ActorInputScriptMismatch { input_index: usize, actor: String },
     #[error(

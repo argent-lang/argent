@@ -96,6 +96,7 @@ enum ResolveInput<'artifact, 'context, 'args> {
 
 struct ResolveActorInput<'artifact, 'context, 'args> {
     source: &'context ActorInput<'args>,
+    expects_unbound: bool,
     artifact: &'artifact Artifact,
     actor: &'artifact ActorArtifact,
     contract_name: &'artifact str,
@@ -174,9 +175,9 @@ impl<'artifact> TxBuilder<'artifact> {
 
         // Bind input actors and entries to their verified artifact metadata.
         let mut inputs = Vec::with_capacity(context.inputs.len());
-        for input in &context.inputs {
-            match input {
-                ContextInput::Actor(input) => {
+        for source in &context.inputs {
+            match source {
+                ContextInput::Actor(input) | ContextInput::UnboundActor(input) => {
                     let contract_ref = self.bind_actor(&input.actor)?;
                     let actor_ref = self.actor_ref_in_artifact(contract_ref.artifact, &input.actor.actor)?;
                     let artifact_entry = self.entry_ref_for_actor(actor_ref, &input.actor.actor, &input.entry.name)?;
@@ -186,6 +187,7 @@ impl<'artifact> TxBuilder<'artifact> {
                     })?;
                     inputs.push(ResolveInput::Actor(ResolveActorInput {
                         source: input,
+                        expects_unbound: matches!(source, ContextInput::UnboundActor(_)),
                         artifact: contract_ref.artifact,
                         actor: actor_ref.actor,
                         contract_name: contract_ref.name,
@@ -227,8 +229,6 @@ impl<'artifact> TxBuilder<'artifact> {
                     }
                 }
                 genesis_groups.entry(group).or_default().output_indices.push(output_index);
-            } else if let (OutputOwner::Actor { actor, .. }, OutputCovenant::Unbound) = (&output.owner, &output.covenant) {
-                return Err(BuilderError::UnboundActorOutput { output_index, actor: actor.to_string() });
             }
             let owner = match &output.owner {
                 OutputOwner::Actor { actor, state } => {
@@ -260,7 +260,7 @@ impl<'artifact> TxBuilder<'artifact> {
                     input_count: context.inputs.len(),
                 })?;
             let outpoint = match authorizing_input {
-                ContextInput::Actor(input) => input.outpoint,
+                ContextInput::Actor(input) | ContextInput::UnboundActor(input) => input.outpoint,
                 ContextInput::Ordinary(input) => input.outpoint,
             };
             let genesis_outputs = group
@@ -334,8 +334,20 @@ impl<'artifact> TxBuilder<'artifact> {
         for (input_index, input) in context.inputs.iter().enumerate() {
             match input {
                 ResolveInput::Actor(input) => {
-                    if input.source.utxo.covenant_id.is_none() {
-                        return Err(BuilderError::MissingActorInputCovenantId { input_index, actor: input.source.actor.to_string() });
+                    match (input.expects_unbound, input.source.utxo.covenant_id) {
+                        (false, None) => {
+                            return Err(BuilderError::MissingActorInputCovenantId {
+                                input_index,
+                                actor: input.source.actor.to_string(),
+                            });
+                        }
+                        (true, Some(_)) => {
+                            return Err(BuilderError::UnexpectedActorInputCovenantId {
+                                input_index,
+                                actor: input.source.actor.to_string(),
+                            });
+                        }
+                        _ => {}
                     }
                     let expected_script =
                         pay_to_script_hash_script(&self.redeem_script_for_contract(input.contract_ref(), input.source.state.clone())?);

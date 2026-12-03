@@ -46,7 +46,7 @@ impl ArgentCovenantBootstrap {
             }))
         })?;
         let authorizing_outpoint = match input {
-            ContextInput::Actor(input) => input.outpoint,
+            ContextInput::Actor(input) | ContextInput::UnboundActor(input) => input.outpoint,
             ContextInput::Ordinary(input) => input.outpoint,
         };
         let mut outputs = Vec::new();
