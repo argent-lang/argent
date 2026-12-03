@@ -586,7 +586,7 @@ impl<'artifact> TxBuilder<'artifact> {
             actor.contract.artifact.app == expected.artifact.app
                 && actor_name == expected.name
                 && actor.contract.contract.compiled.template_hash == expected.contract.compiled.template_hash
-        } else if input.artifact.argent.actors.iter().any(|actor| actor.name == output.actor) {
+        } else if input.artifact.argent.actors.contains_key(&output.actor) {
             let expected = self.contract_in_artifact(input.artifact, &output.actor)?;
             let same_target = actor.contract.artifact.app == input.artifact.app && actor_name == output.actor;
             same_target && actor.contract.contract.compiled.template_hash == expected.compiled.template_hash
@@ -797,7 +797,7 @@ impl<'artifact> TxBuilder<'artifact> {
                         &input.artifact.sil_abi,
                         input.contract_name,
                         input.contract,
-                        &input.artifact_entry.name,
+                        &input.artifact_entry.abi.entry,
                         input.sil_entry,
                         &args,
                     )?;
@@ -1110,66 +1110,73 @@ mod tests {
             id: String::new(),
             generator: GeneratorArtifact { name: "test".to_string(), version: "0".to_string() },
             app: app.to_string(),
-            dependencies: Vec::new(),
+            dependencies: BTreeMap::new(),
             root: "app.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
-                templates: vec![argent_artifact::TemplateRefArtifact {
-                    id: template_id.clone(),
-                    actor: actor.to_string(),
-                    symbol: template_symbol.clone(),
-                }],
+                templates: BTreeMap::from([(
+                    template_id.clone(),
+                    argent_artifact::TemplateRefArtifact { actor: actor.to_string(), symbol: template_symbol.clone() },
+                )]),
                 template_plan: TemplatePlanArtifact {
-                    templates: vec![argent_artifact::TemplateReceiptArtifact {
-                        id: template_id,
-                        actor: actor.to_string(),
-                        contract: actor.to_string(),
-                        symbol: template_symbol,
-                        sil_template_hash: template_hash,
-                        actor_type_handle: argent_artifact::ActorTypeHandleArtifact {
-                            state: state.clone(),
-                            context_fields: Vec::new(),
-                            template: argent_artifact::ActorTemplateArtifact {
-                                prefix: Vec::new(),
-                                suffix: Vec::new(),
-                                hash: template_hash,
+                    templates: BTreeMap::from([(
+                        template_id,
+                        argent_artifact::TemplateReceiptArtifact {
+                            actor: actor.to_string(),
+                            contract: actor.to_string(),
+                            symbol: template_symbol,
+                            sil_template_hash: template_hash,
+                            actor_type_handle: argent_artifact::ActorTypeHandleArtifact {
+                                state: state.clone(),
+                                context_fields: Vec::new(),
+                                template: argent_artifact::ActorTemplateArtifact {
+                                    prefix: Vec::new(),
+                                    suffix: Vec::new(),
+                                    hash: template_hash,
+                                },
                             },
                         },
-                    }],
+                    )]),
                     ..TemplatePlanArtifact::default()
                 },
                 interfaces: InterfaceSetArtifact::default(),
-                states: vec![argent_artifact::ArgentStateArtifact {
-                    name: state.clone(),
-                    fields: vec![argent_artifact::ArgentFieldArtifact {
-                        name: "count".to_string(),
-                        ty: TypeArtifact::Int,
-                        source_type: None,
-                        virtual_slot: false,
-                    }],
-                }],
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
-                actors: vec![ActorArtifact {
-                    name: actor.to_string(),
-                    state: state.clone(),
-                    abi: ActorAbiRefArtifact { contract: actor.to_string() },
-                    leader_for: Vec::new(),
-                    entries: vec![EntryArtifact {
-                        name: entry.to_string(),
-                        kind: EntryKindArtifact::Leader,
-                        abi: EntryAbiRefArtifact { contract: actor.to_string(), entry: entry.to_string() },
-                        route_plan: EntryRoutePlanArtifact::default(),
-                        hidden_params: Vec::new(),
-                        template_selectors,
-                        observes: Vec::new(),
-                        spawns: Vec::new(),
-                        witnesses: Vec::new(),
-                        consumes: Vec::new(),
-                        emits: EmitArtifact::None,
-                        routes: Vec::new(),
-                    }],
-                }],
+                states: BTreeMap::from([(
+                    state.clone(),
+                    argent_artifact::ArgentStateArtifact {
+                        fields: vec![argent_artifact::ArgentFieldArtifact {
+                            name: "count".to_string(),
+                            ty: TypeArtifact::Int,
+                            source_type: None,
+                            virtual_slot: false,
+                        }],
+                    },
+                )]),
+                state_expansions: BTreeMap::new(),
+                actor_enums: BTreeMap::new(),
+                actors: BTreeMap::from([(
+                    actor.to_string(),
+                    ActorArtifact {
+                        state: state.clone(),
+                        abi: ActorAbiRefArtifact { contract: actor.to_string() },
+                        leader_for: Vec::new(),
+                        entries: BTreeMap::from([(
+                            entry.to_string(),
+                            EntryArtifact {
+                                kind: EntryKindArtifact::Leader,
+                                abi: EntryAbiRefArtifact { contract: actor.to_string(), entry: entry.to_string() },
+                                route_plan: EntryRoutePlanArtifact::default(),
+                                hidden_params: Vec::new(),
+                                template_selectors,
+                                observes: Vec::new(),
+                                spawns: Vec::new(),
+                                witnesses: Vec::new(),
+                                consumes: Vec::new(),
+                                emits: EmitArtifact::None,
+                                routes: Vec::new(),
+                            },
+                        )]),
+                    },
+                )]),
             },
             sil_abi: SilAbiArtifact {
                 schema_version: SIL_ABI_SCHEMA_VERSION,
@@ -1328,9 +1335,9 @@ mod tests {
     #[test]
     fn leader_input_validation_accepts_resolved_consume_ranges() {
         let mut artifact = artifact("primary", "Counter", "merge");
-        let actor = &mut artifact.argent.actors[0];
+        let actor = artifact.argent.actors.get_mut("Counter").expect("Counter actor");
         actor.leader_for.push(EntryRefArtifact { actor: "Peer".to_string(), entry: "join".to_string() });
-        actor.entries[0].consumes.push(ConsumeArtifact {
+        actor.entries.get_mut("merge").expect("merge entry").consumes.push(ConsumeArtifact {
             name: "peers".to_string(),
             actor: "Counter".to_string(),
             cardinality: CardinalityArtifact::Range { minimum: 1, maximum: 3 },
@@ -1706,7 +1713,7 @@ mod tests {
 
         // The compiler owns usage classification. Supply its annotation explicitly
         // to test only transaction-specific output selection here.
-        let mut entry = primary.argent.actors[0].entries[0].clone();
+        let mut entry = primary.actor("Counter").expect("Counter actor").entry("bump").expect("bump entry").clone();
         entry.hidden_params.push(argent_artifact::HiddenParamArtifact {
             recipe_id: "test".to_string(),
             name: "prefix".to_string(),

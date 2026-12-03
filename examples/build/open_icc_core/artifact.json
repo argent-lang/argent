@@ -1,28 +1,26 @@
 {
   "schema_version": 1,
-  "id": "a127626643989266bbcc04eb1a91623f52f238370a768b467bac3bd49af9f4f7",
+  "id": "3f616f722936080819e36d36974bd88230e029b0f0bdeebe5376f04c9e0c1e4d",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "OpenCore",
-  "dependencies": [],
+  "dependencies": {},
   "root": "examples/open_icc/core.ag",
   "modules": [
     "examples/open_icc/core.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/cell",
+    "templates": {
+      "template/cell": {
         "actor": "Cell",
         "symbol": "gen__cell_template"
       }
-    ],
+    },
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/cell",
+      "templates": {
+        "template/cell": {
           "actor": "Cell",
           "contract": "Cell",
           "symbol": "gen__cell_template",
@@ -84,14 +82,13 @@
             }
           }
         }
-      ],
-      "runtime_states": [],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/Cell/advance/actor_type/self_occupant_agent_type/template_prefix_len",
+      },
+      "runtime_states": {},
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/Cell/advance/actor_type/self_occupant_agent_type/template_prefix_len": {
           "subject": {
             "kind": "observed_actor",
             "observe": "remote",
@@ -104,8 +101,7 @@
             "kind": "template_prefix_len"
           }
         },
-        {
-          "id": "witness/Cell/advance/actor_type/self_occupant_agent_type/template_suffix_len",
+        "witness/Cell/advance/actor_type/self_occupant_agent_type/template_suffix_len": {
           "subject": {
             "kind": "observed_actor",
             "observe": "remote",
@@ -118,8 +114,33 @@
             "kind": "template_suffix_len"
           }
         },
-        {
-          "id": "witness/observed/remote/output/agent/agent_capsule/strategy/observed_output_field_value",
+        "witness/Cell/move/actor_type/self_occupant_agent_type/template_prefix_len": {
+          "subject": {
+            "kind": "observed_actor",
+            "observe": "remote",
+            "side": "input",
+            "handle": "agent",
+            "actor": "self.occupant_agent_type"
+          },
+          "param": "gen__actor_type_self_occupant_agent_type_prefix_len",
+          "purpose": {
+            "kind": "template_prefix_len"
+          }
+        },
+        "witness/Cell/move/actor_type/self_occupant_agent_type/template_suffix_len": {
+          "subject": {
+            "kind": "observed_actor",
+            "observe": "remote",
+            "side": "input",
+            "handle": "agent",
+            "actor": "self.occupant_agent_type"
+          },
+          "param": "gen__actor_type_self_occupant_agent_type_suffix_len",
+          "purpose": {
+            "kind": "template_suffix_len"
+          }
+        },
+        "witness/observed/remote/output/agent/agent_capsule/strategy/observed_output_field_value": {
           "subject": {
             "kind": "observed_output_field",
             "observe": "remote",
@@ -131,52 +152,21 @@
           "purpose": {
             "kind": "observed_output_field_value"
           }
-        },
-        {
-          "id": "witness/Cell/move/actor_type/self_occupant_agent_type/template_prefix_len",
-          "subject": {
-            "kind": "observed_actor",
-            "observe": "remote",
-            "side": "input",
-            "handle": "agent",
-            "actor": "self.occupant_agent_type"
-          },
-          "param": "gen__actor_type_self_occupant_agent_type_prefix_len",
-          "purpose": {
-            "kind": "template_prefix_len"
-          }
-        },
-        {
-          "id": "witness/Cell/move/actor_type/self_occupant_agent_type/template_suffix_len",
-          "subject": {
-            "kind": "observed_actor",
-            "observe": "remote",
-            "side": "input",
-            "handle": "agent",
-            "actor": "self.occupant_agent_type"
-          },
-          "param": "gen__actor_type_self_occupant_agent_type_suffix_len",
-          "purpose": {
-            "kind": "template_suffix_len"
-          }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
+      "exports": {
+        "Cell": {
           "id": "interface/actor/Cell",
-          "app": "OpenCore",
-          "actor": "Cell",
           "state": "CellState",
-          "fingerprint_hex": "e1338b0ccc1c1be79e6cf6ab0e76ea1ff4f8baaa9a18cd5818b252e4dc6a7532"
+          "fingerprint_hex": "0248a516d24d50880e0643effc7cad542e5c4b54589590a6cebc71043e0e8928"
         }
-      ],
-      "imports": []
+      },
+      "imports": {}
     },
-    "states": [
-      {
-        "name": "AgentCapsule",
+    "states": {
+      "AgentCapsule": {
         "fields": [
           {
             "name": "world_id",
@@ -250,8 +240,7 @@
           }
         ]
       },
-      {
-        "name": "CellState",
+      "CellState": {
         "fields": [
           {
             "name": "world_id",
@@ -308,18 +297,15 @@
           }
         ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Cell",
+    },
+    "actors": {
+      "Cell": {
         "state": "CellState",
         "abi": {
           "contract": "Cell"
         },
-        "entries": [
-          {
-            "name": "advance",
+        "entries": {
+          "advance": {
             "kind": "leader",
             "abi": {
               "contract": "Cell",
@@ -504,8 +490,7 @@
               }
             ]
           },
-          {
-            "name": "move",
+          "move": {
             "kind": "leader",
             "abi": {
               "contract": "Cell",
@@ -724,9 +709,9 @@
               }
             ]
           }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

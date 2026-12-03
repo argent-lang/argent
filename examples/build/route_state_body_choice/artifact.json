@@ -1,48 +1,63 @@
 {
   "schema_version": 1,
-  "id": "8edd5b992e40c21a045803b295844f8630845109be0c59e70ee81cb0667543ce",
+  "id": "048b670a91b516bb07834c7f548bbd349e5cc727250e550889c7e1314c71101f",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "RouteStateBodyChoice",
-  "dependencies": [],
+  "dependencies": {},
   "root": "examples/route_state_body_choice.ag",
   "modules": [
     "examples/route_state_body_choice.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/lobby",
-        "actor": "Lobby",
-        "symbol": "gen__lobby_template"
-      },
-      {
-        "id": "template/mux",
-        "actor": "Mux",
-        "symbol": "gen__mux_template"
-      },
-      {
-        "id": "template/pawn",
-        "actor": "Pawn",
-        "symbol": "gen__pawn_template"
-      },
-      {
-        "id": "template/knight",
+    "templates": {
+      "template/knight": {
         "actor": "Knight",
         "symbol": "gen__knight_template"
       },
-      {
-        "id": "template/spectator",
+      "template/lobby": {
+        "actor": "Lobby",
+        "symbol": "gen__lobby_template"
+      },
+      "template/mux": {
+        "actor": "Mux",
+        "symbol": "gen__mux_template"
+      },
+      "template/pawn": {
+        "actor": "Pawn",
+        "symbol": "gen__pawn_template"
+      },
+      "template/spectator": {
         "actor": "Spectator",
         "symbol": "gen__spectator_template"
       }
-    ],
+    },
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/lobby",
+      "templates": {
+        "template/knight": {
+          "actor": "Knight",
+          "contract": "Knight",
+          "symbol": "gen__knight_template",
+          "sil_template_hash": [159, 14, 189, 207, 174, 94, 193, 233, 83, 101, 116, 39, 254, 122, 251, 229, 116, 218, 1, 31, 167, 188, 34, 228, 168, 209, 145, 228, 33, 12, 72, 150],
+          "actor_type_handle": {
+            "state": "BoardState",
+            "context_fields": [
+              "gen__mux_template",
+              "gen__mux_routes"
+            ],
+            "template": {
+              "prefix": [
+                107, 32, 244, 59, 199, 236, 73, 115, 138, 72, 122, 255, 148, 209, 86, 85, 153, 160, 43, 202, 107, 36, 87, 242, 140, 224, 208, 187, 229, 124, 178, 122, 241, 182, 64, 223, 228, 99, 253, 243, 18, 28, 223, 92, 40, 169, 37, 105, 247, 29, 54, 54, 98, 95, 72, 108, 55, 127, 47, 0, 245, 107, 121, 103,
+                247, 136, 44, 159, 14, 189, 207, 174, 94, 193, 233, 83, 101, 116, 39, 254, 122, 251, 229, 116, 218, 1, 31, 167, 188, 34, 228, 168, 209, 145, 228, 33, 12, 72, 150
+              ],
+              "suffix": [108, 118, 4, 237, 128, 102, 88, 135, 99, 117, 185, 203, 0, 156, 105, 118, 81, 162, 105, 117, 117, 117, 81, 103, 106, 104],
+              "hash": [205, 6, 214, 226, 170, 160, 185, 137, 149, 135, 35, 15, 79, 2, 91, 70, 80, 104, 242, 186, 180, 48, 68, 107, 147, 12, 75, 144, 15, 107, 244, 6]
+            }
+          }
+        },
+        "template/lobby": {
           "actor": "Lobby",
           "contract": "Lobby",
           "symbol": "gen__lobby_template",
@@ -69,8 +84,7 @@
             }
           }
         },
-        {
-          "id": "template/mux",
+        "template/mux": {
           "actor": "Mux",
           "contract": "Mux",
           "symbol": "gen__mux_template",
@@ -95,8 +109,7 @@
             }
           }
         },
-        {
-          "id": "template/pawn",
+        "template/pawn": {
           "actor": "Pawn",
           "contract": "Pawn",
           "symbol": "gen__pawn_template",
@@ -117,30 +130,7 @@
             }
           }
         },
-        {
-          "id": "template/knight",
-          "actor": "Knight",
-          "contract": "Knight",
-          "symbol": "gen__knight_template",
-          "sil_template_hash": [159, 14, 189, 207, 174, 94, 193, 233, 83, 101, 116, 39, 254, 122, 251, 229, 116, 218, 1, 31, 167, 188, 34, 228, 168, 209, 145, 228, 33, 12, 72, 150],
-          "actor_type_handle": {
-            "state": "BoardState",
-            "context_fields": [
-              "gen__mux_template",
-              "gen__mux_routes"
-            ],
-            "template": {
-              "prefix": [
-                107, 32, 244, 59, 199, 236, 73, 115, 138, 72, 122, 255, 148, 209, 86, 85, 153, 160, 43, 202, 107, 36, 87, 242, 140, 224, 208, 187, 229, 124, 178, 122, 241, 182, 64, 223, 228, 99, 253, 243, 18, 28, 223, 92, 40, 169, 37, 105, 247, 29, 54, 54, 98, 95, 72, 108, 55, 127, 47, 0, 245, 107, 121, 103,
-                247, 136, 44, 159, 14, 189, 207, 174, 94, 193, 233, 83, 101, 116, 39, 254, 122, 251, 229, 116, 218, 1, 31, 167, 188, 34, 228, 168, 209, 145, 228, 33, 12, 72, 150
-              ],
-              "suffix": [108, 118, 4, 237, 128, 102, 88, 135, 99, 117, 185, 203, 0, 156, 105, 118, 81, 162, 105, 117, 117, 117, 81, 103, 106, 104],
-              "hash": [205, 6, 214, 226, 170, 160, 185, 137, 149, 135, 35, 15, 79, 2, 91, 70, 80, 104, 242, 186, 180, 48, 68, 107, 147, 12, 75, 144, 15, 107, 244, 6]
-            }
-          }
-        },
-        {
-          "id": "template/spectator",
+        "template/spectator": {
           "actor": "Spectator",
           "contract": "Spectator",
           "symbol": "gen__spectator_template",
@@ -155,10 +145,31 @@
             }
           }
         }
-      ],
-      "runtime_states": [
-        {
-          "contract": "Lobby",
+      },
+      "runtime_states": {
+        "Knight": {
+          "source": "BoardState",
+          "field_roles": [
+            {
+              "name": "gen__mux_template",
+              "role": {
+                "kind": "template",
+                "contract": "Mux"
+              }
+            },
+            {
+              "name": "gen__mux_routes",
+              "role": {
+                "kind": "template_table",
+                "contracts": [
+                  "Pawn",
+                  "Knight"
+                ]
+              }
+            }
+          ]
+        },
+        "Lobby": {
           "source": "LobbyState",
           "field_roles": [
             {
@@ -184,8 +195,7 @@
             }
           ]
         },
-        {
-          "contract": "Mux",
+        "Mux": {
           "source": "BoardState",
           "field_roles": [
             {
@@ -207,31 +217,7 @@
             }
           ]
         },
-        {
-          "contract": "Pawn",
-          "source": "BoardState",
-          "field_roles": [
-            {
-              "name": "gen__mux_template",
-              "role": {
-                "kind": "template",
-                "contract": "Mux"
-              }
-            },
-            {
-              "name": "gen__mux_routes",
-              "role": {
-                "kind": "template_table",
-                "contracts": [
-                  "Pawn",
-                  "Knight"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "contract": "Knight",
+        "Pawn": {
           "source": "BoardState",
           "field_roles": [
             {
@@ -253,10 +239,9 @@
             }
           ]
         }
-      ],
-      "route_tables": [
-        {
-          "id": "route_table/BoardState/gen__mux_routes",
+      },
+      "route_tables": {
+        "route_table/BoardState/gen__mux_routes": {
           "state": "BoardState",
           "field": "gen__mux_routes",
           "byte_len": 64,
@@ -277,10 +262,9 @@
             }
           ]
         }
-      ],
-      "route_proofs": [
-        {
-          "id": "route_proof/BoardState/gen__mux_routes",
+      },
+      "route_proofs": {
+        "route_proof/BoardState/gen__mux_routes": {
           "table_id": "route_table/BoardState/gen__mux_routes",
           "state": "BoardState",
           "field": "gen__mux_routes",
@@ -314,10 +298,9 @@
             }
           ]
         }
-      ],
-      "route_families": [
-        {
-          "id": "route_family/BoardState/mux",
+      },
+      "route_families": {
+        "route_family/BoardState/mux": {
           "state": "BoardState",
           "representative_actor": "Mux",
           "entry_actors": [
@@ -330,10 +313,19 @@
             "Knight"
           ]
         }
-      ],
-      "witness_recipes": [
-        {
-          "id": "witness/mux/template_prefix_bytes",
+      },
+      "witness_recipes": {
+        "witness/mux/route_family_table": {
+          "subject": {
+            "kind": "route_family",
+            "family_id": "route_family/BoardState/mux"
+          },
+          "param": "gen__mux_routes",
+          "purpose": {
+            "kind": "route_family_table"
+          }
+        },
+        "witness/mux/template_prefix_bytes": {
           "template_id": "template/mux",
           "subject": {
             "kind": "actor",
@@ -344,8 +336,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/mux/template_suffix_bytes",
+        "witness/mux/template_suffix_bytes": {
           "template_id": "template/mux",
           "subject": {
             "kind": "actor",
@@ -356,8 +347,7 @@
             "kind": "template_suffix_bytes"
           }
         },
-        {
-          "id": "witness/spectator/template_prefix_bytes",
+        "witness/spectator/template_prefix_bytes": {
           "template_id": "template/spectator",
           "subject": {
             "kind": "actor",
@@ -368,8 +358,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/spectator/template_suffix_bytes",
+        "witness/spectator/template_suffix_bytes": {
           "template_id": "template/spectator",
           "subject": {
             "kind": "actor",
@@ -380,19 +369,7 @@
             "kind": "template_suffix_bytes"
           }
         },
-        {
-          "id": "witness/mux/route_family_table",
-          "subject": {
-            "kind": "route_family",
-            "family_id": "route_family/BoardState/mux"
-          },
-          "param": "gen__mux_routes",
-          "purpose": {
-            "kind": "route_family_table"
-          }
-        },
-        {
-          "id": "witness/template_selector/target/template_prefix_bytes",
+        "witness/template_selector/target/template_prefix_bytes": {
           "subject": {
             "kind": "template_selector",
             "selector": "target"
@@ -402,8 +379,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/template_selector/target/template_suffix_bytes",
+        "witness/template_selector/target/template_suffix_bytes": {
           "subject": {
             "kind": "template_selector",
             "selector": "target"
@@ -413,51 +389,40 @@
             "kind": "template_suffix_bytes"
           }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
-          "id": "interface/actor/Lobby",
-          "app": "RouteStateBodyChoice",
-          "actor": "Lobby",
-          "state": "LobbyState",
-          "fingerprint_hex": "68cf219fe23109be2620bde160f862db6f0038e3a39ef2e71aad326ed8942883"
-        },
-        {
-          "id": "interface/actor/Mux",
-          "app": "RouteStateBodyChoice",
-          "actor": "Mux",
-          "state": "BoardState",
-          "fingerprint_hex": "f8e028fddf08edbc2bc9f74f671537096011705ac9f73b3f47dcd3486f5bc570"
-        },
-        {
-          "id": "interface/actor/Pawn",
-          "app": "RouteStateBodyChoice",
-          "actor": "Pawn",
-          "state": "BoardState",
-          "fingerprint_hex": "356dc51e7d4c4b0a1f8817a3d1fbaccdd63b32fd824efdf5bb4213c66636cf58"
-        },
-        {
+      "exports": {
+        "Knight": {
           "id": "interface/actor/Knight",
-          "app": "RouteStateBodyChoice",
-          "actor": "Knight",
           "state": "BoardState",
-          "fingerprint_hex": "46c8dd9855fb7e662f6bf5d609d25947da600b152eaa04a3cd90cb0a6f68fb7b"
+          "fingerprint_hex": "e0ee3bdc65a58aa83ab61a665875ca7a92ec8a52a5f85558d5346a46298bd0df"
         },
-        {
-          "id": "interface/actor/Spectator",
-          "app": "RouteStateBodyChoice",
-          "actor": "Spectator",
+        "Lobby": {
+          "id": "interface/actor/Lobby",
+          "state": "LobbyState",
+          "fingerprint_hex": "61b7a496de42f853011b057032decc71eb6644ce4bdcbad377659b6c3a65eb88"
+        },
+        "Mux": {
+          "id": "interface/actor/Mux",
           "state": "BoardState",
-          "fingerprint_hex": "1cceefcf9a32fb8be0600b811169df3fa7fbe8ad96ed52a9590dc165c71f0375"
+          "fingerprint_hex": "f95113218df02bd821ba406a73409aab704ea6a4d311b85d8610bee021d4bb3d"
+        },
+        "Pawn": {
+          "id": "interface/actor/Pawn",
+          "state": "BoardState",
+          "fingerprint_hex": "7c76b8d1e1a4b7afd304835eb0718344e008b8f9711d0454079df79d30dfc020"
+        },
+        "Spectator": {
+          "id": "interface/actor/Spectator",
+          "state": "BoardState",
+          "fingerprint_hex": "892ef62b896b3f8a94a5381ebe3b0767e9eef45a2c9ab0440aad7b1819ce5db1"
         }
-      ],
-      "imports": []
+      },
+      "imports": {}
     },
-    "states": [
-      {
-        "name": "BoardState",
+    "states": {
+      "BoardState": {
         "fields": [
           {
             "name": "ply",
@@ -467,8 +432,7 @@
           }
         ]
       },
-      {
-        "name": "LobbyState",
+      "LobbyState": {
         "fields": [
           {
             "name": "nonce",
@@ -478,27 +442,62 @@
           }
         ]
       }
-    ],
-    "actor_enums": [
-      {
-        "name": "MoveActor",
+    },
+    "actor_enums": {
+      "MoveActor": {
         "state": "BoardState",
         "variants": [
           "Pawn",
           "Knight"
         ]
       }
-    ],
-    "actors": [
-      {
-        "name": "Lobby",
+    },
+    "actors": {
+      "Knight": {
+        "state": "BoardState",
+        "abi": {
+          "contract": "Knight"
+        },
+        "entries": {
+          "inspect": {
+            "kind": "leader",
+            "abi": {
+              "contract": "Knight",
+              "entry": "inspect"
+            },
+            "route_plan": {
+              "active_input": {
+                "name": "self",
+                "actor": "Knight",
+                "cov_index": 0
+              },
+              "leader_input": {
+                "name": "self",
+                "actor": "Knight",
+                "cov_index": 0
+              },
+              "consumes": [],
+              "outputs": [],
+              "witness_recipe_ids": []
+            },
+            "hidden_params": [],
+            "template_selectors": [],
+            "witnesses": [],
+            "consumes": [],
+            "emits": {
+              "kind": "none"
+            },
+            "routes": []
+          }
+        }
+      },
+      "Lobby": {
         "state": "LobbyState",
         "abi": {
           "contract": "Lobby"
         },
-        "entries": [
-          {
-            "name": "open_or_watch",
+        "entries": {
+          "open_or_watch": {
             "kind": "leader",
             "abi": {
               "contract": "Lobby",
@@ -704,17 +703,15 @@
               }
             ]
           }
-        ]
+        }
       },
-      {
-        "name": "Mux",
+      "Mux": {
         "state": "BoardState",
         "abi": {
           "contract": "Mux"
         },
-        "entries": [
-          {
-            "name": "choose",
+        "entries": {
+          "choose": {
             "kind": "leader",
             "abi": {
               "contract": "Mux",
@@ -847,17 +844,15 @@
               }
             ]
           }
-        ]
+        }
       },
-      {
-        "name": "Pawn",
+      "Pawn": {
         "state": "BoardState",
         "abi": {
           "contract": "Pawn"
         },
-        "entries": [
-          {
-            "name": "inspect",
+        "entries": {
+          "inspect": {
             "kind": "leader",
             "abi": {
               "contract": "Pawn",
@@ -887,57 +882,15 @@
             },
             "routes": []
           }
-        ]
+        }
       },
-      {
-        "name": "Knight",
-        "state": "BoardState",
-        "abi": {
-          "contract": "Knight"
-        },
-        "entries": [
-          {
-            "name": "inspect",
-            "kind": "leader",
-            "abi": {
-              "contract": "Knight",
-              "entry": "inspect"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Knight",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Knight",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
-            "hidden_params": [],
-            "template_selectors": [],
-            "witnesses": [],
-            "consumes": [],
-            "emits": {
-              "kind": "none"
-            },
-            "routes": []
-          }
-        ]
-      },
-      {
-        "name": "Spectator",
+      "Spectator": {
         "state": "BoardState",
         "abi": {
           "contract": "Spectator"
         },
-        "entries": [
-          {
-            "name": "inspect",
+        "entries": {
+          "inspect": {
             "kind": "leader",
             "abi": {
               "contract": "Spectator",
@@ -967,9 +920,9 @@
             },
             "routes": []
           }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

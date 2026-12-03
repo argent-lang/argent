@@ -92,26 +92,26 @@ pub fn inspect_artifact(artifact: &Artifact) -> Result<InspectionReport> {
     artifact.check_consistency().map_err(|err| ArgentError::new(format!("invalid artifact: {err}")))?;
 
     let mut actors = Vec::with_capacity(artifact.argent.actors.len());
-    for actor in &artifact.argent.actors {
+    for (actor_name, actor) in &artifact.argent.actors {
         let contract = artifact.sil_abi.contract(&actor.abi.contract).ok_or_else(|| {
-            ArgentError::new(format!("actor `{}` references missing ABI contract `{}`", actor.name, actor.abi.contract))
+            ArgentError::new(format!("actor `{actor_name}` references missing ABI contract `{}`", actor.abi.contract))
         })?;
         let script = &contract.compiled.bytecode;
-        let opcode_count = opcode_count(&actor.name, script)?;
+        let opcode_count = opcode_count(actor_name, script)?;
 
         let mut entries = Vec::with_capacity(actor.entries.len());
-        for entry in &actor.entries {
+        for (entry_name, entry) in &actor.entries {
             let sil_entry = contract.entry(&entry.abi.entry).ok_or_else(|| {
                 ArgentError::new(format!(
-                    "entry `{}::{}` references missing ABI entry `{}::{}`",
-                    actor.name, entry.name, entry.abi.contract, entry.abi.entry
+                    "entry `{actor_name}::{entry_name}` references missing ABI entry `{}::{}`",
+                    entry.abi.contract, entry.abi.entry
                 ))
             })?;
-            entries.push(inspect_entry(artifact, &actor.name, contract, entry, sil_entry, script)?);
+            entries.push(inspect_entry(artifact, actor_name, entry_name, contract, entry, sil_entry, script)?);
         }
 
         actors.push(ActorInspection {
-            name: actor.name.clone(),
+            name: actor_name.clone(),
             script_bytes: script.len(),
             state_bytes: contract.compiled.state_span.len,
             template_bytes: script.len() - contract.compiled.state_span.len,
@@ -202,6 +202,7 @@ fn opcode_count(actor: &str, script: &[u8]) -> Result<usize> {
 fn inspect_entry(
     artifact: &Artifact,
     actor: &str,
+    entry_name: &str,
     contract: &SilContractArtifact,
     entry: &EntryArtifact,
     sil_entry: &SilEntryArtifact,
@@ -252,7 +253,7 @@ fn inspect_entry(
 
     Ok(EntryInspection {
         actor: actor.to_string(),
-        name: entry.name.clone(),
+        name: entry_name.to_string(),
         kind: entry.kind,
         arguments,
         generated_arguments,
@@ -286,7 +287,7 @@ fn hidden_param_size(artifact: &Artifact, entry: &EntryArtifact, hidden: &Hidden
             let Some(actor) = concrete_subject_actor(&hidden.subject) else {
                 return Ok(None);
             };
-            let Some(proof) = artifact.argent.template_plan.route_proofs.iter().find(|proof| proof.id == proof_id) else {
+            let Some(proof) = artifact.argent.template_plan.route_proofs.get(proof_id) else {
                 return Ok(None);
             };
             let Some(leaf) = proof.leaves.iter().find(|leaf| {
@@ -300,10 +301,10 @@ fn hidden_param_size(artifact: &Artifact, entry: &EntryArtifact, hidden: &Hidden
             let HiddenParamSubjectArtifact::RouteFamily { family_id } = &hidden.subject else {
                 return Ok(None);
             };
-            let Some(family) = artifact.argent.template_plan.route_families.iter().find(|family| family.id == *family_id) else {
+            let Some(family) = artifact.argent.template_plan.route_families.get(family_id) else {
                 return Ok(None);
             };
-            let Some(table) = artifact.argent.template_plan.route_tables.iter().find(|table| table.id == family.table_id) else {
+            let Some(table) = artifact.argent.template_plan.route_tables.get(&family.table_id) else {
                 return Ok(None);
             };
             Ok(Some(pushed_payload_size(table.byte_len)))
@@ -315,7 +316,7 @@ fn hidden_param_size(artifact: &Artifact, entry: &EntryArtifact, hidden: &Hidden
             let Some(proof_id) = hidden.route_proof_id.as_deref() else {
                 return Ok(None);
             };
-            let Some(proof) = artifact.argent.template_plan.route_proofs.iter().find(|proof| proof.id == proof_id) else {
+            let Some(proof) = artifact.argent.template_plan.route_proofs.get(proof_id) else {
                 return Ok(None);
             };
             let Some(leaf) = proof.leaves.iter().find(|leaf| {

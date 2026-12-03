@@ -351,7 +351,6 @@ pub(super) fn runtime_state_fields_for_actor(actor: DeclId, model: &AppCompilati
 
 pub(super) fn runtime_state_plan_artifact(
     actor_id: DeclId,
-    actor: &ActorDecl,
     model: &AppCompilationContext<'_>,
 ) -> Result<Option<RuntimeStatePlanArtifact>> {
     let field_roles = runtime_state_field_defs_for_actor(actor_id, model)?
@@ -361,11 +360,7 @@ pub(super) fn runtime_state_plan_artifact(
     if field_roles.is_empty() {
         return Ok(None);
     }
-    Ok(Some(RuntimeStatePlanArtifact {
-        contract: actor.name.clone(),
-        source: model.types.display_names[&model.types.actor_states[&actor_id]].clone(),
-        field_roles,
-    }))
+    Ok(Some(RuntimeStatePlanArtifact { source: model.types.display_names[&model.types.actor_states[&actor_id]].clone(), field_roles }))
 }
 
 pub(super) fn type_artifact(ty: &TypeRef) -> TypeArtifact {

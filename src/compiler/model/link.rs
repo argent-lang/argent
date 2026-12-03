@@ -118,9 +118,9 @@ impl LinkedContext {
             for (name, kind) in artifact
                 .argent
                 .states
-                .iter()
-                .map(|state| (&state.name, SymbolKind::State))
-                .chain(artifact.argent.actor_enums.iter().map(|item| (&item.name, SymbolKind::ActorEnum)))
+                .keys()
+                .map(|name| (name, SymbolKind::State))
+                .chain(artifact.argent.actor_enums.keys().map(|name| (name, SymbolKind::ActorEnum)))
             {
                 let origin = dependency.origins.get(name).cloned().unwrap_or_else(|| DeclarationOrigin::Dependency {
                     app: app.clone(),
@@ -142,11 +142,7 @@ impl LinkedContext {
                 };
                 names.insert(name.clone(), model_name);
             }
-            for interface in &artifact.argent.interfaces.exports {
-                let actor_name = &interface.actor;
-                if interface.app != *app {
-                    return Err(ArgentError::new(format!("app `{app}` has no exported interface for actor `{actor_name}`")));
-                }
+            for (actor_name, interface) in &artifact.argent.interfaces.exports {
                 let reference = format!("{app}::{actor_name}");
                 if local_actors.contains_key(&reference) {
                     return Err(ArgentError::new(format!(
@@ -154,16 +150,13 @@ impl LinkedContext {
                     )));
                 }
                 let actor = artifact
-                    .argent
-                    .actors
-                    .iter()
-                    .find(|actor| &actor.name == actor_name)
+                    .actor(actor_name)
                     .ok_or_else(|| ArgentError::new(format!("app `{app}` does not export actor `{actor_name}`")))?;
                 let template = artifact
                     .argent
                     .template_plan
                     .templates
-                    .iter()
+                    .values()
                     .find(|template| &template.actor == actor_name)
                     .ok_or_else(|| ArgentError::new(format!("app `{app}` has no template receipt for actor `{actor_name}`")))?;
 
@@ -190,8 +183,8 @@ impl LinkedContext {
                     },
                 );
             }
-            for actor_enum in &artifact.argent.actor_enums {
-                let name = names[&actor_enum.name].clone();
+            for (enum_name, actor_enum) in &artifact.argent.actor_enums {
+                let name = names[enum_name].clone();
                 let state = names.get(&actor_enum.state).cloned().ok_or_else(|| {
                     ArgentError::new(format!("linked app `{app}` does not describe enum state `{}`", actor_enum.state))
                 })?;
@@ -238,10 +231,9 @@ impl LinkedContext {
         local_states: &BTreeMap<String, &StateDecl>,
         local_source: Option<LocalStateSource<'_, '_>>,
     ) -> Result<()> {
-        let states = artifact.argent.states.iter().map(|state| (state.name.as_str(), state)).collect::<BTreeMap<_, _>>();
-        let expansions =
-            artifact.argent.state_expansions.iter().map(|expansion| (expansion.state.as_str(), expansion)).collect::<BTreeMap<_, _>>();
-        let enums = artifact.argent.actor_enums.iter().map(|item| (item.name.as_str(), item)).collect::<BTreeMap<_, _>>();
+        let states = &artifact.argent.states;
+        let expansions = &artifact.argent.state_expansions;
+        let enums = &artifact.argent.actor_enums;
         let mapped_state = |name: &str| {
             names
                 .get(name)
@@ -258,15 +250,15 @@ impl LinkedContext {
             let state = states
                 .get(name.as_str())
                 .ok_or_else(|| ArgentError::new(format!("linked app `{}` does not describe state `{name}`", artifact.app)))?;
-            let expansion = expansions.get(name.as_str()).copied();
+            let expansion = expansions.get(name.as_str());
             let mut fields = if expansion.is_some() {
                 Vec::new()
             } else {
                 state.fields.iter().map(linked_field_decl).collect::<Result<Vec<_>>>()?
             };
             for field in &mut fields {
-                if let Some(target) = states.get(field.ty.name.as_str()) {
-                    pending.push(target.name.clone());
+                if states.contains_key(field.ty.name.as_str()) {
+                    pending.push(field.ty.name.clone());
                 } else if let Some(actor_enum) = enums.get(field.ty.name.as_str()) {
                     pending.push(actor_enum.state.clone());
                 }

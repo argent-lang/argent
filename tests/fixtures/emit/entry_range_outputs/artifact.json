@@ -1,33 +1,45 @@
 {
   "schema_version": 1,
-  "id": "039059230f5eb7deb272a25e3347e601b02ec41859d48d9b8ff9f6614ab52dfa",
+  "id": "2faad18ded11f7e528bd66a9b2297100aa78cafd6392d85ac17b431e689dda17",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "EntryRangeOutputs",
-  "dependencies": [],
+  "dependencies": {},
   "root": "tests/fixtures/emit/entry_range_outputs/app.ag",
   "modules": [
     "tests/fixtures/emit/entry_range_outputs/app.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/batch",
-        "actor": "Batch",
-        "symbol": "gen__batch_template"
-      },
-      {
-        "id": "template/account",
+    "templates": {
+      "template/account": {
         "actor": "Account",
         "symbol": "gen__account_template"
+      },
+      "template/batch": {
+        "actor": "Batch",
+        "symbol": "gen__batch_template"
       }
-    ],
+    },
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/batch",
+      "templates": {
+        "template/account": {
+          "actor": "Account",
+          "contract": "Account",
+          "symbol": "gen__account_template",
+          "sil_template_hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31],
+          "actor_type_handle": {
+            "state": "AccountState",
+            "context_fields": [],
+            "template": {
+              "prefix": [107],
+              "suffix": [108, 118, 4, 197, 53, 10, 163, 135, 99, 117, 185, 203, 0, 156, 105, 118, 0, 162, 105, 117, 81, 103, 106, 104],
+              "hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31]
+            }
+          }
+        },
+        "template/batch": {
           "actor": "Batch",
           "contract": "Batch",
           "symbol": "gen__batch_template",
@@ -55,27 +67,10 @@
               "hash": [88, 32, 161, 24, 74, 110, 192, 2, 244, 217, 140, 156, 4, 49, 222, 191, 24, 68, 139, 145, 230, 234, 119, 49, 81, 231, 29, 197, 96, 251, 247, 191]
             }
           }
-        },
-        {
-          "id": "template/account",
-          "actor": "Account",
-          "contract": "Account",
-          "symbol": "gen__account_template",
-          "sil_template_hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31],
-          "actor_type_handle": {
-            "state": "AccountState",
-            "context_fields": [],
-            "template": {
-              "prefix": [107],
-              "suffix": [108, 118, 4, 197, 53, 10, 163, 135, 99, 117, 185, 203, 0, 156, 105, 118, 0, 162, 105, 117, 81, 103, 106, 104],
-              "hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31]
-            }
-          }
         }
-      ],
-      "runtime_states": [
-        {
-          "contract": "Batch",
+      },
+      "runtime_states": {
+        "Batch": {
           "source": "BatchState",
           "field_roles": [
             {
@@ -87,13 +82,12 @@
             }
           ]
         }
-      ],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/account/template_prefix_bytes",
+      },
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/account/template_prefix_bytes": {
           "template_id": "template/account",
           "subject": {
             "kind": "actor",
@@ -104,8 +98,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/account/template_suffix_bytes",
+        "witness/account/template_suffix_bytes": {
           "template_id": "template/account",
           "subject": {
             "kind": "actor",
@@ -116,30 +109,25 @@
             "kind": "template_suffix_bytes"
           }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
-          "id": "interface/actor/Batch",
-          "app": "EntryRangeOutputs",
-          "actor": "Batch",
-          "state": "BatchState",
-          "fingerprint_hex": "98eae56101f000f1ede2fcd30d3d4cc014f7d2f71208925e081bf9281a8bb5d9"
-        },
-        {
+      "exports": {
+        "Account": {
           "id": "interface/actor/Account",
-          "app": "EntryRangeOutputs",
-          "actor": "Account",
           "state": "AccountState",
-          "fingerprint_hex": "0cf7c745883c483431945fef729029a92472d45e5730e78efc6b620aa753fb96"
+          "fingerprint_hex": "a317377356da9eaeb6e67e5df885c6f8a420e69f752aed41f9492357da5b4103"
+        },
+        "Batch": {
+          "id": "interface/actor/Batch",
+          "state": "BatchState",
+          "fingerprint_hex": "b8223bb6a965b0dd905592133bcd8dfe034d7b924ad63b75229c05be3d1758eb"
         }
-      ],
-      "imports": []
+      },
+      "imports": {}
     },
-    "states": [
-      {
-        "name": "AccountState",
+    "states": {
+      "AccountState": {
         "fields": [
           {
             "name": "balance",
@@ -149,8 +137,7 @@
           }
         ]
       },
-      {
-        "name": "BatchState",
+      "BatchState": {
         "fields": [
           {
             "name": "marker",
@@ -160,18 +147,53 @@
           }
         ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Batch",
+    },
+    "actors": {
+      "Account": {
+        "state": "AccountState",
+        "abi": {
+          "contract": "Account"
+        },
+        "entries": {
+          "hold": {
+            "kind": "leader",
+            "abi": {
+              "contract": "Account",
+              "entry": "hold"
+            },
+            "route_plan": {
+              "active_input": {
+                "name": "self",
+                "actor": "Account",
+                "cov_index": 0
+              },
+              "leader_input": {
+                "name": "self",
+                "actor": "Account",
+                "cov_index": 0
+              },
+              "consumes": [],
+              "outputs": [],
+              "witness_recipe_ids": []
+            },
+            "hidden_params": [],
+            "template_selectors": [],
+            "witnesses": [],
+            "consumes": [],
+            "emits": {
+              "kind": "none"
+            },
+            "routes": []
+          }
+        }
+      },
+      "Batch": {
         "state": "BatchState",
         "abi": {
           "contract": "Batch"
         },
-        "entries": [
-          {
-            "name": "distribute",
+        "entries": {
+          "distribute": {
             "kind": "leader",
             "abi": {
               "contract": "Batch",
@@ -336,49 +358,9 @@
               }
             ]
           }
-        ]
-      },
-      {
-        "name": "Account",
-        "state": "AccountState",
-        "abi": {
-          "contract": "Account"
-        },
-        "entries": [
-          {
-            "name": "hold",
-            "kind": "leader",
-            "abi": {
-              "contract": "Account",
-              "entry": "hold"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Account",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Account",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
-            "hidden_params": [],
-            "template_selectors": [],
-            "witnesses": [],
-            "consumes": [],
-            "emits": {
-              "kind": "none"
-            },
-            "routes": []
-          }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

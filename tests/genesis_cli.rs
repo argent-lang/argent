@@ -76,7 +76,7 @@ fn source_composition_verifies_expansions_routes_and_source_correspondence() {
     let GenesisProofLayer::Argent(authored) = &package.proof else {
         panic!("Argent package expected");
     };
-    assert!(!authored.primary.argent.template_plan.runtime_states.iter().all(|state| state.field_roles.is_empty()));
+    assert!(!authored.primary.argent.template_plan.runtime_states.values().all(|state| state.field_roles.is_empty()));
     assert_eq!(authored.proof.outputs.iter().map(|output| output.index).collect::<Vec<_>>(), [2, 5]);
     assert!(matches!(authored.proof.outputs[0].authored_state["policy"], ArtifactValue::Object(_)));
 

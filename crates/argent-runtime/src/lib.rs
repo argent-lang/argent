@@ -26,9 +26,9 @@ pub use script::materialize_redeem_script;
 pub use silverscript_abi::ArtifactValue;
 
 use argent_artifact::{
-    ActorArtifact, ActorInterfaceArtifact, ActorTemplateArtifact, ArgentStateArtifact, ArtifactVerificationError, EntryArtifact,
-    HiddenParamArtifact, HiddenParamPurposeArtifact, HiddenParamSubjectArtifact, HiddenParamUsage, ObserveArtifact,
-    ObservedActorArtifact, ObservedActorSideArtifact, ObservedTargetArtifact, RouteTemplateLeafArtifact, RouteTemplateProofArtifact,
+    ActorArtifact, ActorTemplateArtifact, ArgentStateArtifact, ArtifactVerificationError, EntryArtifact, HiddenParamArtifact,
+    HiddenParamPurposeArtifact, HiddenParamSubjectArtifact, HiddenParamUsage, ObserveArtifact, ObservedActorArtifact,
+    ObservedActorSideArtifact, ObservedTargetArtifact, RouteTemplateLeafArtifact, RouteTemplateProofArtifact,
     RuntimeFieldRoleArtifact, RuntimeStatePlanArtifact, SilContractArtifact, SilEntryArtifact, fixed_runtime_context_value,
 };
 use kaspa_consensus_core::{
@@ -799,20 +799,20 @@ impl<'a> TxBuilder<'a> {
 
     fn validate_bundle_dependencies(&self) -> BuilderResult<()> {
         for artifact in self.bundle.apps.values() {
-            for dependency in &artifact.dependencies {
-                let alias = artifact_app_alias(&dependency.app);
+            for (dependency_app, expected_artifact_id) in &artifact.dependencies {
+                let alias = artifact_app_alias(dependency_app);
                 let Some(found) = self.bundle.apps.get(&alias) else {
                     return Err(BuilderError::MissingDependencyArtifact {
                         app: artifact.app.clone(),
-                        dependency: dependency.app.clone(),
-                        expected_artifact_id: dependency.artifact_id.clone(),
+                        dependency: dependency_app.clone(),
+                        expected_artifact_id: expected_artifact_id.clone(),
                     });
                 };
-                if found.app != dependency.app || found.id != dependency.artifact_id {
+                if found.app != *dependency_app || found.id != *expected_artifact_id {
                     return Err(BuilderError::DependencyArtifactMismatch {
                         app: artifact.app.clone(),
-                        dependency: dependency.app.clone(),
-                        expected_artifact_id: dependency.artifact_id.clone(),
+                        dependency: dependency_app.clone(),
+                        expected_artifact_id: expected_artifact_id.clone(),
                         found_dependency: found.app.clone(),
                         found_artifact_id: found.id.clone(),
                     });
@@ -824,9 +824,11 @@ impl<'a> TxBuilder<'a> {
 
     fn validate_bundle_interfaces(&self) -> BuilderResult<()> {
         for observing_artifact in self.bundle.apps.values() {
-            for interface in &observing_artifact.argent.interfaces.imports {
-                let app = artifact_app_alias(&interface.app);
-                self.validate_actor_interface(observing_artifact, &app, &interface.actor)?;
+            for (imported_app, actors) in &observing_artifact.argent.interfaces.imports {
+                let app = artifact_app_alias(imported_app);
+                for actor in actors.keys() {
+                    self.validate_actor_interface(observing_artifact, &app, actor)?;
+                }
             }
         }
         Ok(())
@@ -1117,27 +1119,17 @@ impl<'a> TxBuilder<'a> {
         actor: &str,
         state: &str,
     ) -> BuilderResult<&'a ActorTemplateArtifact> {
-        let actor_artifact = artifact
-            .argent
-            .actors
-            .iter()
-            .find(|candidate| candidate.name == actor)
-            .ok_or_else(|| BuilderError::UnknownActor(actor.to_string()))?;
+        let actor_artifact = artifact.actor(actor).ok_or_else(|| BuilderError::UnknownActor(actor.to_string()))?;
         // An expanded actor supports both the authored and base state names.
         // Its handle leaves only the base layout open between prefix and suffix.
-        let expanded_base = artifact
-            .argent
-            .state_expansions
-            .iter()
-            .find(|expansion| expansion.state == actor_artifact.state)
-            .map(|expansion| expansion.base.as_str());
+        let expanded_base = artifact.argent.state_expansions.get(&actor_artifact.state).map(|expansion| expansion.base.as_str());
         let storage_state = expanded_base.unwrap_or(&actor_artifact.state);
         let supports_view = state == storage_state || state == actor_artifact.state;
         let handle = artifact
             .argent
             .template_plan
             .templates
-            .iter()
+            .values()
             .find(|template| template.actor == actor)
             .ok_or_else(|| BuilderError::MissingActorTypeHandle { actor: actor.to_string(), state: state.to_string() })?;
         let handle = &handle.actor_type_handle;
@@ -1158,18 +1150,8 @@ impl<'a> TxBuilder<'a> {
         actor: &str,
         expected_state: &str,
     ) -> BuilderResult<&'a ActorTemplateArtifact> {
-        let actor_artifact = artifact
-            .argent
-            .actors
-            .iter()
-            .find(|candidate| candidate.name == actor)
-            .ok_or_else(|| BuilderError::UnknownActor(actor.to_string()))?;
-        let expanded_base = artifact
-            .argent
-            .state_expansions
-            .iter()
-            .find(|expansion| expansion.state == actor_artifact.state)
-            .map(|expansion| expansion.base.as_str());
+        let actor_artifact = artifact.actor(actor).ok_or_else(|| BuilderError::UnknownActor(actor.to_string()))?;
+        let expanded_base = artifact.argent.state_expansions.get(&actor_artifact.state).map(|expansion| expansion.base.as_str());
         let storage_state = expanded_base.unwrap_or(&actor_artifact.state);
         let expected_layout = state_artifact(observing_artifact, expected_state)?;
         let found_layout = state_artifact(artifact, &actor_artifact.state)?;
@@ -1177,7 +1159,7 @@ impl<'a> TxBuilder<'a> {
             .argent
             .template_plan
             .templates
-            .iter()
+            .values()
             .find(|template| template.actor == actor)
             .ok_or_else(|| BuilderError::MissingActorTypeHandle { actor: actor.to_string(), state: expected_state.to_string() })?;
         let handle = &handle.actor_type_handle;
@@ -1190,16 +1172,20 @@ impl<'a> TxBuilder<'a> {
     fn validate_actor_interface(&self, observing_artifact: &Artifact, app: &str, actor: &str) -> BuilderResult<()> {
         let artifact = self.bundle.app(app)?;
         let observing_app = artifact_app_alias(&observing_artifact.app);
-        let expected = find_interface(&observing_artifact.argent.interfaces.imports, &artifact.app, actor)
+        let expected = observing_artifact
+            .argent
+            .interfaces
+            .imports
+            .get(&artifact.app)
+            .and_then(|actors| actors.get(actor))
             .ok_or_else(|| BuilderError::MissingInterface { app: observing_app, direction: "import", actor: actor.to_string() })?;
-        let found = find_interface(&artifact.argent.interfaces.exports, &artifact.app, actor)
+        let found = artifact
+            .argent
+            .interfaces
+            .exports
+            .get(actor)
             .ok_or_else(|| BuilderError::MissingInterface { app: app.to_string(), direction: "export", actor: actor.to_string() })?;
-        if expected.id != found.id
-            || expected.app != found.app
-            || expected.actor != found.actor
-            || expected.state != found.state
-            || expected.fingerprint_hex != found.fingerprint_hex
-        {
+        if expected.id != found.id || expected.state != found.state || expected.fingerprint_hex != found.fingerprint_hex {
             return Err(BuilderError::InterfaceMismatch {
                 app: app.to_string(),
                 actor: actor.to_string(),
@@ -1295,7 +1281,7 @@ impl<'a> TxBuilder<'a> {
                 .argent
                 .template_plan
                 .templates
-                .iter()
+                .values()
                 .find(|template| template.actor == contract_ref.name)
                 .ok_or_else(|| BuilderError::MissingActorTypeHandle { actor: contract_ref.name.to_string(), state: actor_state })?;
             return Ok(TemplateRef::ActorType(&template.actor_type_handle.template));
@@ -1327,7 +1313,7 @@ impl<'a> TxBuilder<'a> {
             _ => unreachable!("only observations and spawns can have an empty open range"),
         };
         let error =
-            |message| BuilderError::InvalidTransition { actor: entry.abi.contract.clone(), entry: entry.name.clone(), message };
+            |message| BuilderError::InvalidTransition { actor: entry.abi.contract.clone(), entry: entry.abi.entry.clone(), message };
         if hidden.purpose == HiddenParamPurposeArtifact::TemplateHash {
             return Err(error(format!("cannot infer actor type `{actor}` from an empty observed range")));
         }
@@ -1337,7 +1323,7 @@ impl<'a> TxBuilder<'a> {
         let hash = <&[u8; 32]>::try_from(hash.as_slice())
             .map_err(|_| error(format!("open range actor expression `{actor}` resolved to {} bytes, expected 32", hash.len())))?;
         for artifact in self.bundle.apps.values().copied() {
-            for receipt in &artifact.argent.template_plan.templates {
+            for receipt in artifact.argent.template_plan.templates.values() {
                 if &receipt.actor_type_handle.template.hash == hash
                     && let Ok(template) =
                         self.actor_type_template_for_observed_state(observing_artifact, artifact, &receipt.actor, state)
@@ -1411,25 +1397,17 @@ impl<'a> TxBuilder<'a> {
     }
 
     fn runtime_state_plan(&self, artifact: &'a Artifact, contract_name: &str) -> Option<&'a RuntimeStatePlanArtifact> {
-        artifact.argent.template_plan.runtime_states.iter().find(|state| state.contract == contract_name)
+        artifact.argent.template_plan.runtime_states.get(contract_name)
     }
 
     fn actor_ref_in_artifact(&self, artifact: &'a Artifact, name: &str) -> BuilderResult<ActorRef<'a>> {
-        artifact
-            .argent
-            .actors
-            .iter()
-            .find(|actor| actor.name == name)
-            .map(|actor| ActorRef { artifact, actor })
-            .ok_or_else(|| BuilderError::UnknownActor(name.to_string()))
+        artifact.actor(name).map(|actor| ActorRef { artifact, actor }).ok_or_else(|| BuilderError::UnknownActor(name.to_string()))
     }
 
     fn entry_ref_for_actor(&self, actor_ref: ActorRef<'a>, actor_name: &str, entry_name: &str) -> BuilderResult<&'a EntryArtifact> {
         actor_ref
             .actor
-            .entries
-            .iter()
-            .find(|entry| entry.name == entry_name)
+            .entry(entry_name)
             .ok_or_else(|| BuilderError::UnknownEntry { actor: actor_name.to_string(), entry: entry_name.to_string() })
     }
 
@@ -1454,7 +1432,7 @@ impl<'a> TxBuilder<'a> {
         side: ObservedActorSideArtifact,
         handle: &str,
     ) -> BuilderResult<&'a ObservedActorArtifact> {
-        let observe = self.observe(&entry.abi.contract, &entry.name, entry, observe_name)?;
+        let observe = self.observe(&entry.abi.contract, &entry.abi.entry, entry, observe_name)?;
         let actors = match side {
             ObservedActorSideArtifact::Input => &observe.inputs,
             ObservedActorSideArtifact::Output => &observe.outputs,
@@ -1725,12 +1703,11 @@ impl<'a> TxBuilder<'a> {
                             values.insert(
                                 field.name.clone(),
                                 ArtifactValue::Bytes(
-                                    fixed_runtime_context_value(&artifact.argent.template_plan, runtime_plan, field_role).map_err(
-                                        |source| BuilderError::ArtifactVerification {
+                                    fixed_runtime_context_value(&artifact.argent.template_plan, contract_name, runtime_plan, field_role)
+                                        .map_err(|source| BuilderError::ArtifactVerification {
                                             app: artifact_app_alias(&artifact.app),
                                             source: Box::new(source.into()),
-                                        },
-                                    )?,
+                                        })?,
                                 ),
                             );
                         }
@@ -1850,8 +1827,7 @@ impl<'a> TxBuilder<'a> {
             .argent
             .template_plan
             .route_proofs
-            .iter()
-            .find(|proof| proof.id == route_proof_id)
+            .get(route_proof_id)
             .ok_or_else(|| BuilderError::UnknownRouteProof(route_proof_id.to_string()))
     }
 
@@ -1898,15 +1874,13 @@ impl<'a> TxBuilder<'a> {
             .argent
             .template_plan
             .route_families
-            .iter()
-            .find(|family| family.id == family_id)
+            .get(family_id)
             .ok_or_else(|| BuilderError::UnknownRouteFamily(family_id.to_string()))?;
         let route_table = artifact
             .argent
             .template_plan
             .route_tables
-            .iter()
-            .find(|table| table.id == family.table_id)
+            .get(&family.table_id)
             .ok_or_else(|| BuilderError::UnknownRouteTable(family.table_id.clone()))?;
         let mut table = Vec::with_capacity(route_table.byte_len);
         for entry in &route_table.entries {
@@ -1916,7 +1890,7 @@ impl<'a> TxBuilder<'a> {
                 }
                 RouteTemplateLeafArtifact::RouteFamily { family_id, .. } => {
                     return Err(BuilderError::NestedRouteFamilyTableLeaf {
-                        table_id: route_table.id.clone(),
+                        table_id: family.table_id.clone(),
                         family_id: family_id.clone(),
                     });
                 }
@@ -1931,10 +1905,6 @@ fn check_artifact_consistency(app: &str, artifact: &Artifact) -> BuilderResult<(
         .check_consistency()
         .map_err(|source| BuilderError::ArtifactVerification { app: app.to_string(), source: Box::new(source) })?;
     Ok(())
-}
-
-fn find_interface<'a>(interfaces: &'a [ActorInterfaceArtifact], app: &str, actor: &str) -> Option<&'a ActorInterfaceArtifact> {
-    interfaces.iter().find(|interface| interface.app == app && interface.actor == actor)
 }
 
 fn hidden_actor_subject(hidden: &HiddenParamArtifact) -> BuilderResult<&str> {
@@ -2018,12 +1988,7 @@ fn encode_route_proof_steps(steps: &[argent_artifact::RouteTemplateProofStepArti
 }
 
 fn state_artifact<'a>(artifact: &'a Artifact, state: &str) -> BuilderResult<&'a ArgentStateArtifact> {
-    artifact
-        .argent
-        .states
-        .iter()
-        .find(|candidate| candidate.name == state)
-        .ok_or_else(|| BuilderError::UnknownState { app: artifact.app.clone(), state: state.to_string() })
+    artifact.state(state).ok_or_else(|| BuilderError::UnknownState { app: artifact.app.clone(), state: state.to_string() })
 }
 
 fn same_lowered_state_layout(left: &ArgentStateArtifact, right: &ArgentStateArtifact) -> bool {
@@ -2035,8 +2000,7 @@ fn state_expansion_memory_for_field<'a>(artifact: &'a Artifact, state: &str, fie
     artifact
         .argent
         .state_expansions
-        .iter()
-        .find(|expansion| expansion.state == state)
+        .get(state)
         .and_then(|expansion| expansion.digests.iter().find(|digest| digest.field == field))
         .map(|digest| digest.state.as_str())
 }
@@ -2384,37 +2348,39 @@ mod tests {
             id: String::new(),
             root: String::new(),
             modules: Vec::new(),
-            dependencies: Vec::new(),
+            dependencies: BTreeMap::new(),
             generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
             argent: ArgentArtifact {
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
+                states: BTreeMap::new(),
+                state_expansions: BTreeMap::new(),
+                actor_enums: BTreeMap::new(),
                 interfaces: InterfaceSetArtifact::default(),
-                templates: Vec::new(),
+                templates: BTreeMap::new(),
                 template_plan: TemplatePlanArtifact {
-                    route_proofs: vec![RouteTemplateProofArtifact {
-                        id: "route_proof/outer/routes".to_string(),
-                        state: "Outer".to_string(),
-                        field: "routes".to_string(),
-                        table_id: "route_table/outer/routes".to_string(),
-                        root_hex: "00".repeat(32),
-                        leaves: vec![RouteTemplateProofLeafArtifact {
-                            index: 0,
-                            leaf: RouteTemplateLeafArtifact::RouteFamily {
-                                family_id: "family/inner".to_string(),
-                                proof_id: "route_proof/inner/routes".to_string(),
-                            },
-                            hash_hex: "11".repeat(32),
-                            proof: vec![RouteTemplateProofStepArtifact {
-                                side: argent_artifact::RouteTemplateProofSideArtifact::Right,
-                                hash_hex: sibling_hex,
+                    route_proofs: BTreeMap::from([(
+                        "route_proof/outer/routes".to_string(),
+                        RouteTemplateProofArtifact {
+                            state: "Outer".to_string(),
+                            field: "routes".to_string(),
+                            table_id: "route_table/outer/routes".to_string(),
+                            root_hex: "00".repeat(32),
+                            leaves: vec![RouteTemplateProofLeafArtifact {
+                                index: 0,
+                                leaf: RouteTemplateLeafArtifact::RouteFamily {
+                                    family_id: "family/inner".to_string(),
+                                    proof_id: "route_proof/inner/routes".to_string(),
+                                },
+                                hash_hex: "11".repeat(32),
+                                proof: vec![RouteTemplateProofStepArtifact {
+                                    side: argent_artifact::RouteTemplateProofSideArtifact::Right,
+                                    hash_hex: sibling_hex,
+                                }],
                             }],
-                        }],
-                    }],
+                        },
+                    )]),
                     ..TemplatePlanArtifact::default()
                 },
-                actors: Vec::new(),
+                actors: BTreeMap::new(),
             },
             sil_abi: SilAbiArtifact {
                 schema_version: SIL_ABI_SCHEMA_VERSION,
@@ -2473,16 +2439,16 @@ mod tests {
                 id: String::new(),
                 root: String::new(),
                 modules: Vec::new(),
-                dependencies: Vec::new(),
+                dependencies: BTreeMap::new(),
                 generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
                 argent: ArgentArtifact {
-                    states: Vec::new(),
-                    state_expansions: Vec::new(),
-                    actor_enums: Vec::new(),
+                    states: BTreeMap::new(),
+                    state_expansions: BTreeMap::new(),
+                    actor_enums: BTreeMap::new(),
                     interfaces: InterfaceSetArtifact::default(),
-                    templates: Vec::new(),
+                    templates: BTreeMap::new(),
                     template_plan: TemplatePlanArtifact::default(),
-                    actors: Vec::new(),
+                    actors: BTreeMap::new(),
                 },
                 sil_abi: SilAbiArtifact {
                     schema_version: SIL_ABI_SCHEMA_VERSION,
@@ -2517,16 +2483,16 @@ mod tests {
             id: String::new(),
             root: String::new(),
             modules: Vec::new(),
-            dependencies: Vec::new(),
+            dependencies: BTreeMap::new(),
             generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
             argent: ArgentArtifact {
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
+                states: BTreeMap::new(),
+                state_expansions: BTreeMap::new(),
+                actor_enums: BTreeMap::new(),
                 interfaces: InterfaceSetArtifact::default(),
-                templates: Vec::new(),
+                templates: BTreeMap::new(),
                 template_plan: TemplatePlanArtifact::default(),
-                actors: Vec::new(),
+                actors: BTreeMap::new(),
             },
             sil_abi: SilAbiArtifact {
                 schema_version: SIL_ABI_SCHEMA_VERSION,
@@ -2543,7 +2509,6 @@ mod tests {
             params: vec![ParamArtifact { name: "choice".to_string(), ty: TypeArtifact::Int }],
         };
         let artifact_entry = EntryArtifact {
-            name: "go".to_string(),
             kind: EntryKindArtifact::Leader,
             abi: EntryAbiRefArtifact { contract: "A".to_string(), entry: "go".to_string() },
             route_plan: EntryRoutePlanArtifact::default(),

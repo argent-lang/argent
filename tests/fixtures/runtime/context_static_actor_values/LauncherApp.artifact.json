@@ -1,34 +1,29 @@
 {
   "schema_version": 1,
-  "id": "7ebe212fcd89856dd967c991e5ab76339d156c0fb9ca5cc523d562173cd18457",
+  "id": "620d877ec0ce9e02024f0ea27eee723169570f9224bc5930a1d26613423cfead",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "LauncherApp",
-  "dependencies": [
-    {
-      "app": "ForeignApp",
-      "artifact_id": "dd878b62ceaff2cfc8e7490e053db2cfbc6ead1510bca66f0d68da3406b36387"
-    }
-  ],
+  "dependencies": {
+    "ForeignApp": "1c65d66b78a50d13d19ca40424b7c503ad95f583699c046ad113554a67ed9cda"
+  },
   "root": "tests/fixtures/runtime/context_static_actor_values/launcher.ag",
   "modules": [
     "tests/fixtures/runtime/context_static_actor_values/launcher.ag",
     "tests/fixtures/runtime/context_static_actor_values/foreign.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/launcher",
+    "templates": {
+      "template/launcher": {
         "actor": "Launcher",
         "symbol": "gen__launcher_template"
       }
-    ],
+    },
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/launcher",
+      "templates": {
+        "template/launcher": {
           "actor": "Launcher",
           "contract": "Launcher",
           "symbol": "gen__launcher_template",
@@ -49,36 +44,13 @@
             }
           }
         }
-      ],
-      "runtime_states": [],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/foreign_app__foreign/template_prefix_bytes",
-          "subject": {
-            "kind": "actor",
-            "actor": "ForeignApp::Foreign"
-          },
-          "param": "gen__foreign_app__foreign_prefix",
-          "purpose": {
-            "kind": "template_prefix_bytes"
-          }
-        },
-        {
-          "id": "witness/foreign_app__foreign/template_suffix_bytes",
-          "subject": {
-            "kind": "actor",
-            "actor": "ForeignApp::Foreign"
-          },
-          "param": "gen__foreign_app__foreign_suffix",
-          "purpose": {
-            "kind": "template_suffix_bytes"
-          }
-        },
-        {
-          "id": "witness/Launcher/launch/spawn/children/child/spawn_output_index",
+      },
+      "runtime_states": {},
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/Launcher/launch/spawn/children/child/spawn_output_index": {
           "subject": {
             "kind": "spawn_actor",
             "spawn": "children",
@@ -89,32 +61,49 @@
           "purpose": {
             "kind": "spawn_output_index"
           }
+        },
+        "witness/foreign_app__foreign/template_prefix_bytes": {
+          "subject": {
+            "kind": "actor",
+            "actor": "ForeignApp::Foreign"
+          },
+          "param": "gen__foreign_app__foreign_prefix",
+          "purpose": {
+            "kind": "template_prefix_bytes"
+          }
+        },
+        "witness/foreign_app__foreign/template_suffix_bytes": {
+          "subject": {
+            "kind": "actor",
+            "actor": "ForeignApp::Foreign"
+          },
+          "param": "gen__foreign_app__foreign_suffix",
+          "purpose": {
+            "kind": "template_suffix_bytes"
+          }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
+      "exports": {
+        "Launcher": {
           "id": "interface/actor/Launcher",
-          "app": "LauncherApp",
-          "actor": "Launcher",
           "state": "LauncherState",
-          "fingerprint_hex": "1590edde6f2a29c1648584f151a52bd6b657ba067aef6994817c43baa6c5168a"
+          "fingerprint_hex": "8c749389470993ce57e815727bc52b6d29fc3ecdfd0092d1b138ccbf7be75e36"
         }
-      ],
-      "imports": [
-        {
-          "id": "interface/actor/Foreign",
-          "app": "ForeignApp",
-          "actor": "Foreign",
-          "state": "ForeignState",
-          "fingerprint_hex": "981b9eae5e1eb3e987b7003a0ac77682dc006dbbde6ca7e60db815c083a094c3"
+      },
+      "imports": {
+        "ForeignApp": {
+          "Foreign": {
+            "id": "interface/actor/Foreign",
+            "state": "ForeignState",
+            "fingerprint_hex": "62319f233b808400ac2b39277db2df2c0da6628f91dcad2ec7a27551d7aa0a2e"
+          }
         }
-      ]
+      }
     },
-    "states": [
-      {
-        "name": "ForeignState",
+    "states": {
+      "ArchiveState": {
         "fields": [
           {
             "name": "amount",
@@ -124,8 +113,17 @@
           }
         ]
       },
-      {
-        "name": "LauncherState",
+      "ForeignState": {
+        "fields": [
+          {
+            "name": "amount",
+            "type": {
+              "kind": "int"
+            }
+          }
+        ]
+      },
+      "LauncherState": {
         "fields": [
           {
             "name": "expected",
@@ -139,30 +137,16 @@
             }
           }
         ]
-      },
-      {
-        "name": "ArchiveState",
-        "fields": [
-          {
-            "name": "amount",
-            "type": {
-              "kind": "int"
-            }
-          }
-        ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Launcher",
+    },
+    "actors": {
+      "Launcher": {
         "state": "LauncherState",
         "abi": {
           "contract": "Launcher"
         },
-        "entries": [
-          {
-            "name": "launch",
+        "entries": {
+          "launch": {
             "kind": "leader",
             "abi": {
               "contract": "Launcher",
@@ -296,9 +280,9 @@
             },
             "routes": []
           }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

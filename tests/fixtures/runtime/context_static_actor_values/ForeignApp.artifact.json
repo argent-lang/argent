@@ -1,33 +1,45 @@
 {
   "schema_version": 1,
-  "id": "dd878b62ceaff2cfc8e7490e053db2cfbc6ead1510bca66f0d68da3406b36387",
+  "id": "1c65d66b78a50d13d19ca40424b7c503ad95f583699c046ad113554a67ed9cda",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "ForeignApp",
-  "dependencies": [],
+  "dependencies": {},
   "root": "tests/fixtures/runtime/context_static_actor_values/foreign.ag",
   "modules": [
     "tests/fixtures/runtime/context_static_actor_values/foreign.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/foreign",
-        "actor": "Foreign",
-        "symbol": "gen__foreign_template"
-      },
-      {
-        "id": "template/archive",
+    "templates": {
+      "template/archive": {
         "actor": "Archive",
         "symbol": "gen__archive_template"
+      },
+      "template/foreign": {
+        "actor": "Foreign",
+        "symbol": "gen__foreign_template"
       }
-    ],
+    },
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/foreign",
+      "templates": {
+        "template/archive": {
+          "actor": "Archive",
+          "contract": "Archive",
+          "symbol": "gen__archive_template",
+          "sil_template_hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31],
+          "actor_type_handle": {
+            "state": "ArchiveState",
+            "context_fields": [],
+            "template": {
+              "prefix": [107],
+              "suffix": [108, 118, 4, 197, 53, 10, 163, 135, 99, 117, 185, 203, 0, 156, 105, 118, 0, 162, 105, 117, 81, 103, 106, 104],
+              "hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31]
+            }
+          }
+        },
+        "template/foreign": {
           "actor": "Foreign",
           "contract": "Foreign",
           "symbol": "gen__foreign_template",
@@ -46,27 +58,10 @@
               "hash": [30, 68, 244, 53, 182, 160, 111, 145, 193, 25, 236, 98, 204, 214, 77, 200, 61, 145, 72, 0, 94, 90, 32, 243, 27, 222, 193, 75, 94, 85, 244, 142]
             }
           }
-        },
-        {
-          "id": "template/archive",
-          "actor": "Archive",
-          "contract": "Archive",
-          "symbol": "gen__archive_template",
-          "sil_template_hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31],
-          "actor_type_handle": {
-            "state": "ArchiveState",
-            "context_fields": [],
-            "template": {
-              "prefix": [107],
-              "suffix": [108, 118, 4, 197, 53, 10, 163, 135, 99, 117, 185, 203, 0, 156, 105, 118, 0, 162, 105, 117, 81, 103, 106, 104],
-              "hash": [124, 189, 194, 122, 79, 255, 186, 173, 101, 91, 205, 117, 101, 167, 216, 86, 130, 70, 146, 3, 219, 7, 210, 107, 149, 63, 102, 86, 64, 244, 39, 31]
-            }
-          }
         }
-      ],
-      "runtime_states": [
-        {
-          "contract": "Foreign",
+      },
+      "runtime_states": {
+        "Foreign": {
           "source": "ForeignState",
           "field_roles": [
             {
@@ -78,13 +73,12 @@
             }
           ]
         }
-      ],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/archive/template_prefix_bytes",
+      },
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/archive/template_prefix_bytes": {
           "template_id": "template/archive",
           "subject": {
             "kind": "actor",
@@ -95,8 +89,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/archive/template_suffix_bytes",
+        "witness/archive/template_suffix_bytes": {
           "template_id": "template/archive",
           "subject": {
             "kind": "actor",
@@ -107,30 +100,25 @@
             "kind": "template_suffix_bytes"
           }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
-          "id": "interface/actor/Foreign",
-          "app": "ForeignApp",
-          "actor": "Foreign",
-          "state": "ForeignState",
-          "fingerprint_hex": "981b9eae5e1eb3e987b7003a0ac77682dc006dbbde6ca7e60db815c083a094c3"
-        },
-        {
+      "exports": {
+        "Archive": {
           "id": "interface/actor/Archive",
-          "app": "ForeignApp",
-          "actor": "Archive",
           "state": "ArchiveState",
-          "fingerprint_hex": "fe774d45581b39a0637e93abe225859ce42fdcf4e85f96c3695ee0ffa4f167f2"
+          "fingerprint_hex": "09da12623eff6c16ed37f1b4f73826ed58bfff32e48fd4ac73e8776eb1f3469f"
+        },
+        "Foreign": {
+          "id": "interface/actor/Foreign",
+          "state": "ForeignState",
+          "fingerprint_hex": "62319f233b808400ac2b39277db2df2c0da6628f91dcad2ec7a27551d7aa0a2e"
         }
-      ],
-      "imports": []
+      },
+      "imports": {}
     },
-    "states": [
-      {
-        "name": "ArchiveState",
+    "states": {
+      "ArchiveState": {
         "fields": [
           {
             "name": "amount",
@@ -140,8 +128,7 @@
           }
         ]
       },
-      {
-        "name": "ForeignState",
+      "ForeignState": {
         "fields": [
           {
             "name": "amount",
@@ -151,18 +138,53 @@
           }
         ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Foreign",
+    },
+    "actors": {
+      "Archive": {
+        "state": "ArchiveState",
+        "abi": {
+          "contract": "Archive"
+        },
+        "entries": {
+          "hold": {
+            "kind": "leader",
+            "abi": {
+              "contract": "Archive",
+              "entry": "hold"
+            },
+            "route_plan": {
+              "active_input": {
+                "name": "self",
+                "actor": "Archive",
+                "cov_index": 0
+              },
+              "leader_input": {
+                "name": "self",
+                "actor": "Archive",
+                "cov_index": 0
+              },
+              "consumes": [],
+              "outputs": [],
+              "witness_recipe_ids": []
+            },
+            "hidden_params": [],
+            "template_selectors": [],
+            "witnesses": [],
+            "consumes": [],
+            "emits": {
+              "kind": "none"
+            },
+            "routes": []
+          }
+        }
+      },
+      "Foreign": {
         "state": "ForeignState",
         "abi": {
           "contract": "Foreign"
         },
-        "entries": [
-          {
-            "name": "archive",
+        "entries": {
+          "archive": {
             "kind": "leader",
             "abi": {
               "contract": "Foreign",
@@ -276,49 +298,9 @@
               }
             ]
           }
-        ]
-      },
-      {
-        "name": "Archive",
-        "state": "ArchiveState",
-        "abi": {
-          "contract": "Archive"
-        },
-        "entries": [
-          {
-            "name": "hold",
-            "kind": "leader",
-            "abi": {
-              "contract": "Archive",
-              "entry": "hold"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Archive",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Archive",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
-            "hidden_params": [],
-            "template_selectors": [],
-            "witnesses": [],
-            "consumes": [],
-            "emits": {
-              "kind": "none"
-            },
-            "routes": []
-          }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

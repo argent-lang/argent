@@ -59,16 +59,15 @@ impl ActorFrame<'_> {
 }
 
 pub(crate) fn verify(artifact: &Artifact) -> Result<(), TemplateFrameVerificationError> {
-    let mut actors = artifact.argent.actors.iter().collect::<Vec<_>>();
-    actors.sort_by(|left, right| left.name.cmp(&right.name));
-
-    let frames = actors
-        .into_iter()
-        .map(|actor| {
+    let frames = artifact
+        .argent
+        .actors
+        .iter()
+        .map(|(actor_name, actor)| {
             let contract = artifact.sil_abi.contract(&actor.abi.contract).ok_or_else(|| {
-                TemplateFrameVerificationError::MissingContract { actor: actor.name.clone(), contract: actor.abi.contract.clone() }
+                TemplateFrameVerificationError::MissingContract { actor: actor_name.clone(), contract: actor.abi.contract.clone() }
             })?;
-            extract_frame(actor, contract)
+            extract_frame(actor_name, actor, contract)
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -89,6 +88,7 @@ pub(crate) fn verify(artifact: &Artifact) -> Result<(), TemplateFrameVerificatio
 }
 
 fn extract_frame<'a>(
+    actor_name: &'a str,
     actor: &'a ActorArtifact,
     contract: &'a SilContractArtifact,
 ) -> Result<ActorFrame<'a>, TemplateFrameVerificationError> {
@@ -98,7 +98,7 @@ fn extract_frame<'a>(
     let total_len = compiled.bytecode.len();
     let Some(state_end) = offset.checked_add(state_len).filter(|state_end| *state_end <= total_len) else {
         return Err(TemplateFrameVerificationError::InvalidStateSpan {
-            actor: actor.name.clone(),
+            actor: actor_name.to_string(),
             contract: actor.abi.contract.clone(),
             offset,
             state_len,
@@ -107,7 +107,7 @@ fn extract_frame<'a>(
     };
 
     Ok(ActorFrame {
-        actor: &actor.name,
+        actor: actor_name,
         prefix: &compiled.bytecode[..offset],
         state_len,
         suffix: &compiled.bytecode[state_end..],
@@ -218,7 +218,7 @@ mod tests {
     #[test]
     fn rejects_missing_contracts_without_panicking() {
         let mut artifact = artifact_with_frames(&[TestFrame { actor: "A", prefix: &[1], state_len: 1, suffix: &[9] }]);
-        artifact.argent.actors[0].abi.contract = "missing".to_string();
+        artifact.argent.actors.get_mut("A").unwrap().abi.contract = "missing".to_string();
 
         assert!(matches!(
             artifact.verify_template_frames(),
@@ -248,12 +248,16 @@ mod tests {
     fn artifact_with_frames(frames: &[TestFrame<'_>]) -> Artifact {
         let actors = frames
             .iter()
-            .map(|frame| ActorArtifact {
-                name: frame.actor.to_string(),
-                state: format!("{}State", frame.actor),
-                abi: ActorAbiRefArtifact { contract: format!("contract_{}", frame.actor) },
-                leader_for: Vec::new(),
-                entries: Vec::new(),
+            .map(|frame| {
+                (
+                    frame.actor.to_string(),
+                    ActorArtifact {
+                        state: format!("{}State", frame.actor),
+                        abi: ActorAbiRefArtifact { contract: format!("contract_{}", frame.actor) },
+                        leader_for: Vec::new(),
+                        entries: BTreeMap::new(),
+                    },
+                )
             })
             .collect();
         let contracts = frames
@@ -267,16 +271,16 @@ mod tests {
             id: String::new(),
             generator: GeneratorArtifact { name: "test".to_string(), version: "0".to_string() },
             app: "Test".to_string(),
-            dependencies: Vec::new(),
+            dependencies: BTreeMap::new(),
             root: String::new(),
             modules: Vec::new(),
             argent: ArgentArtifact {
-                templates: Vec::new(),
+                templates: BTreeMap::new(),
                 template_plan: TemplatePlanArtifact::default(),
                 interfaces: InterfaceSetArtifact::default(),
-                states: Vec::new(),
-                state_expansions: Vec::new(),
-                actor_enums: Vec::new(),
+                states: BTreeMap::new(),
+                state_expansions: BTreeMap::new(),
+                actor_enums: BTreeMap::new(),
                 actors,
             },
             sil_abi: SilAbiArtifact {

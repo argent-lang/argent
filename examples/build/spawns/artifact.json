@@ -1,33 +1,30 @@
 {
   "schema_version": 1,
-  "id": "e21bb5584ac54adbfa5d711b23506d303335f50c60389321b89819e18d420340",
+  "id": "a733f3f0886a94662a160ab9bada8f8f6a4a385c421d5e481a25dcf42508f511",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "Spawns",
-  "dependencies": [],
+  "dependencies": {},
   "root": "examples/spawns.ag",
   "modules": [
     "examples/spawns.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/controller",
+    "templates": {
+      "template/controller": {
         "actor": "Controller",
         "symbol": "gen__controller_template"
       },
-      {
-        "id": "template/pair",
+      "template/pair": {
         "actor": "Pair",
         "symbol": "gen__pair_template"
       }
-    ],
+    },
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/controller",
+      "templates": {
+        "template/controller": {
           "actor": "Controller",
           "contract": "Controller",
           "symbol": "gen__controller_template",
@@ -49,8 +46,7 @@
             }
           }
         },
-        {
-          "id": "template/pair",
+        "template/pair": {
           "actor": "Pair",
           "contract": "Pair",
           "symbol": "gen__pair_template",
@@ -65,40 +61,13 @@
             }
           }
         }
-      ],
-      "runtime_states": [],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/Controller/launch/spawn/new_pair/left/spawn_output_index",
-          "subject": {
-            "kind": "spawn_actor",
-            "spawn": "new_pair",
-            "handle": "left",
-            "actor": "self.pair_type"
-          },
-          "param": "gen__new_pair_left_output_idx",
-          "purpose": {
-            "kind": "spawn_output_index"
-          }
-        },
-        {
-          "id": "witness/Controller/launch/spawn/new_pair/right/spawn_output_index",
-          "subject": {
-            "kind": "spawn_actor",
-            "spawn": "new_pair",
-            "handle": "right",
-            "actor": "self.pair_type"
-          },
-          "param": "gen__new_pair_right_output_idx",
-          "purpose": {
-            "kind": "spawn_output_index"
-          }
-        },
-        {
-          "id": "witness/Controller/launch/actor_type/self_pair_type/template_prefix_bytes",
+      },
+      "runtime_states": {},
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/Controller/launch/actor_type/self_pair_type/template_prefix_bytes": {
           "subject": {
             "kind": "spawn_actor",
             "spawn": "new_pair",
@@ -110,8 +79,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/Controller/launch/actor_type/self_pair_type/template_suffix_bytes",
+        "witness/Controller/launch/actor_type/self_pair_type/template_suffix_bytes": {
           "subject": {
             "kind": "spawn_actor",
             "spawn": "new_pair",
@@ -122,31 +90,50 @@
           "purpose": {
             "kind": "template_suffix_bytes"
           }
+        },
+        "witness/Controller/launch/spawn/new_pair/left/spawn_output_index": {
+          "subject": {
+            "kind": "spawn_actor",
+            "spawn": "new_pair",
+            "handle": "left",
+            "actor": "self.pair_type"
+          },
+          "param": "gen__new_pair_left_output_idx",
+          "purpose": {
+            "kind": "spawn_output_index"
+          }
+        },
+        "witness/Controller/launch/spawn/new_pair/right/spawn_output_index": {
+          "subject": {
+            "kind": "spawn_actor",
+            "spawn": "new_pair",
+            "handle": "right",
+            "actor": "self.pair_type"
+          },
+          "param": "gen__new_pair_right_output_idx",
+          "purpose": {
+            "kind": "spawn_output_index"
+          }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
+      "exports": {
+        "Controller": {
           "id": "interface/actor/Controller",
-          "app": "Spawns",
-          "actor": "Controller",
           "state": "ControllerState",
-          "fingerprint_hex": "b66f79637ed47c26814666f6da172b7cc8240a40056fb4f630d0146349aeda31"
+          "fingerprint_hex": "e7b99a41b22c9dc0c374361fab9638cff357354cf4c7c4876db71c46b9cc23b2"
         },
-        {
+        "Pair": {
           "id": "interface/actor/Pair",
-          "app": "Spawns",
-          "actor": "Pair",
           "state": "PairState",
-          "fingerprint_hex": "8d133ce72fb25b2111340a8a13d57a89e5e068eea99192e866d4b0ccfe73d775"
+          "fingerprint_hex": "35ce3ef833145d0a6d413f89181bbd14ca743b4d0fb9867c8c5b63f1c2013df3"
         }
-      ],
-      "imports": []
+      },
+      "imports": {}
     },
-    "states": [
-      {
-        "name": "ControllerState",
+    "states": {
+      "ControllerState": {
         "fields": [
           {
             "name": "pair_type",
@@ -167,8 +154,7 @@
           }
         ]
       },
-      {
-        "name": "PairState",
+      "PairState": {
         "fields": [
           {
             "name": "amount",
@@ -178,18 +164,15 @@
           }
         ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Controller",
+    },
+    "actors": {
+      "Controller": {
         "state": "ControllerState",
         "abi": {
           "contract": "Controller"
         },
-        "entries": [
-          {
-            "name": "launch",
+        "entries": {
+          "launch": {
             "kind": "leader",
             "abi": {
               "contract": "Controller",
@@ -389,17 +372,15 @@
               }
             ]
           }
-        ]
+        }
       },
-      {
-        "name": "Pair",
+      "Pair": {
         "state": "PairState",
         "abi": {
           "contract": "Pair"
         },
-        "entries": [
-          {
-            "name": "keep",
+        "entries": {
+          "keep": {
             "kind": "leader",
             "abi": {
               "contract": "Pair",
@@ -453,9 +434,9 @@
               }
             ]
           }
-        ]
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

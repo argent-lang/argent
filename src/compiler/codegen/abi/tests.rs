@@ -108,7 +108,7 @@ fn check_imported_state_abi(library: &str, source: &str, expected_root_field: Fi
     std::fs::write(&input, source).expect("root is written");
     let out = dir.path().join("build");
     let artifact = crate::build_file(&input, &out).expect("imported state ABI builds");
-    let actor = artifact.argent.actors.iter().find(|actor| actor.name == "Counter").expect("Counter exists");
+    let actor = artifact.actor("Counter").expect("Counter exists");
     let canonical = &actor.state;
     assert_ne!(canonical, "CounterState", "imported state must keep its own declaration identity");
     let imported = &artifact.sil_abi.structs[canonical];

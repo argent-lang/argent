@@ -322,7 +322,6 @@ mod tests {
         use HiddenParamPurposeArtifact::{SpawnOutputIndex, SpawnOutputIndices};
 
         let mut entry = EntryArtifact {
-            name: "launch".to_string(),
             kind: EntryKindArtifact::Leader,
             abi: EntryAbiRefArtifact { contract: "Counter".to_string(), entry: "launch".to_string() },
             route_plan: Default::default(),

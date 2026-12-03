@@ -1,53 +1,30 @@
 {
   "schema_version": 1,
-  "id": "d0b7545866c2c72ca39f4baef796c6a33f14d1063a38bd1b7c34e665bab48cbc",
+  "id": "d8a0851f5f38b699d9ab80b443ace9834d1e63da25acda3a7a73aa1c234c8c78",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "TokenAsset",
-  "dependencies": [],
+  "dependencies": {},
   "root": "examples/icc/token_asset.ag",
   "modules": [
     "examples/icc/token_asset.ag"
   ],
   "argent": {
-    "templates": [
-      {
-        "id": "template/token",
-        "actor": "Token",
-        "symbol": "gen__token_template"
-      },
-      {
-        "id": "template/minter_proxy",
+    "templates": {
+      "template/minter_proxy": {
         "actor": "MinterProxy",
         "symbol": "gen__minter_proxy_template"
+      },
+      "template/token": {
+        "actor": "Token",
+        "symbol": "gen__token_template"
       }
-    ],
+    },
     "template_plan": {
-      "templates": [
-        {
-          "id": "template/token",
-          "actor": "Token",
-          "contract": "Token",
-          "symbol": "gen__token_template",
-          "sil_template_hash": [42, 204, 29, 114, 37, 68, 129, 112, 97, 216, 131, 59, 210, 81, 169, 161, 114, 142, 233, 135, 48, 86, 48, 244, 217, 218, 18, 19, 10, 161, 206, 132],
-          "actor_type_handle": {
-            "state": "TokenState",
-            "context_fields": [],
-            "template": {
-              "prefix": [107],
-              "suffix": [
-                108, 118, 4, 96, 112, 66, 28, 135, 99, 117, 85, 121, 130, 1, 32, 157, 117, 84, 121, 130, 81, 157, 117, 83, 121, 130, 1, 65, 157, 117, 185, 203, 81, 156, 105, 185, 0, 204, 82, 121, 1, 0, 135, 99, 84, 121, 84, 121, 172, 105, 103, 82, 121, 1, 2, 135, 99, 83, 121, 208, 0, 160, 105, 103,
-                0, 105, 104, 104, 86, 121, 86, 121, 83, 121, 1, 32, 83, 121, 126, 1, 1, 83, 121, 126, 1, 8, 83, 121, 88, 205, 126, 126, 126, 185, 118, 201, 2, 195, 0, 148, 118, 81, 147, 188, 124, 126, 185, 118, 201, 118, 2, 150, 128, 147, 124, 188, 126, 170, 2, 0, 0, 1, 170, 126, 1, 32, 126, 124,
-                126, 1, 135, 126, 84, 121, 195, 136, 117, 117, 117, 117, 117, 117, 117, 117, 117, 117, 81, 103, 106, 104
-              ],
-              "hash": [42, 204, 29, 114, 37, 68, 129, 112, 97, 216, 131, 59, 210, 81, 169, 161, 114, 142, 233, 135, 48, 86, 48, 244, 217, 218, 18, 19, 10, 161, 206, 132]
-            }
-          }
-        },
-        {
-          "id": "template/minter_proxy",
+      "templates": {
+        "template/minter_proxy": {
           "actor": "MinterProxy",
           "contract": "MinterProxy",
           "symbol": "gen__minter_proxy_template",
@@ -68,11 +45,29 @@
               "hash": [45, 226, 2, 6, 88, 74, 11, 88, 215, 212, 185, 58, 175, 231, 116, 20, 177, 233, 167, 47, 246, 78, 28, 96, 254, 130, 55, 240, 146, 49, 34, 149]
             }
           }
+        },
+        "template/token": {
+          "actor": "Token",
+          "contract": "Token",
+          "symbol": "gen__token_template",
+          "sil_template_hash": [42, 204, 29, 114, 37, 68, 129, 112, 97, 216, 131, 59, 210, 81, 169, 161, 114, 142, 233, 135, 48, 86, 48, 244, 217, 218, 18, 19, 10, 161, 206, 132],
+          "actor_type_handle": {
+            "state": "TokenState",
+            "context_fields": [],
+            "template": {
+              "prefix": [107],
+              "suffix": [
+                108, 118, 4, 96, 112, 66, 28, 135, 99, 117, 85, 121, 130, 1, 32, 157, 117, 84, 121, 130, 81, 157, 117, 83, 121, 130, 1, 65, 157, 117, 185, 203, 81, 156, 105, 185, 0, 204, 82, 121, 1, 0, 135, 99, 84, 121, 84, 121, 172, 105, 103, 82, 121, 1, 2, 135, 99, 83, 121, 208, 0, 160, 105, 103,
+                0, 105, 104, 104, 86, 121, 86, 121, 83, 121, 1, 32, 83, 121, 126, 1, 1, 83, 121, 126, 1, 8, 83, 121, 88, 205, 126, 126, 126, 185, 118, 201, 2, 195, 0, 148, 118, 81, 147, 188, 124, 126, 185, 118, 201, 118, 2, 150, 128, 147, 124, 188, 126, 170, 2, 0, 0, 1, 170, 126, 1, 32, 126, 124,
+                126, 1, 135, 126, 84, 121, 195, 136, 117, 117, 117, 117, 117, 117, 117, 117, 117, 117, 81, 103, 106, 104
+              ],
+              "hash": [42, 204, 29, 114, 37, 68, 129, 112, 97, 216, 131, 59, 210, 81, 169, 161, 114, 142, 233, 135, 48, 86, 48, 244, 217, 218, 18, 19, 10, 161, 206, 132]
+            }
+          }
         }
-      ],
-      "runtime_states": [
-        {
-          "contract": "MinterProxy",
+      },
+      "runtime_states": {
+        "MinterProxy": {
           "source": "MinterProxyState",
           "field_roles": [
             {
@@ -84,13 +79,12 @@
             }
           ]
         }
-      ],
-      "route_tables": [],
-      "route_proofs": [],
-      "route_families": [],
-      "witness_recipes": [
-        {
-          "id": "witness/token/template_prefix_bytes",
+      },
+      "route_tables": {},
+      "route_proofs": {},
+      "route_families": {},
+      "witness_recipes": {
+        "witness/token/template_prefix_bytes": {
           "template_id": "template/token",
           "subject": {
             "kind": "actor",
@@ -101,8 +95,7 @@
             "kind": "template_prefix_bytes"
           }
         },
-        {
-          "id": "witness/token/template_suffix_bytes",
+        "witness/token/template_suffix_bytes": {
           "template_id": "template/token",
           "subject": {
             "kind": "actor",
@@ -113,30 +106,25 @@
             "kind": "template_suffix_bytes"
           }
         }
-      ]
+      }
     },
     "interfaces": {
-      "exports": [
-        {
-          "id": "interface/actor/Token",
-          "app": "TokenAsset",
-          "actor": "Token",
-          "state": "TokenState",
-          "fingerprint_hex": "10769f82343adef4f44aa8357aff1a1ca958b871547145d276155ac0809f27f4"
-        },
-        {
+      "exports": {
+        "MinterProxy": {
           "id": "interface/actor/MinterProxy",
-          "app": "TokenAsset",
-          "actor": "MinterProxy",
           "state": "MinterProxyState",
-          "fingerprint_hex": "4dd5ba65df016e929fba11370992b80bee534a0954dceee5b8ebe3a819147a4b"
+          "fingerprint_hex": "2e39c20f75260eb4ade25ec9847454b933841a09575112484646b3909f68ba3f"
+        },
+        "Token": {
+          "id": "interface/actor/Token",
+          "state": "TokenState",
+          "fingerprint_hex": "18ba342789dda3aa27f6b4aa7059297fcf8c24003be5294411c2c711baef70c6"
         }
-      ],
-      "imports": []
+      },
+      "imports": {}
     },
-    "states": [
-      {
-        "name": "MinterProxyState",
+    "states": {
+      "MinterProxyState": {
         "fields": [
           {
             "name": "controller_id",
@@ -150,8 +138,7 @@
           }
         ]
       },
-      {
-        "name": "TokenState",
+      "TokenState": {
         "fields": [
           {
             "name": "owner_identifier",
@@ -174,85 +161,15 @@
           }
         ]
       }
-    ],
-    "actor_enums": [],
-    "actors": [
-      {
-        "name": "Token",
-        "state": "TokenState",
-        "abi": {
-          "contract": "Token"
-        },
-        "entries": [
-          {
-            "name": "transfer",
-            "kind": "leader",
-            "abi": {
-              "contract": "Token",
-              "entry": "transfer"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Token",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Token",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Token"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": []
-            },
-            "hidden_params": [],
-            "template_selectors": [],
-            "witnesses": [],
-            "consumes": [],
-            "emits": {
-              "kind": "outputs",
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Token"
-                  ]
-                }
-              ]
-            },
-            "routes": [
-              {
-                "output": "next",
-                "successor": {
-                  "kind": "constructed",
-                  "actor": "Token",
-                  "template_id": "template/token",
-                  "state_expr": "next_state"
-                }
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "name": "MinterProxy",
+    },
+    "actors": {
+      "MinterProxy": {
         "state": "MinterProxyState",
         "abi": {
           "contract": "MinterProxy"
         },
-        "entries": [
-          {
-            "name": "mint",
+        "entries": {
+          "mint": {
             "kind": "leader",
             "abi": {
               "contract": "MinterProxy",
@@ -389,9 +306,74 @@
               }
             ]
           }
-        ]
+        }
+      },
+      "Token": {
+        "state": "TokenState",
+        "abi": {
+          "contract": "Token"
+        },
+        "entries": {
+          "transfer": {
+            "kind": "leader",
+            "abi": {
+              "contract": "Token",
+              "entry": "transfer"
+            },
+            "route_plan": {
+              "active_input": {
+                "name": "self",
+                "actor": "Token",
+                "cov_index": 0
+              },
+              "leader_input": {
+                "name": "self",
+                "actor": "Token",
+                "cov_index": 0
+              },
+              "consumes": [],
+              "outputs": [
+                {
+                  "name": "next",
+                  "auth_index": 0,
+                  "actors": [
+                    "Token"
+                  ]
+                }
+              ],
+              "witness_recipe_ids": []
+            },
+            "hidden_params": [],
+            "template_selectors": [],
+            "witnesses": [],
+            "consumes": [],
+            "emits": {
+              "kind": "outputs",
+              "outputs": [
+                {
+                  "name": "next",
+                  "auth_index": 0,
+                  "actors": [
+                    "Token"
+                  ]
+                }
+              ]
+            },
+            "routes": [
+              {
+                "output": "next",
+                "successor": {
+                  "kind": "constructed",
+                  "actor": "Token",
+                  "template_id": "template/token",
+                  "state_expr": "next_state"
+                }
+              }
+            ]
+          }
+        }
       }
-    ]
+    }
   },
   "sil_abi": {
     "schema_version": 1,

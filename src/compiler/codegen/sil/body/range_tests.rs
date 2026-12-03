@@ -1209,7 +1209,7 @@ fn unrelated_virtual_field_name_does_not_invalidate_other_observed_route_witness
     "#;
     let artifact = crate::compile_inline("disjoint-virtual-names.ag", source)
         .expect("reading ordinary `policy` field on `next_second` must not disqualify its `details` virtual witness");
-    let entry = artifact.argent.actors[0].entries.first().expect("step entry exists");
+    let entry = artifact.actor("Observer").expect("Observer actor").entry("step").expect("step entry exists");
     let hidden_names: Vec<&str> = entry.hidden_params.iter().map(|p| p.name.as_str()).collect();
     assert!(
         hidden_names.iter().any(|name| name.contains("second_dst_next_details")),

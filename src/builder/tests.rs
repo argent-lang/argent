@@ -88,13 +88,7 @@ fn subject_label(subject: &HiddenParamSubjectArtifact) -> &str {
 }
 
 fn entry_artifact<'a>(artifact: &'a Artifact, actor: &str, entry: &str) -> &'a crate::artifact::EntryArtifact {
-    artifact
-        .argent
-        .actors
-        .iter()
-        .find(|candidate| candidate.name == actor)
-        .and_then(|actor| actor.entries.iter().find(|candidate| candidate.name == entry))
-        .unwrap_or_else(|| panic!("missing artifact entry `{actor}::{entry}`"))
+    artifact.actor(actor).and_then(|actor| actor.entry(entry)).unwrap_or_else(|| panic!("missing artifact entry `{actor}::{entry}`"))
 }
 
 fn sil_template(contract: &SilContractArtifact) -> ActorTemplateArtifact {
@@ -104,24 +98,18 @@ fn sil_template(contract: &SilContractArtifact) -> ActorTemplateArtifact {
 }
 
 fn route_family_table_bytes(artifact: &Artifact, family_id: &str) -> Vec<u8> {
-    let family = artifact
-        .argent
-        .template_plan
-        .route_families
-        .iter()
-        .find(|family| family.id == family_id)
-        .unwrap_or_else(|| panic!("missing route family `{family_id}`"));
+    let family =
+        artifact.argent.template_plan.route_families.get(family_id).unwrap_or_else(|| panic!("missing route family `{family_id}`"));
     let table = artifact
         .argent
         .template_plan
         .route_tables
-        .iter()
-        .find(|table| table.id == family.table_id)
+        .get(&family.table_id)
         .unwrap_or_else(|| panic!("missing route table `{}`", family.table_id));
     let mut bytes = Vec::with_capacity(table.byte_len);
     for entry in &table.entries {
         let crate::artifact::RouteTemplateLeafArtifact::Template { actor, .. } = &entry.leaf else {
-            panic!("test route table `{}` unexpectedly contains a nested family", table.id);
+            panic!("test route table `{}` unexpectedly contains a nested family", family.table_id);
         };
         let contract = artifact.sil_abi.contract(actor).unwrap_or_else(|| panic!("missing contract `{actor}`"));
         bytes.extend_from_slice(&contract.compiled.template_hash);
@@ -287,7 +275,7 @@ fn expanded_actor_redeem_script_matches_capsule_template_cut() {
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "ReserveAsset")
         .expect("ReserveAsset template receipt exists");
     let handle = &receipt.actor_type_handle;
@@ -914,10 +902,14 @@ fn check_expansion_witness(case: &str, library: Option<&str>, source: &str) -> S
     fs::write(&input, source).expect("expansion app is written");
     let out = dir.path().join("build");
     let artifact = crate::build_file(&input, &out).unwrap_or_else(|err| panic!("{case} expansion builds: {err}"));
-    let actor = artifact.argent.actors.iter().find(|actor| actor.name == "Counter").expect("Counter exists");
-    let expansion = artifact.argent.state_expansions.iter().find(|expansion| expansion.state == actor.state).expect("owner expands");
+    let actor = artifact.actor("Counter").expect("Counter exists");
+    let expansion = artifact.argent.state_expansions.get(&actor.state).expect("owner expands");
     let memory_state = &expansion.digests[0].state;
-    let witness = actor.entries[0]
+    let witness = actor
+        .entries
+        .values()
+        .next()
+        .expect("Counter entry exists")
         .hidden_params
         .iter()
         .find(|param| param.purpose == HiddenParamPurposeArtifact::StateExpansionPreimage)
@@ -1821,8 +1813,13 @@ fn context_builds_closed_icc_without_observed_context() {
 #[test]
 fn actor_and_global_functions_execute_through_static_observation() {
     let artifact = example_artifact("tests/fixtures/emit/in_app_observe_routes/app.ag", "same-app-static-observe");
-    let foreign_template =
-        artifact.argent.template_plan.templates.iter().find(|template| template.actor == "Foreign").expect("Foreign template exists");
+    let foreign_template = artifact
+        .argent
+        .template_plan
+        .templates
+        .values()
+        .find(|template| template.actor == "Foreign")
+        .expect("Foreign template exists");
     assert_ne!(
         foreign_template.actor_type_handle.template.hash, foreign_template.sil_template_hash,
         "the test must distinguish the in-app template from the source-state handle"
@@ -2228,7 +2225,7 @@ app LauncherApp {
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "Child")
         .expect("Child exports an actor-type handle");
     assert_eq!(child_handle.actor_type_handle.state, "ChildStorage");
@@ -2299,7 +2296,7 @@ fn context_spawns_a_static_actor_from_a_linked_app() {
         .argent
         .template_plan
         .templates
-        .iter()
+        .values()
         .find(|template| template.actor == "Child")
         .expect("Child template is exported")
         .actor_type_handle
@@ -2338,13 +2335,22 @@ fn context_spawns_a_static_actor_from_a_linked_app() {
     );
     assert!(launcher_artifact.sil_abi.contract("Child").is_none(), "the importing app must not recompile Child");
     assert_eq!(
-        launcher_artifact.argent.interfaces.imports[0].fingerprint_hex,
-        child_artifact.argent.interfaces.exports[0].fingerprint_hex
+        launcher_artifact.argent.interfaces.imports["ChildApp"]["Child"].fingerprint_hex,
+        child_artifact.argent.interfaces.exports["Child"].fingerprint_hex
     );
     launcher_artifact.check_template_plan_consistency().expect("linked static-spawn template plan verifies");
     let mut malformed_target = launcher_artifact.clone();
-    let Some(ActorTargetArtifact::StaticActor { app, .. }) =
-        &mut malformed_target.argent.actors[0].entries[0].spawns[0].outputs[0].target
+    let Some(ActorTargetArtifact::StaticActor { app, .. }) = &mut malformed_target
+        .argent
+        .actors
+        .get_mut("Launcher")
+        .expect("Launcher actor")
+        .entries
+        .get_mut("launch")
+        .expect("launch entry")
+        .spawns[0]
+        .outputs[0]
+        .target
     else {
         unreachable!("fixture records a linked static target");
     };
@@ -2508,13 +2514,13 @@ fn static_cross_app_actor_values_bind_spawn_to_the_exported_handle() {
         assert_eq!(fs::read_to_string(output.path().join(generated)).unwrap(), pinned, "production output drift: {generated}");
     }
     assert_eq!(launcher.dependencies.len(), 1);
-    assert_eq!(launcher.dependencies[0].artifact_id, foreign.id);
+    assert_eq!(launcher.dependencies["ForeignApp"], foreign.id);
     assert_eq!(launcher.argent.interfaces.imports.len(), 1);
     assert_eq!(
-        &launcher.argent.interfaces.imports[0],
-        foreign.argent.interfaces.exports.iter().find(|interface| interface.actor == "Foreign").unwrap()
+        &launcher.argent.interfaces.imports["ForeignApp"]["Foreign"],
+        foreign.argent.interfaces.exports.get("Foreign").unwrap()
     );
-    let receipt = foreign.argent.template_plan.templates.iter().find(|template| template.actor == "Foreign").unwrap();
+    let receipt = foreign.argent.template_plan.templates.values().find(|template| template.actor == "Foreign").unwrap();
     let exported = &receipt.actor_type_handle.template.hash;
     assert!(!receipt.actor_type_handle.context_fields.is_empty(), "Foreign must carry generated routing context");
     assert_ne!(exported, &receipt.sil_template_hash, "the fixture must distinguish exported handles from canonical templates");
@@ -2575,7 +2581,7 @@ fn dynamic_spawn_uses_the_routed_actors_exported_template() {
     let fixture = "tests/fixtures/runtime/context_static_actor_values";
     let launcher = selected_app_artifact(&format!("{fixture}/dynamic_launcher.ag"), "LauncherApp", "dynamic-spawn-launcher");
     let foreign = selected_app_artifact(&format!("{fixture}/foreign.ag"), "ForeignApp", "dynamic-spawn-foreign");
-    let receipt = foreign.argent.template_plan.templates.iter().find(|template| template.actor == "Foreign").unwrap();
+    let receipt = foreign.argent.template_plan.templates.values().find(|template| template.actor == "Foreign").unwrap();
 
     let bundle = ArtifactBundle::new(&launcher).unwrap().with_app("foreign_app", &foreign).unwrap();
     let builder = TxBuilder::from_bundle(&bundle).unwrap();
@@ -3445,7 +3451,7 @@ fn builder_rejects_template_plan_hash_mismatch() {
         .argent
         .template_plan
         .templates
-        .iter_mut()
+        .values_mut()
         .find(|template| template.actor == "Issuer")
         .expect("Issuer template receipt exists");
     issuer_receipt.sil_template_hash = [0; 32];
@@ -3475,7 +3481,7 @@ fn builder_rejects_sil_template_hash_mismatch() {
         .argent
         .template_plan
         .templates
-        .iter_mut()
+        .values_mut()
         .find(|template| template.actor == "Issuer")
         .expect("Issuer template receipt exists");
     issuer_receipt.sil_template_hash = issuer_contract.compiled.template_hash;
@@ -3503,8 +3509,7 @@ fn builder_rejects_route_template_table_mismatch() {
         .argent
         .template_plan
         .route_tables
-        .iter_mut()
-        .find(|table| table.id == route_template_table_receipt_id("BoardState", "gen__mux_routes"))
+        .get_mut(&route_template_table_receipt_id("BoardState", "gen__mux_routes"))
         .expect("BoardState route table receipt exists");
     table.entries[1].offset = 33;
 
@@ -3535,8 +3540,7 @@ fn builder_rejects_route_template_merkle_proof_mismatch() {
         .argent
         .template_plan
         .route_proofs
-        .iter_mut()
-        .find(|proof| proof.id == route_template_proof_receipt_id("BoardState", "gen__mux_routes"))
+        .get_mut(&route_template_proof_receipt_id("BoardState", "gen__mux_routes"))
         .expect("BoardState route proof receipt exists");
     proof.leaves[1].proof[0].hash_hex = "00".repeat(32);
 
@@ -3959,12 +3963,8 @@ fn artifact_bundle_rejects_bad_ids_dependency_ids_and_interface_mismatches() {
     ));
 
     let mut wrong_name_controller = controller_artifact.clone();
-    wrong_name_controller
-        .dependencies
-        .iter_mut()
-        .find(|dependency| dependency.app == "TokenAsset")
-        .expect("controller records its asset dependency")
-        .app = "Token_Asset".to_string();
+    let token_asset_id = wrong_name_controller.dependencies.remove("TokenAsset").expect("controller records its asset dependency");
+    wrong_name_controller.dependencies.insert("Token_Asset".to_string(), token_asset_id);
     wrong_name_controller.id = wrong_name_controller.computed_id_hex().expect("changed dependency app name computes");
     let wrong_name_bundle = ArtifactBundle::new(&wrong_name_controller)
         .expect("modified controller artifact remains valid")
@@ -3980,13 +3980,7 @@ fn artifact_bundle_rejects_bad_ids_dependency_ids_and_interface_mismatches() {
     ));
 
     let mut bad_interface_asset = asset_artifact.clone();
-    let proxy_export = bad_interface_asset
-        .argent
-        .interfaces
-        .exports
-        .iter_mut()
-        .find(|interface| interface.actor == "MinterProxy")
-        .expect("asset exports MinterProxy");
+    let proxy_export = bad_interface_asset.argent.interfaces.exports.get_mut("MinterProxy").expect("asset exports MinterProxy");
     proxy_export.fingerprint_hex = "11".repeat(32);
     bad_interface_asset.id = bad_interface_asset.computed_id_hex().expect("mutated artifact id computes");
     let Err(forged_export_err) = ArtifactBundle::new(&controller_artifact)
@@ -4015,8 +4009,8 @@ fn artifact_bundle_rejects_bad_ids_dependency_ids_and_interface_mismatches() {
         .argent
         .interfaces
         .imports
-        .iter_mut()
-        .find(|interface| interface.actor == "MinterProxy")
+        .get_mut("TokenAsset")
+        .and_then(|actors| actors.get_mut("MinterProxy"))
         .expect("controller imports MinterProxy")
         .fingerprint_hex = "11".repeat(32);
     bad_import_controller.id = bad_import_controller.computed_id_hex().expect("controller with replaced import id computes");
@@ -4070,15 +4064,7 @@ fn exported_interface_fingerprint_commits_to_route_context_nested_state_and_sour
 
     let fp = |src: &str| {
         let artifact = crate::compile_inline("fp-test.ag", src).expect("compiles");
-        artifact
-            .argent
-            .interfaces
-            .exports
-            .iter()
-            .find(|export| export.actor == "Target")
-            .expect("exports Target")
-            .fingerprint_hex
-            .clone()
+        artifact.argent.interfaces.exports.get("Target").expect("exports Target").fingerprint_hex.clone()
     };
 
     let base_fp = fp(base);
@@ -4103,14 +4089,14 @@ fn observed_self_merge_actor_composes_with_its_defining_app() {
         assert!(out_dir.join("apps/AssetApp/artifact.json").is_file(), "dependency artifact is emitted in the bundle");
         assert!(controller_artifact.sil_abi.contract("Asset").is_none(), "controller must not recompile the imported actor");
         assert_eq!(
-            controller_artifact.argent.interfaces.imports[0].fingerprint_hex,
-            asset_artifact.argent.interfaces.exports[0].fingerprint_hex
+            controller_artifact.argent.interfaces.imports["AssetApp"]["Asset"].fingerprint_hex,
+            asset_artifact.argent.interfaces.exports["Asset"].fingerprint_hex
         );
         let ctrl_template = controller_artifact
             .argent
             .template_plan
             .templates
-            .iter()
+            .values()
             .find(|template| template.actor == "Ctrl")
             .expect("controller template exists");
         assert!(
@@ -4121,7 +4107,7 @@ fn observed_self_merge_actor_composes_with_its_defining_app() {
             .argent
             .template_plan
             .templates
-            .iter()
+            .values()
             .find(|template| template.actor == "Asset")
             .expect("dependency template exists")
             .actor_type_handle
@@ -4133,7 +4119,7 @@ fn observed_self_merge_actor_composes_with_its_defining_app() {
             1,
             "controller pushes the linked Asset template once"
         );
-        let observed = &controller_artifact.argent.actors[0].entries[0].observes[0].inputs[0];
+        let observed = &controller_artifact.actor("Ctrl").expect("Ctrl actor").entries.values().next().unwrap().observes[0].inputs[0];
         assert!(matches!(
             &observed.target,
             ObservedTargetArtifact::StaticActor { app, actor } if app == "AssetApp" && actor == "Asset"
@@ -4231,13 +4217,7 @@ fn open_icc_baseline_spends_core_and_agent_covenants() {
         .with_app("open_agent", &agent_artifact)
         .expect("bundle accepts open ICC agent app");
     let builder = TxBuilder::from_bundle(&bundle).expect("builder accepts open ICC bundle");
-    let advance = core_artifact
-        .argent
-        .actors
-        .iter()
-        .find(|actor| actor.name == "Cell")
-        .and_then(|actor| actor.entries.iter().find(|entry| entry.name == "advance"))
-        .expect("Cell::advance artifact exists");
+    let advance = core_artifact.actor("Cell").and_then(|actor| actor.entry("advance")).expect("Cell::advance artifact exists");
     let next_digest = advance
         .hidden_params
         .iter()
@@ -4306,7 +4286,7 @@ fn open_icc_baseline_spends_core_and_agent_covenants() {
 
     let mut bad_layout_agent_artifact = agent_artifact.clone();
     let mut mutated_energy = 0usize;
-    for state in &mut bad_layout_agent_artifact.argent.states {
+    for state in bad_layout_agent_artifact.argent.states.values_mut() {
         if let Some(field) = state.fields.iter_mut().find(|field| field.name == "energy") {
             field.ty = TypeArtifact::Bool;
             mutated_energy += 1;

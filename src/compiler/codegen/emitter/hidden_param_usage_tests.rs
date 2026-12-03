@@ -40,9 +40,9 @@ fn static_template_usage_is_merged_at_typed_request_sites_and_stays_entry_local(
         "#
             ),
         );
-        let counter = &artifact.argent.actors[0];
-        let current = counter.entries.iter().find(|entry| entry.name == "current").expect("current entry");
-        let advance = counter.entries.iter().find(|entry| entry.name == "advance").expect("advance entry");
+        let counter = artifact.actor("Counter").expect("Counter actor");
+        let current = counter.entry("current").expect("current entry");
+        let advance = counter.entry("advance").expect("advance entry");
         let target_params = advance
             .hidden_params
             .iter()
@@ -74,8 +74,13 @@ fn static_template_usage_is_merged_at_typed_request_sites_and_stays_entry_local(
 #[test]
 fn selector_and_family_arguments_keep_general_usage() {
     let artifact = inline_artifact("general-selector-family-usage", include_str!("../../../../examples/route_state_bodies.ag"));
-    let hidden =
-        artifact.argent.actors.iter().flat_map(|actor| &actor.entries).flat_map(|entry| &entry.hidden_params).collect::<Vec<_>>();
+    let hidden = artifact
+        .argent
+        .actors
+        .values()
+        .flat_map(|actor| actor.entries.values())
+        .flat_map(|entry| &entry.hidden_params)
+        .collect::<Vec<_>>();
     assert!(hidden.iter().any(|param| matches!(param.subject, HiddenParamSubjectArtifact::TemplateSelector { .. })));
     assert!(hidden.iter().any(|param| matches!(param.subject, HiddenParamSubjectArtifact::RouteFamily { .. })));
     for param in hidden {
