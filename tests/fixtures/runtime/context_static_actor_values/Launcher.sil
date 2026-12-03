@@ -43,6 +43,7 @@ contract Launcher(byte[32] init_expected) {
         byte[32] target = gen__foreign_app__foreign_template_const;
         require(target == expected);
         ForeignState child_state = ForeignState {amount: amount};
+        // :: spawned become children.child -> foreign::ForeignApp::Foreign
         validateOutputStateWithTemplate(
             gen__children_child_output_idx,
             child_state,

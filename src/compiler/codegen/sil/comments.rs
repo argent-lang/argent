@@ -1,20 +1,20 @@
 //! Generated explanations anchored to the Sil AST for source formatting.
 
 use crate::compiler::model::{
-    CurrentInputGroupPolicy, GeneratedFieldId, InteractionLocation, InteractionSource, PhysicalFieldId, ResolvedSuccessor,
+    CurrentInputGroupPolicy, EntryModel, GeneratedFieldId, InteractionLocation, InteractionSource, PhysicalFieldId, ResolvedSuccessor,
 };
 use crate::compiler::syntax::node::EntryId;
 use crate::compiler::syntax::{EntryDecl, EntryKind};
 use crate::error::{ArgentError, Result};
 use silverscript_lang::ast::{
-    AstComment, CommentAnchor, ContractAst, ExprKind, Statement, StatementStep, format_contract_ast_with_comments,
+    AstComment, CommentAnchor, ContractAst, Expr, ExprKind, Statement, StatementStep, format_contract_ast_with_comments,
 };
 
 use super::contract::ContractLowerer;
 use super::names::{
     hidden_cov_id_name, hidden_input_count_name, hidden_input_idx_name, hidden_observe_cov_id_name, hidden_observed_input_idx_name,
-    hidden_observed_output_idx_name, hidden_output_count_name, hidden_output_idx_name, hidden_spawn_output_indices_name,
-    range_input_stem, range_output_stem,
+    hidden_observed_output_idx_name, hidden_output_count_name, hidden_output_idx_name, hidden_spawn_output_idx_name,
+    hidden_spawn_output_indices_name, range_input_stem, range_output_stem,
 };
 
 /// Owns the Sil AST and comment anchors in the same node order.
@@ -277,6 +277,8 @@ impl ContractLowerer<'_, '_> {
                             }
                         };
                         comments.push(AstComment { anchor, text: format!(":: become {target}") });
+                    } else if let Some(text) = spawned_output_comment(entry_model, first) {
+                        comments.push(AstComment { anchor, text });
                     } else if let ExprKind::Identifier(index_name) = &first.kind {
                         for group in entry_model.existing_groups() {
                             let Some(observe) = group.observe() else { continue };
@@ -288,22 +290,6 @@ impl ContractLowerer<'_, '_> {
                                     comments.push(AstComment {
                                         anchor: anchor.clone(),
                                         text: format!(":: observed become {}.{} -> {}", observe.name, output.handle(), decl.actor),
-                                    });
-                                }
-                            }
-                        }
-                    } else if let ExprKind::ArrayIndex { source, .. } = &first.kind
-                        && let ExprKind::Identifier(indices) = &source.kind
-                    {
-                        for group in entry_model.genesis_groups() {
-                            let Some(spawn) = group.spawn() else { continue };
-                            for output in group.outputs().iter().filter(|output| output.location().is_range()) {
-                                if indices == &hidden_spawn_output_indices_name(output.id(), output.handle())
-                                    && let InteractionSource::SpawnOutput(decl) = output.source()
-                                {
-                                    comments.push(AstComment {
-                                        anchor: anchor.clone(),
-                                        text: format!(":: spawned become {}.{} -> {}", spawn.name, output.handle(), decl.actor),
                                     });
                                 }
                             }
@@ -329,6 +315,34 @@ impl ContractLowerer<'_, '_> {
         }
         Ok(())
     }
+}
+
+fn spawned_output_comment(entry: &EntryModel<'_>, index: &Expr<'_>) -> Option<String> {
+    let (name, ranged) = match &index.kind {
+        ExprKind::Identifier(name) => (name, false),
+        ExprKind::ArrayIndex { source, .. } => match &source.kind {
+            ExprKind::Identifier(name) => (name, true),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    entry.genesis_groups().find_map(|group| {
+        let spawn = group.spawn()?;
+        group.outputs().iter().filter(|output| output.location().is_range() == ranged).find_map(|output| {
+            let binding = if ranged {
+                hidden_spawn_output_indices_name(output.id(), output.handle())
+            } else {
+                hidden_spawn_output_idx_name(&spawn.name, output.handle())
+            };
+            if name == &binding
+                && let InteractionSource::SpawnOutput(decl) = output.source()
+            {
+                Some(format!(":: spawned become {}.{} -> {}", spawn.name, output.handle(), decl.actor))
+            } else {
+                None
+            }
+        })
+    })
 }
 
 #[cfg(test)]
