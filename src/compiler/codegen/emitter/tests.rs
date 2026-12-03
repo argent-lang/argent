@@ -10534,3 +10534,27 @@ fn artifact_constructed_actor(route: &RouteArtifact) -> &str {
     };
     actor
 }
+
+#[test]
+fn empty_entry_body_does_not_emit_tautological_require() {
+    let source = r#"
+        state TokenState {
+            int amount;
+        }
+
+        actor Token owns TokenState {
+            entry burn() emits none {}
+        }
+
+        app BurnApp {
+            actor Token;
+        }
+    "#;
+
+    let sil = emit_inline_actor(source, "Token");
+    assert!(!sil.contains("require(1 == 1);"), "unexpected tautological require in generated Sil:\n{sil}");
+    assert!(sil.contains("require(OpAuthOutputCount(this.activeInputIndex) == 0);"), "missing auth output check:\n{sil}");
+
+    let artifact = crate::compile_inline("empty_entry.ag", source).expect("empty-body entry compiles cleanly");
+    artifact.check_consistency().expect("artifact is consistent");
+}
