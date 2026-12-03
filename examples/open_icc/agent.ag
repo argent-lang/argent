@@ -25,7 +25,6 @@ actor Agent owns AgentCapsule {
         require(next_agent.species_id == species_id);
         require(next_agent.controller_id == controller_id);
         require(next_agent.capabilities_digest == capabilities_digest);
-        require(next_agent.strategy == strategy);
         require(next_agent.generation == generation);
 
         unrestricted(agent.value);

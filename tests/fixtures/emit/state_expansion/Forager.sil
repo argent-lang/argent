@@ -7,7 +7,6 @@ contract Forager(byte[32] init_strategy, int init_energy) {
     }
 
     struct AgentCapsule {
-        byte[32] strategy;
         int energy;
     }
 

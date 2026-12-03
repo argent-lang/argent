@@ -189,6 +189,49 @@ the source fields authorized by the layout plan.
 The source-language rules for input references are in
 [Argent design notes](argent-design.md#input-references-and-authored-state).
 
+### Abstract states and unbound virtual slots
+
+A state declaring one or more `virtual` fields without binding them via
+`expands` is abstract on those slots (`SourceStorageRelation::Abstract`). A
+`virtual` slot behaves according to three cases:
+
+1. **Bound via `expands`:** The authored state exposes the bound payload struct
+   (`SourceFieldLowering::Digest`). Reads authenticate the packed preimage
+   against the stored digest; writes pack and hash via BLAKE3. Expansion memory
+   states themselves cannot contain `virtual` fields (use `byte[32]` for a raw
+   digest).
+2. **Unbound on a concrete actor (direct ownership or partial `expands`):** The
+   unbound `virtual` slot is omitted from the authored struct
+   (`SourceFieldLowering::Virtual`) and cannot be constructed, projected
+   (`field` / `self.field`), captured by actor helpers, or hashed with
+   `digest(...)`. Physical storage still keeps the `byte[32]` state field so
+   the contract preserves its base capsule template cut. Every emitted or
+   statically spawned physical write fills the slot with 32 zero bytes
+   (`byte[32](0x00...00)`), and both `argent-runtime` and `argent-genesis`
+   automatically derive `[0u8; 32]` (rejecting caller-supplied values).
+3. **Observed via dynamic `actor_type<Base>`:** The observer's authored `Base`
+   struct contains only the concrete fields, so `Base` values are complete
+   ordinary values that can be passed to helpers, reassigned, and reused across
+   multiple observed outputs. Witness injection happens strictly at
+   `require <obs>.outputs become`, where each singleton observed output
+   materializes `Gen__Physical<Base>` using its own independent hidden witness
+   (`gen__<obs>_<handle>_next_<field>`). Dynamic open `spawns` and bulk
+   `require <obs>.outputs become` materializations of ranged observed outputs
+   targeting a state with unbound `virtual` slots are rejected because neither
+   allocates per-item virtual witnesses (count/value-only observations without
+   `require <obs>.outputs become` remain valid and allocate no virtual
+   witnesses).
+
+A state whose fields are **all** `virtual` (for example,
+`state VaultBase { virtual policy; }`) has no authored value fields and is
+valid only as a storage-layout base for `expands` (binding at least one slot
+gives the expanded state a real authored field). Direct actor ownership,
+`actor_type<VaultBase>`, and authored value uses of an unexpanded all-virtual
+state are rejected during model validation; an observer that cares only about
+identity, native value, or the raw 32-byte digest can observe the same layout
+through a plain non-virtual `byte[32]` state view. Ordinary empty states
+(`state Empty {}`) remain distinct and allowed.
+
 ### Authored values in functions and arrays
 
 The compiler selects one authored representation for each source state in each

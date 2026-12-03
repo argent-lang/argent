@@ -406,6 +406,7 @@ fn augmented_output_materialization_injects_only_planned_generated_fields() {
     let physical = target
         .materialize_authored_ast(
             SilExpr::identifier("next_state".to_string()),
+            &BTreeMap::new(),
             model.state_lowering_by_id(model.types.names["Routed"]).expect("Routed lowering exists"),
             &model,
         )
@@ -440,6 +441,7 @@ fn expanded_output_lowers_authored_values_to_digest_storage_before_physical_stat
     let physical = target
         .materialize_authored_ast(
             SilExpr::identifier("next_state".to_string()),
+            &BTreeMap::new(),
             model.state_lowering_by_id(model.types.names["Forager"]).expect("Forager lowering exists"),
             &model,
         )

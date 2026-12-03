@@ -79,7 +79,8 @@ impl SourceSet {
             return Ok(id);
         }
         let text = fs::read_to_string(&canonical).map_err(|err| ArgentError::at(&canonical, err.to_string()))?;
-        let display_path = std::path::absolute(path).map_err(|err| ArgentError::at(path, err.to_string()))?;
+        let display_path =
+            strip_windows_verbatim_prefix(&std::path::absolute(path).map_err(|err| ArgentError::at(path, err.to_string()))?);
         let base = canonical.parent().ok_or_else(|| ArgentError::at(&display_path, "module path has no parent"))?.to_path_buf();
         let id = self.insert_source(identity, display_path, text)?;
         let imports = self.imports[id.0].clone();
@@ -143,5 +144,46 @@ impl SourceSet {
         let root = ModuleId::new(self.root.expect("source discovery sets a root").0);
         let resolved = ResolvedModules::from_program(&program, root, self.edges.clone())?;
         use_program(resolved)
+    }
+}
+
+fn strip_windows_verbatim_prefix(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        if let Some(raw) = path.to_str() {
+            if let Some(unc) = raw.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{unc}"));
+            }
+            if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+                let bytes = stripped.as_bytes();
+                if bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && matches!(bytes[2], b'\\' | b'/') {
+                    return PathBuf::from(stripped);
+                }
+            }
+        }
+    }
+    path.to_path_buf()
+}
+
+#[cfg(all(test, windows))]
+mod windows_path_tests {
+    use super::*;
+
+    #[test]
+    fn strip_windows_verbatim_prefix_preserves_volume_guid_paths() {
+        assert_eq!(strip_windows_verbatim_prefix(Path::new(r"\\?\C:\repo\child.ag")), PathBuf::from(r"C:\repo\child.ag"));
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(r"\\?\UNC\server\share\child.ag")),
+            PathBuf::from(r"\\server\share\child.ag")
+        );
+        assert_eq!(
+            strip_windows_verbatim_prefix(Path::new(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\project\root.ag")),
+            PathBuf::from(r"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\project\root.ag")
+        );
+        // Calling `absolute` before stripping preserves trailing-dot verbatim filenames.
+        assert_ne!(
+            strip_windows_verbatim_prefix(&std::path::absolute(Path::new(r"\\?\C:\repo\child.ag")).unwrap()),
+            strip_windows_verbatim_prefix(&std::path::absolute(Path::new(r"\\?\C:\repo\child.ag.")).unwrap())
+        );
     }
 }

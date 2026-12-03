@@ -1,6 +1,18 @@
 pragma silverscript ^0.1.0;
 
 contract Agent(byte[32] init_world_id, byte[32] init_agent_id, byte[32] init_species_id, byte[32] init_controller_id, byte[32] init_capabilities_digest, byte[32] init_strategy, int init_x, int init_y, int init_energy, int init_generation) {
+    struct AgentCapsule {
+        byte[32] world_id;
+        byte[32] agent_id;
+        byte[32] species_id;
+        byte[32] controller_id;
+        byte[32] capabilities_digest;
+        int x;
+        int y;
+        int energy;
+        int generation;
+    }
+
     struct ForagerState {
         byte[32] world_id;
         byte[32] agent_id;
@@ -58,7 +70,7 @@ contract Agent(byte[32] init_world_id, byte[32] init_agent_id, byte[32] init_spe
         return(gen__glob_result);
     }
 
-    entry step(State next_agent) {
+    entry step(AgentCapsule next_agent) {
         require(OpAuthOutputCount(this.activeInputIndex) == 1);
         int gen__agent_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
         require(OpCovInputCount(controller_id) > 0);
@@ -67,8 +79,8 @@ contract Agent(byte[32] init_world_id, byte[32] init_agent_id, byte[32] init_spe
         require(next_agent.species_id == species_id);
         require(next_agent.controller_id == controller_id);
         require(next_agent.capabilities_digest == capabilities_digest);
-        require(next_agent.strategy == strategy);
         require(next_agent.generation == generation);
-        validateOutputState(gen__agent_output_idx, next_agent);
+        State gen__0_route_physical_agent = State {world_id: next_agent.world_id, agent_id: next_agent.agent_id, species_id: next_agent.species_id, controller_id: next_agent.controller_id, capabilities_digest: next_agent.capabilities_digest, strategy: byte[32](0x0000000000000000000000000000000000000000000000000000000000000000), x: next_agent.x, y: next_agent.y, energy: next_agent.energy, generation: next_agent.generation};
+        validateOutputState(gen__agent_output_idx, gen__0_route_physical_agent);
     }
 }

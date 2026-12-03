@@ -290,7 +290,7 @@ fn nominal_source_identity_is_independent_of_shared_storage_compatibility() {
         .source_to_storage
         .fields()
         .iter()
-        .find(|field| field.source() == &detail)
+        .find(|field| field.source() == Some(&detail))
         .expect("source detail maps to storage")
         .storage();
     let physical_detail =

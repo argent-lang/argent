@@ -4810,7 +4810,6 @@ fn open_agent_state(controller_id: Hash, caps_digest: Vec<u8>, energy: i64) -> B
         species_id: vec![0x33; 32],
         controller_id: controller_id,
         capabilities_digest: caps_digest,
-        strategy: vec![0x44; 32],
         x: 0,
         y: 0,
         energy: energy,
@@ -4862,4 +4861,276 @@ fn sign_mutable_input<T: AsRef<Transaction>>(tx: &MutableTransaction<T>, input_i
     let mut signature = sig.as_ref().to_vec();
     signature.push(SIG_HASH_ALL.to_u8());
     signature
+}
+
+#[test]
+fn shared_abstract_local_materializes_independent_virtual_witnesses_and_raw_copy_pins_digest_in_vm() {
+    let target_artifact = inline_artifact(
+        "virtual-split-target",
+        r#"
+            state Capsule { int amount; virtual policy; }
+            state Policy { int nonce; }
+            state Concrete expands Capsule { policy: Policy; }
+            actor Item owns Concrete {
+                entry split(int left_nonce, int right_nonce)
+                emits { left: Item, right: Item } {
+                    Concrete l = { amount: amount, policy: Policy { nonce: left_nonce } };
+                    Concrete r = { amount: amount, policy: Policy { nonce: right_nonce } };
+                    unrestricted(left.value);
+                    unrestricted(right.value);
+                    become { left <- Item(l), right <- Item(r) };
+                }
+            }
+            app TargetApp { actor Item; }
+        "#,
+    );
+    let observer_artifact = inline_artifact(
+        "virtual-split-observer",
+        r#"
+            state Capsule { int amount; virtual policy; }
+            state ObsState { cov_id target_id; actor_type<Capsule> target_type; }
+            actor Observer owns ObsState {
+                entry watch()
+                observes target by self.target_id {
+                    inputs { src: self.target_type }
+                    outputs { left: self.target_type, right: self.target_type }
+                }
+                emits next: Observer {
+                    Capsule shared = state(target.inputs.src);
+                    require target.outputs become {
+                        left <- self.target_type(shared),
+                        right <- self.target_type(shared),
+                    };
+                    require(next.value == self.value);
+                    become next <- self;
+                }
+            }
+            app ObserverApp { actor Observer; }
+        "#,
+    );
+    let raw_observer_artifact = inline_artifact(
+        "virtual-raw-copy-observer",
+        r#"
+            state RawCapsule { int amount; byte[32] policy; }
+            state ObsState { cov_id target_id; actor_type<RawCapsule> target_type; }
+            actor RawObserver owns ObsState {
+                entry pin_left()
+                observes target by self.target_id {
+                    inputs { src: self.target_type }
+                    outputs { left: self.target_type, right: self.target_type }
+                }
+                emits next: RawObserver {
+                    RawCapsule same_policy = state(target.inputs.src);
+                    require target.outputs become {
+                        left <- self.target_type(same_policy),
+                        right <- self.target_type(same_policy),
+                    };
+                    require(next.value == self.value);
+                    become next <- self;
+                }
+            }
+            app RawObserverApp { actor RawObserver; }
+        "#,
+    );
+
+    let obs_cov = Hash::from_bytes([0x91; 32]);
+    let target_cov = Hash::from_bytes([0x92; 32]);
+    let target_handle =
+        TxBuilder::new(&target_artifact).expect("target builder").actor_type_handle("Item", "Capsule").expect("target handle");
+
+    // 1. Abstract observer shares one `Capsule` local across two outputs whose concrete policies differ.
+    let bundle = ArtifactBundle::new(&observer_artifact)
+        .expect("observer bundle")
+        .with_app("target_app", &target_artifact)
+        .expect("attach target");
+    let builder = TxBuilder::from_bundle(&bundle).expect("builder");
+    let obs_state = state! { target_id: target_cov, target_type: target_handle.clone() };
+    let src_state = state! { amount: 5, policy: state! { nonce: 1 } };
+    let left_state = state! { amount: 5, policy: state! { nonce: 10 } };
+    let right_state = state! { amount: 5, policy: state! { nonce: 20 } };
+    let obs_utxo = builder.covenant_utxo("Observer", obs_state.clone(), 5_000, 0, false, Some(obs_cov)).expect("obs utxo");
+    let target_utxo =
+        builder.covenant_utxo("target_app::Item", src_state.clone(), 4_000, 0, false, Some(target_cov)).expect("target utxo");
+    let ctx = TxContext::new()
+        .actor_input(
+            "Observer",
+            obs_state.clone(),
+            "watch",
+            TransactionOutpoint::new(TransactionId::from_bytes([0x93; 32]), 0),
+            obs_utxo,
+            0,
+        )
+        .actor_input(
+            "target_app::Item",
+            src_state.clone(),
+            EntryCall::new("split").args(args![10, 20]),
+            TransactionOutpoint::new(TransactionId::from_bytes([0x94; 32]), 0),
+            target_utxo,
+            0,
+        )
+        .actor_output("Observer", obs_state, CovenantBinding::new(0, obs_cov), 5_000)
+        .actor_output("target_app::Item", left_state, CovenantBinding::new(1, target_cov), 2_000)
+        .actor_output("target_app::Item", right_state, CovenantBinding::new(1, target_cov), 2_000);
+    builder.build(&ctx).expect("shared abstract local must materialize distinct virtual witnesses per output in VM");
+
+    // 2. Non-virtual copy observer (`RawCapsule`) explicitly pins the raw 32-byte `policy` hash across both outputs.
+    let raw_bundle = ArtifactBundle::new(&raw_observer_artifact)
+        .expect("raw observer bundle")
+        .with_app("target_app", &target_artifact)
+        .expect("attach target");
+    let raw_builder = TxBuilder::from_bundle(&raw_bundle).expect("raw builder");
+    let raw_obs_state = state! { target_id: target_cov, target_type: target_handle };
+    let raw_obs_utxo =
+        raw_builder.covenant_utxo("RawObserver", raw_obs_state.clone(), 5_000, 0, false, Some(obs_cov)).expect("raw obs utxo");
+    let raw_target_utxo =
+        raw_builder.covenant_utxo("target_app::Item", src_state.clone(), 4_000, 0, false, Some(target_cov)).expect("raw target utxo");
+    let pinned_ctx = TxContext::new()
+        .actor_input(
+            "RawObserver",
+            raw_obs_state.clone(),
+            "pin_left",
+            TransactionOutpoint::new(TransactionId::from_bytes([0x95; 32]), 0),
+            raw_obs_utxo.clone(),
+            0,
+        )
+        .actor_input(
+            "target_app::Item",
+            src_state.clone(),
+            EntryCall::new("split").args(args![1, 1]),
+            TransactionOutpoint::new(TransactionId::from_bytes([0x96; 32]), 0),
+            raw_target_utxo.clone(),
+            0,
+        )
+        .actor_output("RawObserver", raw_obs_state.clone(), CovenantBinding::new(0, obs_cov), 5_000)
+        .actor_output("target_app::Item", src_state.clone(), CovenantBinding::new(1, target_cov), 2_000)
+        .actor_output("target_app::Item", src_state.clone(), CovenantBinding::new(1, target_cov), 2_000);
+    raw_builder.build(&pinned_ctx).expect("non-virtual copy observer executes when policy digest is preserved");
+
+    let changed_policy = state! { amount: 5, policy: state! { nonce: 99 } };
+    let unpinned_ctx = TxContext::new()
+        .actor_input(
+            "RawObserver",
+            raw_obs_state.clone(),
+            "pin_left",
+            TransactionOutpoint::new(TransactionId::from_bytes([0x95; 32]), 0),
+            raw_obs_utxo,
+            0,
+        )
+        .actor_input(
+            "target_app::Item",
+            src_state.clone(),
+            EntryCall::new("split").args(args![1, 99]),
+            TransactionOutpoint::new(TransactionId::from_bytes([0x96; 32]), 0),
+            raw_target_utxo,
+            0,
+        )
+        .actor_output("RawObserver", raw_obs_state, CovenantBinding::new(0, obs_cov), 5_000)
+        .actor_output("target_app::Item", src_state, CovenantBinding::new(1, target_cov), 2_000)
+        .actor_output("target_app::Item", changed_policy, CovenantBinding::new(1, target_cov), 2_000);
+    raw_builder.build(&unpinned_ctx).expect_err("non-virtual copy observer rejects changed policy digest in VM");
+}
+
+#[test]
+fn unbound_virtual_fields_zero_fill_on_concrete_owner_partial_expansion_and_static_spawn() {
+    // 1. Partial expansion: `slot_a` is expanded via BLAKE3, while unbound `slot_b` auto-zeroes to 32 zero bytes.
+    let partial_artifact = inline_artifact(
+        "partial-virtual-expansion",
+        r#"
+            state MultiSlot {
+                int count;
+                virtual slot_a;
+                virtual slot_b;
+            }
+            state PayloadA { int weight; }
+            state Partial expands MultiSlot {
+                slot_a: PayloadA;
+            }
+            actor Worker owns Partial {
+                entry bump() emits next: Worker {
+                    Partial out = {
+                        count: count + 1,
+                        slot_a: PayloadA { weight: slot_a.weight + 2 },
+                    };
+                    require(next.value == self.value);
+                    become next <- Worker(out);
+                }
+            }
+            app PartialApp { actor Worker; }
+        "#,
+    );
+    let partial_builder = TxBuilder::new(&partial_artifact).expect("partial builder");
+    let worker_cov = Hash::from_bytes([0xa1; 32]);
+    let worker_in = state! { count: 3, slot_a: state! { weight: 10 } };
+    let worker_out = state! { count: 4, slot_a: state! { weight: 12 } };
+
+    // Runtime materializes unbound `slot_b` as 32 zero bytes and rejects manual values.
+    let materialized = partial_builder.materialize_actor_state("Worker", worker_in.clone()).expect("materializes");
+    assert_eq!(materialized.get("slot_b"), Some(&ArtifactValue::Bytes(vec![0u8; 32])));
+    let mut manual_virtual = worker_in.clone();
+    manual_virtual.insert("slot_b".to_string(), ArtifactValue::Bytes(vec![0x11; 32]));
+    assert!(
+        matches!(
+            partial_builder.materialize_actor_state("Worker", manual_virtual),
+            Err(BuilderError::HiddenRuntimeFieldProvided { ref field, .. }) if field == "slot_b"
+        ),
+        "supplying an unbound virtual slot manually must be rejected"
+    );
+
+    let worker_utxo =
+        partial_builder.covenant_utxo("Worker", worker_in.clone(), 5_000, 0, false, Some(worker_cov)).expect("worker utxo");
+    let worker_ctx = TxContext::new()
+        .actor_input("Worker", worker_in, "bump", TransactionOutpoint::new(TransactionId::from_bytes([0xa2; 32]), 0), worker_utxo, 0)
+        .actor_output("Worker", worker_out, CovenantBinding::new(0, worker_cov), 5_000);
+    partial_builder.build(&worker_ctx).expect("partial expansion transition with zero-filled unbound virtual slot executes in VM");
+
+    // 2. Direct owner + static spawn: `Child` owns `Capsule` directly (unbound `virtual policy`),
+    // and `Launcher` statically spawns `Child`, zero-filling `policy` onchain and in runtime.
+    let spawn_artifact = inline_artifact(
+        "static-spawn-unbound-virtual",
+        r#"
+            state Capsule { int amount; virtual policy; }
+            state LauncherState { int launched; }
+            actor Child owns Capsule {
+                entry bump() emits next: Child {
+                    Capsule out = { amount: amount + 1 };
+                    require(next.value == self.value);
+                    become next <- Child(out);
+                }
+            }
+            actor Launcher owns LauncherState {
+                entry launch(int init_amount)
+                spawns children by child_id {
+                    outputs { child: Child }
+                }
+                emits next: Launcher {
+                    Capsule init = { amount: init_amount };
+                    unrestricted(children.outputs.child.value);
+                    require children.outputs become { child <- Child(init) };
+                    LauncherState next_state = { launched: launched + 1 };
+                    unrestricted(next.value);
+                    become next <- Launcher(next_state);
+                }
+            }
+            app SpawnZeroVirtual { actor Child; actor Launcher; }
+        "#,
+    );
+    let spawn_builder = TxBuilder::new(&spawn_artifact).expect("spawn builder");
+    let launcher_cov = Hash::from_bytes([0xa3; 32]);
+    let launcher_in = state! { launched: 0 };
+    let launcher_out = state! { launched: 1 };
+    let child_init = state! { amount: 7 };
+    let launcher_utxo =
+        spawn_builder.covenant_utxo("Launcher", launcher_in.clone(), 10_000, 0, false, Some(launcher_cov)).expect("launcher utxo");
+    let spawn_ctx = TxContext::new()
+        .actor_input(
+            "Launcher",
+            launcher_in,
+            EntryCall::new("launch").args(args![7]),
+            TransactionOutpoint::new(TransactionId::from_bytes([0xa4; 32]), 0),
+            launcher_utxo,
+            0,
+        )
+        .actor_output("Launcher", launcher_out, CovenantBinding::new(0, launcher_cov), 6_000)
+        .actor_genesis_output(0, "spawn::children", "Child", child_init, 3_000);
+    spawn_builder.build(&spawn_ctx).expect("static spawn of actor with unbound virtual slot executes in VM");
 }

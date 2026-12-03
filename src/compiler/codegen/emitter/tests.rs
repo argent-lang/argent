@@ -4099,7 +4099,8 @@ fn state_expansion_uses_base_storage_layout() {
 
     assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/state_expansion/Forager.sil"));
     assert!(sil.contains("ForagerStrategy strategy;"), "{sil}");
-    assert!(sil.contains("byte[32] strategy;"), "{sil}");
+    assert!(sil.contains("byte[32] strategy = init_strategy;"), "{sil}");
+    assert!(!sil.contains("byte[32] strategy;"), "{sil}");
     assert!(sil.contains("ForagerState next_state = ForagerState {"), "{sil}");
     assert!(sil.contains("validateOutputState(gen__next_output_idx, gen__0_route_physical_next);"), "{sil}");
     assert!(!sil.contains("validateOutputStateWithTemplate"), "{sil}");

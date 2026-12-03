@@ -223,6 +223,7 @@ pub(crate) struct StorageStateLayout {
 pub(crate) enum SourceFieldLowering {
     Identity { source: SourceFieldId, storage: StorageFieldId },
     Digest { source: SourceFieldId, storage: StorageFieldId, expanded_state: SourceStateId },
+    Virtual { storage: StorageFieldId },
 }
 
 /// Typed source-to-storage relation for one nominal source state.
@@ -230,6 +231,7 @@ pub(crate) enum SourceFieldLowering {
 pub(crate) enum SourceStorageRelation {
     Identity { fields: Vec<SourceFieldLowering> },
     Expanded { fields: Vec<SourceFieldLowering> },
+    Abstract { fields: Vec<SourceFieldLowering> },
 }
 
 impl SourceStorageRelation {
@@ -237,23 +239,28 @@ impl SourceStorageRelation {
         matches!(self, Self::Identity { .. })
     }
 
+    pub(crate) fn has_virtual_fields(&self) -> bool {
+        self.fields().iter().any(|field| matches!(field, SourceFieldLowering::Virtual { .. }))
+    }
+
     pub(crate) fn fields(&self) -> &[SourceFieldLowering] {
         match self {
-            Self::Identity { fields } | Self::Expanded { fields } => fields,
+            Self::Identity { fields } | Self::Expanded { fields } | Self::Abstract { fields } => fields,
         }
     }
 }
 
 impl SourceFieldLowering {
-    pub(crate) fn source(&self) -> &SourceFieldId {
+    pub(crate) fn source(&self) -> Option<&SourceFieldId> {
         match self {
-            Self::Identity { source, .. } | Self::Digest { source, .. } => source,
+            Self::Identity { source, .. } | Self::Digest { source, .. } => Some(source),
+            Self::Virtual { .. } => None,
         }
     }
 
     pub(crate) fn storage(&self) -> &StorageFieldId {
         match self {
-            Self::Identity { storage, .. } | Self::Digest { storage, .. } => storage,
+            Self::Identity { storage, .. } | Self::Digest { storage, .. } | Self::Virtual { storage } => storage,
         }
     }
 
@@ -263,7 +270,7 @@ impl SourceFieldLowering {
 
     pub(crate) fn expanded_state(&self) -> Option<&SourceStateId> {
         match self {
-            Self::Identity { .. } => None,
+            Self::Identity { .. } | Self::Virtual { .. } => None,
             Self::Digest { expanded_state, .. } => Some(expanded_state),
         }
     }
@@ -411,23 +418,27 @@ impl TargetPhysicalPlan {
         self.source_to_storage
             .fields()
             .iter()
-            .map(|field| {
+            .filter_map(|field| {
+                let source = field.source()?;
+                Some((field, source))
+            })
+            .map(|(field, source)| {
                 let physical = self.storage_to_physical.physical_field(field.storage()).ok_or_else(|| {
                     ArgentError::new(format!(
                         "source field `{}.{}` has no physical target mapping",
-                        field.source().state().as_str(),
-                        field.source().field()
+                        source.state().as_str(),
+                        source.field()
                     ))
                 })?;
                 let layout_field = self.physical.field(physical).ok_or_else(|| {
                     ArgentError::new(format!(
                         "source field `{}.{}` maps outside its physical target layout",
-                        field.source().state().as_str(),
-                        field.source().field()
+                        source.state().as_str(),
+                        source.field()
                     ))
                 })?;
                 Ok(SourcePhysicalField {
-                    source: field.source().clone(),
+                    source: source.clone(),
                     physical: physical.clone(),
                     sil_name: layout_field.sil_name().to_string(),
                     identity: field.is_identity(),
@@ -676,34 +687,44 @@ fn state_layouts(
     let mut source_fields = Vec::new();
     let mut storage_fields = Vec::new();
     let mut lowering = Vec::new();
+    let mut has_virtual = false;
     for (index, field) in storage.fields.iter().enumerate() {
-        let source_field = SourceFieldId::new(source.clone(), field.name.clone());
         let storage_field = StorageFieldId { state: storage_id.clone(), field: field.name.clone() };
-        let source_ty = digest_states
-            .get(field.name.as_str())
-            .map_or_else(|| field.ty.clone(), |(_, expanded)| TypeRef::new((*expanded).to_string()));
-        source_fields.push((source_field.clone(), source_ty));
         storage_fields.push((
             storage_field.clone(),
             field.ty.clone(),
             packed_layout_field_len(&field.ty, &storage_id.0, index, &field.name, model)?,
         ));
-        lowering.push(match digest_states.get(field.name.as_str()) {
-            Some((digest_index, expanded)) => SourceFieldLowering::Digest {
-                source: source_field,
-                storage: storage_field,
-                expanded_state: if let Some(owner) = model.state_decl_id_by_source(source) {
-                    model.source_state_id_by_decl(model.bound_state_use(owner, RootSlot::DigestState(*digest_index))?)?
-                } else {
-                    model.source_state_id(expanded)?
-                },
-            },
-            None => SourceFieldLowering::Identity { source: source_field, storage: storage_field },
-        });
+        match digest_states.get(field.name.as_str()) {
+            Some((digest_index, expanded)) => {
+                let source_field = SourceFieldId::new(source.clone(), field.name.clone());
+                source_fields.push((source_field.clone(), TypeRef::new((*expanded).to_string())));
+                lowering.push(SourceFieldLowering::Digest {
+                    source: source_field,
+                    storage: storage_field,
+                    expanded_state: if let Some(owner) = model.state_decl_id_by_source(source) {
+                        model.source_state_id_by_decl(model.bound_state_use(owner, RootSlot::DigestState(*digest_index))?)?
+                    } else {
+                        model.source_state_id(expanded)?
+                    },
+                });
+            }
+            None if field.virtual_slot => {
+                has_virtual = true;
+                lowering.push(SourceFieldLowering::Virtual { storage: storage_field });
+            }
+            None => {
+                let source_field = SourceFieldId::new(source.clone(), field.name.clone());
+                source_fields.push((source_field.clone(), field.ty.clone()));
+                lowering.push(SourceFieldLowering::Identity { source: source_field, storage: storage_field });
+            }
+        }
     }
 
     let relation = if state.expansion.is_some() {
         SourceStorageRelation::Expanded { fields: lowering }
+    } else if has_virtual {
+        SourceStorageRelation::Abstract { fields: lowering }
     } else {
         SourceStorageRelation::Identity { fields: lowering }
     };
