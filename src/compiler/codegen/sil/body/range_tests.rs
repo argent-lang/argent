@@ -151,17 +151,20 @@ fn lowers_singleton_and_ranged_input_values_by_lexical_binding() {
     );
     assert!(sil.contains("OpInputCovenantId(OpCovInputIdx(gen__cov_id, 2 + 0))"), "range covenant id was not lowered:\n{sil}");
     assert!(sil.contains("AccountState first = gen__accounts_authored_states[0]"), "state(range[i]) was not reconstructed:\n{sil}");
+    // The nested calls can wrap at different points depending on their prefix.
+    let compact_sil = sil.split_ascii_whitespace().collect::<String>();
+    let has_snippet = |snippet: &str| compact_sil.contains(&snippet.split_ascii_whitespace().collect::<String>());
     let checked_position = "gen__checked_range_index(positions[0], gen__accounts_count)";
     assert!(
-        sil.contains(&format!("gen__accounts_authored_states[{checked_position}].balance")),
+        has_snippet(&format!("gen__accounts_authored_states[{checked_position}].balance")),
         "a variable field-projection index omitted its runtime check:\n{sil}"
     );
     assert!(
-        sil.contains(&format!("OpInputCovenantId(OpCovInputIdx(gen__cov_id, 2 + {checked_position}))")),
+        has_snippet(&format!("OpInputCovenantId(OpCovInputIdx(gen__cov_id, 2 + {checked_position}))")),
         "a variable covenant-id index omitted its runtime check:\n{sil}"
     );
     assert!(
-        sil.contains(&format!("AccountState selected = gen__accounts_authored_states[{checked_position}]")),
+        has_snippet(&format!("AccountState selected = gen__accounts_authored_states[{checked_position}]")),
         "a variable state-reconstruction index omitted its runtime check:\n{sil}"
     );
     assert!(
