@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "d8a0851f5f38b699d9ab80b443ace9834d1e63da25acda3a7a73aa1c234c8c78",
+  "id": "d24d3deee21d1af41b2674b788f5a4f5147498347f000b808a5ed6a39da319e3",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -175,39 +175,6 @@
               "contract": "MinterProxy",
               "entry": "mint"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "MinterProxy",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "MinterProxy",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "proxy",
-                  "auth_index": 0,
-                  "actors": [
-                    "MinterProxy"
-                  ]
-                },
-                {
-                  "name": "recipient",
-                  "auth_index": 1,
-                  "actors": [
-                    "Token"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/token/template_prefix_bytes",
-                "witness/token/template_suffix_bytes"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/token/template_prefix_bytes",
@@ -241,30 +208,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/token/template_prefix_bytes",
-                "param": "gen__token_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Token"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/token/template_suffix_bytes",
-                "param": "gen__token_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Token"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -320,32 +263,8 @@
               "contract": "Token",
               "entry": "transfer"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Token",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Token",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Token"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "outputs",

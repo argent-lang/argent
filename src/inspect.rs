@@ -216,10 +216,7 @@ fn inspect_entry(
         .map(|hidden| format!("{}: {} ({})", hidden.name, type_label(&hidden.ty), hidden_purpose_label(hidden.purpose)))
         .collect();
 
-    let mut inputs = Vec::new();
-    if let Some(active) = &entry.route_plan.active_input {
-        inputs.push(format!("{}: {}", active.name, active.actor));
-    }
+    let mut inputs = vec![format!("self: {actor}")];
     inputs.extend(
         entry.consumes.iter().map(|input| format!("{}: {}{}", input.name, input.actor, cardinality_suffix(input.cardinality))),
     );

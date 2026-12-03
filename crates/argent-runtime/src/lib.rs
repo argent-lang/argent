@@ -1179,12 +1179,11 @@ impl<'a> TxBuilder<'a> {
             .get(&artifact.app)
             .and_then(|actors| actors.get(actor))
             .ok_or_else(|| BuilderError::MissingInterface { app: observing_app, direction: "import", actor: actor.to_string() })?;
-        let found = artifact
-            .argent
-            .interfaces
-            .exports
-            .get(actor)
-            .ok_or_else(|| BuilderError::MissingInterface { app: app.to_string(), direction: "export", actor: actor.to_string() })?;
+        let found = artifact.argent.interfaces.exports.get(actor).ok_or_else(|| BuilderError::MissingInterface {
+            app: app.to_string(),
+            direction: "export",
+            actor: actor.to_string(),
+        })?;
         if expected.id != found.id || expected.state != found.state || expected.fingerprint_hex != found.fingerprint_hex {
             return Err(BuilderError::InterfaceMismatch {
                 app: app.to_string(),
@@ -1703,11 +1702,16 @@ impl<'a> TxBuilder<'a> {
                             values.insert(
                                 field.name.clone(),
                                 ArtifactValue::Bytes(
-                                    fixed_runtime_context_value(&artifact.argent.template_plan, contract_name, runtime_plan, field_role)
-                                        .map_err(|source| BuilderError::ArtifactVerification {
-                                            app: artifact_app_alias(&artifact.app),
-                                            source: Box::new(source.into()),
-                                        })?,
+                                    fixed_runtime_context_value(
+                                        &artifact.argent.template_plan,
+                                        contract_name,
+                                        runtime_plan,
+                                        field_role,
+                                    )
+                                    .map_err(|source| BuilderError::ArtifactVerification {
+                                        app: artifact_app_alias(&artifact.app),
+                                        source: Box::new(source.into()),
+                                    })?,
                                 ),
                             );
                         }
@@ -2474,8 +2478,8 @@ mod tests {
     fn lower_arg_values_validates_raw_int_against_fixed_actor_selector() {
         use argent_artifact::{
             ARTIFACT_SCHEMA_VERSION, ArgentArtifact, DispatchTag, EmitArtifact, EntryAbiRefArtifact, EntryArtifact, EntryKindArtifact,
-            EntryRoutePlanArtifact, GeneratorArtifact, InterfaceSetArtifact, ParamArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact,
-            SilEntryArtifact, TemplatePlanArtifact, TemplateSelectorArtifact, TypeArtifact,
+            GeneratorArtifact, InterfaceSetArtifact, ParamArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact, SilEntryArtifact,
+            TemplatePlanArtifact, TemplateSelectorArtifact, TypeArtifact,
         };
         let mut artifact = Artifact {
             schema_version: ARTIFACT_SCHEMA_VERSION,
@@ -2511,11 +2515,9 @@ mod tests {
         let artifact_entry = EntryArtifact {
             kind: EntryKindArtifact::Leader,
             abi: EntryAbiRefArtifact { contract: "A".to_string(), entry: "go".to_string() },
-            route_plan: EntryRoutePlanArtifact::default(),
             consumes: vec![],
             observes: vec![],
             spawns: vec![],
-            witnesses: vec![],
             emits: EmitArtifact::None,
             routes: vec![],
             template_selectors: vec![TemplateSelectorArtifact {

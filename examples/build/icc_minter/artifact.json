@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "id": "ba4d9687202692aacb57b3e873b583694d432ea08aaaf76a37ad6e94890e7c83",
+  "id": "c3dffe52072c6a31c91d915cd7744758ed56eb804d7edf3e887c2e3c6bc466eb",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "TokenMintController",
   "dependencies": {
-    "TokenAsset": "d8a0851f5f38b699d9ab80b443ace9834d1e63da25acda3a7a73aa1c234c8c78"
+    "TokenAsset": "d24d3deee21d1af41b2674b788f5a4f5147498347f000b808a5ed6a39da319e3"
   },
   "root": "examples/icc/minter.ag",
   "modules": [
@@ -206,34 +206,6 @@
               "contract": "Minter",
               "entry": "mint"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Minter",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Minter",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "controller",
-                  "auth_index": 0,
-                  "actors": [
-                    "Minter"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/token_asset__minter_proxy/template_prefix_len",
-                "witness/token_asset__minter_proxy/template_suffix_len",
-                "witness/token_asset__token/template_prefix_bytes",
-                "witness/token_asset__token/template_suffix_bytes"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/token_asset__minter_proxy/template_prefix_len",
@@ -329,52 +301,6 @@
                     }
                   }
                 ]
-              }
-            ],
-            "witnesses": [
-              {
-                "recipe_id": "witness/token_asset__minter_proxy/template_prefix_len",
-                "param": "gen__token_asset__minter_proxy_prefix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "TokenAsset::MinterProxy"
-                },
-                "purpose": {
-                  "kind": "template_prefix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/token_asset__minter_proxy/template_suffix_len",
-                "param": "gen__token_asset__minter_proxy_suffix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "TokenAsset::MinterProxy"
-                },
-                "purpose": {
-                  "kind": "template_suffix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/token_asset__token/template_prefix_bytes",
-                "param": "gen__token_asset__token_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "TokenAsset::Token"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/token_asset__token/template_suffix_bytes",
-                "param": "gen__token_asset__token_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "TokenAsset::Token"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
               }
             ],
             "consumes": [],

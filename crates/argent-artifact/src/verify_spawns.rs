@@ -324,12 +324,10 @@ mod tests {
         let mut entry = EntryArtifact {
             kind: EntryKindArtifact::Leader,
             abi: EntryAbiRefArtifact { contract: "Counter".to_string(), entry: "launch".to_string() },
-            route_plan: Default::default(),
             hidden_params: Vec::new(),
             template_selectors: Vec::new(),
             observes: Vec::new(),
             spawns: vec![SpawnArtifact { name: "children".to_string(), covenant: "child_id".to_string(), outputs: Vec::new() }],
-            witnesses: Vec::new(),
             consumes: Vec::new(),
             emits: EmitArtifact::None,
             routes: Vec::new(),

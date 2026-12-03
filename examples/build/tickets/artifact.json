@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "3a80d65da90a837a3163d5bfde86d6b9290982dfa90814b2f64b546ae63b0790",
+  "id": "b3ffefe4fabf6d7f9cdb3a1447005bbce9149eb0279bdb163c54108e2de42c3b",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -179,39 +179,6 @@
               "contract": "Issuer",
               "entry": "issue"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Issuer",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Issuer",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "issuer",
-                  "auth_index": 0,
-                  "actors": [
-                    "Issuer"
-                  ]
-                },
-                {
-                  "name": "ticket",
-                  "auth_index": 1,
-                  "actors": [
-                    "Ticket"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/ticket/template_prefix_bytes",
-                "witness/ticket/template_suffix_bytes"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/ticket/template_prefix_bytes",
@@ -245,30 +212,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/ticket/template_prefix_bytes",
-                "param": "gen__ticket_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Ticket"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/ticket/template_suffix_bytes",
-                "param": "gen__ticket_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Ticket"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -324,32 +267,8 @@
               "contract": "Ticket",
               "entry": "redeem"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Ticket",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Ticket",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Ticket"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "outputs",

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "3f616f722936080819e36d36974bd88230e029b0f0bdeebe5376f04c9e0c1e4d",
+  "id": "5f68dc0e99b3f0d1a55cf1e49bcdbf92de90aba7a2e43ee17988a4f1ae71dd44",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -311,33 +311,6 @@
               "contract": "Cell",
               "entry": "advance"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Cell",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Cell",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "cell",
-                  "auth_index": 0,
-                  "actors": [
-                    "Cell"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/Cell/advance/actor_type/self_occupant_agent_type/template_prefix_len",
-                "witness/Cell/advance/actor_type/self_occupant_agent_type/template_suffix_len",
-                "witness/observed/remote/output/agent/agent_capsule/strategy/observed_output_field_value"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/Cell/advance/actor_type/self_occupant_agent_type/template_prefix_len",
@@ -419,50 +392,6 @@
                     }
                   }
                 ]
-              }
-            ],
-            "witnesses": [
-              {
-                "recipe_id": "witness/Cell/advance/actor_type/self_occupant_agent_type/template_prefix_len",
-                "param": "gen__actor_type_self_occupant_agent_type_prefix_len",
-                "subject": {
-                  "kind": "observed_actor",
-                  "observe": "remote",
-                  "side": "input",
-                  "handle": "agent",
-                  "actor": "self.occupant_agent_type"
-                },
-                "purpose": {
-                  "kind": "template_prefix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/Cell/advance/actor_type/self_occupant_agent_type/template_suffix_len",
-                "param": "gen__actor_type_self_occupant_agent_type_suffix_len",
-                "subject": {
-                  "kind": "observed_actor",
-                  "observe": "remote",
-                  "side": "input",
-                  "handle": "agent",
-                  "actor": "self.occupant_agent_type"
-                },
-                "purpose": {
-                  "kind": "template_suffix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/observed/remote/output/agent/agent_capsule/strategy/observed_output_field_value",
-                "param": "gen__remote_agent_next_strategy",
-                "subject": {
-                  "kind": "observed_output_field",
-                  "observe": "remote",
-                  "handle": "agent",
-                  "state": "AgentCapsule",
-                  "field": "strategy"
-                },
-                "purpose": {
-                  "kind": "observed_output_field_value"
-                }
               }
             ],
             "consumes": [],
@@ -496,46 +425,6 @@
               "contract": "Cell",
               "entry": "move"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Cell",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Cell",
-                "cov_index": 0
-              },
-              "consumes": [
-                {
-                  "name": "target_input",
-                  "actor": "Cell",
-                  "cov_index": 1
-                }
-              ],
-              "outputs": [
-                {
-                  "name": "source_cell",
-                  "auth_index": 0,
-                  "actors": [
-                    "Cell"
-                  ]
-                },
-                {
-                  "name": "target_cell",
-                  "auth_index": 1,
-                  "actors": [
-                    "Cell"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/Cell/move/actor_type/self_occupant_agent_type/template_prefix_len",
-                "witness/Cell/move/actor_type/self_occupant_agent_type/template_suffix_len",
-                "witness/observed/remote/output/agent/agent_capsule/strategy/observed_output_field_value"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/Cell/move/actor_type/self_occupant_agent_type/template_prefix_len",
@@ -617,50 +506,6 @@
                     }
                   }
                 ]
-              }
-            ],
-            "witnesses": [
-              {
-                "recipe_id": "witness/Cell/move/actor_type/self_occupant_agent_type/template_prefix_len",
-                "param": "gen__actor_type_self_occupant_agent_type_prefix_len",
-                "subject": {
-                  "kind": "observed_actor",
-                  "observe": "remote",
-                  "side": "input",
-                  "handle": "agent",
-                  "actor": "self.occupant_agent_type"
-                },
-                "purpose": {
-                  "kind": "template_prefix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/Cell/move/actor_type/self_occupant_agent_type/template_suffix_len",
-                "param": "gen__actor_type_self_occupant_agent_type_suffix_len",
-                "subject": {
-                  "kind": "observed_actor",
-                  "observe": "remote",
-                  "side": "input",
-                  "handle": "agent",
-                  "actor": "self.occupant_agent_type"
-                },
-                "purpose": {
-                  "kind": "template_suffix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/observed/remote/output/agent/agent_capsule/strategy/observed_output_field_value",
-                "param": "gen__remote_agent_next_strategy",
-                "subject": {
-                  "kind": "observed_output_field",
-                  "observe": "remote",
-                  "handle": "agent",
-                  "state": "AgentCapsule",
-                  "field": "strategy"
-                },
-                "purpose": {
-                  "kind": "observed_output_field_value"
-                }
               }
             ],
             "consumes": [

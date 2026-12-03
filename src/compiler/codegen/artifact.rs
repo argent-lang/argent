@@ -804,23 +804,12 @@ fn entry_artifact(
     let hidden_params = hidden_params_for_entry(entry_id, actor, entry, model)?;
     let entry_model = model.entry_model_by_id(entry_id)?;
     let expanded_routes = model.expanded_routes_by_id(entry_id)?;
-    let witnesses = hidden_params
-        .iter()
-        .map(|param| WitnessArtifact {
-            recipe_id: param.recipe_id.clone(),
-            param: param.name.clone(),
-            subject: param.subject.clone(),
-            purpose: param.purpose,
-            route_proof_id: param.route_proof_id.clone(),
-        })
-        .collect::<Vec<_>>();
     Ok(EntryArtifact {
         kind: match entry.kind {
             EntryKind::Leader => EntryKindArtifact::Leader,
             EntryKind::Delegate => EntryKindArtifact::Delegate,
         },
         abi: EntryAbiRefArtifact { contract: actor.name.clone(), entry: entry.name.clone() },
-        route_plan: entry_route_plan_artifact(actor, entry_model, &witnesses, model)?,
         hidden_params,
         template_selectors: entry_model
             .template_selectors()
@@ -841,7 +830,6 @@ fn entry_artifact(
             .genesis_groups()
             .map(|group| spawn_artifact(entry_id, actor, entry, model, group))
             .collect::<Result<Vec<_>>>()?,
-        witnesses,
         consumes: entry_model
             .current()
             .inputs()
@@ -970,67 +958,11 @@ fn observed_actor_artifact(
     Ok(ObservedActorArtifact { name: observed.name.clone(), target, cardinality: cardinality_artifact(interaction) })
 }
 
-fn entry_route_plan_artifact(
-    actor: &ActorDecl,
-    entry_model: &EntryModel<'_>,
-    witnesses: &[WitnessArtifact],
-    model: &AppCompilationContext<'_>,
-) -> Result<EntryRoutePlanArtifact> {
-    let entry = entry_model.source();
-    let active_input = RouteInputArtifact {
-        name: "self".to_string(),
-        actor: actor.name.clone(),
-        cov_index: matches!(entry.kind, EntryKind::Leader).then_some(0),
-    };
-    let consumes = entry_model
-        .current()
-        .inputs()
-        .iter()
-        .map(|interaction| {
-            let InteractionSource::Consume(consume) = interaction.source() else {
-                unreachable!("current entry inputs are consumes");
-            };
-            RouteInputArtifact {
-                name: consume.name.clone(),
-                actor: consume.actor.clone(),
-                cov_index: fixed_interaction_index(interaction.location(), usize::from(entry.kind == EntryKind::Leader)),
-            }
-        })
-        .collect::<Vec<_>>();
-    let leader_input = match entry.kind {
-        EntryKind::Leader => Some(active_input.clone()),
-        EntryKind::Delegate => consumes.first().cloned(),
-    };
-    let outputs = route_output_handles(entry_model, model)?;
-    Ok(EntryRoutePlanArtifact {
-        active_input: Some(active_input),
-        leader_input,
-        consumes,
-        outputs,
-        witness_recipe_ids: witnesses.iter().map(|witness| witness.recipe_id.clone()).collect(),
-    })
-}
-
-pub(super) fn fixed_interaction_index(location: InteractionLocation, section_offset: usize) -> Option<usize> {
+pub(super) fn fixed_interaction_index(location: InteractionLocation) -> Option<usize> {
     match location {
-        InteractionLocation::FromStart(index) => Some(section_offset + index),
+        InteractionLocation::FromStart(index) => Some(index),
         InteractionLocation::Range { .. } | InteractionLocation::FromEnd(_) => None,
     }
-}
-
-fn route_output_handles(entry: &EntryModel<'_>, model: &AppCompilationContext<'_>) -> Result<Vec<RouteOutputHandleArtifact>> {
-    entry
-        .current()
-        .outputs()
-        .iter()
-        .map(|output| {
-            Ok(RouteOutputHandleArtifact {
-                name: output.handle().to_string(),
-                auth_index: fixed_interaction_index(output.location(), 0),
-                actors: output.target().artifact_references(model)?,
-            })
-        })
-        .collect()
 }
 
 fn emit_spec_artifact(entry: &EntryModel<'_>, model: &AppCompilationContext<'_>) -> Result<EmitArtifact> {
@@ -1048,7 +980,7 @@ fn emit_spec_artifact(entry: &EntryModel<'_>, model: &AppCompilationContext<'_>)
                     debug_assert_eq!(interaction.handle(), output.name);
                     Ok(EmitOutputArtifact {
                         name: interaction.handle().to_string(),
-                        auth_index: fixed_interaction_index(interaction.location(), 0),
+                        auth_index: fixed_interaction_index(interaction.location()),
                         actors: interaction.target().artifact_references(model)?,
                         cardinality: cardinality_artifact(interaction),
                     })

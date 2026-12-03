@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "4baba647c9ba59e8e6686a6b9c0c5b13336e60e69c11b2b850987c9890a58fac",
+  "id": "10f11f7ca3e83173e5434639420f44b20b48a3085efd558e088ca2486882234d",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -357,32 +357,8 @@
               "contract": "Agent",
               "entry": "step"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Agent",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Agent",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "agent",
-                  "auth_index": 0,
-                  "actors": [
-                    "Agent"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -422,31 +398,6 @@
               "contract": "Forager",
               "entry": "step"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Forager",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Forager",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "agent",
-                  "auth_index": 0,
-                  "actors": [
-                    "Forager"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/state_expansion/ForagerState/strategy/forager_strategy/state_expansion_preimage"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/state_expansion/ForagerState/strategy/forager_strategy/state_expansion_preimage",
@@ -467,21 +418,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/state_expansion/ForagerState/strategy/forager_strategy/state_expansion_preimage",
-                "param": "gen__strategy_forager_strategy_preimage",
-                "subject": {
-                  "kind": "state_expansion",
-                  "state": "ForagerState",
-                  "field": "strategy",
-                  "memory_state": "ForagerStrategy"
-                },
-                "purpose": {
-                  "kind": "state_expansion_preimage"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",

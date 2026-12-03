@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "a733f3f0886a94662a160ab9bada8f8f6a4a385c421d5e481a25dcf42508f511",
+  "id": "2a15276cba6802a594240b44457e7edf8f14f02a744ee9a9e54eeb020a7c28ec",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -178,34 +178,6 @@
               "contract": "Controller",
               "entry": "launch"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Controller",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Controller",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Controller"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/Controller/launch/spawn/new_pair/left/spawn_output_index",
-                "witness/Controller/launch/spawn/new_pair/right/spawn_output_index",
-                "witness/Controller/launch/actor_type/self_pair_type/template_prefix_bytes",
-                "witness/Controller/launch/actor_type/self_pair_type/template_suffix_bytes"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/Controller/launch/spawn/new_pair/left/spawn_output_index",
@@ -293,60 +265,6 @@
                 ]
               }
             ],
-            "witnesses": [
-              {
-                "recipe_id": "witness/Controller/launch/spawn/new_pair/left/spawn_output_index",
-                "param": "gen__new_pair_left_output_idx",
-                "subject": {
-                  "kind": "spawn_actor",
-                  "spawn": "new_pair",
-                  "handle": "left",
-                  "actor": "self.pair_type"
-                },
-                "purpose": {
-                  "kind": "spawn_output_index"
-                }
-              },
-              {
-                "recipe_id": "witness/Controller/launch/spawn/new_pair/right/spawn_output_index",
-                "param": "gen__new_pair_right_output_idx",
-                "subject": {
-                  "kind": "spawn_actor",
-                  "spawn": "new_pair",
-                  "handle": "right",
-                  "actor": "self.pair_type"
-                },
-                "purpose": {
-                  "kind": "spawn_output_index"
-                }
-              },
-              {
-                "recipe_id": "witness/Controller/launch/actor_type/self_pair_type/template_prefix_bytes",
-                "param": "gen__actor_type_self_pair_type_prefix",
-                "subject": {
-                  "kind": "spawn_actor",
-                  "spawn": "new_pair",
-                  "handle": "left",
-                  "actor": "self.pair_type"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/Controller/launch/actor_type/self_pair_type/template_suffix_bytes",
-                "param": "gen__actor_type_self_pair_type_suffix",
-                "subject": {
-                  "kind": "spawn_actor",
-                  "spawn": "new_pair",
-                  "handle": "left",
-                  "actor": "self.pair_type"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -386,32 +304,8 @@
               "contract": "Pair",
               "entry": "keep"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Pair",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Pair",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Pair"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "outputs",

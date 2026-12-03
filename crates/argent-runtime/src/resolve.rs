@@ -1061,9 +1061,8 @@ mod tests {
     use argent_artifact::{
         ARTIFACT_SCHEMA_VERSION, ActorAbiRefArtifact, ActorArtifact, ArgentArtifact, CardinalityArtifact, CompiledContractArtifact,
         ConsumeArtifact, DispatchTag, EmitArtifact, EntryAbiRefArtifact, EntryArtifact, EntryKindArtifact, EntryRefArtifact,
-        EntryRoutePlanArtifact, GeneratorArtifact, InterfaceSetArtifact, RuntimeFieldArtifact, RuntimeStateArtifact,
-        SIL_ABI_SCHEMA_VERSION, SilAbiArtifact, SilContractArtifact, SilEntryArtifact, StateSpanArtifact, TemplatePlanArtifact,
-        TemplateSelectorArtifact, TypeArtifact,
+        GeneratorArtifact, InterfaceSetArtifact, RuntimeFieldArtifact, RuntimeStateArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact,
+        SilContractArtifact, SilEntryArtifact, StateSpanArtifact, TemplatePlanArtifact, TemplateSelectorArtifact, TypeArtifact,
     };
     use kaspa_consensus_core::{
         Hash,
@@ -1164,12 +1163,10 @@ mod tests {
                             EntryArtifact {
                                 kind: EntryKindArtifact::Leader,
                                 abi: EntryAbiRefArtifact { contract: actor.to_string(), entry: entry.to_string() },
-                                route_plan: EntryRoutePlanArtifact::default(),
                                 hidden_params: Vec::new(),
                                 template_selectors,
                                 observes: Vec::new(),
                                 spawns: Vec::new(),
-                                witnesses: Vec::new(),
                                 consumes: Vec::new(),
                                 emits: EmitArtifact::None,
                                 routes: Vec::new(),

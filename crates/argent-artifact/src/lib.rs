@@ -633,14 +633,15 @@ pub trait TemplatePlanLookup: TemplateHashLookup {
 
 impl TemplateHashLookup for BTreeMap<String, TemplateReceiptArtifact> {
     fn template_hash_by_id(&self, id: &str) -> Option<TemplateHashRef<'_>> {
-        self.get_key_value(id)
-            .map(|(id, template)| TemplateHashRef { id, actor: &template.actor, hash: &template.sil_template_hash })
+        self.get_key_value(id).map(|(id, template)| TemplateHashRef { id, actor: &template.actor, hash: &template.sil_template_hash })
     }
 
     fn template_hash_by_actor(&self, actor: &str) -> Option<TemplateHashRef<'_>> {
-        self.iter()
-            .find(|(_, template)| template.actor == actor)
-            .map(|(id, template)| TemplateHashRef { id, actor: &template.actor, hash: &template.sil_template_hash })
+        self.iter().find(|(_, template)| template.actor == actor).map(|(id, template)| TemplateHashRef {
+            id,
+            actor: &template.actor,
+            hash: &template.sil_template_hash,
+        })
     }
 }
 
@@ -854,8 +855,6 @@ pub struct EntryArtifact {
     pub kind: EntryKindArtifact,
     pub abi: EntryAbiRefArtifact,
     #[serde(default)]
-    pub route_plan: EntryRoutePlanArtifact,
-    #[serde(default)]
     pub hidden_params: Vec<HiddenParamArtifact>,
     #[serde(default)]
     pub template_selectors: Vec<TemplateSelectorArtifact>,
@@ -863,7 +862,6 @@ pub struct EntryArtifact {
     pub observes: Vec<ObserveArtifact>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spawns: Vec<SpawnArtifact>,
-    pub witnesses: Vec<WitnessArtifact>,
     pub consumes: Vec<ConsumeArtifact>,
     pub emits: EmitArtifact,
     pub routes: Vec<RouteArtifact>,
@@ -945,16 +943,6 @@ pub enum ActorTargetArtifact {
 pub struct EntryAbiRefArtifact {
     pub contract: String,
     pub entry: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct WitnessArtifact {
-    pub recipe_id: String,
-    pub param: String,
-    pub subject: HiddenParamSubjectArtifact,
-    pub purpose: HiddenParamPurposeArtifact,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub route_proof_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1079,31 +1067,6 @@ impl CardinalityArtifact {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-pub struct EntryRoutePlanArtifact {
-    pub active_input: Option<RouteInputArtifact>,
-    pub leader_input: Option<RouteInputArtifact>,
-    pub consumes: Vec<RouteInputArtifact>,
-    pub outputs: Vec<RouteOutputHandleArtifact>,
-    pub witness_recipe_ids: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RouteInputArtifact {
-    pub name: String,
-    pub actor: String,
-    /// Exact covenant-input index when it does not depend on a preceding range length.
-    pub cov_index: Option<usize>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RouteOutputHandleArtifact {
-    pub name: String,
-    /// Exact authorized-output index when it does not depend on a preceding range length.
-    pub auth_index: Option<usize>,
-    pub actors: Vec<String>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RouteArtifact {
     pub output: String,
@@ -1205,20 +1168,12 @@ pub enum TemplatePlanError {
     MissingHiddenParamRecipe { entry: String, param: String, recipe_id: String },
     #[error("hidden param `{entry}::{param}` does not match witness recipe `{recipe_id}`")]
     HiddenParamRecipeMismatch { entry: String, param: String, recipe_id: String },
-    #[error("entry witness `{entry}::{param}` points at missing witness recipe `{recipe_id}`")]
-    MissingEntryWitnessRecipe { entry: String, param: String, recipe_id: String },
-    #[error("entry witness `{entry}::{param}` does not match witness recipe `{recipe_id}`")]
-    EntryWitnessRecipeMismatch { entry: String, param: String, recipe_id: String },
     #[error("spawn metadata for `{entry}` is invalid: {message}")]
     InvalidSpawnMetadata { entry: String, message: String },
     #[error("route `{entry}` to actor `{actor}` points at missing template receipt `{template_id}`")]
     MissingRouteTemplate { entry: String, actor: String, template_id: String },
     #[error("route `{entry}` to actor `{actor}` points at template receipt `{template_id}` for actor `{template_actor}`")]
     RouteTemplateMismatch { entry: String, actor: String, template_id: String, template_actor: String },
-    #[error("route plan for `{entry}` points at witness recipe `{recipe_id}` that is not exposed by the entry")]
-    RoutePlanRecipeNotExposed { entry: String, recipe_id: String },
-    #[error("route plan for `{entry}` points at missing witness recipe `{recipe_id}`")]
-    MissingRoutePlanRecipe { entry: String, recipe_id: String },
 }
 
 #[derive(Debug, Error)]
@@ -1271,10 +1226,7 @@ impl TemplatePlanArtifact {
 
         for (template_id, template_ref) in &artifact.argent.templates {
             let Some(template) = self.templates.get(template_id) else {
-                return Err(TemplatePlanError::MissingTemplateReceipt {
-                    actor: template_ref.actor.clone(),
-                    id: template_id.clone(),
-                });
+                return Err(TemplatePlanError::MissingTemplateReceipt { actor: template_ref.actor.clone(), id: template_id.clone() });
             };
             if template.actor != template_ref.actor || template.symbol != template_ref.symbol {
                 return Err(TemplatePlanError::TemplateRefMismatch { id: template_id.clone(), actor: template_ref.actor.clone() });
@@ -1621,11 +1573,10 @@ impl TemplatePlanArtifact {
             }
         }
 
-        // TODO: Extract generic per-entry recipe, witness, and route verification into dedicated helpers.
+        // TODO: Extract generic per-entry recipe and route verification into dedicated helpers.
         for (actor_name, actor) in &artifact.argent.actors {
             for (entry_name, entry) in &actor.entries {
                 let entry_id = format!("{actor_name}::{entry_name}");
-                let entry_recipe_ids = entry.hidden_params.iter().map(|param| param.recipe_id.as_str()).collect::<BTreeSet<_>>();
 
                 verify_spawns::verify_entry_spawns(&entry_id, entry)?;
 
@@ -1650,28 +1601,6 @@ impl TemplatePlanArtifact {
                     }
                 }
 
-                for witness in &entry.witnesses {
-                    let Some(recipe) = self.witness_recipes.get(&witness.recipe_id) else {
-                        return Err(TemplatePlanError::MissingEntryWitnessRecipe {
-                            entry: entry_id.clone(),
-                            param: witness.param.clone(),
-                            recipe_id: witness.recipe_id.clone(),
-                        });
-                    };
-                    if recipe.param != witness.param
-                        || recipe.subject != witness.subject
-                        || recipe.purpose != witness.purpose
-                        || recipe.route_proof_id != witness.route_proof_id
-                    {
-                        return Err(TemplatePlanError::EntryWitnessRecipeMismatch {
-                            entry: entry_id.clone(),
-                            param: witness.param.clone(),
-                            recipe_id: witness.recipe_id.clone(),
-                        });
-                    }
-                }
-
-                self.verify_route_recipe_ids(&entry_id, &entry.route_plan.witness_recipe_ids, &entry_recipe_ids)?;
                 for route in &entry.routes {
                     if let RouteSuccessorArtifact::Constructed { actor, template_id, .. } = &route.successor {
                         self.verify_route_template(&entry_id, actor, template_id)?;
@@ -1698,23 +1627,6 @@ impl TemplatePlanArtifact {
                 template_id: template_id.to_string(),
                 template_actor: template.actor.clone(),
             });
-        }
-        Ok(())
-    }
-
-    fn verify_route_recipe_ids(
-        &self,
-        entry: &str,
-        recipe_ids: &[String],
-        entry_recipe_ids: &BTreeSet<&str>,
-    ) -> std::result::Result<(), TemplatePlanError> {
-        for recipe_id in recipe_ids {
-            if !self.witness_recipes.contains_key(recipe_id) {
-                return Err(TemplatePlanError::MissingRoutePlanRecipe { entry: entry.to_string(), recipe_id: recipe_id.clone() });
-            }
-            if !entry_recipe_ids.contains(recipe_id.as_str()) {
-                return Err(TemplatePlanError::RoutePlanRecipeNotExposed { entry: entry.to_string(), recipe_id: recipe_id.clone() });
-            }
         }
         Ok(())
     }
@@ -1764,8 +1676,11 @@ fn verify_actor_type_handle(
     {
         return Err(mismatch("context fields are not the leading physical runtime fields".to_string()));
     }
-    let handle_state =
-        artifact.argent.states.get(&handle.state).ok_or_else(|| mismatch(format!("missing Argent state layout `{}`", handle.state)))?;
+    let handle_state = artifact
+        .argent
+        .states
+        .get(&handle.state)
+        .ok_or_else(|| mismatch(format!("missing Argent state layout `{}`", handle.state)))?;
     let open_runtime_fields = &contract.runtime_state.fields[handle.context_fields.len()..];
     if open_runtime_fields.len() != handle_state.fields.len()
         || open_runtime_fields
@@ -2428,12 +2343,10 @@ mod tests {
             EntryArtifact {
                 kind: EntryKindArtifact::Leader,
                 abi: EntryAbiRefArtifact { contract: "Mux".to_string(), entry: "step".to_string() },
-                route_plan: EntryRoutePlanArtifact::default(),
                 hidden_params: vec![hidden],
                 template_selectors: Vec::new(),
                 observes: Vec::new(),
                 spawns: Vec::new(),
-                witnesses: Vec::new(),
                 consumes: Vec::new(),
                 emits: EmitArtifact::None,
                 routes: Vec::new(),
@@ -2648,7 +2561,8 @@ mod tests {
             }],
         };
         let (inner_proof_id, inner_proof) =
-            route_template_proof_from_table(&inner_table_id, &inner_table, &templates, &BTreeMap::new()).expect("inner proof is valid");
+            route_template_proof_from_table(&inner_table_id, &inner_table, &templates, &BTreeMap::new())
+                .expect("inner proof is valid");
 
         let outer_table_id = route_template_table_receipt_id("BoardState", "gen__mux_routes");
         let outer_table = RouteTemplateTableArtifact {
@@ -2918,7 +2832,12 @@ mod tests {
         base.argent.states.insert(
             "Mem".to_string(),
             ArgentStateArtifact {
-                fields: vec![ArgentFieldArtifact { name: "n".to_string(), ty: TypeArtifact::Int, source_type: None, virtual_slot: false }],
+                fields: vec![ArgentFieldArtifact {
+                    name: "n".to_string(),
+                    ty: TypeArtifact::Int,
+                    source_type: None,
+                    virtual_slot: false,
+                }],
             },
         );
         base.argent.states.insert("Exp1".to_string(), ArgentStateArtifact { fields: base_fields.clone() });
@@ -2941,12 +2860,10 @@ mod tests {
                 EntryArtifact {
                     kind: EntryKindArtifact::Leader,
                     abi: EntryAbiRefArtifact { contract: "Foo".to_string(), entry: "run".to_string() },
-                    route_plan: EntryRoutePlanArtifact::default(),
                     hidden_params: Vec::new(),
                     template_selectors: Vec::new(),
                     observes: Vec::new(),
                     spawns: Vec::new(),
-                    witnesses: Vec::new(),
                     consumes: Vec::new(),
                     emits: EmitArtifact::None,
                     routes: Vec::new(),
@@ -2958,7 +2875,10 @@ mod tests {
 
         // Self-cyclic expansion
         let mut cyclic = base.clone();
-        cyclic.argent.state_expansions.insert("Base".to_string(), StateExpansionArtifact { base: "Base".to_string(), digests: Vec::new() });
+        cyclic
+            .argent
+            .state_expansions
+            .insert("Base".to_string(), StateExpansionArtifact { base: "Base".to_string(), digests: Vec::new() });
         assert!(matches!(cyclic.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
 
         // Chained multi-hop expansion

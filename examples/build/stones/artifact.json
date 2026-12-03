@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "f90575aa6a4baac5b5c0569dc90e0a78e6f6815d13aff222c02c2f1125e51d33",
+  "id": "be599ce0da4022b9eca241d684951f93b13c8f263429ed4c2b0227ddf5ca5911",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -608,39 +608,6 @@
               "contract": "League",
               "entry": "register_player"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "League",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "League",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "league",
-                  "auth_index": 0,
-                  "actors": [
-                    "League"
-                  ]
-                },
-                {
-                  "name": "player",
-                  "auth_index": 1,
-                  "actors": [
-                    "Player"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/player/template_prefix_bytes",
-                "witness/player/template_suffix_bytes"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/player/template_prefix_bytes",
@@ -674,30 +641,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/player/template_prefix_bytes",
-                "param": "gen__player_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Player"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/player/template_suffix_bytes",
-                "param": "gen__player_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Player"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -756,30 +699,8 @@
               "contract": "Player",
               "entry": "accept_start"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Player",
-                "cov_index": null
-              },
-              "leader_input": {
-                "name": "starter",
-                "actor": "Player",
-                "cov_index": 0
-              },
-              "consumes": [
-                {
-                  "name": "starter",
-                  "actor": "Player",
-                  "cov_index": 0
-                }
-              ],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [
               {
                 "name": "starter",
@@ -797,24 +718,8 @@
               "contract": "Player",
               "entry": "retire"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Player",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Player",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "none"
@@ -826,30 +731,6 @@
             "abi": {
               "contract": "Player",
               "entry": "settle"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Player",
-                "cov_index": null
-              },
-              "leader_input": {
-                "name": "settle",
-                "actor": "StonesSettle",
-                "cov_index": 0
-              },
-              "consumes": [
-                {
-                  "name": "settle",
-                  "actor": "StonesSettle",
-                  "cov_index": 0
-                }
-              ],
-              "outputs": [],
-              "witness_recipe_ids": [
-                "witness/stones_settle/template_prefix_len",
-                "witness/stones_settle/template_suffix_len"
-              ]
             },
             "hidden_params": [
               {
@@ -882,30 +763,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/stones_settle/template_prefix_len",
-                "param": "gen__stones_settle_prefix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "StonesSettle"
-                },
-                "purpose": {
-                  "kind": "template_prefix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/stones_settle/template_suffix_len",
-                "param": "gen__stones_settle_suffix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "StonesSettle"
-                },
-                "purpose": {
-                  "kind": "template_suffix_len"
-                }
-              }
-            ],
             "consumes": [
               {
                 "name": "settle",
@@ -922,52 +779,6 @@
             "abi": {
               "contract": "Player",
               "entry": "start_game"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Player",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Player",
-                "cov_index": 0
-              },
-              "consumes": [
-                {
-                  "name": "opponent",
-                  "actor": "Player",
-                  "cov_index": 1
-                }
-              ],
-              "outputs": [
-                {
-                  "name": "self_out",
-                  "auth_index": 0,
-                  "actors": [
-                    "Player"
-                  ]
-                },
-                {
-                  "name": "opponent_out",
-                  "auth_index": 1,
-                  "actors": [
-                    "Player"
-                  ]
-                },
-                {
-                  "name": "game",
-                  "auth_index": 2,
-                  "actors": [
-                    "StonesGame"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/stones_game/template_prefix_bytes",
-                "witness/stones_game/template_suffix_bytes"
-              ]
             },
             "hidden_params": [
               {
@@ -1002,30 +813,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/stones_game/template_prefix_bytes",
-                "param": "gen__stones_game_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "StonesGame"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/stones_game/template_suffix_bytes",
-                "param": "gen__stones_game_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "StonesGame"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [
               {
                 "name": "opponent",
@@ -1102,32 +889,6 @@
               "contract": "StonesGame",
               "entry": "concede"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "StonesGame",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "StonesGame",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "settle",
-                  "auth_index": 0,
-                  "actors": [
-                    "StonesSettle"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/stones_settle/template_prefix_bytes",
-                "witness/stones_settle/template_suffix_bytes"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/stones_settle/template_prefix_bytes",
@@ -1161,30 +922,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/stones_settle/template_prefix_bytes",
-                "param": "gen__stones_settle_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "StonesSettle"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/stones_settle/template_suffix_bytes",
-                "param": "gen__stones_settle_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "StonesSettle"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -1216,33 +953,6 @@
               "contract": "StonesGame",
               "entry": "take"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "StonesGame",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "StonesGame",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "StonesGame",
-                    "StonesSettle"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/stones_settle/template_prefix_bytes",
-                "witness/stones_settle/template_suffix_bytes"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/stones_settle/template_prefix_bytes",
@@ -1276,30 +986,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/stones_settle/template_prefix_bytes",
-                "param": "gen__stones_settle_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "StonesSettle"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/stones_settle/template_suffix_bytes",
-                "param": "gen__stones_settle_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "StonesSettle"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -1355,50 +1041,6 @@
               "contract": "StonesSettle",
               "entry": "settle"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "StonesSettle",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "StonesSettle",
-                "cov_index": 0
-              },
-              "consumes": [
-                {
-                  "name": "player_a_in",
-                  "actor": "Player",
-                  "cov_index": 1
-                },
-                {
-                  "name": "player_b_in",
-                  "actor": "Player",
-                  "cov_index": 2
-                }
-              ],
-              "outputs": [
-                {
-                  "name": "player_a_out",
-                  "auth_index": 0,
-                  "actors": [
-                    "Player"
-                  ]
-                },
-                {
-                  "name": "player_b_out",
-                  "auth_index": 1,
-                  "actors": [
-                    "Player"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/player/template_prefix_len",
-                "witness/player/template_suffix_len"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/player/template_prefix_len",
@@ -1430,30 +1072,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/player/template_prefix_len",
-                "param": "gen__player_prefix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Player"
-                },
-                "purpose": {
-                  "kind": "template_prefix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/player/template_suffix_len",
-                "param": "gen__player_suffix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Player"
-                },
-                "purpose": {
-                  "kind": "template_suffix_len"
-                }
-              }
-            ],
             "consumes": [
               {
                 "name": "player_a_in",

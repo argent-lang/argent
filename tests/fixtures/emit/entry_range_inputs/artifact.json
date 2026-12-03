@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "61210bc61093aeb14f978b1bc45e779eb5865708023245cf2abf0c8409bb4ecb",
+  "id": "f4011f0d74ccac7af57734dfcfed6872173b1aa2f667395509ade22aaf5674d6",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -171,24 +171,8 @@
               "contract": "Account",
               "entry": "hold"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Account",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Account",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "none"
@@ -208,40 +192,6 @@
             "abi": {
               "contract": "Batch",
               "entry": "inspect"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Batch",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Batch",
-                "cov_index": 0
-              },
-              "consumes": [
-                {
-                  "name": "first",
-                  "actor": "Account",
-                  "cov_index": 1
-                },
-                {
-                  "name": "accounts",
-                  "actor": "Account",
-                  "cov_index": null
-                },
-                {
-                  "name": "last",
-                  "actor": "Account",
-                  "cov_index": null
-                }
-              ],
-              "outputs": [],
-              "witness_recipe_ids": [
-                "witness/account/template_prefix_len",
-                "witness/account/template_suffix_len"
-              ]
             },
             "hidden_params": [
               {
@@ -274,30 +224,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/account/template_prefix_len",
-                "param": "gen__account_prefix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Account"
-                },
-                "purpose": {
-                  "kind": "template_prefix_len"
-                }
-              },
-              {
-                "recipe_id": "witness/account/template_suffix_len",
-                "param": "gen__account_suffix_len",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Account"
-                },
-                "purpose": {
-                  "kind": "template_suffix_len"
-                }
-              }
-            ],
             "consumes": [
               {
                 "name": "first",

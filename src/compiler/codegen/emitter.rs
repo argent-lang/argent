@@ -79,7 +79,7 @@ fn emit_manifest(program: &ResolvedModules, model: &AppCompilationContext<'_>) -
                             };
                             let mut value = json!({
                                 "name": &output.name,
-                                "auth_index": artifact::fixed_interaction_index(interaction.location(), 0),
+                                "auth_index": artifact::fixed_interaction_index(interaction.location()),
                                 "actors": &output.actors,
                             });
                             if let Some((minimum, maximum)) = interaction.cardinality().range_bounds() {

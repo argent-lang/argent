@@ -1920,8 +1920,6 @@ fn self_transition_uses_same_template_shortcut() {
     let foo = artifact.argent.actors.get("Foo").expect("Foo actor is present");
     let bump = foo.entries.get("bump").expect("bump entry is present");
     assert!(bump.hidden_params.is_empty());
-    assert!(bump.witnesses.is_empty());
-    assert!(bump.route_plan.witness_recipe_ids.is_empty());
 
     let sil_foo = artifact.sil_abi.contract("Foo").expect("Foo Sil ABI exists");
     let sil_bump = sil_foo.entry("bump").expect("bump Sil ABI exists");
@@ -4012,31 +4010,15 @@ fn emits_portable_artifact_schema() {
     assert_eq!(entry.abi.contract, "Foo");
     assert_eq!(entry.abi.entry, "step");
     assert!(entry.hidden_params.is_empty(), "exact same-state continuation should not expose template witnesses");
-    assert!(entry.witnesses.is_empty(), "exact same-state continuation should not expose route witnesses");
-    assert!(matches!(&entry.emits, EmitArtifact::Outputs { outputs } if outputs.len() == 1 && outputs[0].name == "next"));
+    assert!(matches!(&entry.emits, EmitArtifact::Outputs { outputs }
+        if outputs.len() == 1 && outputs[0].name == "next" && outputs[0].auth_index == Some(0)));
     assert_eq!(entry.routes[0].output, "next");
     assert!(matches!(entry.routes[0].successor, RouteSuccessorArtifact::ExactSelf));
-    assert_eq!(entry.route_plan.active_input.as_ref().map(|input| (input.actor.as_str(), input.cov_index)), Some(("Foo", Some(0))));
-    assert_eq!(entry.route_plan.outputs[0].auth_index, Some(0));
-    assert_eq!(entry.route_plan.outputs[0].name, "next");
 
     let sil_entry = sil_contract.entry(&entry.abi.entry).expect("outer entry should point at Sil ABI entry");
     assert_eq!(sil_entry.params.len(), 1);
     assert_eq!(sil_entry.params[0].name, "amount");
     assert_eq!(sil_entry.params[0].ty, TypeArtifact::Int);
-    assert_eq!(
-        entry
-            .witnesses
-            .iter()
-            .map(|witness| (witness.param.clone(), subject_label(&witness.subject).to_string(), witness.purpose))
-            .collect::<Vec<_>>(),
-        entry
-            .hidden_params
-            .iter()
-            .map(|param| (param.name.clone(), subject_label(&param.subject).to_string(), param.purpose))
-            .collect::<Vec<_>>(),
-        "outer witness recipes must correspond to outer hidden ABI params"
-    );
 }
 
 #[test]
@@ -5021,7 +5003,7 @@ fn observes_blocks_are_recorded_in_artifact() {
         ]
     );
     assert_eq!(
-        mint.route_plan.witness_recipe_ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        mint.hidden_params.iter().map(|param| param.recipe_id.as_str()).collect::<Vec<_>>(),
         vec![
             "witness/token/template_prefix_bytes",
             "witness/token/template_suffix_bytes",
@@ -5660,7 +5642,7 @@ fn in_app_observed_templates_use_shared_actor_witnesses() {
         vec!["gen__foreign_prefix_len", "gen__foreign_suffix_len"]
     );
     assert_eq!(
-        step.route_plan.witness_recipe_ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        step.hidden_params.iter().map(|param| param.recipe_id.as_str()).collect::<Vec<_>>(),
         vec!["witness/foreign/template_prefix_len", "witness/foreign/template_suffix_len",]
     );
 }
@@ -5764,7 +5746,7 @@ fn consumed_route_reuses_input_template() {
         ]
     );
     assert_eq!(
-        step.route_plan.witness_recipe_ids.iter().map(String::as_str).collect::<Vec<_>>(),
+        step.hidden_params.iter().map(|param| param.recipe_id.as_str()).collect::<Vec<_>>(),
         vec!["witness/peer/template_prefix_len", "witness/peer/template_suffix_len"]
     );
 }
@@ -5799,7 +5781,6 @@ fn single_actor_self_consume_uses_direct_state_reads() {
     let counter = artifact.argent.actors.get("Counter").expect("Counter actor exists");
     let merge = counter.entries.get("merge").expect("merge entry exists");
     assert!(merge.hidden_params.is_empty());
-    assert!(merge.route_plan.witness_recipe_ids.is_empty());
     assert!(runtime_state_plan(&artifact, "Counter").is_none());
 }
 
@@ -5811,8 +5792,14 @@ fn ranged_current_inputs_lower_to_a_pinned_input_reference_cache() {
     assert_fixture_artifact("entry_range_inputs", &artifact);
     let batch = artifact.argent.actors.get("Batch").expect("Batch actor exists");
     let batch_entry = batch.entries.values().next().expect("Batch entry exists");
-    assert_eq!(batch_entry.consumes[1].cardinality, CardinalityArtifact::Range { minimum: 1, maximum: 3 });
-    assert_eq!(batch_entry.route_plan.consumes.iter().map(|input| input.cov_index).collect::<Vec<_>>(), [Some(1), None, None]);
+    assert_eq!(
+        batch_entry.consumes.iter().map(|input| (input.name.as_str(), input.cardinality)).collect::<Vec<_>>(),
+        [
+            ("first", CardinalityArtifact::One),
+            ("accounts", CardinalityArtifact::Range { minimum: 1, maximum: 3 }),
+            ("last", CardinalityArtifact::One)
+        ]
+    );
 }
 
 #[test]
@@ -5934,7 +5921,6 @@ fn ranged_current_outputs_lower_to_a_pinned_validation_loop() {
     };
     assert_eq!(outputs[1].cardinality, CardinalityArtifact::Range { minimum: 1, maximum: 3 });
     assert_eq!(outputs.iter().map(|output| output.auth_index).collect::<Vec<_>>(), [Some(0), None, None]);
-    assert_eq!(batch_entry.route_plan.outputs.iter().map(|output| output.auth_index).collect::<Vec<_>>(), [Some(0), None, None]);
 
     let manifest = emit_fixture_manifest("entry_range_outputs");
     let manifest_batch = manifest["actors"]
@@ -6142,7 +6128,7 @@ fn static_current_actor_targets_do_not_request_template_witnesses() {
                     .all(|param| param.name != "gen__counter_prefix_len" && param.name != "gen__counter_suffix_len"),
                 "{case}"
             );
-            assert!(entry.route_plan.witness_recipe_ids.iter().all(|id| !id.starts_with("witness/counter/template_")), "{case}");
+            assert!(entry.hidden_params.iter().all(|param| !param.recipe_id.starts_with("witness/counter/template_")), "{case}");
             artifact.check_consistency().unwrap_or_else(|err| panic!("{case}: {err}"));
         }
     }
@@ -6196,7 +6182,6 @@ fn selected_app_actor_count_controls_self_consume_template_authentication() {
     let counter = artifact.argent.actors.get("Counter").expect("Counter actor exists");
     let merge = counter.entries.get("merge").expect("merge entry exists");
     assert!(merge.hidden_params.is_empty());
-    assert!(merge.route_plan.witness_recipe_ids.is_empty());
     assert!(sil.contains("entry merge()"), "{sil}");
     assert!(sil.contains("int gen__counter_prefix_len = int(gen__const_counter_prefix_len);"), "{sil}");
     assert!(sil.contains("int gen__counter_suffix_len = int(gen__const_counter_suffix_len);"), "{sil}");
@@ -6570,7 +6555,6 @@ fn stones_embed_current_lengths_and_keep_foreign_template_witnesses() {
     let player_actor = artifact.argent.actors.get("Player").expect("Player actor exists");
     let accept_start = player_actor.entries.get("accept_start").expect("accept_start ABI exists");
     assert!(accept_start.hidden_params.is_empty());
-    assert!(accept_start.route_plan.witness_recipe_ids.is_empty());
 
     let start_game = player_actor.entries.get("start_game").expect("start_game ABI exists");
     assert_eq!(

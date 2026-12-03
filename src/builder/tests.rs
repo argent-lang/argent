@@ -1,9 +1,9 @@
 use super::*;
 use crate::{
     artifact::{
-        ActorTargetArtifact, ActorTemplateArtifact, ArtifactIdentityError, ArtifactVerificationError, HiddenParamPurposeArtifact,
-        HiddenParamSubjectArtifact, HiddenParamUsage, ObservedTargetArtifact, SilAbiVerificationError, SilContractArtifact,
-        TemplatePlanError, TypeArtifact, route_template_proof_receipt_id, route_template_table_receipt_id,
+        ActorTargetArtifact, ActorTemplateArtifact, ArtifactIdentityError, ArtifactVerificationError, EmitArtifact, EntryKindArtifact,
+        HiddenParamPurposeArtifact, HiddenParamSubjectArtifact, HiddenParamUsage, ObservedTargetArtifact, SilAbiVerificationError,
+        SilContractArtifact, TemplatePlanError, TypeArtifact, route_template_proof_receipt_id, route_template_table_receipt_id,
     },
     codec::{CodecError, decode_hex, encode_entry_sig_script},
 };
@@ -1159,7 +1159,6 @@ fn context_executes_single_actor_self_consume_without_template_witnesses() {
     let builder = TxBuilder::new(&artifact).expect("builder accepts single-actor artifact");
     let merge = entry_artifact(&artifact, "Counter", "merge");
     assert!(merge.hidden_params.is_empty());
-    assert!(merge.route_plan.witness_recipe_ids.is_empty());
 
     let covenant_id = Hash::from_bytes([0x47; 32]);
     let source_state = count_state(7);
@@ -1229,7 +1228,6 @@ fn context_executes_same_actor_ranges_without_length_witnesses() {
     assert!(contract.runtime_state.fields.iter().any(|field| field.name == "gen__token_template"));
     for (entry, params) in [("transfer", vec!["next_states", "witness"]), ("transfer_delegator", vec!["witness"])] {
         assert!(entry_artifact(&artifact, "Token", entry).hidden_params.is_empty());
-        assert!(entry_artifact(&artifact, "Token", entry).route_plan.witness_recipe_ids.is_empty());
         assert_eq!(contract.entries[entry].params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(), params);
     }
     let builder = TxBuilder::new(&artifact).expect("builder accepts embedded lengths");
@@ -2947,32 +2945,30 @@ fn context_reuses_source_actor_witness_across_observe_and_spawn() {
 }
 
 #[test]
-fn route_plan_builds_stones_start_game_and_rejects_bad_routes() {
-    let artifact = example_artifact("examples/stones/app.ag", "stones-route-plan");
+fn context_builds_stones_start_game_and_rejects_bad_routes() {
+    let artifact = example_artifact("examples/stones/app.ag", "stones-start-game");
     let builder = TxBuilder::new(&artifact).expect("builder accepts artifact");
     let entry = entry_artifact(&artifact, "Player", "start_game");
-    assert_eq!(entry.route_plan.leader_input.as_ref().map(|input| (input.actor.as_str(), input.cov_index)), Some(("Player", Some(0))));
-    assert_eq!(entry.route_plan.consumes[0].name, "opponent");
-    assert_eq!(entry.route_plan.consumes[0].actor, "Player");
-    assert_eq!(entry.route_plan.consumes[0].cov_index, Some(1));
+    assert_eq!(entry.kind, EntryKindArtifact::Leader);
     assert_eq!(
-        entry.route_plan.outputs.iter().map(|output| (output.name.as_str(), output.auth_index)).collect::<Vec<_>>(),
+        entry.consumes.iter().map(|input| (input.name.as_str(), input.actor.as_str())).collect::<Vec<_>>(),
+        [("opponent", "Player")]
+    );
+    let EmitArtifact::Outputs { outputs } = &entry.emits else { panic!("start_game emits outputs") };
+    assert_eq!(
+        outputs.iter().map(|output| (output.name.as_str(), output.auth_index)).collect::<Vec<_>>(),
         vec![("self_out", Some(0)), ("opponent_out", Some(1)), ("game", Some(2))]
     );
     assert_eq!(
         entry
-            .witnesses
+            .hidden_params
             .iter()
-            .map(|witness| (witness.param.as_str(), subject_label(&witness.subject), witness.purpose))
+            .map(|param| (param.name.as_str(), subject_label(&param.subject), param.purpose))
             .collect::<Vec<_>>(),
         vec![
             ("gen__stones_game_prefix", "StonesGame", HiddenParamPurposeArtifact::TemplatePrefixBytes),
             ("gen__stones_game_suffix", "StonesGame", HiddenParamPurposeArtifact::TemplateSuffixBytes),
         ]
-    );
-    assert_eq!(
-        entry.route_plan.witness_recipe_ids.iter().map(String::as_str).collect::<Vec<_>>(),
-        entry.witnesses.iter().map(|witness| witness.recipe_id.as_str()).collect::<Vec<_>>()
     );
 
     let accept_start = entry_artifact(&artifact, "Player", "accept_start");

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "1c65d66b78a50d13d19ca40424b7c503ad95f583699c046ad113554a67ed9cda",
+  "id": "520caf8b068b3a8c164c7e5a32a4f46bdc5b2730c22d5d1dad623d884766f939",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -152,24 +152,8 @@
               "contract": "Archive",
               "entry": "hold"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Archive",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Archive",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "none"
@@ -189,32 +173,6 @@
             "abi": {
               "contract": "Foreign",
               "entry": "archive"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Foreign",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Foreign",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "saved",
-                  "auth_index": 0,
-                  "actors": [
-                    "Archive"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/archive/template_prefix_bytes",
-                "witness/archive/template_suffix_bytes"
-              ]
             },
             "hidden_params": [
               {
@@ -249,30 +207,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/archive/template_prefix_bytes",
-                "param": "gen__archive_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Archive"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/archive/template_suffix_bytes",
-                "param": "gen__archive_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Archive"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",

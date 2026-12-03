@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "c42a56958abb5f25ea0ff583c5d13ce313747e590669d6774129781eada1ce3e",
+  "id": "4621a79c142732123fe2b6051d74f15f7532c419abca19d8a330c43670aea216",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -586,33 +586,6 @@
               "contract": "Archive",
               "entry": "reopen_as_pawn"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Archive",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Archive",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Pawn"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/pawn/template_prefix_bytes",
-                "witness/pawn/template_suffix_bytes",
-                "witness/mux/route_family_table"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/pawn/template_prefix_bytes",
@@ -661,41 +634,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/pawn/template_prefix_bytes",
-                "param": "gen__pawn_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Pawn"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/pawn/template_suffix_bytes",
-                "param": "gen__pawn_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Pawn"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/mux/route_family_table",
-                "param": "gen__mux_routes",
-                "subject": {
-                  "kind": "route_family",
-                  "family_id": "route_family/BoardState/mux"
-                },
-                "purpose": {
-                  "kind": "route_family_table"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -735,24 +673,8 @@
               "contract": "Knight",
               "entry": "inspect"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Knight",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Knight",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "none"
@@ -772,33 +694,6 @@
             "abi": {
               "contract": "Lobby",
               "entry": "open_board"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Lobby",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Lobby",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Mux"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/mux/template_prefix_bytes",
-                "witness/mux/template_suffix_bytes",
-                "witness/mux/route_family_table"
-              ]
             },
             "hidden_params": [
               {
@@ -848,41 +743,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/mux/template_prefix_bytes",
-                "param": "gen__mux_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Mux"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/mux/template_suffix_bytes",
-                "param": "gen__mux_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Mux"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/mux/route_family_table",
-                "param": "gen__mux_routes",
-                "subject": {
-                  "kind": "route_family",
-                  "family_id": "route_family/BoardState/mux"
-                },
-                "purpose": {
-                  "kind": "route_family_table"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -922,32 +782,6 @@
               "contract": "Mux",
               "entry": "archive"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Mux",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Mux",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Archive"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/archive/template_prefix_bytes",
-                "witness/archive/template_suffix_bytes"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/archive/template_prefix_bytes",
@@ -981,30 +815,6 @@
               }
             ],
             "template_selectors": [],
-            "witnesses": [
-              {
-                "recipe_id": "witness/archive/template_prefix_bytes",
-                "param": "gen__archive_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Archive"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/archive/template_suffix_bytes",
-                "param": "gen__archive_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "Archive"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              }
-            ],
             "consumes": [],
             "emits": {
               "kind": "outputs",
@@ -1035,33 +845,6 @@
             "abi": {
               "contract": "Mux",
               "entry": "choose"
-            },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Mux",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Mux",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [
-                {
-                  "name": "next",
-                  "auth_index": 0,
-                  "actors": [
-                    "Pawn",
-                    "Knight"
-                  ]
-                }
-              ],
-              "witness_recipe_ids": [
-                "witness/template_selector/target/template_prefix_bytes",
-                "witness/template_selector/target/template_suffix_bytes"
-              ]
             },
             "hidden_params": [
               {
@@ -1102,30 +885,6 @@
                   "Pawn",
                   "Knight"
                 ]
-              }
-            ],
-            "witnesses": [
-              {
-                "recipe_id": "witness/template_selector/target/template_prefix_bytes",
-                "param": "gen__target_prefix",
-                "subject": {
-                  "kind": "template_selector",
-                  "selector": "target"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/template_selector/target/template_suffix_bytes",
-                "param": "gen__target_suffix",
-                "subject": {
-                  "kind": "template_selector",
-                  "selector": "target"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
               }
             ],
             "consumes": [],
@@ -1177,24 +936,8 @@
               "contract": "Pawn",
               "entry": "inspect"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Pawn",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Pawn",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "none"
@@ -1215,24 +958,8 @@
               "contract": "Spectator",
               "entry": "inspect"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Spectator",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Spectator",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": []
-            },
             "hidden_params": [],
             "template_selectors": [],
-            "witnesses": [],
             "consumes": [],
             "emits": {
               "kind": "none"

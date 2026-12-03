@@ -170,9 +170,9 @@ mod tests {
     use super::*;
     use crate::{
         ARTIFACT_SCHEMA_VERSION, ActorAbiRefArtifact, ActorArtifact, ActorTargetArtifact, ArgentArtifact, ConsumeArtifact,
-        CovenantIdSourceArtifact, EmitOutputArtifact, EntryAbiRefArtifact, EntryArtifact, EntryRoutePlanArtifact, GeneratorArtifact,
-        InterfaceSetArtifact, ObserveArtifact, ObservedActorArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact, SpawnArtifact,
-        SpawnOutputArtifact, TemplatePlanArtifact,
+        CovenantIdSourceArtifact, EmitOutputArtifact, EntryAbiRefArtifact, EntryArtifact, GeneratorArtifact, InterfaceSetArtifact,
+        ObserveArtifact, ObservedActorArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact, SpawnArtifact, SpawnOutputArtifact,
+        TemplatePlanArtifact,
     };
 
     fn merge_entry_mut(artifact: &mut Artifact) -> &mut EntryArtifact {
@@ -367,12 +367,10 @@ mod tests {
                             EntryArtifact {
                                 kind: EntryKindArtifact::Leader,
                                 abi: EntryAbiRefArtifact { contract: "Counter".to_string(), entry: "merge".to_string() },
-                                route_plan: EntryRoutePlanArtifact::default(),
                                 hidden_params: Vec::new(),
                                 template_selectors: Vec::new(),
                                 observes: Vec::new(),
                                 spawns: Vec::new(),
-                                witnesses: Vec::new(),
                                 consumes: Vec::new(),
                                 emits: EmitArtifact::None,
                                 routes: Vec::new(),

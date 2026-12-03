@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "id": "620d877ec0ce9e02024f0ea27eee723169570f9224bc5930a1d26613423cfead",
+  "id": "b11e557c2b823a3c5652a79161fcbfe11f496b626a88bed410012d3f909c65f8",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "LauncherApp",
   "dependencies": {
-    "ForeignApp": "1c65d66b78a50d13d19ca40424b7c503ad95f583699c046ad113554a67ed9cda"
+    "ForeignApp": "520caf8b068b3a8c164c7e5a32a4f46bdc5b2730c22d5d1dad623d884766f939"
   },
   "root": "tests/fixtures/runtime/context_static_actor_values/launcher.ag",
   "modules": [
@@ -152,25 +152,6 @@
               "contract": "Launcher",
               "entry": "launch"
             },
-            "route_plan": {
-              "active_input": {
-                "name": "self",
-                "actor": "Launcher",
-                "cov_index": 0
-              },
-              "leader_input": {
-                "name": "self",
-                "actor": "Launcher",
-                "cov_index": 0
-              },
-              "consumes": [],
-              "outputs": [],
-              "witness_recipe_ids": [
-                "witness/foreign_app__foreign/template_prefix_bytes",
-                "witness/foreign_app__foreign/template_suffix_bytes",
-                "witness/Launcher/launch/spawn/children/child/spawn_output_index"
-              ]
-            },
             "hidden_params": [
               {
                 "recipe_id": "witness/foreign_app__foreign/template_prefix_bytes",
@@ -235,43 +216,6 @@
                     }
                   }
                 ]
-              }
-            ],
-            "witnesses": [
-              {
-                "recipe_id": "witness/foreign_app__foreign/template_prefix_bytes",
-                "param": "gen__foreign_app__foreign_prefix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "ForeignApp::Foreign"
-                },
-                "purpose": {
-                  "kind": "template_prefix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/foreign_app__foreign/template_suffix_bytes",
-                "param": "gen__foreign_app__foreign_suffix",
-                "subject": {
-                  "kind": "actor",
-                  "actor": "ForeignApp::Foreign"
-                },
-                "purpose": {
-                  "kind": "template_suffix_bytes"
-                }
-              },
-              {
-                "recipe_id": "witness/Launcher/launch/spawn/children/child/spawn_output_index",
-                "param": "gen__children_child_output_idx",
-                "subject": {
-                  "kind": "spawn_actor",
-                  "spawn": "children",
-                  "handle": "child",
-                  "actor": "ForeignApp::Foreign"
-                },
-                "purpose": {
-                  "kind": "spawn_output_index"
-                }
               }
             ],
             "consumes": [],
