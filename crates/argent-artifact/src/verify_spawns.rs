@@ -30,9 +30,9 @@ pub(crate) fn verify_entry_spawns(entry_id: &str, entry: &EntryArtifact) -> Resu
 ///
 /// Spawn names and covenant bindings must be unique within the entry. Each
 /// spawn must declare at least one output, output handles must be unique within
-/// their spawn, and group indices must be contiguous in declaration order. The
-/// returned template subject for an actor expression is its first declared
-/// spawn output, matching the compiler's witness-deduplication rule.
+/// their spawn, and outputs are stored in declaration order. The returned
+/// template subject for an actor expression is its first declared spawn output,
+/// matching the compiler's witness-deduplication rule.
 fn index_spawn_outputs<'a>(entry_id: &str, entry: &'a EntryArtifact) -> Result<SpawnIndex<'a>, TemplatePlanError> {
     let mut spawn_names = BTreeSet::new();
     let mut spawn_covenants = BTreeSet::new();
@@ -50,16 +50,7 @@ fn index_spawn_outputs<'a>(entry_id: &str, entry: &'a EntryArtifact) -> Result<S
             return Err(invalid_spawn_metadata(entry_id, format!("spawn `{}` has no outputs", spawn.name)));
         }
 
-        for (expected_index, output) in spawn.outputs.iter().enumerate() {
-            if output.group_index != expected_index {
-                return Err(invalid_spawn_metadata(
-                    entry_id,
-                    format!(
-                        "spawn `{}.{}` has group index {}, expected {expected_index}",
-                        spawn.name, output.name, output.group_index
-                    ),
-                ));
-            }
+        for output in &spawn.outputs {
             if outputs.insert((spawn.name.as_str(), output.name.as_str()), output).is_some() {
                 return Err(invalid_spawn_metadata(entry_id, format!("spawn `{}` repeats output `{}`", spawn.name, output.name)));
             }
@@ -342,7 +333,6 @@ mod tests {
                 name: name.to_string(),
                 actor: "Counter".to_string(),
                 state: "CounterState".to_string(),
-                group_index: spawn.outputs.len(),
                 cardinality,
                 target: None,
             });

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "b3ffefe4fabf6d7f9cdb3a1447005bbce9149eb0279bdb163c54108e2de42c3b",
+  "id": "cef1d00364d24ae589dd2c6e97e115c19c3f6ffd9d16e17cda4beb307d7465c0",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -12,16 +12,6 @@
     "examples/tickets.ag"
   ],
   "argent": {
-    "templates": {
-      "template/issuer": {
-        "actor": "Issuer",
-        "symbol": "gen__issuer_template"
-      },
-      "template/ticket": {
-        "actor": "Ticket",
-        "symbol": "gen__ticket_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/issuer": {
@@ -218,14 +208,12 @@
               "outputs": [
                 {
                   "name": "issuer",
-                  "auth_index": 0,
                   "actors": [
                     "Issuer"
                   ]
                 },
                 {
                   "name": "ticket",
-                  "auth_index": 1,
                   "actors": [
                     "Ticket"
                   ]
@@ -275,7 +263,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Ticket"
                   ]

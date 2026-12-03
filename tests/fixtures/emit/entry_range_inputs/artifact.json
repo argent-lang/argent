@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "f4011f0d74ccac7af57734dfcfed6872173b1aa2f667395509ade22aaf5674d6",
+  "id": "575f02bae034357a51b65d398bf1714f1c49efa6f09b8fa0e03363e9bf9b51bc",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -12,16 +12,6 @@
     "tests/fixtures/emit/entry_range_inputs/app.ag"
   ],
   "argent": {
-    "templates": {
-      "template/account": {
-        "actor": "Account",
-        "symbol": "gen__account_template"
-      },
-      "template/batch": {
-        "actor": "Batch",
-        "symbol": "gen__batch_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/account": {

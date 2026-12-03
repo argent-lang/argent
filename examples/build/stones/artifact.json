@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "be599ce0da4022b9eca241d684951f93b13c8f263429ed4c2b0227ddf5ca5911",
+  "id": "0cefe08c73a9f30b1008ed560ede5f2df4a25ef29c21f5c40420ba2d3d4e3893",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -18,24 +18,6 @@
     "examples/stones/settle.ag"
   ],
   "argent": {
-    "templates": {
-      "template/league": {
-        "actor": "League",
-        "symbol": "gen__league_template"
-      },
-      "template/player": {
-        "actor": "Player",
-        "symbol": "gen__player_template"
-      },
-      "template/stones_game": {
-        "actor": "StonesGame",
-        "symbol": "gen__stones_game_template"
-      },
-      "template/stones_settle": {
-        "actor": "StonesSettle",
-        "symbol": "gen__stones_settle_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/league": {
@@ -647,14 +629,12 @@
               "outputs": [
                 {
                   "name": "league",
-                  "auth_index": 0,
                   "actors": [
                     "League"
                   ]
                 },
                 {
                   "name": "player",
-                  "auth_index": 1,
                   "actors": [
                     "Player"
                   ]
@@ -824,21 +804,18 @@
               "outputs": [
                 {
                   "name": "self_out",
-                  "auth_index": 0,
                   "actors": [
                     "Player"
                   ]
                 },
                 {
                   "name": "opponent_out",
-                  "auth_index": 1,
                   "actors": [
                     "Player"
                   ]
                 },
                 {
                   "name": "game",
-                  "auth_index": 2,
                   "actors": [
                     "StonesGame"
                   ]
@@ -928,7 +905,6 @@
               "outputs": [
                 {
                   "name": "settle",
-                  "auth_index": 0,
                   "actors": [
                     "StonesSettle"
                   ]
@@ -992,7 +968,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "StonesGame",
                     "StonesSettle"
@@ -1087,14 +1062,12 @@
               "outputs": [
                 {
                   "name": "player_a_out",
-                  "auth_index": 0,
                   "actors": [
                     "Player"
                   ]
                 },
                 {
                   "name": "player_b_out",
-                  "auth_index": 1,
                   "actors": [
                     "Player"
                   ]

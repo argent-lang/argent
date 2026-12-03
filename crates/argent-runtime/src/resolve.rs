@@ -1113,10 +1113,6 @@ mod tests {
             root: "app.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
-                templates: BTreeMap::from([(
-                    template_id.clone(),
-                    argent_artifact::TemplateRefArtifact { actor: actor.to_string(), symbol: template_symbol.clone() },
-                )]),
                 template_plan: TemplatePlanArtifact {
                     templates: BTreeMap::from([(
                         template_id,

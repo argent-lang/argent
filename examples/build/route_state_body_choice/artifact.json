@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "6467fbcf4b7db158d1f7a437ed316df998c0ee12cf6b9f231905b652b293a2d8",
+  "id": "7b776032496909b5014585d54f80576c72edd7cfe25d02dfc233d60dd9c81891",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -12,28 +12,6 @@
     "examples/route_state_body_choice.ag"
   ],
   "argent": {
-    "templates": {
-      "template/knight": {
-        "actor": "Knight",
-        "symbol": "gen__knight_template"
-      },
-      "template/lobby": {
-        "actor": "Lobby",
-        "symbol": "gen__lobby_template"
-      },
-      "template/mux": {
-        "actor": "Mux",
-        "symbol": "gen__mux_template"
-      },
-      "template/pawn": {
-        "actor": "Pawn",
-        "symbol": "gen__pawn_template"
-      },
-      "template/spectator": {
-        "actor": "Spectator",
-        "symbol": "gen__spectator_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/knight": {
@@ -571,7 +549,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Mux",
                     "Spectator"
@@ -661,7 +638,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Pawn",
                     "Knight"

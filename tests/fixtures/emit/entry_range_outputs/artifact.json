@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "6dbe108daa33aa568dc4f95fa562849a2fdbf08d425eb10a626a9258c3d3c41f",
+  "id": "186aebf12938c0e0da654dd1a9b09f8f80dab8031e2d0476a44570a048e2861e",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -12,16 +12,6 @@
     "tests/fixtures/emit/entry_range_outputs/app.ag"
   ],
   "argent": {
-    "templates": {
-      "template/account": {
-        "actor": "Account",
-        "symbol": "gen__account_template"
-      },
-      "template/batch": {
-        "actor": "Batch",
-        "symbol": "gen__batch_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/account": {
@@ -222,14 +212,12 @@
               "outputs": [
                 {
                   "name": "first",
-                  "auth_index": 0,
                   "actors": [
                     "Account"
                   ]
                 },
                 {
                   "name": "next",
-                  "auth_index": null,
                   "actors": [
                     "Account"
                   ],
@@ -241,7 +229,6 @@
                 },
                 {
                   "name": "last",
-                  "auth_index": null,
                   "actors": [
                     "Account"
                   ]

@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "id": "b11e557c2b823a3c5652a79161fcbfe11f496b626a88bed410012d3f909c65f8",
+  "id": "ac1a75f5b96fc4c0c3902c76abdee786e7349e1ecfe8fb0297534221e9fdfcca",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "LauncherApp",
   "dependencies": {
-    "ForeignApp": "520caf8b068b3a8c164c7e5a32a4f46bdc5b2730c22d5d1dad623d884766f939"
+    "ForeignApp": "bfe229f1723d690816a2de77f8a4f9ce1963a8f8934f69ad46c41648a46a6e55"
   },
   "root": "tests/fixtures/runtime/context_static_actor_values/launcher.ag",
   "modules": [
@@ -15,12 +15,6 @@
     "tests/fixtures/runtime/context_static_actor_values/foreign.ag"
   ],
   "argent": {
-    "templates": {
-      "template/launcher": {
-        "actor": "Launcher",
-        "symbol": "gen__launcher_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/launcher": {
@@ -208,7 +202,6 @@
                     "name": "child",
                     "actor": "ForeignApp::Foreign",
                     "state": "ForeignState",
-                    "group_index": 0,
                     "target": {
                       "kind": "static_actor",
                       "app": "ForeignApp",

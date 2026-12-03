@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "10f11f7ca3e83173e5434639420f44b20b48a3085efd558e088ca2486882234d",
+  "id": "abee16b61c611ce3f878ce65387a36864c0a6551daa3beb58b12d49dc075f8ae",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -13,16 +13,6 @@
     "examples/open_icc/core.ag"
   ],
   "argent": {
-    "templates": {
-      "template/agent": {
-        "actor": "Agent",
-        "symbol": "gen__agent_template"
-      },
-      "template/forager": {
-        "actor": "Forager",
-        "symbol": "gen__forager_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/agent": {
@@ -365,7 +355,6 @@
               "outputs": [
                 {
                   "name": "agent",
-                  "auth_index": 0,
                   "actors": [
                     "Agent"
                   ]
@@ -424,7 +413,6 @@
               "outputs": [
                 {
                   "name": "agent",
-                  "auth_index": 0,
                   "actors": [
                     "Forager"
                   ]

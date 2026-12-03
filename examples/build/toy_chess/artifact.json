@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "548fddf709e7cad2dc07c634740cdb161ce3f7fb157d8ce93858ee79a56e147b",
+  "id": "5e2ea43a1712dfd56201f3da9e0cf22bf08b2c44be7d39371e98fec7bb4ee9d6",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -12,28 +12,6 @@
     "examples/toy_chess/app.ag"
   ],
   "argent": {
-    "templates": {
-      "template/knight": {
-        "actor": "Knight",
-        "symbol": "gen__knight_template"
-      },
-      "template/league": {
-        "actor": "League",
-        "symbol": "gen__league_template"
-      },
-      "template/mux": {
-        "actor": "Mux",
-        "symbol": "gen__mux_template"
-      },
-      "template/pawn": {
-        "actor": "Pawn",
-        "symbol": "gen__pawn_template"
-      },
-      "template/player": {
-        "actor": "Player",
-        "symbol": "gen__player_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/knight": {
@@ -608,7 +586,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Mux"
                   ]
@@ -680,7 +657,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Player"
                   ]
@@ -760,7 +736,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Pawn",
                     "Knight"
@@ -834,7 +809,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Knight"
                   ]
@@ -907,7 +881,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Pawn",
                     "Knight"
@@ -972,7 +945,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Pawn"
                   ]
@@ -1044,7 +1016,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Mux"
                   ]
@@ -1131,7 +1102,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Mux"
                   ]

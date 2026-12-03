@@ -3971,8 +3971,8 @@ fn emits_portable_artifact_schema() {
     assert_eq!(artifact.generator.name, "argentc");
     assert_eq!(artifact.app, "Test");
     assert_eq!(artifact.root, "test.ag");
-    assert_eq!(artifact.argent.templates["template/foo"].symbol, "gen__foo_template");
     let template = artifact.argent.template_plan.templates.get("template/foo").expect("template/foo exists");
+    assert_eq!(template.symbol, "gen__foo_template");
     assert_eq!(template.sil_template_hash, artifact.sil_abi.contract("Foo").unwrap().compiled.template_hash);
     assert_eq!(template.actor_type_handle.state, "FooState");
     assert!(template.actor_type_handle.context_fields.is_empty());
@@ -4011,7 +4011,7 @@ fn emits_portable_artifact_schema() {
     assert_eq!(entry.abi.entry, "step");
     assert!(entry.hidden_params.is_empty(), "exact same-state continuation should not expose template witnesses");
     assert!(matches!(&entry.emits, EmitArtifact::Outputs { outputs }
-        if outputs.len() == 1 && outputs[0].name == "next" && outputs[0].auth_index == Some(0)));
+        if outputs.len() == 1 && outputs[0].name == "next" && outputs[0].cardinality == CardinalityArtifact::One));
     assert_eq!(entry.routes[0].output, "next");
     assert!(matches!(entry.routes[0].successor, RouteSuccessorArtifact::ExactSelf));
 
@@ -5919,8 +5919,14 @@ fn ranged_current_outputs_lower_to_a_pinned_validation_loop() {
     let EmitArtifact::Outputs { outputs } = &batch_entry.emits else {
         panic!("Batch::distribute emits outputs");
     };
-    assert_eq!(outputs[1].cardinality, CardinalityArtifact::Range { minimum: 1, maximum: 3 });
-    assert_eq!(outputs.iter().map(|output| output.auth_index).collect::<Vec<_>>(), [Some(0), None, None]);
+    assert_eq!(
+        outputs.iter().map(|output| (output.name.as_str(), output.cardinality)).collect::<Vec<_>>(),
+        [
+            ("first", CardinalityArtifact::One),
+            ("next", CardinalityArtifact::Range { minimum: 1, maximum: 3 }),
+            ("last", CardinalityArtifact::One),
+        ]
+    );
 
     let manifest = emit_fixture_manifest("entry_range_outputs");
     let manifest_batch = manifest["actors"]
@@ -9009,8 +9015,8 @@ fn genesis_spawn_lowers_to_pinned_sil_and_artifact_metadata() {
     assert_eq!(launch.spawns[0].name, "new_pair");
     assert_eq!(launch.spawns[0].covenant, "pair_id");
     assert_eq!(
-        launch.spawns[0].outputs.iter().map(|output| (output.name.as_str(), output.group_index)).collect::<Vec<_>>(),
-        vec![("left", 0), ("right", 1)]
+        launch.spawns[0].outputs.iter().map(|output| (output.name.as_str(), output.cardinality)).collect::<Vec<_>>(),
+        [("left", CardinalityArtifact::One), ("right", CardinalityArtifact::One)]
     );
     assert_eq!(
         launch.hidden_params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),
@@ -9022,12 +9028,6 @@ fn genesis_spawn_lowers_to_pinned_sil_and_artifact_metadata() {
         ]
     );
     controller_artifact.check_template_plan_consistency().expect("spawn metadata verifies");
-    let mut malformed = controller_artifact.clone();
-    malformed.argent.actors.get_mut("Controller").unwrap().entries.get_mut("launch").unwrap().spawns[0].outputs[1].group_index = 2;
-    assert!(
-        matches!(malformed.check_template_plan_consistency(), Err(TemplatePlanError::InvalidSpawnMetadata { .. })),
-        "malformed spawn output order must be rejected"
-    );
     let mut noncanonical_template_subject = controller_artifact.clone();
     let prefix = noncanonical_template_subject
         .argent
@@ -9067,18 +9067,9 @@ fn multiple_genesis_spawns_lower_to_pinned_sil_and_artifact_metadata() {
         launch
             .spawns
             .iter()
-            .map(|spawn| {
-                (
-                    spawn.name.as_str(),
-                    spawn.outputs.iter().map(|output| (output.name.as_str(), output.group_index)).collect::<Vec<_>>(),
-                )
-            })
+            .map(|spawn| (spawn.name.as_str(), spawn.outputs.iter().map(|output| output.name.as_str()).collect::<Vec<_>>()))
             .collect::<Vec<_>>(),
-        vec![
-            ("first_pair", vec![("left", 0), ("right", 1)]),
-            ("second_pair", vec![("pair", 0)]),
-            ("third_pair", vec![("left", 0), ("right", 1)]),
-        ]
+        [("first_pair", vec!["left", "right"]), ("second_pair", vec!["pair"]), ("third_pair", vec!["left", "right"])]
     );
     assert_eq!(
         launch.hidden_params.iter().map(|param| param.name.as_str()).collect::<Vec<_>>(),

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "2a15276cba6802a594240b44457e7edf8f14f02a744ee9a9e54eeb020a7c28ec",
+  "id": "92c377b1e718773085360f2e26956dc45397481478b21c1195f931eded76ce02",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -12,16 +12,6 @@
     "examples/spawns.ag"
   ],
   "argent": {
-    "templates": {
-      "template/controller": {
-        "actor": "Controller",
-        "symbol": "gen__controller_template"
-      },
-      "template/pair": {
-        "actor": "Pair",
-        "symbol": "gen__pair_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/controller": {
@@ -253,14 +243,12 @@
                   {
                     "name": "left",
                     "actor": "self.pair_type",
-                    "state": "PairState",
-                    "group_index": 0
+                    "state": "PairState"
                   },
                   {
                     "name": "right",
                     "actor": "self.pair_type",
-                    "state": "PairState",
-                    "group_index": 1
+                    "state": "PairState"
                   }
                 ]
               }
@@ -271,7 +259,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Controller"
                   ]
@@ -312,7 +299,6 @@
               "outputs": [
                 {
                   "name": "next",
-                  "auth_index": 0,
                   "actors": [
                     "Pair"
                   ]

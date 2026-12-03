@@ -1,9 +1,10 @@
 use super::*;
 use crate::{
     artifact::{
-        ActorTargetArtifact, ActorTemplateArtifact, ArtifactIdentityError, ArtifactVerificationError, EmitArtifact, EntryKindArtifact,
-        HiddenParamPurposeArtifact, HiddenParamSubjectArtifact, HiddenParamUsage, ObservedTargetArtifact, SilAbiVerificationError,
-        SilContractArtifact, TemplatePlanError, TypeArtifact, route_template_proof_receipt_id, route_template_table_receipt_id,
+        ActorTargetArtifact, ActorTemplateArtifact, ArtifactIdentityError, ArtifactVerificationError, CardinalityArtifact,
+        EmitArtifact, EntryKindArtifact, HiddenParamPurposeArtifact, HiddenParamSubjectArtifact, HiddenParamUsage,
+        ObservedTargetArtifact, SilAbiVerificationError, SilContractArtifact, TemplatePlanError, TypeArtifact,
+        route_template_proof_receipt_id, route_template_table_receipt_id,
     },
     codec::{CodecError, decode_hex, encode_entry_sig_script},
 };
@@ -2956,8 +2957,8 @@ fn context_builds_stones_start_game_and_rejects_bad_routes() {
     );
     let EmitArtifact::Outputs { outputs } = &entry.emits else { panic!("start_game emits outputs") };
     assert_eq!(
-        outputs.iter().map(|output| (output.name.as_str(), output.auth_index)).collect::<Vec<_>>(),
-        vec![("self_out", Some(0)), ("opponent_out", Some(1)), ("game", Some(2))]
+        outputs.iter().map(|output| (output.name.as_str(), output.cardinality)).collect::<Vec<_>>(),
+        [("self_out", CardinalityArtifact::One), ("opponent_out", CardinalityArtifact::One), ("game", CardinalityArtifact::One)]
     );
     assert_eq!(
         entry

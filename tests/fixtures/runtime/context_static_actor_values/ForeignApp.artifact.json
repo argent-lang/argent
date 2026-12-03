@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "520caf8b068b3a8c164c7e5a32a4f46bdc5b2730c22d5d1dad623d884766f939",
+  "id": "bfe229f1723d690816a2de77f8a4f9ce1963a8f8934f69ad46c41648a46a6e55",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -12,16 +12,6 @@
     "tests/fixtures/runtime/context_static_actor_values/foreign.ag"
   ],
   "argent": {
-    "templates": {
-      "template/archive": {
-        "actor": "Archive",
-        "symbol": "gen__archive_template"
-      },
-      "template/foreign": {
-        "actor": "Foreign",
-        "symbol": "gen__foreign_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/archive": {
@@ -213,7 +203,6 @@
               "outputs": [
                 {
                   "name": "saved",
-                  "auth_index": 0,
                   "actors": [
                     "Archive"
                   ]

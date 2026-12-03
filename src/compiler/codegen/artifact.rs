@@ -6,9 +6,9 @@ use crate::artifact::*;
 use crate::compiler::loader::ResolvedModules;
 use crate::compiler::model::{
     ActorTypeSourceWitnessProvider, AppCompilationContext, ClauseActorTypeRef, CovenantGroup, CovenantIdSource, EntryInteraction,
-    EntryModel, InteractionLocation, InteractionSource, ObservedActorSide, ObservedActorWitnessSpec, ObservedOutputFieldWitnessSpec,
-    ResolvedRoute, ResolvedSuccessor, SpawnActorWitnessSpec, StateExpansionWitnessSpec, StaticActorTarget, TemplateWitnessForm,
-    WitnessAbiType, WitnessComponent, WitnessRole, observed_open_state_for_decl, spawn_target_state,
+    EntryModel, InteractionSource, ObservedActorSide, ObservedActorWitnessSpec, ObservedOutputFieldWitnessSpec, ResolvedRoute,
+    ResolvedSuccessor, SpawnActorWitnessSpec, StateExpansionWitnessSpec, StaticActorTarget, TemplateWitnessForm, WitnessAbiType,
+    WitnessComponent, WitnessRole, observed_open_state_for_decl, spawn_target_state,
 };
 use crate::compiler::naming::to_snake;
 use crate::compiler::resolve::ResolvedName;
@@ -46,8 +46,6 @@ pub(super) fn emit_artifact_compiled(
     requests: &BTreeMap<DeclId, ContextRequest>,
     contexts: &BTreeMap<DeclId, CompiledContract<'_>>,
 ) -> Result<Artifact> {
-    let templates =
-        model.app_actors.iter().map(|actor| (template_receipt_id(actor), template_ref_artifact(actor))).collect::<BTreeMap<_, _>>();
     let state_sources =
         model.states.keys().chain(model.linked_states.keys()).map(|name| model.source_state_id(name)).collect::<Result<Vec<_>>>()?;
 
@@ -173,7 +171,6 @@ pub(super) fn emit_artifact_compiled(
         root: manifest_path(program.root_path()),
         modules: program.module_paths().map(manifest_path).collect(),
         argent: ArgentArtifact {
-            templates,
             template_plan,
             interfaces: InterfaceSetArtifact { exports: BTreeMap::new(), imports },
             states: argent_states,
@@ -221,10 +218,6 @@ fn imported_interfaces_artifact(
     }
 
     Ok(imports)
-}
-
-fn template_ref_artifact(actor: &str) -> TemplateRefArtifact {
-    TemplateRefArtifact { actor: actor.to_string(), symbol: hidden_template_name(actor) }
 }
 
 #[derive(Debug)]
@@ -297,18 +290,17 @@ impl TemplatePlanDraft {
             .iter_with_ids()
             .map(|(actor_id, actor_name)| {
                 let id = template_receipt_id(actor_name);
-                let template = template_ref_artifact(actor_name);
                 let contract = sil_contracts
-                    .get(&template.actor)
-                    .ok_or_else(|| ArgentError::new(format!("missing Sil ABI contract for template actor `{}`", template.actor)))?;
+                    .get(actor_name)
+                    .ok_or_else(|| ArgentError::new(format!("missing Sil ABI contract for template actor `{actor_name}`")))?;
                 let state = model.source_state_id_by_decl(model.types.actor_states[&actor_id])?;
                 let source_state = model.storage_source_id(&state).as_str();
                 Ok(TemplateReceiptDraft {
                     actor_id,
                     id,
-                    actor: template.actor.clone(),
-                    contract: template.actor.clone(),
-                    symbol: template.symbol.clone(),
+                    actor: actor_name.to_string(),
+                    contract: actor_name.to_string(),
+                    symbol: hidden_template_name(actor_name),
                     source_state: source_state.to_string(),
                     sil_template_hash: contract.compiled.template_hash,
                     compiled_template: extract_sil_template(&contract.compiled)?,
@@ -885,7 +877,6 @@ fn spawn_artifact(
                     name: output.name.clone(),
                     actor: model.witness_plan_by_id(entry_id)?.spawn_output(interaction.id())?.actor.clone(),
                     state: state.as_str().to_string(),
-                    group_index: output.group_index,
                     cardinality: cardinality_artifact(interaction),
                     target,
                 })
@@ -958,13 +949,6 @@ fn observed_actor_artifact(
     Ok(ObservedActorArtifact { name: observed.name.clone(), target, cardinality: cardinality_artifact(interaction) })
 }
 
-pub(super) fn fixed_interaction_index(location: InteractionLocation) -> Option<usize> {
-    match location {
-        InteractionLocation::FromStart(index) => Some(index),
-        InteractionLocation::Range { .. } | InteractionLocation::FromEnd(_) => None,
-    }
-}
-
 fn emit_spec_artifact(entry: &EntryModel<'_>, model: &AppCompilationContext<'_>) -> Result<EmitArtifact> {
     match &entry.source().emits {
         EmitSpec::None => Ok(EmitArtifact::None),
@@ -980,7 +964,6 @@ fn emit_spec_artifact(entry: &EntryModel<'_>, model: &AppCompilationContext<'_>)
                     debug_assert_eq!(interaction.handle(), output.name);
                     Ok(EmitOutputArtifact {
                         name: interaction.handle().to_string(),
-                        auth_index: fixed_interaction_index(interaction.location()),
                         actors: interaction.target().artifact_references(model)?,
                         cardinality: cardinality_artifact(interaction),
                     })

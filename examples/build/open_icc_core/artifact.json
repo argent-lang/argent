@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "5f68dc0e99b3f0d1a55cf1e49bcdbf92de90aba7a2e43ee17988a4f1ae71dd44",
+  "id": "54b6c1b1fa136462c09f1eb46a65d9fe4c1d5286f58ac975b4113b346044bcef",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -12,12 +12,6 @@
     "examples/open_icc/core.ag"
   ],
   "argent": {
-    "templates": {
-      "template/cell": {
-        "actor": "Cell",
-        "symbol": "gen__cell_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/cell": {
@@ -400,7 +394,6 @@
               "outputs": [
                 {
                   "name": "cell",
-                  "auth_index": 0,
                   "actors": [
                     "Cell"
                   ]
@@ -519,14 +512,12 @@
               "outputs": [
                 {
                   "name": "source_cell",
-                  "auth_index": 0,
                   "actors": [
                     "Cell"
                   ]
                 },
                 {
                   "name": "target_cell",
-                  "auth_index": 1,
                   "actors": [
                     "Cell"
                   ]

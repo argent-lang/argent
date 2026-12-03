@@ -695,8 +695,7 @@ impl<'a> HiddenArgContexts<'a> {
                     .spawns
                     .iter()
                     .find(|candidate| candidate.name == spawn)
-                    .and_then(|spawn| spawn.outputs.iter().find(|output| output.name == handle))
-                    .map(|output| output.group_index)
+                    .and_then(|spawn| spawn.outputs.iter().position(|output| output.name == handle))
                     .unwrap_or_default(),
             }
         })
@@ -2359,7 +2358,6 @@ mod tests {
                 state_expansions: BTreeMap::new(),
                 actor_enums: BTreeMap::new(),
                 interfaces: InterfaceSetArtifact::default(),
-                templates: BTreeMap::new(),
                 template_plan: TemplatePlanArtifact {
                     route_proofs: BTreeMap::from([(
                         "route_proof/outer/routes".to_string(),
@@ -2450,7 +2448,6 @@ mod tests {
                     state_expansions: BTreeMap::new(),
                     actor_enums: BTreeMap::new(),
                     interfaces: InterfaceSetArtifact::default(),
-                    templates: BTreeMap::new(),
                     template_plan: TemplatePlanArtifact::default(),
                     actors: BTreeMap::new(),
                 },
@@ -2494,7 +2491,6 @@ mod tests {
                 state_expansions: BTreeMap::new(),
                 actor_enums: BTreeMap::new(),
                 interfaces: InterfaceSetArtifact::default(),
-                templates: BTreeMap::new(),
                 template_plan: TemplatePlanArtifact::default(),
                 actors: BTreeMap::new(),
             },

@@ -350,7 +350,6 @@ mod tests {
             root: "tiny.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
-                templates: BTreeMap::new(),
                 template_plan: TemplatePlanArtifact::default(),
                 interfaces: InterfaceSetArtifact::default(),
                 states: BTreeMap::new(),
@@ -399,7 +398,6 @@ mod tests {
     fn ranged_emit(name: &str, actors: &[&str], minimum: i64, maximum: i64) -> EmitOutputArtifact {
         EmitOutputArtifact {
             name: name.to_string(),
-            auth_index: None,
             actors: actors.iter().map(|actor| (*actor).to_string()).collect(),
             cardinality: CardinalityArtifact::Range { minimum, maximum },
         }
@@ -434,10 +432,7 @@ mod tests {
         ActorTargetArtifact::StaticActor { app: "Tiny".to_string(), actor: "Counter".to_string() }
     }
 
-    fn spawn(mut outputs: Vec<SpawnOutputArtifact>) -> SpawnArtifact {
-        for (group_index, output) in outputs.iter_mut().enumerate() {
-            output.group_index = group_index;
-        }
+    fn spawn(outputs: Vec<SpawnOutputArtifact>) -> SpawnArtifact {
         SpawnArtifact { name: "children".to_string(), covenant: "child_id".to_string(), outputs }
     }
 
@@ -446,7 +441,6 @@ mod tests {
             name: name.to_string(),
             actor: "Counter".to_string(),
             state: "CounterState".to_string(),
-            group_index: 0,
             cardinality: CardinalityArtifact::Range { minimum, maximum: 3 },
             target: None,
         }

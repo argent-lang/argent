@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "id": "c3dffe52072c6a31c91d915cd7744758ed56eb804d7edf3e887c2e3c6bc466eb",
+  "id": "2de5be0e9148306d9784f3e2c8c069ba934a663fd3468565eecebdb101ca2b49",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "TokenMintController",
   "dependencies": {
-    "TokenAsset": "d24d3deee21d1af41b2674b788f5a4f5147498347f000b808a5ed6a39da319e3"
+    "TokenAsset": "49eac4ad6c9422d17acdcb5b4e9fef0d032ad52da5a9e9b162198e1d0ce5a287"
   },
   "root": "examples/icc/minter.ag",
   "modules": [
@@ -15,12 +15,6 @@
     "examples/icc/token_asset.ag"
   ],
   "argent": {
-    "templates": {
-      "template/minter": {
-        "actor": "Minter",
-        "symbol": "gen__minter_template"
-      }
-    },
     "template_plan": {
       "templates": {
         "template/minter": {
@@ -309,7 +303,6 @@
               "outputs": [
                 {
                   "name": "controller",
-                  "auth_index": 0,
                   "actors": [
                     "Minter"
                   ]
