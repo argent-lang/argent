@@ -1640,8 +1640,12 @@ app LocalApp {{
         for declaration in declarations {
             assert!(sil.contains(&format!("struct {declaration} {{")), "{name}: {sil}");
         }
+        let compact_sil = sil.split_ascii_whitespace().collect::<String>();
         for expected in expected {
-            assert!(sil.contains(expected), "{name} is missing `{expected}`: {sil}");
+            assert!(
+                compact_sil.contains(&expected.split_ascii_whitespace().collect::<String>()),
+                "{name} is missing `{expected}`: {sil}"
+            );
         }
     }
 

@@ -6,7 +6,6 @@ use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use silverscript_lang::ast::format_contract_ast;
 
 use super::abi::sil_abi_artifact;
 use super::compile::CompiledActors;
@@ -35,7 +34,7 @@ pub(crate) fn emit_build_model(program: &ResolvedModules, model: &AppCompilation
     for (id, actor) in model.app_actors.iter_with_ids() {
         let lowerer = ContractLowerer::new(id, model)?;
         let contract = lowerer.annotate_actor(lowerer.lower_actor()?)?;
-        formatted_sil.insert(actor.to_string(), format_contract_ast(&contract.contract));
+        formatted_sil.insert(actor.to_string(), contract.format_source());
         contracts.insert(id, contract);
     }
     let compiled_actors = CompiledActors::from_contracts(contracts, &model.types.display_names)?;
