@@ -5134,3 +5134,235 @@ fn unbound_virtual_fields_zero_fill_on_concrete_owner_partial_expansion_and_stat
         .actor_genesis_output(0, "spawn::children", "Child", child_init, 3_000);
     spawn_builder.build(&spawn_ctx).expect("static spawn of actor with unbound virtual slot executes in VM");
 }
+
+#[test]
+fn expanded_bool_preimage_uses_sil_byte_to_bool_cast_in_vm() {
+    let source = r#"
+        state Mem {
+            bool flag;
+            int n;
+        }
+        state Base {
+            virtual slot;
+        }
+        state Expanded expands Base {
+            slot: Mem;
+        }
+        actor Holder owns Expanded {
+            entry check_flag(bool expected)
+            emits next: Holder {
+                require(slot.flag == expected);
+                if (expected) {
+                    require(slot.flag);
+                } else {
+                    require(!slot.flag);
+                }
+                Expanded copy = state(self);
+                require(next.value == self.value);
+                become next <- Holder(copy);
+            }
+        }
+        app BoolExpand { actor Holder; }
+    "#;
+    let artifact = crate::compile_inline("bool-expand-cast.ag", source).expect("compiles");
+    let contract = artifact.sil_abi.contract("Holder").expect("Holder contract exists");
+    let entry_abi = contract.entries.get("check_flag").expect("check_flag ABI exists");
+
+    let run_case = |raw_bool: u8, expected: bool| {
+        let mut preimage = vec![raw_bool];
+        preimage.extend_from_slice(&7i64.to_le_bytes());
+        let in_digest = blake3::hash(&preimage).as_bytes().to_vec();
+
+        let mut canonical = vec![u8::from(expected)];
+        canonical.extend_from_slice(&7i64.to_le_bytes());
+        let out_digest = blake3::hash(&canonical).as_bytes().to_vec();
+
+        let in_state = state! { slot: in_digest };
+        let out_state = state! { slot: out_digest };
+        let in_redeem = argent_runtime::materialize_redeem_script(&artifact.sil_abi, contract, &in_state).expect("in redeem");
+        let out_redeem = argent_runtime::materialize_redeem_script(&artifact.sil_abi, contract, &out_state).expect("out redeem");
+        let in_spk = kaspa_txscript::pay_to_script_hash_script(&in_redeem);
+        let out_spk = kaspa_txscript::pay_to_script_hash_script(&out_redeem);
+
+        let args = vec![ArtifactValue::Bool(expected), ArtifactValue::Bytes(preimage)];
+        let entry_sig =
+            encode_entry_sig_script(&artifact.sil_abi, "Holder", contract, "check_flag", entry_abi, &args).expect("entry sig");
+        let sig_script =
+            pay_to_script_hash_signature_script_with_flags(in_redeem, entry_sig, covenant_engine_flags()).expect("p2sh sig");
+
+        let cov_id = Hash::from_bytes([0x61; 32]);
+        let mut tx = Transaction::new(
+            kaspa_consensus_core::constants::TX_VERSION_TOCCATA,
+            vec![kaspa_consensus_core::tx::TransactionInput::new(
+                TransactionOutpoint::new(TransactionId::from_bytes([0x62; 32]), 0),
+                sig_script,
+                0,
+                0,
+            )],
+            vec![TransactionOutput::with_covenant(10_000, out_spk, Some(CovenantBinding::new(0, cov_id)))],
+            0,
+            kaspa_consensus_core::subnets::SUBNETWORK_ID_NATIVE,
+            0,
+            vec![],
+        );
+        let utxos = vec![UtxoEntry::new(10_000, in_spk, 0, false, Some(cov_id))];
+        argent_runtime::execute_transaction_with_covenants(&mut tx, utxos)
+    };
+
+    run_case(0x00, false).expect("0x00 decodes as false via bool(byte)");
+    run_case(0x01, true).expect("0x01 decodes as true via bool(byte)");
+    run_case(0x02, true).expect("0x02 follows Sil bool(byte) truthiness and re-packs canonically");
+    run_case(0x80, false).expect("0x80 (-0) follows Sil bool(byte) falsiness and re-packs canonically");
+    run_case(0x00, true).expect_err("0x00 must fail when expecting true");
+    run_case(0x01, false).expect_err("0x01 must fail when expecting false");
+}
+
+#[test]
+fn app_graph_rejects_colliding_snake_case_app_aliases() {
+    for dep_app in ["Foo_Bar", "Foo__Bar"] {
+        let dir = tempfile::tempdir().expect("tempdir");
+        fs::write(
+            dir.path().join("dep.ag"),
+            format!(
+                r#"
+                state S {{ int n; }}
+                actor Asset owns S {{ entry hold() emits none {{ require(n >= 0); }} }}
+                app {dep_app} {{ actor Asset; }}
+                "#
+            ),
+        )
+        .expect("write dep.ag");
+        let root = dir.path().join("root.ag");
+        fs::write(
+            &root,
+            format!(
+                r#"
+                import "./dep.ag" as dep;
+                state RootState {{ cov_id asset_id; }}
+                actor Ctrl owns RootState {{
+                    entry check()
+                    observes target by self.asset_id {{
+                        inputs {{ a: dep::{dep_app}::Asset }}
+                        outputs {{}}
+                    }}
+                    emits none {{
+                        require(target.inputs.a.n >= 0);
+                    }}
+                }}
+                app FooBar {{ actor Ctrl; }}
+                "#
+            ),
+        )
+        .expect("write root.ag");
+
+        let out = tempfile::tempdir().expect("out dir");
+        let err = crate::build_file_app_bundle(&root, "FooBar", out.path())
+            .expect_err("colliding runtime bundle aliases for FooBar and dependency must be rejected");
+        assert!(
+            err.to_string().contains("normalize to the same runtime bundle alias `foo_bar`"),
+            "{dep_app}: unexpected error: {err}"
+        );
+    }
+}
+
+#[test]
+fn expanded_bool_decoder_does_not_collide_with_sibling_byte_field() {
+    let source = r#"
+        state Mem {
+            bool ready;
+            byte ready_byte;
+        }
+        state Base {
+            virtual slot;
+        }
+        state Expanded expands Base {
+            slot: Mem;
+        }
+        actor Holder owns Expanded {
+            entry check()
+            emits next: Holder {
+                require(slot.ready);
+                require(slot.ready_byte == 0x2a);
+                Expanded copy = state(self);
+                require(next.value == self.value);
+                become next <- Holder(copy);
+            }
+        }
+        app BoolSiblingByte { actor Holder; }
+    "#;
+    let artifact = crate::compile_inline("bool-sibling-byte.ag", source)
+        .expect("memory state with `bool ready` and `byte ready_byte` must not emit duplicate locals");
+    let builder = TxBuilder::new(&artifact).expect("builder");
+    let cov_id = Hash::from_bytes([0x71; 32]);
+    let state = state! {
+        slot: state! {
+            ready: true,
+            ready_byte: 0x2au8,
+        }
+    };
+    let utxo = builder.covenant_utxo("Holder", state.clone(), 5_000, 0, false, Some(cov_id)).expect("utxo");
+    let ctx = TxContext::new()
+        .actor_input("Holder", state.clone(), "check", TransactionOutpoint::new(TransactionId::from_bytes([0x72; 32]), 0), utxo, 0)
+        .actor_output("Holder", state, CovenantBinding::new(0, cov_id), 5_000);
+    builder.build(&ctx).expect("expanded bool + sibling *_byte field executes cleanly in VM");
+}
+
+#[test]
+fn bare_tx_time_enforces_locktime_while_clock_field_compares_field() {
+    let field_source = r#"
+        state Clock { temporal time; }
+        state S { temporal deadline; }
+        actor Checker owns S {
+            entry check(Clock clock) emits none {
+                require(clock.time >= deadline);
+            }
+        }
+        app FieldClock { actor Checker; }
+    "#;
+    let lock_source = r#"
+        state Clock { temporal time; }
+        state S { temporal deadline; }
+        actor Checker owns S {
+            entry check(Clock clock) emits none {
+                require(tx.time >= deadline);
+            }
+        }
+        app LockClock { actor Checker; }
+    "#;
+    let field_artifact = crate::compile_inline("field-clock.ag", field_source).expect("field compare compiles");
+    let lock_artifact = crate::compile_inline("lock-clock.ag", lock_source).expect("bare timelock compiles");
+
+    assert_ne!(
+        field_artifact.sil_abi.contract("Checker").unwrap().compiled.template_hash,
+        lock_artifact.sil_abi.contract("Checker").unwrap().compiled.template_hash,
+        "`clock.time >= deadline` must compile differently from bare `tx.time >= deadline` timelock"
+    );
+
+    let deadline = 1_700_000_000_000i64;
+    let before = 1_699_999_999_000i64;
+    let after = 1_700_000_001_000i64;
+    let run = |artifact: &Artifact, param_time: i64, tx_lock_time: u64| {
+        let builder = TxBuilder::new(artifact).expect("builder");
+        let cov_id = Hash::from_bytes([0x81; 32]);
+        let st = state! { deadline: deadline };
+        let utxo = builder.covenant_utxo("Checker", st.clone(), 5_000, 0, false, Some(cov_id)).expect("utxo");
+        let clock_arg = state! { time: param_time };
+        let ctx = TxContext::new().lock_time(tx_lock_time).actor_input(
+            "Checker",
+            st,
+            EntryCall::new("check").args(args![clock_arg]),
+            TransactionOutpoint::new(TransactionId::from_bytes([0x82; 32]), 0),
+            utxo,
+            0,
+        );
+        builder.build(&ctx)
+    };
+
+    // `clock.time >= deadline` checks the Clock parameter's field, NOT tx.lock_time.
+    run(&field_artifact, after, 0).expect("param.time >= deadline succeeds even with lock_time == 0");
+    run(&field_artifact, before, after as u64).expect_err("param.time < deadline fails even with lock_time >= deadline");
+
+    // Bare `tx.time >= deadline` checks transaction lock_time, NOT the Clock parameter's field.
+    run(&lock_artifact, before, after as u64).expect("tx lock_time >= deadline succeeds regardless of param.time");
+    run(&lock_artifact, after, before as u64).expect_err("tx lock_time < deadline fails even when param.time >= deadline");
+}

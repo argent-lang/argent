@@ -852,7 +852,9 @@ impl<'src> Parser<'src> {
 
     fn has_range_marker(&self, start: usize, end: usize) -> bool {
         (start..end.saturating_sub(1)).any(|pos| {
-            matches!(self.tokens[pos].kind, TokenKind::Symbol('.')) && matches!(self.tokens[pos + 1].kind, TokenKind::Symbol('.'))
+            matches!(self.tokens[pos].kind, TokenKind::Symbol('.'))
+                && matches!(self.tokens[pos + 1].kind, TokenKind::Symbol('.'))
+                && self.tokens[pos].span.end == self.tokens[pos + 1].span.start
         })
     }
 
@@ -913,9 +915,15 @@ impl<'src> Parser<'src> {
             return Ok(Cardinality::One);
         }
         let minimum = self.parse_cardinality_bound(&site.child(ChildEdge::CardinalityMin))?;
+        let dot1 = self.current().span;
         self.expect_symbol('.')?;
+        let dot2 = self.current().span;
         self.expect_symbol('.')?;
+        let eq = self.current().span;
         self.expect_symbol('=')?;
+        if dot1.end != dot2.start || dot2.end != eq.start {
+            return Err(self.file.error_at(dot1.start, "range operator `..=` cannot contain spaces"));
+        }
         let maximum = self.parse_cardinality_bound(&site.child(ChildEdge::CardinalityMax))?;
         self.expect_symbol(']')?;
         Ok(Cardinality::Range { minimum, maximum })
@@ -984,8 +992,14 @@ impl<'src> Parser<'src> {
     /// Same as [expect_any_ident], with optional namespace qualification.
     fn expect_any_qualified_ident(&mut self) -> Result<String> {
         let mut name = self.expect_any_ident()?;
-        while self.consume_symbol(':') {
+        while self.check_symbol(':') {
+            let first = self.current().span;
+            self.advance();
+            let second = self.current().span;
             self.expect_symbol(':')?;
+            if first.end != second.start {
+                return Err(self.file.error_at(first.start, "path separator `::` cannot contain spaces"));
+            }
             name.push_str("::");
             name.push_str(&self.expect_any_ident()?);
         }

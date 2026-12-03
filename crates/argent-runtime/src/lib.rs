@@ -743,8 +743,21 @@ impl<'a> ArtifactBundle<'a> {
         self.with_app(alias, artifact)
     }
 
+    fn app_entry(&self, alias: &str) -> BuilderResult<(&str, &'a Artifact)> {
+        if let Some((key, artifact)) = self.apps.get_key_value(alias) {
+            return Ok((key.as_str(), *artifact));
+        }
+        let normalized = artifact_app_alias(alias);
+        if let Some((key, artifact)) = self.apps.get_key_value(&normalized)
+            && artifact.app == alias
+        {
+            return Ok((key.as_str(), *artifact));
+        }
+        Err(BuilderError::UnknownAppAlias(alias.to_string()))
+    }
+
     fn app(&self, alias: &str) -> BuilderResult<&'a Artifact> {
-        self.apps.get(alias).copied().ok_or_else(|| BuilderError::UnknownAppAlias(alias.to_string()))
+        self.app_entry(alias).map(|(_, artifact)| artifact)
     }
 
     /// Return the primary app's checked artifact.
@@ -755,6 +768,11 @@ impl<'a> ArtifactBundle<'a> {
     /// Return the canonical app alias used by qualified primary [`ActorPath`] values.
     pub fn primary_alias(&self) -> &str {
         &self.primary_alias
+    }
+
+    /// Return whether an [`ActorPath`] app qualifier resolves to the primary app.
+    pub fn is_primary_app(&self, qualifier: &str) -> bool {
+        self.app_entry(qualifier).is_ok_and(|(alias, _)| alias == self.primary_alias)
     }
 
     /// Return attached non-primary artifacts in canonical app-alias order.
@@ -990,7 +1008,29 @@ impl<'a> TxBuilder<'a> {
 
         for (idx, arg) in user_args.into_iter().enumerate() {
             match arg {
-                ArgValue::Value(value) => artifact_args.push(value),
+                ArgValue::Value(value) => {
+                    if let Some(param) = sil_entry.params.get(idx)
+                        && let Some(selector) = artifact_entry.template_selectors.iter().find(|selector| selector.name == param.name)
+                        && let Some(fixed) = &selector.fixed_actor
+                        && let ArtifactValue::Int(choice) = &value
+                    {
+                        let selected =
+                            usize::try_from(*choice).ok().and_then(|index| selector.variants.get(index)).ok_or_else(|| {
+                                BuilderError::InvalidTemplateSelectorChoice {
+                                    selector: selector.name.clone(),
+                                    actor: choice.to_string(),
+                                }
+                            })?;
+                        if selected != fixed {
+                            return Err(BuilderError::InvalidTemplateSelectorChoice {
+                                selector: selector.name.clone(),
+                                actor: selected.clone(),
+                            });
+                        }
+                        template_selectors.insert(selector.name.clone(), selected.clone());
+                    }
+                    artifact_args.push(value);
+                }
                 ArgValue::Actor(selected_actor) => {
                     let Some(param) = sil_entry.params.get(idx) else {
                         return Err(BuilderError::ActorArgumentWithoutSelector {
@@ -1012,6 +1052,14 @@ impl<'a> TxBuilder<'a> {
                     let variant_index = selector.variants.iter().position(|variant| variant == &selected_actor).ok_or_else(|| {
                         BuilderError::InvalidTemplateSelectorChoice { selector: selector.name.clone(), actor: selected_actor.clone() }
                     })?;
+                    if let Some(fixed) = &selector.fixed_actor
+                        && &selected_actor != fixed
+                    {
+                        return Err(BuilderError::InvalidTemplateSelectorChoice {
+                            selector: selector.name.clone(),
+                            actor: selected_actor,
+                        });
+                    }
                     template_selectors.insert(selector.name.clone(), selected_actor);
                     artifact_args.push(ArtifactValue::Int(variant_index as i64));
                 }
@@ -1044,7 +1092,7 @@ impl<'a> TxBuilder<'a> {
     }
 
     pub fn transaction(inputs: Vec<TransactionInput>, outputs: Vec<TransactionOutput>) -> Transaction {
-        Transaction::new(1, inputs, outputs, 0, Default::default(), 0, vec![])
+        Transaction::new(TX_VERSION_TOCCATA, inputs, outputs, 0, Default::default(), 0, vec![])
     }
 
     /// Return the template handle by which an external app observes `actor` as
@@ -1993,7 +2041,8 @@ fn state_expansion_memory_for_field<'a>(artifact: &'a Artifact, state: &str, fie
         .map(|digest| digest.state.as_str())
 }
 
-fn artifact_app_alias(app: &str) -> String {
+/// Normalize an app declaration name to its canonical snake_case runtime bundle alias.
+pub fn artifact_app_alias(app: &str) -> String {
     to_snake(app)
 }
 
@@ -2030,6 +2079,16 @@ fn blake3_32(data: &[u8]) -> Vec<u8> {
 }
 
 pub fn execute_input_with_covenants(tx: &Transaction, entries: Vec<UtxoEntry>, input_idx: usize) -> Result<(), TxScriptError> {
+    if tx.inputs.len() != entries.len() {
+        return Err(TxScriptError::InvalidState(format!(
+            "transaction has {} inputs but {} UTXO entries were provided",
+            tx.inputs.len(),
+            entries.len()
+        )));
+    }
+    if input_idx >= tx.inputs.len() {
+        return Err(TxScriptError::InvalidInputIndex(i32::try_from(input_idx).unwrap_or(i32::MAX), tx.inputs.len()));
+    }
     let reused_values = SigHashReusedValuesUnsync::new();
     let sig_cache = Cache::new(100);
     let populated = PopulatedTransaction::new(tx, entries);
@@ -2087,8 +2146,15 @@ fn measure_input_script_units_with_covenants(
     reused_values: &SigHashReusedValuesUnsync,
     cov_ctx: &CovenantsContext,
 ) -> Result<ScriptUnits, TxScriptError> {
-    let input = populated.tx.inputs[input_idx].clone();
-    let utxo = populated.utxo(input_idx).expect("selected input utxo");
+    let input = populated
+        .tx
+        .inputs
+        .get(input_idx)
+        .ok_or_else(|| TxScriptError::InvalidInputIndex(i32::try_from(input_idx).unwrap_or(i32::MAX), populated.tx.inputs.len()))?
+        .clone();
+    let utxo = populated
+        .utxo(input_idx)
+        .ok_or_else(|| TxScriptError::InvalidState(format!("missing UTXO entry for transaction input {input_idx}")))?;
 
     let mut vm = TxScriptEngine::from_transaction_input_with_script_units_limit(
         populated,
@@ -2374,5 +2440,144 @@ mod tests {
             .route_template_proof_bytes_for_family(&artifact, "route_proof/outer/routes", "family/missing")
             .expect_err("unknown family leaf fails");
         assert!(matches!(missing, BuilderError::MissingRouteProofLeaf { .. }));
+    }
+
+    #[test]
+    fn execute_input_with_covenants_returns_errors_instead_of_panicking() {
+        let tx = TxBuilder::transaction(
+            vec![TxBuilder::transaction_input(TransactionOutpoint::new(TransactionId::from_bytes([0x11; 32]), 0), vec![])],
+            vec![],
+        );
+        assert_eq!(tx.version, TX_VERSION_TOCCATA);
+
+        let mismatch =
+            execute_input_with_covenants(&tx, vec![], 0).expect_err("short UTXO slice must return an error instead of panicking");
+        assert!(matches!(mismatch, TxScriptError::InvalidState(_)));
+
+        let utxo = UtxoEntry::new(1_000, ScriptPublicKey::default(), 0, false, None);
+        let oob = execute_input_with_covenants(&tx, vec![utxo], 1)
+            .expect_err("out-of-bounds input index must return an error instead of panicking");
+        assert!(matches!(oob, TxScriptError::InvalidInputIndex(1, 1)));
+    }
+
+    #[test]
+    fn bundle_app_lookup_accepts_canonical_and_exact_name_but_rejects_colliding_spelling() {
+        use argent_artifact::{
+            ARTIFACT_SCHEMA_VERSION, ArgentArtifact, GeneratorArtifact, InterfaceSetArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact,
+            TemplatePlanArtifact,
+        };
+        let make_artifact = |app: &str| {
+            let mut artifact = Artifact {
+                schema_version: ARTIFACT_SCHEMA_VERSION,
+                app: app.to_string(),
+                id: String::new(),
+                root: String::new(),
+                modules: Vec::new(),
+                dependencies: Vec::new(),
+                generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
+                argent: ArgentArtifact {
+                    states: Vec::new(),
+                    state_expansions: Vec::new(),
+                    actor_enums: Vec::new(),
+                    interfaces: InterfaceSetArtifact::default(),
+                    templates: Vec::new(),
+                    template_plan: TemplatePlanArtifact::default(),
+                    actors: Vec::new(),
+                },
+                sil_abi: SilAbiArtifact {
+                    schema_version: SIL_ABI_SCHEMA_VERSION,
+                    compiler_version: "0.1.2".to_string(),
+                    structs: BTreeMap::new(),
+                    contracts: BTreeMap::new(),
+                },
+            };
+            artifact.id = artifact.computed_id_hex().expect("artifact id");
+            artifact
+        };
+
+        let foo_bar = make_artifact("FooBar");
+        let foo_under_bar = make_artifact("Foo_Bar");
+        let bundle = ArtifactBundle::new(&foo_bar).expect("bundle accepts FooBar");
+        assert_eq!(bundle.app("foo_bar").expect("canonical snake alias resolves").app, "FooBar");
+        assert_eq!(bundle.app("FooBar").expect("exact declared app name resolves").app, "FooBar");
+        assert!(matches!(bundle.app("Foo_Bar"), Err(BuilderError::UnknownAppAlias(name)) if name == "Foo_Bar"));
+        assert!(matches!(bundle.with_artifact(&foo_under_bar), Err(BuilderError::DuplicateAppAlias(alias)) if alias == "foo_bar"));
+    }
+
+    #[test]
+    fn lower_arg_values_validates_raw_int_against_fixed_actor_selector() {
+        use argent_artifact::{
+            ARTIFACT_SCHEMA_VERSION, ArgentArtifact, DispatchTag, EmitArtifact, EntryAbiRefArtifact, EntryArtifact, EntryKindArtifact,
+            EntryRoutePlanArtifact, GeneratorArtifact, InterfaceSetArtifact, ParamArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact,
+            SilEntryArtifact, TemplatePlanArtifact, TemplateSelectorArtifact, TypeArtifact,
+        };
+        let mut artifact = Artifact {
+            schema_version: ARTIFACT_SCHEMA_VERSION,
+            app: "SelectorApp".to_string(),
+            id: String::new(),
+            root: String::new(),
+            modules: Vec::new(),
+            dependencies: Vec::new(),
+            generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
+            argent: ArgentArtifact {
+                states: Vec::new(),
+                state_expansions: Vec::new(),
+                actor_enums: Vec::new(),
+                interfaces: InterfaceSetArtifact::default(),
+                templates: Vec::new(),
+                template_plan: TemplatePlanArtifact::default(),
+                actors: Vec::new(),
+            },
+            sil_abi: SilAbiArtifact {
+                schema_version: SIL_ABI_SCHEMA_VERSION,
+                compiler_version: "0.1.2".to_string(),
+                structs: BTreeMap::new(),
+                contracts: BTreeMap::new(),
+            },
+        };
+        artifact.id = artifact.computed_id_hex().expect("artifact id");
+        let builder = TxBuilder::new(&artifact).expect("builder accepts minimal artifact");
+
+        let sil_entry = SilEntryArtifact {
+            dispatch_tag: DispatchTag::from([0; 4]),
+            params: vec![ParamArtifact { name: "choice".to_string(), ty: TypeArtifact::Int }],
+        };
+        let artifact_entry = EntryArtifact {
+            name: "go".to_string(),
+            kind: EntryKindArtifact::Leader,
+            abi: EntryAbiRefArtifact { contract: "A".to_string(), entry: "go".to_string() },
+            route_plan: EntryRoutePlanArtifact::default(),
+            consumes: vec![],
+            observes: vec![],
+            spawns: vec![],
+            witnesses: vec![],
+            emits: EmitArtifact::None,
+            routes: vec![],
+            template_selectors: vec![TemplateSelectorArtifact {
+                name: "choice".to_string(),
+                actor_enum: "Next".to_string(),
+                state: "S".to_string(),
+                variants: vec!["A".to_string(), "B".to_string()],
+                fixed_actor: Some("B".to_string()),
+            }],
+            hidden_params: vec![],
+        };
+
+        let wrong_fixed = builder
+            .lower_arg_values("A", "go", &sil_entry, &artifact_entry, vec![ArgValue::Value(ArtifactValue::Int(0))])
+            .expect_err("raw int selecting non-fixed variant must fail");
+        assert!(
+            matches!(wrong_fixed, BuilderError::InvalidTemplateSelectorChoice { selector, actor } if selector == "choice" && actor == "A")
+        );
+
+        let out_of_range = builder
+            .lower_arg_values("A", "go", &sil_entry, &artifact_entry, vec![ArgValue::Value(ArtifactValue::Int(9))])
+            .expect_err("out-of-range raw int must fail");
+        assert!(matches!(out_of_range, BuilderError::InvalidTemplateSelectorChoice { .. }));
+
+        let (_, selectors) = builder
+            .lower_arg_values("A", "go", &sil_entry, &artifact_entry, vec![ArgValue::Value(ArtifactValue::Int(1))])
+            .expect("matching raw int succeeds");
+        assert_eq!(selectors.get("choice").map(String::as_str), Some("B"));
     }
 }

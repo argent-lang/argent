@@ -18,6 +18,7 @@ use thiserror::Error;
 /// binding is absent because consensus excludes it from the covenant-ID
 /// preimage.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct IndexedGenesisOutput {
     /// Position of this output in the launch transaction.
     pub index: u32,
@@ -39,6 +40,7 @@ impl IndexedGenesisOutput {
 
 /// The exact consensus preimage of one covenant genesis group.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ConsensusGenesisProof {
     /// Previous outpoint of the input that authorized this genesis group.
     pub authorizing_outpoint: TransactionOutpoint,
@@ -222,5 +224,18 @@ mod tests {
         let mut inconsistent = proof.clone();
         inconsistent.claimed_covenant_id = Hash::from_bytes([0xaa; 32]);
         assert!(matches!(inconsistent.verify(expected), Err(GenesisProofError::ClaimedCovenantIdMismatch { .. })));
+    }
+
+    #[test]
+    fn inner_proof_and_output_structs_reject_unknown_fields() {
+        let proof = proof();
+        let mut proof_json = serde_json::to_value(&proof).expect("serialize consensus proof");
+        proof_json.as_object_mut().expect("object").insert("smuggled".to_string(), serde_json::json!(true));
+        serde_json::from_value::<ConsensusGenesisProof>(proof_json)
+            .expect_err("ConsensusGenesisProof must reject unknown JSON fields");
+
+        let mut output_json = serde_json::to_value(&proof.outputs[0]).expect("serialize indexed output");
+        output_json.as_object_mut().expect("object").insert("smuggled".to_string(), serde_json::json!(1));
+        serde_json::from_value::<IndexedGenesisOutput>(output_json).expect_err("IndexedGenesisOutput must reject unknown JSON fields");
     }
 }

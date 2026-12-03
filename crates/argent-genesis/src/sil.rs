@@ -33,6 +33,7 @@ impl SilCovenantBootstrap {
 /// ABI compilation units remain separate, in caller-supplied order. Each
 /// output selects its ABI by index.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SilGenesisProof {
     /// Independent Sil ABI compilation units used by the proof outputs.
     pub abis: Vec<SilAbiArtifact>,
@@ -83,6 +84,7 @@ impl SilGenesisProof {
 
 /// One physical Silverscript contract state in a covenant genesis group.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SilGenesisOutput {
     /// Position of this output in the launch transaction.
     pub index: u32,
@@ -363,5 +365,17 @@ mod tests {
             proof.verify(Hash::from_bytes([0x99; 32])),
             Err(SilGenesisProofError::Preimage(GenesisProofError::ExpectedCovenantIdMismatch { .. }))
         ));
+    }
+
+    #[test]
+    fn sil_proof_and_output_reject_unknown_fields() {
+        let proof = sil_proof();
+        let mut proof_json = serde_json::to_value(&proof).expect("serialize sil proof");
+        proof_json.as_object_mut().expect("object").insert("smuggled".to_string(), serde_json::json!(true));
+        serde_json::from_value::<SilGenesisProof>(proof_json).expect_err("SilGenesisProof must reject unknown JSON fields");
+
+        let mut output_json = serde_json::to_value(&proof.outputs[0]).expect("serialize sil output");
+        output_json.as_object_mut().expect("object").insert("smuggled".to_string(), serde_json::json!(1));
+        serde_json::from_value::<SilGenesisOutput>(output_json).expect_err("SilGenesisOutput must reject unknown JSON fields");
     }
 }

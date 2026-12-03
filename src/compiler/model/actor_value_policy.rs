@@ -95,6 +95,14 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
         }
     }
 
+    fn is_byte_literal_value(expr: &Expr<'_>) -> bool {
+        match &expr.kind {
+            ExprKind::Byte(_) => true,
+            ExprKind::Int(value) => u8::try_from(*value).is_ok(),
+            _ => false,
+        }
+    }
+
     fn is_handle_byte_literal(expected: &SourceValueType, expression: &Expr<'_>) -> bool {
         matches!(expected.base, ResolvedTypeBase::ActorHandle(_))
             && expected.dimensions.is_empty()
@@ -104,7 +112,7 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
                     if matches!(type_ref.base, TypeBase::Byte)
                         && matches!(type_ref.array_dims.as_slice(), [ArrayDim::Fixed(32)])
                         && values.len() == 32
-                        && values.iter().all(|value| matches!(value.kind, ExprKind::Byte(_)))
+                        && values.iter().all(Self::is_byte_literal_value)
             )
     }
 
@@ -334,8 +342,8 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                 }
             }
             ExprKind::Binary { op: BinaryOp::Add, left, right } => {
-                let left_ty = self.values.expression(left);
-                let right_ty = self.values.expression(right);
+                let left_ty = self.values.concat_operand(left);
+                let right_ty = self.values.concat_operand(right);
                 if left_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
                     || right_ty.as_ref().is_some_and(SourceValueType::is_nominal_concat_operand)
                 {

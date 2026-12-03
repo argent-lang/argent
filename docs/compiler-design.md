@@ -232,6 +232,40 @@ identity, native value, or the raw 32-byte digest can observe the same layout
 through a plain non-virtual `byte[32]` state view. Ordinary empty states
 (`state Empty {}`) remain distinct and allowed.
 
+### Expansion packing and unpacking
+
+Expansion-backed (`virtual` / `expands`) fields implement KCC-1 Section 3.9.1's
+hash-committed virtual element scheme (`BLAKE3(Packed(value))`). Fields are
+packed in declaration order without Script push opcodes using fixed-width scalar
+payloads (8-byte little-endian signed-magnitude `int`, 1-byte `bool`, and
+fixed-width byte values/arrays).
+
+- **Canonical writes:** Both generated Silverscript and `argent-runtime` always
+  emit canonical scalar payloads on write. `bool` fields normalize via
+  `(value as int) as byte[1]` (`0x00` for `false`, `0x01` for `true`), and `int`
+  fields pack via `value as byte[8]`.
+- **Native Sil unpacking:** On read, generated Silverscript verifies
+  `blake3(byte[](preimage)) == digest` and decodes expanded `bool` fields with
+  Silverscript's zero-opcode `bool(preimage[offset])` cast, matching how
+  Silverscript's `readInputState` decodes ordinary physical `bool` state fields.
+  It does not insert an on-chain `0x00 || 0x01` canonicality guard (consistent
+  with `readInputState` and with expanded `int` via `OpBin2Num`, which also
+  accepts non-canonical encodings such as `-0`). Under Kaspa Script's boolean
+  semantics, `0x00` and `0x80` evaluate as `false` and all other single-byte
+  values evaluate as `true`; any subsequent write re-packs `bool` canonically.
+- **In-memory `bool` stack representation:** Because `bool(preimage[offset])`
+  changes only the static type without running a comparison, a canonical `false`
+  unpacked from an expanded field remains a 1-byte `[0x00]` stack item rather
+  than Kaspa VM's normalized empty `[]`. Boolean operations (`!flag`, `if`,
+  `==`) and canonical re-packing behave identically, while raw byte inspection
+  such as `byte[](flag).length` evaluates to `1` instead of `0` — matching plain
+  Silverscript `readInputState`.
+- **Launch canonicality boundary:** Initial virtual-field canonicality and
+  openability for genesis outputs (or open `spawns` that accept an unconstrained
+  virtual digest) are audited via [genesis proofs](genesis-proof-tooling.md),
+  not on-chain read guards; see
+  [Virtual-field expansion canonicality](security-invariants/README.md#virtual-field-expansion-canonicality).
+
 ### Authored values in functions and arrays
 
 The compiler selects one authored representation for each source state in each

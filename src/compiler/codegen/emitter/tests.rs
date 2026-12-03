@@ -1409,7 +1409,7 @@ fn rejects_self_as_an_entry_body_binding() {
         );
         let err = emit_inline_error(&source);
         assert!(
-            err.to_string().contains("entry binding `self` collides with current actor context of the same name"),
+            err.to_string().contains("entry `Counter::inspect` binding identifier `self` is reserved for the current actor context"),
             "{case}: unexpected error: {err}"
         );
     }

@@ -370,8 +370,14 @@ pub(in crate::compiler::codegen) fn lower_bound_type(ty: &ArgentTypeRef, resolve
 
 /// Render a type using the model's resolved actor-enum category.
 pub(in crate::compiler::codegen) fn lower_planned_type(ty: &ArgentTypeRef, actor_enum: bool) -> TypeRef {
-    if ty.is_actor_type() || (ty.name == crate::compiler::syntax::word::COVENANT_ID && ty.array.is_none()) {
-        return TypeRef { base: TypeBase::Byte, array_dims: vec![SilArrayDim::Fixed(32)] };
+    if ty.is_actor_type() || ty.name == crate::compiler::syntax::word::COVENANT_ID {
+        let mut array_dims = vec![SilArrayDim::Fixed(32)];
+        match ty.array {
+            Some(ArgentArrayDim::Dynamic) => array_dims.push(SilArrayDim::Dynamic),
+            Some(ArgentArrayDim::Fixed(len)) => array_dims.push(SilArrayDim::Fixed(len)),
+            None => {}
+        }
+        return TypeRef { base: TypeBase::Byte, array_dims };
     }
     let base = if actor_enum {
         TypeBase::Int

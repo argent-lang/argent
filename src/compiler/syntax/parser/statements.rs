@@ -85,14 +85,32 @@ impl<'src> Parser<'src> {
         }
         if self.consume_ident("return") {
             let mut exprs = Vec::new();
-            if self.consume_symbol('(') {
+            if self.check_symbol('(') {
+                let saved = self.pos;
+                self.advance();
+                let mut tuple_exprs = Vec::new();
+                let mut tuple_ok = true;
                 while !self.check_symbol(')') {
-                    exprs.push(self.parse_expression()?);
+                    match self.parse_expression() {
+                        Ok(expr) => tuple_exprs.push(expr),
+                        Err(_) => {
+                            tuple_ok = false;
+                            break;
+                        }
+                    }
                     if !self.consume_symbol(',') {
                         break;
                     }
                 }
-                self.expect_symbol(')')?;
+                if tuple_ok && self.consume_symbol(')') && self.check_symbol(';') {
+                    exprs = tuple_exprs;
+                } else {
+                    self.pos = saved;
+                    exprs.push(self.parse_expression()?);
+                    while self.consume_symbol(',') {
+                        exprs.push(self.parse_expression()?);
+                    }
+                }
             } else if !self.check_symbol(';') {
                 exprs.push(self.parse_expression()?);
                 while self.consume_symbol(',') {
@@ -104,29 +122,16 @@ impl<'src> Parser<'src> {
         }
         if self.consume_ident("require") {
             self.expect_symbol('(')?;
-            let lock_target = if (self.check_ident("this") || self.check_ident("tx"))
+            let bare_lock_start = (self.check_ident("this") || self.check_ident("tx"))
                 && matches!(self.tokens.get(self.pos + 1).map(|token| &token.kind), Some(TokenKind::Symbol('.')))
-                && matches!(self.tokens.get(self.pos + 2).map(|token| &token.kind), Some(TokenKind::Ident(_)))
+                && matches!(
+                    (&self.tokens[self.pos].kind, self.tokens.get(self.pos + 2).map(|token| &token.kind)),
+                    (TokenKind::Ident(root), Some(TokenKind::Ident(field)))
+                        if (root == "this" && field == "ageDaa") || (root == "tx" && (field == "daa" || field == "time"))
+                )
                 && matches!(self.tokens.get(self.pos + 3).map(|token| &token.kind), Some(TokenKind::Symbol('>')))
                 && matches!(self.tokens.get(self.pos + 4).map(|token| &token.kind), Some(TokenKind::Symbol('=')))
-            {
-                let target_start = self.current().span.start;
-                let root = self.expect_any_ident()?;
-                self.expect_symbol('.')?;
-                let field = self.expect_any_ident()?;
-                let target = format!("{root}.{field}");
-                if matches!(target.as_str(), "this.ageDaa" | "tx.daa" | "tx.time") {
-                    let target_span = self.sil_span(target_start, self.previous().span.end);
-                    self.expect_symbol('>')?;
-                    self.expect_symbol('=')?;
-                    Some((target, target_span))
-                } else {
-                    self.pos -= 3;
-                    None
-                }
-            } else {
-                None
-            };
+                && self.tokens[self.pos + 3].span.end == self.tokens[self.pos + 4].span.start;
             let expr = self.parse_expression()?;
             let (message, message_span) = if self.consume_symbol(',') {
                 let span = self.sil_span(self.current().span.start, self.current().span.end);
@@ -137,16 +142,32 @@ impl<'src> Parser<'src> {
             self.expect_symbol(')')?;
             self.expect_symbol(';')?;
             let span = self.sil_span(start, self.previous().span.end);
-            return Ok(match lock_target {
-                Some((target, target_span)) if target == "this.ageDaa" => {
-                    Statement::RequireAgeDaa { expr, message, span, target_span, message_span }
+            if bare_lock_start && let ExprKind::Binary { op: sil::BinaryOp::Ge, left, right } = expr.kind {
+                let lock_kind = match &left.kind {
+                    ExprKind::FieldAccess { source, field, .. } => match (&source.kind, field.as_str()) {
+                        (ExprKind::Identifier(root), "ageDaa") if root == "this" => Some("this.ageDaa"),
+                        (ExprKind::Identifier(root), "daa") if root == "tx" => Some("tx.daa"),
+                        (ExprKind::Identifier(root), "time") if root == "tx" => Some("tx.time"),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let Some(kind) = lock_kind {
+                    let target_span = left.span;
+                    return Ok(match kind {
+                        "this.ageDaa" => Statement::RequireAgeDaa { expr: *right, message, span, target_span, message_span },
+                        "tx.daa" => Statement::RequireTxDaa { expr: *right, message, span, target_span, message_span },
+                        _ => Statement::RequireTxTime { expr: *right, message, span, target_span, message_span },
+                    });
                 }
-                Some((target, target_span)) if target == "tx.daa" => {
-                    Statement::RequireTxDaa { expr, message, span, target_span, message_span }
-                }
-                Some((_, target_span)) => Statement::RequireTxTime { expr, message, span, target_span, message_span },
-                None => Statement::Require { expr, message, span, message_span },
-            });
+                return Ok(Statement::Require {
+                    expr: sil::Expr::new(ExprKind::Binary { op: sil::BinaryOp::Ge, left, right }, expr.span),
+                    message,
+                    span,
+                    message_span,
+                });
+            }
+            return Ok(Statement::Require { expr, message, span, message_span });
         }
         if self.check_ident("console")
             && matches!(self.tokens.get(self.pos + 1).map(|token| &token.kind), Some(TokenKind::Symbol('.')))
@@ -188,63 +209,64 @@ impl<'src> Parser<'src> {
         let saved = self.pos;
         if matches!(self.current().kind, TokenKind::Ident(_)) {
             let type_start = self.current().span.start;
-            let type_ref = self.parse_sil_type()?;
-            let type_span = self.sil_span(type_start, self.previous().span.end);
-            if self.check_symbol('{') {
-                return self.parse_struct_destructure(start, type_ref.base.type_name(), type_span);
-            }
-            let mut modifiers = Vec::new();
-            let mut modifier_spans = Vec::new();
-            while self.check_ident("constant") {
-                modifier_spans.push(self.sil_span(self.current().span.start, self.current().span.end));
-                modifiers.push(self.expect_any_ident()?);
-            }
-            if matches!(self.current().kind, TokenKind::Ident(_)) {
-                let name_span = self.sil_span(self.current().span.start, self.current().span.end);
-                let name = self.expect_any_ident()?;
-                if self.consume_symbol(',') {
-                    let right_type_start = self.current().span.start;
-                    let right_type_ref = self.parse_sil_type()?;
-                    let right_type_span = self.sil_span(right_type_start, self.previous().span.end);
-                    let right_name_span = self.sil_span(self.current().span.start, self.current().span.end);
-                    let right_name = self.expect_any_ident()?;
-                    self.expect_symbol('=')?;
-                    let expr = self.parse_expression()?;
-                    self.expect_symbol(';')?;
-                    return Ok(Statement::TupleAssignment {
-                        left_type_ref: type_ref,
-                        left_name: name,
-                        right_type_ref,
-                        right_name,
-                        expr,
-                        span: self.sil_span(start, self.previous().span.end),
-                        left_type_span: type_span,
-                        left_name_span: name_span,
-                        right_type_span,
-                        right_name_span,
-                    });
+            if let Ok(type_ref) = self.parse_sil_type() {
+                let type_span = self.sil_span(type_start, self.previous().span.end);
+                if self.check_symbol('{') {
+                    return self.parse_struct_destructure(start, type_ref.base.type_name(), type_span);
                 }
-                if self.check_symbol('=') || self.check_symbol(';') {
-                    let expr = if self.consume_symbol('=') {
-                        if self.check_symbol('{') {
-                            Some(self.parse_braced_literal(type_ref.base.type_name(), type_span, self.current().span.start)?)
+                let mut modifiers = Vec::new();
+                let mut modifier_spans = Vec::new();
+                while self.check_ident("constant") {
+                    modifier_spans.push(self.sil_span(self.current().span.start, self.current().span.end));
+                    modifiers.push(self.expect_any_ident()?);
+                }
+                if matches!(self.current().kind, TokenKind::Ident(_)) {
+                    let name_span = self.sil_span(self.current().span.start, self.current().span.end);
+                    let name = self.expect_any_ident()?;
+                    if self.consume_symbol(',') {
+                        let right_type_start = self.current().span.start;
+                        let right_type_ref = self.parse_sil_type()?;
+                        let right_type_span = self.sil_span(right_type_start, self.previous().span.end);
+                        let right_name_span = self.sil_span(self.current().span.start, self.current().span.end);
+                        let right_name = self.expect_any_ident()?;
+                        self.expect_symbol('=')?;
+                        let expr = self.parse_expression()?;
+                        self.expect_symbol(';')?;
+                        return Ok(Statement::TupleAssignment {
+                            left_type_ref: type_ref,
+                            left_name: name,
+                            right_type_ref,
+                            right_name,
+                            expr,
+                            span: self.sil_span(start, self.previous().span.end),
+                            left_type_span: type_span,
+                            left_name_span: name_span,
+                            right_type_span,
+                            right_name_span,
+                        });
+                    }
+                    if self.check_symbol('=') || self.check_symbol(';') {
+                        let expr = if self.consume_symbol('=') {
+                            if self.check_symbol('{') {
+                                Some(self.parse_braced_literal(type_ref.base.type_name(), type_span, self.current().span.start)?)
+                            } else {
+                                Some(self.parse_expression()?)
+                            }
                         } else {
-                            Some(self.parse_expression()?)
-                        }
-                    } else {
-                        None
-                    };
-                    self.expect_symbol(';')?;
-                    return Ok(Statement::VariableDefinition {
-                        type_ref,
-                        modifiers,
-                        name,
-                        expr,
-                        span: self.sil_span(start, self.previous().span.end),
-                        type_span,
-                        modifier_spans,
-                        name_span,
-                    });
+                            None
+                        };
+                        self.expect_symbol(';')?;
+                        return Ok(Statement::VariableDefinition {
+                            type_ref,
+                            modifiers,
+                            name,
+                            expr,
+                            span: self.sil_span(start, self.previous().span.end),
+                            type_span,
+                            modifier_spans,
+                            name_span,
+                        });
+                    }
                 }
             }
         }
@@ -263,7 +285,6 @@ impl<'src> Parser<'src> {
         self.expect_symbol(';')?;
         let (name, args, name_span) = match expr.kind {
             ExprKind::Call { name, args, name_span } => (name, args, name_span),
-            ExprKind::Identifier(name) if name.contains("::") => (name, Vec::new(), expr.span),
             _ => return Err(self.file.error_at(start, "expected Sil call, assignment, or definition")),
         };
         Ok(Statement::FunctionCall { name, args, span: self.sil_span(start, self.previous().span.end), name_span })

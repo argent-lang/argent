@@ -62,7 +62,7 @@ impl ArgentCovenantBootstrap {
                     reason: "raw-script output has no authored actor state".into(),
                 });
             };
-            if actor.app.as_deref().is_some_and(|alias| alias != bundle.primary_alias()) {
+            if actor.app.as_deref().is_some_and(|qualifier| !bundle.is_primary_app(qualifier)) {
                 return Err(ArgentGenesisProofError::ExportOutput {
                     output_index,
                     reason: format!("actor `{actor}` is not in primary app `{}`", bundle.primary().app),
@@ -99,6 +99,7 @@ impl ArgentCovenantBootstrap {
 /// context. Dependency artifacts supply checked templates and interfaces, but
 /// cannot contribute actors to this covenant's genesis group.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ArgentGenesisProof {
     /// Previous outpoint of the input that authorized this genesis group.
     pub authorizing_outpoint: TransactionOutpoint,
@@ -149,6 +150,7 @@ impl ArgentGenesisProof {
 
 /// One authored actor state in an Argent covenant genesis group.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ArgentGenesisOutput {
     /// Position of this output in the launch transaction.
     pub index: u32,
@@ -207,4 +209,28 @@ fn materialize_outputs(
             Ok(SilGenesisOutput::new(output.index, output.value, 0, &output.actor, runtime_state))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kaspa_consensus_core::tx::TransactionId;
+
+    #[test]
+    fn argent_proof_and_output_reject_unknown_fields() {
+        let output = ArgentGenesisOutput::new(0, 1_000, "Actor", BTreeMap::new());
+        let proof = ArgentGenesisProof {
+            authorizing_outpoint: TransactionOutpoint::new(TransactionId::from_bytes([0x11; 32]), 0),
+            claimed_covenant_id: Hash::from_bytes([0x22; 32]),
+            outputs: vec![output.clone()],
+        };
+
+        let mut proof_json = serde_json::to_value(&proof).expect("serialize argent proof");
+        proof_json.as_object_mut().expect("object").insert("smuggled".to_string(), serde_json::json!(true));
+        serde_json::from_value::<ArgentGenesisProof>(proof_json).expect_err("ArgentGenesisProof must reject unknown JSON fields");
+
+        let mut output_json = serde_json::to_value(&output).expect("serialize argent output");
+        output_json.as_object_mut().expect("object").insert("smuggled".to_string(), serde_json::json!(1));
+        serde_json::from_value::<ArgentGenesisOutput>(output_json).expect_err("ArgentGenesisOutput must reject unknown JSON fields");
+    }
 }

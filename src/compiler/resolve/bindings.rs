@@ -464,9 +464,20 @@ impl DeclarationBindings {
                     }
                     if let ResolvedDeclaration::State(state) = program.declaration(id) {
                         scope.extend(state.fields.iter().map(|field| field.name.clone()));
-                        binder
-                            .actor_fields
-                            .extend(state.fields.iter().filter(|field| field.ty.is_actor_type()).map(|field| field.name.clone()));
+                        binder.actor_fields.extend(
+                            state
+                                .fields
+                                .iter()
+                                .filter(|field| {
+                                    field.ty.array.is_none()
+                                        && (field.ty.is_actor_type()
+                                            || matches!(
+                                                program.resolve(id.module, &field.ty.name),
+                                                Ok(ResolvedName::Declaration(decl)) if decl.kind == SymbolKind::ActorEnum
+                                            ))
+                                })
+                                .map(|field| field.name.clone()),
+                        );
                         if let Some(expansion) = &state.expansion
                             && let ResolvedName::Declaration(base) = program.resolve(id.module, &expansion.base)?
                         {
@@ -681,10 +692,20 @@ impl DeclarationBinder<'_, '_> {
                 self.bindings.entry_emits.insert((index, output_index), id);
             }
         }
-        let mut actor_locals = entry.params.iter().filter(|param| {
-            param.ty.is_actor_type() || (param.ty.array.is_none() && matches!(self.program.resolve(self.owner.module, &param.ty.name), Ok(ResolvedName::Declaration(id)) if id.kind == SymbolKind::ActorEnum))
-        }).map(|param| param.name.clone()).collect::<BTreeSet<_>>();
-        actor_locals.extend(self.actor_fields.iter().flat_map(|field| [field.clone(), format!("self.{field}")]));
+        let mut actor_locals: BTreeSet<String> =
+            self.actor_fields.iter().flat_map(|field| [field.clone(), format!("self.{field}")]).collect();
+        for param in &entry.params {
+            actor_locals.remove(&param.name);
+            let is_actor_handle = param.ty.is_actor_type() && param.ty.array.is_none();
+            let is_actor_enum = param.ty.array.is_none()
+                && matches!(
+                    self.program.resolve(self.owner.module, &param.ty.name),
+                    Ok(ResolvedName::Declaration(id)) if id.kind == SymbolKind::ActorEnum
+                );
+            if is_actor_handle || is_actor_enum {
+                actor_locals.insert(param.name.clone());
+            }
+        }
         for (observe_index, observe) in entry.observes.iter().enumerate() {
             let cursor = SourceNodeCursor::new(self.owner, root).child(ChildEdge::ObserveCovenant(observe_index));
             let source = self.source;
@@ -837,11 +858,23 @@ impl DeclarationBinder<'_, '_> {
                 self.reference(&cursor.child(ChildEdge::AssignmentTarget), root, scope)?;
                 self.expr(&cursor.child(ChildEdge::Expression), expr, scope)?;
             }
-            Statement::RequireAgeDaa { expr, .. }
-            | Statement::RequireTxDaa { expr, .. }
-            | Statement::RequireTxTime { expr, .. }
-            | Statement::Require { expr, .. } => {
+            Statement::RequireAgeDaa { expr, .. } | Statement::RequireTxDaa { expr, .. } | Statement::RequireTxTime { expr, .. } => {
                 self.expr(&cursor.child(ChildEdge::Expression), expr, scope)?;
+            }
+            Statement::Require { expr, .. } => {
+                if let Err(err) = self.expr(&cursor.child(ChildEdge::Expression), expr, scope) {
+                    if let Some(target) = unbound_timelock_target(expr, scope) {
+                        let message = if timelock_conjunct_splittable(expr, scope) {
+                            format!(
+                                "timelock `{target}` is only supported as a standalone `require({target} >= ...)` statement; split `&&` checks into separate `require(...)` statements"
+                            )
+                        } else {
+                            format!("timelock `{target}` is only supported as a standalone `require({target} >= ...)` statement")
+                        };
+                        return Err(ArgentError::at(self.program.declaration_path(self.owner), message));
+                    }
+                    return Err(err);
+                }
             }
             Statement::Block { body, .. } => {
                 self.sil_statements(cursor, body, &mut scope.clone())?;
@@ -924,35 +957,46 @@ impl DeclarationBinder<'_, '_> {
                         self.reference(&route_cursor.child(ChildEdge::RouteOutput), &route.output.segments.join("::"), scope)?;
                     }
                     if let AuthoredSuccessor::Constructed { actor, state, .. } = &route.successor {
-                        let actor_name = match &actor.kind {
-                            ExprKind::Identifier(name) => name.as_str(),
+                        let self_field = match &actor.kind {
                             ExprKind::FieldAccess { source, field, .. } if matches!(&source.kind, ExprKind::Identifier(name) if name == "self") => {
-                                field.as_str()
+                                Some(field.as_str())
                             }
-                            _ => "",
+                            _ => None,
                         };
-                        if !actor_name.is_empty() && !actor_locals.contains(actor_name) && scope.contains_key(actor_name) {
-                            if self.entry_parameters.get(actor_name) == Some(&true) {
+                        if let Some(field) = self_field {
+                            if !self.actor_fields.contains(field) {
                                 return Err(ArgentError::at(
                                     self.program.declaration_path(self.owner),
-                                    format!("entry binding `{actor_name}` collides with entry parameter of the same name"),
+                                    format!("actor field `self.{field}` is not an actor selector"),
                                 ));
                             }
-                            return Err(ArgentError::at(
-                                self.program.declaration_path(self.owner),
-                                format!("local `{actor_name}` is not an actor selector"),
-                            ));
-                        }
-                        if !actor_name.is_empty()
-                            && !actor_locals.contains(actor_name)
-                            && !scope.contains_key(actor_name)
-                            && !actor_name.contains("::")
-                            && self.program.resolve(self.owner.module, actor_name).is_err()
-                        {
-                            return Err(ArgentError::at(
-                                self.program.declaration_path(self.owner),
-                                format!("actor handle `{actor_name}` is not visible in this scope"),
-                            ));
+                        } else if let ExprKind::Identifier(actor_name) = &actor.kind {
+                            if !actor_name.is_empty()
+                                && !actor_locals.contains(actor_name.as_str())
+                                && scope.contains_key(actor_name.as_str())
+                            {
+                                if self.entry_parameters.get(actor_name.as_str()) == Some(&true) {
+                                    return Err(ArgentError::at(
+                                        self.program.declaration_path(self.owner),
+                                        format!("entry binding `{actor_name}` collides with entry parameter of the same name"),
+                                    ));
+                                }
+                                return Err(ArgentError::at(
+                                    self.program.declaration_path(self.owner),
+                                    format!("local `{actor_name}` is not an actor selector"),
+                                ));
+                            }
+                            if !actor_name.is_empty()
+                                && !actor_locals.contains(actor_name.as_str())
+                                && !scope.contains_key(actor_name.as_str())
+                                && !actor_name.contains("::")
+                                && self.program.resolve(self.owner.module, actor_name).is_err()
+                            {
+                                return Err(ArgentError::at(
+                                    self.program.declaration_path(self.owner),
+                                    format!("actor handle `{actor_name}` is not visible in this scope"),
+                                ));
+                            }
                         }
                         let actor_site = self.node_id(&route_cursor.child(ChildEdge::RouteActor))?;
                         let RootSlot::Entry(entry_index) = cursor.address.root else {
@@ -969,24 +1013,44 @@ impl DeclarationBinder<'_, '_> {
                 self.sil_statement(cursor, statement, scope)?;
                 let declared = match statement.as_ref() {
                     Statement::VariableDefinition { name, type_ref, .. } => {
-                        let type_cursor = cursor.child(ChildEdge::TypeUse);
-                        let actor_type = self
-                            .program
-                            .nodes()
-                            .find(&type_cursor.address)
-                            .and_then(|id| self.source.type_uses.get(&id))
-                            .is_some_and(|ty| ty.actor_state.is_some());
-                        let actor_enum = matches!(&type_ref.base, sil::TypeBase::Custom(name)
-                            if matches!(self.program.resolve(self.owner.module, name), Ok(ResolvedName::Declaration(id)) if id.kind == SymbolKind::ActorEnum));
-                        actor_locals.remove(name);
-                        if actor_type || actor_enum {
-                            actor_locals.insert(name.clone());
-                        }
+                        self.update_actor_local(actor_locals, name, type_ref, &cursor.child(ChildEdge::TypeUse));
                         vec![name.as_str()]
                     }
-                    Statement::TupleAssignment { left_name, right_name, .. } => vec![left_name.as_str(), right_name.as_str()],
-                    Statement::FunctionCallAssign { bindings, .. } => bindings.iter().map(|binding| binding.name.as_str()).collect(),
+                    Statement::TupleAssignment { left_name, left_type_ref, right_name, right_type_ref, .. } => {
+                        self.update_actor_local(
+                            actor_locals,
+                            left_name,
+                            left_type_ref,
+                            &cursor.child(ChildEdge::ExpressionLeft).child(ChildEdge::TypeUse),
+                        );
+                        self.update_actor_local(
+                            actor_locals,
+                            right_name,
+                            right_type_ref,
+                            &cursor.child(ChildEdge::ExpressionRight).child(ChildEdge::TypeUse),
+                        );
+                        vec![left_name.as_str(), right_name.as_str()]
+                    }
+                    Statement::FunctionCallAssign { bindings, .. } => {
+                        for (index, binding) in bindings.iter().enumerate() {
+                            self.update_actor_local(
+                                actor_locals,
+                                &binding.name,
+                                &binding.type_ref,
+                                &cursor.child(ChildEdge::Element(index)).child(ChildEdge::TypeUse),
+                            );
+                        }
+                        bindings.iter().map(|binding| binding.name.as_str()).collect()
+                    }
                     Statement::StateFunctionCallAssign { bindings, .. } | Statement::StructDestructure { bindings, .. } => {
+                        for (index, binding) in bindings.iter().enumerate() {
+                            self.update_actor_local(
+                                actor_locals,
+                                &binding.name,
+                                &binding.type_ref,
+                                &cursor.child(ChildEdge::Field(index)).child(ChildEdge::TypeUse),
+                            );
+                        }
                         bindings.iter().map(|binding| binding.name.as_str()).collect()
                     }
                     _ => Vec::new(),
@@ -999,5 +1063,89 @@ impl DeclarationBinder<'_, '_> {
             }
         }
         Ok(())
+    }
+
+    fn update_actor_local(
+        &self,
+        actor_locals: &mut BTreeSet<String>,
+        name: &str,
+        type_ref: &sil::TypeRef,
+        type_cursor: &SourceNodeCursor,
+    ) {
+        let actor_type = type_ref.array_dims.is_empty()
+            && self
+                .program
+                .nodes()
+                .find(&type_cursor.address)
+                .and_then(|id| self.source.type_uses.get(&id))
+                .is_some_and(|ty| ty.actor_state.is_some());
+        let actor_enum = type_ref.array_dims.is_empty()
+            && matches!(&type_ref.base, sil::TypeBase::Custom(type_name)
+                if matches!(self.program.resolve(self.owner.module, type_name), Ok(ResolvedName::Declaration(id)) if id.kind == SymbolKind::ActorEnum));
+        actor_locals.remove(name);
+        if actor_type || actor_enum {
+            actor_locals.insert(name.to_string());
+        }
+    }
+}
+
+fn direct_unbound_timelock_target(expr: &sil::Expr<'_>, scope: &BTreeMap<String, Binding>) -> Option<&'static str> {
+    if let ExprKind::FieldAccess { source, field, .. } = &expr.kind
+        && let ExprKind::Identifier(root) = &source.kind
+        && !scope.contains_key(root)
+    {
+        return match (root.as_str(), field.as_str()) {
+            ("this", "ageDaa") => Some("this.ageDaa"),
+            ("tx", "daa") => Some("tx.daa"),
+            ("tx", "time") => Some("tx.time"),
+            _ => None,
+        };
+    }
+    None
+}
+
+fn timelock_conjunct_splittable(expr: &sil::Expr<'_>, scope: &BTreeMap<String, Binding>) -> bool {
+    fn all_conjuncts_standalone(expr: &sil::Expr<'_>, scope: &BTreeMap<String, Binding>) -> bool {
+        match &expr.kind {
+            ExprKind::Binary { op: sil::BinaryOp::And, left, right } => {
+                all_conjuncts_standalone(left, scope) && all_conjuncts_standalone(right, scope)
+            }
+            ExprKind::Binary { op: sil::BinaryOp::Ge, left, right }
+                if direct_unbound_timelock_target(left, scope).is_some() && unbound_timelock_target(right, scope).is_none() =>
+            {
+                true
+            }
+            _ => unbound_timelock_target(expr, scope).is_none(),
+        }
+    }
+    matches!(expr.kind, ExprKind::Binary { op: sil::BinaryOp::And, .. }) && all_conjuncts_standalone(expr, scope)
+}
+
+fn unbound_timelock_target(expr: &sil::Expr<'_>, scope: &BTreeMap<String, Binding>) -> Option<&'static str> {
+    if let Some(target) = direct_unbound_timelock_target(expr, scope) {
+        return Some(target);
+    }
+    match &expr.kind {
+        ExprKind::FieldAccess { source, .. } => unbound_timelock_target(source, scope),
+        ExprKind::Unary { expr, .. } | ExprKind::UnarySuffix { source: expr, .. } => unbound_timelock_target(expr, scope),
+        ExprKind::Binary { left, right, .. } => unbound_timelock_target(left, scope).or_else(|| unbound_timelock_target(right, scope)),
+        ExprKind::Ternary { condition, then_expr, else_expr } => unbound_timelock_target(condition, scope)
+            .or_else(|| unbound_timelock_target(then_expr, scope))
+            .or_else(|| unbound_timelock_target(else_expr, scope)),
+        ExprKind::Call { args, .. } | ExprKind::New { args, .. } | ExprKind::Array { values: args, .. } => {
+            args.iter().find_map(|arg| unbound_timelock_target(arg, scope))
+        }
+        ExprKind::Split { source, index, .. } | ExprKind::ArrayIndex { source, index } => {
+            unbound_timelock_target(source, scope).or_else(|| unbound_timelock_target(index, scope))
+        }
+        ExprKind::Slice { source, start, end, .. } => unbound_timelock_target(source, scope)
+            .or_else(|| unbound_timelock_target(start, scope))
+            .or_else(|| unbound_timelock_target(end, scope)),
+        ExprKind::Append { source, args, .. } => {
+            unbound_timelock_target(source, scope).or_else(|| args.iter().find_map(|arg| unbound_timelock_target(arg, scope)))
+        }
+        ExprKind::StructLiteral { fields, .. } => fields.iter().find_map(|field| unbound_timelock_target(&field.expr, scope)),
+        ExprKind::IndexedIntrospection { index, .. } => unbound_timelock_target(index, scope),
+        _ => None,
     }
 }

@@ -35,14 +35,20 @@ impl ContractLowerer<'_, '_> {
         let specs = self.model.state_expansion_witnesses_by_id(self.actor_id)?;
         let span = SilSpan::default();
         let unpack = |ty: &TypeRef, packed: &str, offset: usize, end: usize| -> Result<SilExpr<'static>> {
-            if matches!((ty.name.as_str(), ty.array), ("byte", None)) {
-                return Ok(SilExpr::new(
+            let byte_at = || {
+                SilExpr::new(
                     SilExprKind::ArrayIndex {
                         source: Box::new(SilExpr::identifier(packed)),
                         index: Box::new(SilExpr::int(offset as i64)),
                     },
                     span,
-                ));
+                )
+            };
+            if matches!((ty.name.as_str(), ty.array), ("byte", None)) {
+                return Ok(byte_at());
+            }
+            if matches!((ty.name.as_str(), ty.array), ("bool", None)) {
+                return Ok(SilExpr::call("bool", vec![byte_at()]));
             }
             let slice = SilExpr::new(
                 SilExprKind::Slice {
@@ -60,14 +66,6 @@ impl ContractLowerer<'_, '_> {
             match (ty.name.as_str(), ty.array) {
                 ("int", None) => Ok(SilExpr::call("OpBin2Num", vec![slice])),
                 ("temporal", None) => Ok(SilExpr::call("temporal", vec![SilExpr::call("OpBin2Num", vec![slice])])),
-                ("bool", None) => Ok(SilExpr::new(
-                    SilExprKind::Binary {
-                        op: silverscript_lang::ast::BinaryOp::Ne,
-                        left: Box::new(SilExpr::call("OpBin2Num", vec![slice])),
-                        right: Box::new(SilExpr::int(0)),
-                    },
-                    span,
-                )),
                 ("byte", Some(ArrayDim::Fixed(len))) => Ok(SilExpr::call(format!("byte[{len}]"), vec![slice])),
                 ("pubkey", None) | (word::COVENANT_ID, None) => Ok(SilExpr::call("byte[32]", vec![slice])),
                 ("sig", None) => Ok(SilExpr::call("byte[65]", vec![slice])),

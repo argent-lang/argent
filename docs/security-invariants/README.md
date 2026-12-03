@@ -103,3 +103,31 @@ The checks authenticate every declared spawn group because the application may
 grant authority to the resulting covenant IDs. Additional undeclared genesis
 groups are allowed: their covenant IDs receive no authority from the declaring
 entry.
+
+## Virtual-field expansion canonicality
+
+Expansion-backed (`virtual` / `expands`) state slots store `BLAKE3(Packed(value))`
+per KCC-1 Section 3.9.1. Argent's generated write paths and `argent-runtime`
+always pack canonical scalar payloads (`0x00`/`0x01` for `bool`, 8-byte
+little-endian signed-magnitude for `int`).
+
+On read, generated Silverscript verifies `blake3(byte[](preimage)) == digest`
+and unpacks fields using Silverscript's native representations
+(`bool(preimage[offset])` for `bool`, `OpBin2Num(...)` for `int`), matching
+Silverscript's `readInputState` without adding extra on-chain canonical-byte
+assertions.
+
+Consequently:
+
+- An already-canonical covenant keeps canonical virtual preimages across all
+  Argent-emitted transitions (every write re-normalizes `bool` to `0x00`/`0x01`
+  and `int` to canonical 8-byte little-endian).
+- A genesis transaction — or an open `spawns` entry that allows an unconstrained
+  virtual-slot digest — can install a digest whose preimage contains
+  non-canonical bytes (for example `0x02`/`0x80` for `bool` or `-0` for `int`)
+  or no known preimage at all (making routes that must open that slot
+  unspendable).
+- Full auditability of initial virtual-field values for genesis or open-spawn
+  launches therefore depends on verifying the covenant's
+  [genesis proof](../genesis-proof-tooling.md), which encodes authored state
+  canonically and derives the expected expansion digests.

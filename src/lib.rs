@@ -58,14 +58,8 @@ impl CompiledAppBundle {
 /// `source_label` is used for diagnostics and module identity; it does not
 /// need to exist on disk.
 pub fn compile_inline(source_label: impl AsRef<Path>, source: impl Into<String>) -> Result<artifact::Artifact> {
-    let nonce =
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|duration| duration.as_nanos()).unwrap_or_default();
-    let out_dir = std::env::temp_dir().join(format!("argent-inline-{}-{nonce}", std::process::id()));
-    let artifact = build_inline(source_label, source, &out_dir);
-    if artifact.is_ok() {
-        let _ = std::fs::remove_dir_all(&out_dir);
-    }
-    artifact
+    let out_dir = tempfile::tempdir().map_err(|err| ArgentError::new(format!("cannot create temporary build directory: {err}")))?;
+    build_inline(source_label, source, out_dir.path())
 }
 
 /// Build an inline Argent source string into `out_dir` and return its artifact.
