@@ -587,21 +587,47 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                         ));
                     }
                 }
-                CurrentInputGroupPolicy::Delegate { minimum_count } => {
+                CurrentInputGroupPolicy::Delegate => {
+                    let [leader] = entry_model.current().inputs() else {
+                        let actor = self.model.actor_by_decl(entry_id.actor)?;
+                        return Err(ArgentError::new(format!(
+                            "delegate `{}::{}` codegen only supports a single leader consume at `cov[0]`; slots `>= 1` contain `self` at an unknown covenant index",
+                            actor.name,
+                            entry_model.source().name
+                        )));
+                    };
+                    // Leader at `cov[0]` plus at least this delegate (`self`) at some slot `>= 1`.
                     statements.push(comparison(
                         SilBinaryOp::Ge,
                         SilExpr::call("OpCovInputCount", vec![SilExpr::identifier(cov_id.clone())]),
-                        SilExpr::int(minimum_count as i64),
+                        SilExpr::int(2),
                     ));
                     statements.push(comparison(
                         SilBinaryOp::Ne,
                         SilExpr::call("OpCovInputIdx", vec![SilExpr::identifier(cov_id.clone()), SilExpr::int(0)]),
                         active_input(),
                     ));
+                    statements.push(SilStatement::VariableDefinition {
+                        type_ref: SilTypeRef { base: SilTypeBase::Int, array_dims: Vec::new() },
+                        modifiers: Vec::new(),
+                        name: hidden_input_idx_name(leader.handle()),
+                        expr: Some(SilExpr::call("OpCovInputIdx", vec![SilExpr::identifier(cov_id.clone()), SilExpr::int(0)])),
+                        span,
+                        type_span: span,
+                        modifier_spans: Vec::new(),
+                        name_span: span,
+                    });
+                    statements.push(input_references.consumed(leader.id())?.read_statement());
+                    debug_assert!(
+                        !input_plan.requires_optional_delegate_guard(),
+                        "optional delegate guard only applies to batchable leader entries"
+                    );
+                    return Ok(statements);
                 }
                 CurrentInputGroupPolicy::Batchable => unreachable!("batchable current input has no group check"),
             }
-            let slot_offset = input_plan.current_group_policy().slot_offset();
+            // Leader `self` occupies `cov[0]`, so consumed inputs start at `cov[1]`.
+            let slot_offset = 1;
             for interaction in entry_model.current().inputs() {
                 if let Some(bounds) = input_plan.consumed_range(interaction.id()) {
                     let (checks, read) =
@@ -1809,11 +1835,13 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                 let (reference, covenant_id, slot_offset) = if let Some(observe) = group.observe() {
                     (input_references.observed(interaction.id())?, hidden_observe_cov_id_name(&observe.name), 0)
                 } else {
-                    (
-                        input_references.consumed(interaction.id())?,
-                        hidden_cov_id_name(),
-                        input_plan.current_group_policy().slot_offset(),
-                    )
+                    debug_assert_ne!(
+                        input_plan.current_group_policy(),
+                        CurrentInputGroupPolicy::Delegate,
+                        "delegate consumes cannot be ranged"
+                    );
+                    // Leader `self` occupies `cov[0]`, so consumed inputs start at `cov[1]`.
+                    (input_references.consumed(interaction.id())?, hidden_cov_id_name(), 1)
                 };
                 let stem = range_input_stem(interaction.id(), interaction.handle());
                 let location = InputRangeLocation {

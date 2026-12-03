@@ -1,6 +1,8 @@
 //! Comments retained with the generated Sil AST until Sil supports comment nodes.
 
-use crate::compiler::model::{GeneratedFieldId, InteractionLocation, InteractionSource, PhysicalFieldId, ResolvedSuccessor};
+use crate::compiler::model::{
+    CurrentInputGroupPolicy, GeneratedFieldId, InteractionLocation, InteractionSource, PhysicalFieldId, ResolvedSuccessor,
+};
 use crate::compiler::syntax::node::EntryId;
 use crate::compiler::syntax::{EntryDecl, EntryKind};
 use crate::error::{ArgentError, Result};
@@ -117,7 +119,7 @@ impl ContractLowerer<'_, '_> {
             };
             function_comments.push(AstComment { anchor: CommentAnchor::Function(function_index), text: kind });
 
-            let slot_offset = self.model.input_plan_by_id(entry_id)?.current_group_policy().slot_offset();
+            let policy = self.model.input_plan_by_id(entry_id)?.current_group_policy();
             let mut auth_outputs = false;
             let cov_id = hidden_cov_id_name();
             for (statement_index, statement) in function.body.iter().enumerate() {
@@ -133,7 +135,14 @@ impl ContractLowerer<'_, '_> {
                             }
                             if let InteractionSource::Consume(consume) = input.source() {
                                 let location = match input.location() {
-                                    InteractionLocation::FromStart(index) => format!("cov[{}]", slot_offset + index),
+                                    InteractionLocation::FromStart(index) => match policy {
+                                        CurrentInputGroupPolicy::Delegate => {
+                                            debug_assert_eq!(index, 0, "delegate consumes only declare the single leader at cov[0]");
+                                            "cov[0]".to_string()
+                                        }
+                                        // Leader `self` occupies `cov[0]`, so consumed inputs start at `cov[1]`.
+                                        _ => format!("cov[{}]", index + 1),
+                                    },
                                     InteractionLocation::FromEnd(distance) => format!("cov[-{distance}]"),
                                     InteractionLocation::Range { .. } => "covenant range".to_string(),
                                 };

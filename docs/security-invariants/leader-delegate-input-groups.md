@@ -48,7 +48,7 @@ outputs.
   contain several entrypoints.
 - An *ordinary entry* is declared with `entry` and may authorize continuations.
 - A *delegate entry* is declared with `delegate`. It names its leader actor as
-  its first consume and authorizes no continuations.
+  its only consume and authorizes no continuations.
 - A *leader actor* is an actor named as the leader by any delegate.
 - A *delegate-capable actor* declares at least one delegate entry.
 - A *coordinated leader entry* is an ordinary entry with a `consumes` clause.

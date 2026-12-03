@@ -218,8 +218,7 @@ fn delegate_consume_ranges_are_rejected_before_emission() {
             actor Counter owns CounterState {
                 delegate combine()
                 consumes {
-                    leader: Counter,
-                    peers: Counter[0..=MAX_PEERS],
+                    leader: Counter[1..=MAX_PEERS],
                 }
                 {}
             }
@@ -230,7 +229,7 @@ fn delegate_consume_ranges_are_rejected_before_emission() {
             "#,
     );
 
-    assert!(err.to_string().contains("cannot use range `peers` in `consumes` yet"), "unexpected error: {err}");
+    assert!(err.to_string().contains("cannot use range `leader` in `consumes`"), "unexpected error: {err}");
 }
 
 #[test]
@@ -692,7 +691,7 @@ fn rejects_delegate_without_a_declared_leader() {
     )
     .expect_err("delegates must name a leader");
 
-    assert!(err.to_string().contains("must declare its leader as the first `consumes` actor"), "unexpected error: {err}");
+    assert!(err.to_string().contains("must declare its leader as the only `consumes` actor"), "unexpected error: {err}");
 }
 
 #[test]

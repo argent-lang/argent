@@ -157,7 +157,7 @@ the state boundary:
 The first version must not use a consume range in a delegate. A delegate's
 covenant group can contain peer delegates that its clause does not name. The
 complete group count therefore does not give the consume range length. A later
-version needs an explicit partition length for this case. A delegate's first
+version needs an explicit partition length for this case. A delegate's only
 `consumes` item names its leader; a leader entry's active input is not part of
 its `consumes` section.
 

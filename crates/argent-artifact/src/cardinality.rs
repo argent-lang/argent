@@ -19,6 +19,8 @@ pub enum ArtifactCardinalityError {
     InvalidRange { actor: String, entry: String, section: &'static str, handle: String, minimum: i64, maximum: i64 },
     #[error("entry `{actor}::{entry}` uses unsupported ranged {section} interaction `{handle}`")]
     UnsupportedRange { actor: String, entry: String, section: &'static str, handle: String },
+    #[error("delegate `{actor}::{entry}` must declare exactly one `consumes` leader actor, found {count}")]
+    InvalidDelegateConsumeCount { actor: String, entry: String, count: usize },
     #[error("entry `{actor}::{entry}` spawn `{spawn}` must require at least one output")]
     ZeroMinimumSpawnGroup { actor: String, entry: String, spawn: String },
 }
@@ -31,7 +33,7 @@ impl Artifact {
     /// ranged emit. A ranged emit must resolve to one actor, not an actor union
     /// or actor-enum domain. Each observe section and each spawn may have one
     /// range. A spawn must require at least one output across all declarations.
-    /// Delegate consumes must be singletons.
+    /// Each delegate must declare exactly one singleton leader consume.
     ///
     /// Transaction-specific input and output counts are checked when a runtime
     /// context is bound.
@@ -66,11 +68,19 @@ impl Artifact {
                     Ok(())
                 };
 
-                let mut has_consume_range = false;
-                for consume in &entry.consumes {
-                    if entry.kind == EntryKindArtifact::Delegate {
-                        reject_unsupported_range("delegate consume", &consume.name, consume.cardinality)?;
-                    } else {
+                if entry.kind == EntryKindArtifact::Delegate {
+                    if entry.consumes.len() != 1 {
+                        return Err(ArtifactCardinalityError::InvalidDelegateConsumeCount {
+                            actor: actor.name.clone(),
+                            entry: entry.name.clone(),
+                            count: entry.consumes.len(),
+                        });
+                    }
+                    let leader = &entry.consumes[0];
+                    reject_unsupported_range("delegate consume", &leader.name, leader.cardinality)?;
+                } else {
+                    let mut has_consume_range = false;
+                    for consume in &entry.consumes {
                         check("consume", &consume.name, consume.cardinality)?;
                         if matches!(consume.cardinality, CardinalityArtifact::Range { .. }) {
                             if has_consume_range {
@@ -270,6 +280,36 @@ mod tests {
             artifact.argent.actors[0].entries[0].spawns.push(spawn(outputs));
             assert_unsupported(artifact, "spawn output", "children.items");
         }
+    }
+
+    #[test]
+    fn rejects_delegate_without_single_leader_consume() {
+        let mut empty = artifact_with_entry();
+        empty.argent.actors[0].entries[0].kind = EntryKindArtifact::Delegate;
+        assert_eq!(
+            empty.check_cardinality_consistency().expect_err("delegate with no consumes must be rejected"),
+            ArtifactCardinalityError::InvalidDelegateConsumeCount {
+                actor: "Counter".to_string(),
+                entry: "merge".to_string(),
+                count: 0,
+            }
+        );
+
+        let mut multiple = artifact_with_entry();
+        let entry = &mut multiple.argent.actors[0].entries[0];
+        entry.kind = EntryKindArtifact::Delegate;
+        entry.consumes = vec![
+            ConsumeArtifact { name: "leader".to_string(), actor: "Counter".to_string(), cardinality: CardinalityArtifact::One },
+            ConsumeArtifact { name: "other".to_string(), actor: "Counter".to_string(), cardinality: CardinalityArtifact::One },
+        ];
+        assert_eq!(
+            multiple.check_cardinality_consistency().expect_err("delegate with multiple consumes must be rejected"),
+            ArtifactCardinalityError::InvalidDelegateConsumeCount {
+                actor: "Counter".to_string(),
+                entry: "merge".to_string(),
+                count: 2,
+            }
+        );
     }
 
     #[test]

@@ -41,14 +41,12 @@ pub(crate) enum InputFieldAvailability {
 pub(crate) enum CurrentInputGroupPolicy {
     Batchable,
     LeaderRanged,
-    LeaderFixed { count: usize },
-    Delegate { minimum_count: usize },
-}
-
-impl CurrentInputGroupPolicy {
-    pub(crate) fn slot_offset(self) -> usize {
-        usize::from(!matches!(self, Self::Delegate { .. }))
-    }
+    LeaderFixed {
+        count: usize,
+    },
+    /// Delegate consumes only bind the single leader actor at `cov[0]` (`!= activeInputIndex`).
+    /// `self` sits at an unknown covenant-local slot `>= 1`, so delegates have no static slot offset.
+    Delegate,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -177,7 +175,15 @@ impl EntryInputPlan {
                     CurrentInputGroupPolicy::LeaderRanged
                 }
                 EntryKind::Leader => CurrentInputGroupPolicy::LeaderFixed { count: entry_model.current().inputs().len() + 1 },
-                EntryKind::Delegate => CurrentInputGroupPolicy::Delegate { minimum_count: entry_model.current().inputs().len() + 1 },
+                EntryKind::Delegate => {
+                    let [_leader] = entry_model.current().inputs() else {
+                        return Err(ArgentError::new(format!(
+                            "delegate `{}::{}` cannot plan non-leader `consumes`: `self` occupies an unknown covenant slot >= 1",
+                            actor.name, entry.name
+                        )));
+                    };
+                    CurrentInputGroupPolicy::Delegate
+                }
             }
         };
         let requires_optional_delegate_guard = allows_covenant_batching
@@ -192,7 +198,7 @@ impl EntryInputPlan {
         for interaction in entry_model.current().inputs() {
             if interaction.location().is_range() && entry.kind == EntryKind::Delegate {
                 unsupported_range.get_or_insert_with(|| {
-                    format!("delegate `{}::{}` cannot use range `{}` in `consumes` yet", actor.name, entry.name, interaction.handle())
+                    format!("delegate `{}::{}` cannot use range `{}` in `consumes`", actor.name, entry.name, interaction.handle())
                 });
             }
         }
@@ -245,7 +251,11 @@ impl EntryInputPlan {
                 },
                 location: Some(interaction.location()),
                 ranged_proof_input_position: match interaction.location() {
-                    InteractionLocation::Range { start, .. } => Some(start + usize::from(entry.kind == EntryKind::Leader)),
+                    InteractionLocation::Range { start, .. } => {
+                        debug_assert_eq!(entry.kind, EntryKind::Leader, "delegate consumes cannot be ranged");
+                        // Leader `self` occupies `cov[0]`, so consumed inputs start at `cov[1]`.
+                        Some(start + 1)
+                    }
                     _ => None,
                 },
                 guaranteed: interaction.cardinality().range_bounds().is_none_or(|(minimum, _)| minimum > 0),
