@@ -166,7 +166,7 @@ pub(super) fn emit_artifact_compiled(
         }
     }
     let template_plan = template_plan_artifact(model, &argent_actors, draft, requests, contexts)?;
-    let interfaces = interface_set_artifact(model)?;
+    let imports = imported_interfaces_artifact(model)?;
 
     let mut artifact = Artifact {
         schema_version: ARTIFACT_SCHEMA_VERSION,
@@ -179,7 +179,7 @@ pub(super) fn emit_artifact_compiled(
         argent: ArgentArtifact {
             templates,
             template_plan,
-            interfaces,
+            interfaces: InterfaceSetArtifact { exports: Vec::new(), imports },
             states: argent_states,
             state_expansions,
             actor_enums,
@@ -187,6 +187,9 @@ pub(super) fn emit_artifact_compiled(
         },
         sil_abi,
     };
+    artifact.argent.interfaces.exports = artifact
+        .compute_exported_actor_interfaces()
+        .map_err(|err| ArgentError::new(format!("failed to compute exported actor interfaces: {err}")))?;
     artifact.id =
         artifact.computed_id_hex().map_err(|err| ArgentError::new(format!("failed to compute generated artifact id: {err}")))?;
     artifact.check_consistency().map_err(|err| ArgentError::new(format!("invalid generated artifact: {err}")))?;
@@ -208,9 +211,7 @@ fn source_type_annotation(ty: &TypeRef) -> Option<SourceTypeArtifact> {
     (ty.name == word::COVENANT_ID || ty.is_actor_type()).then(|| source_type_artifact(ty))
 }
 
-fn interface_set_artifact(model: &AppCompilationContext<'_>) -> Result<InterfaceSetArtifact> {
-    let exports = model.app_actors.iter_with_ids().map(|(id, _)| actor_interface_artifact(id, model)).collect::<Result<Vec<_>>>()?;
-
+fn imported_interfaces_artifact(model: &AppCompilationContext<'_>) -> Result<Vec<ActorInterfaceArtifact>> {
     let mut imports = BTreeMap::new();
     for (actor_id, _) in model.app_actors.iter_with_ids() {
         for id in model.contract_imported_templates(actor_id) {
@@ -221,22 +222,7 @@ fn interface_set_artifact(model: &AppCompilationContext<'_>) -> Result<Interface
         }
     }
 
-    Ok(InterfaceSetArtifact { exports, imports: imports.into_values().collect() })
-}
-
-fn actor_interface_artifact(actor_id: DeclId, model: &AppCompilationContext<'_>) -> Result<ActorInterfaceArtifact> {
-    let actor = model.actor_by_decl(actor_id)?;
-    let state = &model.types.display_names[&model.types.actor_states[&actor_id]];
-    let runtime_fields = runtime_state_fields_for_actor(actor_id, model)?;
-    let fingerprint_hex = actor_interface_fingerprint_hex(&actor.name, state, &runtime_fields)
-        .map_err(|err| ArgentError::new(format!("failed to compute actor interface fingerprint for `{}`: {err}", actor.name)))?;
-    Ok(ActorInterfaceArtifact {
-        id: actor_interface_id(&actor.name),
-        app: model.app_name.clone(),
-        actor: actor.name.clone(),
-        state: state.clone(),
-        fingerprint_hex,
-    })
+    Ok(imports.into_values().collect())
 }
 
 fn template_ref_artifact(actor: &str) -> TemplateRefArtifact {

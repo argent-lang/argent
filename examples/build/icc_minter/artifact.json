@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "451db625868a07a92202b4a213baa282a9a2216e2ecf6fdc4a6d5b7a62ea4336",
+  "id": "875a86749c68be8889567ead65f36efd515ffc3865aac6b546d61598790d0ba6",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -9,7 +9,7 @@
   "dependencies": [
     {
       "app": "TokenAsset",
-      "artifact_id": "48784d831e5c07c7cf82f0d16e9cd681be34daf15e7c651113c82aeea33e96c8"
+      "artifact_id": "d0b7545866c2c72ca39f4baef796c6a33f14d1063a38bd1b7c34e665bab48cbc"
     }
   ],
   "root": "examples/icc/minter.ag",
@@ -115,7 +115,7 @@
           "app": "TokenMintController",
           "actor": "Minter",
           "state": "MinterState",
-          "fingerprint_hex": "5322469699dde455f056307d4aa9d155ba6fb74336a1c912d7468811d331eb01"
+          "fingerprint_hex": "68aacf4de45b24dd5e00d3cd06d17080e2660e6adc8afb042829f670a14b3759"
         }
       ],
       "imports": [
@@ -124,14 +124,14 @@
           "app": "TokenAsset",
           "actor": "MinterProxy",
           "state": "MinterProxyState",
-          "fingerprint_hex": "d7a211832c46036e523d7d6821ef816f614f187dba2289fd06391ffea9d38f73"
+          "fingerprint_hex": "4dd5ba65df016e929fba11370992b80bee534a0954dceee5b8ebe3a819147a4b"
         },
         {
           "id": "interface/actor/Token",
           "app": "TokenAsset",
           "actor": "Token",
           "state": "TokenState",
-          "fingerprint_hex": "e0d2512cdd1031db52068bd3f964231533fd0f251b835e738743d6d27b9ca09b"
+          "fingerprint_hex": "10769f82343adef4f44aa8357aff1a1ca958b871547145d276155ac0809f27f4"
         }
       ]
     },

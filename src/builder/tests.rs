@@ -3989,18 +3989,41 @@ fn artifact_bundle_rejects_bad_ids_dependency_ids_and_interface_mismatches() {
         .expect("asset exports MinterProxy");
     proxy_export.fingerprint_hex = "11".repeat(32);
     bad_interface_asset.id = bad_interface_asset.computed_id_hex().expect("mutated artifact id computes");
-    let mut bad_interface_controller = controller_artifact.clone();
-    bad_interface_controller
-        .dependencies
-        .iter_mut()
-        .find(|dependency| dependency.app == "TokenAsset")
-        .expect("controller records its asset dependency")
-        .artifact_id = bad_interface_asset.id.clone();
-    bad_interface_controller.id = bad_interface_controller.computed_id_hex().expect("controller with replaced dependency id computes");
-    let bad_interface_bundle = ArtifactBundle::new(&bad_interface_controller)
-        .expect("modified controller artifact remains valid")
+    let Err(forged_export_err) = ArtifactBundle::new(&controller_artifact)
+        .expect("controller artifact remains valid")
         .with_app("token_asset", &bad_interface_asset)
-        .expect("dependency artifact attaches before linked interfaces are checked");
+    else {
+        panic!("tampered exported interface fingerprint must be rejected during consistency check");
+    };
+    assert!(
+        matches!(
+            &forged_export_err,
+            BuilderError::ArtifactVerification { app, source }
+                if app == "token_asset"
+                    && matches!(
+                        source.as_ref(),
+                        ArtifactVerificationError::Interface(
+                            crate::artifact::InterfaceVerificationError::ExportFingerprintMismatch { actor, .. }
+                        ) if actor == "MinterProxy"
+                    )
+        ),
+        "unexpected error: {forged_export_err}"
+    );
+
+    let mut bad_import_controller = controller_artifact.clone();
+    bad_import_controller
+        .argent
+        .interfaces
+        .imports
+        .iter_mut()
+        .find(|interface| interface.actor == "MinterProxy")
+        .expect("controller imports MinterProxy")
+        .fingerprint_hex = "11".repeat(32);
+    bad_import_controller.id = bad_import_controller.computed_id_hex().expect("controller with replaced import id computes");
+    let bad_interface_bundle = ArtifactBundle::new(&bad_import_controller)
+        .expect("modified controller artifact remains valid")
+        .with_app("token_asset", &asset_artifact)
+        .expect("verified dependency artifact attaches before linked interfaces are checked");
     let Err(mismatch_err) = TxBuilder::from_bundle(&bad_interface_bundle) else {
         panic!("interface fingerprint mismatch must reject the builder");
     };
@@ -4008,6 +4031,60 @@ fn artifact_bundle_rejects_bad_ids_dependency_ids_and_interface_mismatches() {
         matches!(&mismatch_err, BuilderError::InterfaceMismatch { app, actor, .. } if app == "token_asset" && actor == "MinterProxy"),
         "unexpected error: {mismatch_err}"
     );
+}
+
+#[test]
+fn exported_interface_fingerprint_commits_to_route_context_nested_state_and_source_type() {
+    let base = r#"
+        state Nested { int x; }
+        state TargetBase { virtual detail; byte[32] tag; }
+        state TargetState expands TargetBase { detail: Nested; }
+        actor Target owns TargetState {
+            entry keep() emits next: Target {
+                require(detail.x >= 0);
+                require(next.value == self.value);
+                become next <- self;
+            }
+        }
+        app TargetApp { actor Target; }
+    "#;
+    let changed_nested = base.replace("state Nested { int x; }", "state Nested { int y; }").replace("detail.x", "detail.y");
+    let changed_source_type = base.replace("byte[32] tag;", "cov_id tag;");
+    let changed_route_context = r#"
+        state Nested { int x; }
+        state TargetBase { virtual detail; byte[32] tag; }
+        state TargetState expands TargetBase { detail: Nested; }
+        actor Archive owns TargetState {
+            entry done() emits none { require(detail.x >= 0); }
+        }
+        actor Target owns TargetState {
+            entry keep() emits next: Archive {
+                require(detail.x >= 0);
+                require(next.value == self.value);
+                TargetState out = state(self);
+                become next <- Archive(out);
+            }
+        }
+        app TargetApp { actor Target; actor Archive; }
+    "#;
+
+    let fp = |src: &str| {
+        let artifact = crate::compile_inline("fp-test.ag", src).expect("compiles");
+        artifact
+            .argent
+            .interfaces
+            .exports
+            .iter()
+            .find(|export| export.actor == "Target")
+            .expect("exports Target")
+            .fingerprint_hex
+            .clone()
+    };
+
+    let base_fp = fp(base);
+    assert_ne!(base_fp, fp(&changed_nested), "nested state layout change must change exported interface fingerprint");
+    assert_ne!(base_fp, fp(&changed_source_type), "source type change must change exported interface fingerprint");
+    assert_ne!(base_fp, fp(changed_route_context), "route context change must change exported interface fingerprint");
 }
 
 #[test]
@@ -4228,14 +4305,14 @@ fn open_icc_baseline_spends_core_and_agent_covenants() {
     );
 
     let mut bad_layout_agent_artifact = agent_artifact.clone();
-    let bad_energy_field = bad_layout_agent_artifact
-        .argent
-        .states
-        .iter_mut()
-        .find(|state| state.name == "AgentCapsule")
-        .and_then(|state| state.fields.iter_mut().find(|field| field.name == "energy"))
-        .expect("AgentCapsule.energy exists");
-    bad_energy_field.ty = TypeArtifact::Bool;
+    let mut mutated_energy = 0usize;
+    for state in &mut bad_layout_agent_artifact.argent.states {
+        if let Some(field) = state.fields.iter_mut().find(|field| field.name == "energy") {
+            field.ty = TypeArtifact::Bool;
+            mutated_energy += 1;
+        }
+    }
+    assert!(mutated_energy > 0, "AgentCapsule.energy exists");
     bad_layout_agent_artifact.id = bad_layout_agent_artifact.computed_id_hex().expect("mutated agent artifact id computes");
     let bad_layout_err = ArtifactBundle::new(&core_artifact)
         .expect("core artifact is valid")

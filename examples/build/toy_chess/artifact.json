@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "f016bf503b2a9d5b44f634fb10d1fba3b43993dbe9c0c80c8c6eb54de30ff723",
+  "id": "ec5709210c4aa038d690fcbf07023ca6267ecbe247e049c8b10b59771510dd4f",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -515,35 +515,35 @@
           "app": "ToyChess",
           "actor": "League",
           "state": "LeagueState",
-          "fingerprint_hex": "aab5a60079e97a3309c4c78a6fdae366d7507289cfce013ff5bda6bfd3c52bc7"
+          "fingerprint_hex": "65c1bf392e1ae5dbf481409a1d4ac576941c5c1a0ca528948f1b28be63a7c868"
         },
         {
           "id": "interface/actor/Player",
           "app": "ToyChess",
           "actor": "Player",
           "state": "PlayerState",
-          "fingerprint_hex": "547e71356e5c926f0ede862eb954355d2a5a995369dafdda5afa197566803cc7"
+          "fingerprint_hex": "a2b91b6df7bcdfab31a5c540a49499ece8a862c039adea7159f5b792b9ac88a2"
         },
         {
           "id": "interface/actor/Mux",
           "app": "ToyChess",
           "actor": "Mux",
           "state": "BoardState",
-          "fingerprint_hex": "bdc2dcd8395bb3a464209616ef41506c44e870754ed280aa95cec5f3ab947c06"
+          "fingerprint_hex": "bdb4623f24b2f1e74c1721c63a4100eadc6f8253ef2b0be4ec15e5b8c6fb385d"
         },
         {
           "id": "interface/actor/Pawn",
           "app": "ToyChess",
           "actor": "Pawn",
           "state": "BoardState",
-          "fingerprint_hex": "2358ea2891e8afc80f702fe1b65985958e048292bb16c0d7c51f3a630948d4d7"
+          "fingerprint_hex": "2cf93f63061f74efb13f783b12b37a624fa3412840ad4b36880d1604fe68b531"
         },
         {
           "id": "interface/actor/Knight",
           "app": "ToyChess",
           "actor": "Knight",
           "state": "BoardState",
-          "fingerprint_hex": "2d7a372a64bf008bc34a01751aa4c0d7ddb68f1895ebdf04a644498e0a9e4dc8"
+          "fingerprint_hex": "2e58378a5c75105818267e023d57d02b99253f68f0a5246ea78c91d9237b0052"
         }
       ],
       "imports": []

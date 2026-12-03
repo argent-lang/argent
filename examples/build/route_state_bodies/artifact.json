@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "6c6d301e2fdb0961c5d4e675354a1059891a3287d85807a2e8f14c202a0d5942",
+  "id": "c36fa24c50b6d1d032fc0c98891d9ed8c4d94e283c60c0b65196c0be4e9bbfa3",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -533,42 +533,42 @@
           "app": "RouteStateBodies",
           "actor": "Lobby",
           "state": "LobbyState",
-          "fingerprint_hex": "8c9b812dcf25fbe4424b498a46c05536689a28f10e2cdc8f88487c5e023042dd"
+          "fingerprint_hex": "8820cd998bd4a193f385f280d83ed3cd98a2cd3046e41a0d671f908fe95a4cb3"
         },
         {
           "id": "interface/actor/Mux",
           "app": "RouteStateBodies",
           "actor": "Mux",
           "state": "BoardState",
-          "fingerprint_hex": "cd4966f7c4a8179ae5067bf128fb4f89d5f48155fcb110ba4b74500cb0126ef1"
+          "fingerprint_hex": "fc047bee03dd724902241bcdb8929cf35fbd46b18a872951ad60b382a7fbecc1"
         },
         {
           "id": "interface/actor/Pawn",
           "app": "RouteStateBodies",
           "actor": "Pawn",
           "state": "BoardState",
-          "fingerprint_hex": "04a188d34efda3e6f0f6359b86bcc625356d7258a30e441a87d752b6b3e45f12"
+          "fingerprint_hex": "0bca89dc6e42e2cbbe22eedfdb380600830f6c5deb408cb9502f99fcf8dd78ce"
         },
         {
           "id": "interface/actor/Knight",
           "app": "RouteStateBodies",
           "actor": "Knight",
           "state": "BoardState",
-          "fingerprint_hex": "0f79c2c9a04d3e058b3cb9bc4f6cfbd03e1df9e048a7fdc0e21e86fa8e0e4571"
+          "fingerprint_hex": "bdc0b05128750f8ea4a15d1b6aee3285c2cfde973ecb6ca73076eee277621de2"
         },
         {
           "id": "interface/actor/Spectator",
           "app": "RouteStateBodies",
           "actor": "Spectator",
           "state": "BoardState",
-          "fingerprint_hex": "86d8969cbfd8fb62cf999b9488e5bcb3f1eef5e24aceda7bae0a7139dc883f65"
+          "fingerprint_hex": "4687f63dfa338d6c03c426d2ee465a04edc8fffcce0e0d144844f755b9ac8b10"
         },
         {
           "id": "interface/actor/Archive",
           "app": "RouteStateBodies",
           "actor": "Archive",
           "state": "ArchiveState",
-          "fingerprint_hex": "925f7585f9b03119c4ee8a06d375c0370fd0acda3c6d03fd5604037304c29d03"
+          "fingerprint_hex": "5669780593d71f292108ef537b94bbc018d28e429288a5ffe552b4d6e89e37a4"
         }
       ],
       "imports": []

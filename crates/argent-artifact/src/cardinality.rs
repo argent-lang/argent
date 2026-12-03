@@ -123,10 +123,6 @@ impl Artifact {
                     for output in &spawn.outputs {
                         let handle = format!("{}.{}", spawn.name, output.name);
                         check("spawn output", &handle, output.cardinality)?;
-                        let CardinalityArtifact::Range { minimum, .. } = output.cardinality else {
-                            requires_output = true;
-                            continue;
-                        };
                         let supported_target = match &output.target {
                             Some(ActorTargetArtifact::StaticActor { app, actor }) => {
                                 app != &self.app && output.actor == format!("{app}::{actor}")
@@ -134,6 +130,18 @@ impl Artifact {
                             // Local fixed actors and dynamic actor expressions both omit this field.
                             None => true,
                             Some(ActorTargetArtifact::DynamicActor { .. }) => false,
+                        };
+                        let CardinalityArtifact::Range { minimum, .. } = output.cardinality else {
+                            if !supported_target {
+                                return Err(ArtifactCardinalityError::UnsupportedRange {
+                                    actor: actor.name.clone(),
+                                    entry: entry.name.clone(),
+                                    section: "spawn output",
+                                    handle,
+                                });
+                            }
+                            requires_output = true;
+                            continue;
                         };
                         if has_range || !supported_target {
                             reject_unsupported_range("spawn output", &handle, output.cardinality)?;

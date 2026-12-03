@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Validated lookup state shared by the spawn-specific verification phases.
 struct SpawnIndex<'a> {
     outputs: BTreeMap<(&'a str, &'a str), &'a SpawnOutputArtifact>,
-    template_subjects: BTreeMap<String, (&'a str, &'a str, &'a str)>,
+    template_subjects: BTreeMap<String, (&'a str, &'a str, &'a str, &'a str)>,
 }
 
 /// Verifies the complete spawn metadata contract for one entry.
@@ -73,7 +73,12 @@ fn index_spawn_outputs<'a>(entry_id: &str, entry: &'a EntryArtifact) -> Result<S
                 }
                 None => output.actor.clone(),
             };
-            template_subjects.entry(template_actor).or_insert((output.actor.as_str(), spawn.name.as_str(), output.name.as_str()));
+            template_subjects.entry(template_actor).or_insert((
+                output.actor.as_str(),
+                spawn.name.as_str(),
+                output.name.as_str(),
+                output.state.as_str(),
+            ));
         }
     }
 
@@ -132,7 +137,7 @@ fn is_spawn_index_purpose(purpose: HiddenParamPurposeArtifact) -> bool {
 /// template without witnesses. Dynamic expressions retain one source-scoped
 /// byte pair supplied by either an observed output or their first spawn output.
 fn verify_spawn_template_params(entry_id: &str, entry: &EntryArtifact, index: &SpawnIndex<'_>) -> Result<(), TemplatePlanError> {
-    for (actor_subject, (actor_expr, spawn, handle)) in &index.template_subjects {
+    for (actor_subject, (actor_expr, spawn, handle, expected_state)) in &index.template_subjects {
         let source_template_params = entry
             .hidden_params
             .iter()
@@ -230,7 +235,9 @@ fn verify_spawn_template_params(entry_id: &str, entry: &EntryArtifact, index: &S
                     format!("spawn actor expression `{actor_expr}` has {} hidden params for {purpose:?}, expected one", params.len()),
                 ));
             }
-            if params[0].subject != first_spawn_subject && !valid_observed_template_provider(entry, &params[0].subject, actor_expr) {
+            if params[0].subject != first_spawn_subject
+                && !valid_observed_template_provider(entry, &params[0].subject, actor_expr, expected_state)
+            {
                 return Err(invalid_spawn_metadata(
                     entry_id,
                     format!(
@@ -244,7 +251,12 @@ fn verify_spawn_template_params(entry_id: &str, entry: &EntryArtifact, index: &S
     Ok(())
 }
 
-fn valid_observed_template_provider(entry: &EntryArtifact, subject: &HiddenParamSubjectArtifact, actor_expr: &str) -> bool {
+fn valid_observed_template_provider(
+    entry: &EntryArtifact,
+    subject: &HiddenParamSubjectArtifact,
+    actor_expr: &str,
+    expected_state: &str,
+) -> bool {
     let HiddenParamSubjectArtifact::ObservedActor { observe, side: ObservedActorSideArtifact::Output, handle, actor } = subject else {
         return false;
     };
@@ -254,7 +266,7 @@ fn valid_observed_template_provider(entry: &EntryArtifact, subject: &HiddenParam
             .iter()
             .find(|candidate| candidate.name == *observe)
             .and_then(|observe| observe.outputs.iter().find(|output| output.name == *handle))
-            .is_some_and(|output| matches!(output.target, ActorTargetArtifact::DynamicActor { .. }))
+            .is_some_and(|output| matches!(&output.target, ActorTargetArtifact::DynamicActor { state } if state == expected_state))
 }
 
 /// Rejects orphaned or semantically invalid spawn hidden parameters.

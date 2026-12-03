@@ -50,11 +50,67 @@ pub enum ArtifactVerificationError {
     #[error(transparent)]
     SilAbi(#[from] SilAbiVerificationError),
     #[error(transparent)]
+    Structure(#[from] StructureVerificationError),
+    #[error(transparent)]
     TemplateFrames(#[from] TemplateFrameVerificationError),
     #[error(transparent)]
     TemplatePlan(#[from] TemplatePlanError),
     #[error(transparent)]
+    Interface(#[from] InterfaceVerificationError),
+    #[error(transparent)]
     Identity(#[from] ArtifactIdentityError),
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum StructureVerificationError {
+    #[error("duplicate dependency `{app}` in artifact `{artifact_app}`")]
+    DuplicateDependency { artifact_app: String, app: String },
+    #[error("duplicate state `{state}` in artifact `{app}`")]
+    DuplicateState { app: String, state: String },
+    #[error("duplicate actor `{actor}` in artifact `{app}`")]
+    DuplicateActor { app: String, actor: String },
+    #[error("duplicate entry `{actor}::{entry}` in artifact `{app}`")]
+    DuplicateEntry { app: String, actor: String, entry: String },
+    #[error("duplicate state expansion for `{state}`")]
+    DuplicateStateExpansion { state: String },
+    #[error("state expansion `{state}` references unknown state `{missing}`")]
+    UnknownStateExpansionTarget { state: String, missing: String },
+    #[error("invalid state expansion `{state}`: {message}")]
+    InvalidStateExpansion { state: String, message: String },
+    #[error("actor `{actor}` ABI contract `{contract}` is invalid or missing from Sil ABI")]
+    InvalidActorAbi { actor: String, contract: String },
+    #[error("entry `{actor}::{entry}` ABI `{contract}::{abi_entry}` is invalid or missing from Sil ABI")]
+    InvalidEntryAbi { actor: String, entry: String, contract: String, abi_entry: String },
+    #[error("entry `{actor}::{entry}` trailing hidden params do not match Sil ABI entry `{abi_entry}`: {message}")]
+    HiddenParamsAbiMismatch { actor: String, entry: String, abi_entry: String, message: String },
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum InterfaceVerificationError {
+    #[error("duplicate exported actor interface `{actor}`")]
+    DuplicateExport { actor: String },
+    #[error("duplicate imported actor interface `{app}::{actor}`")]
+    DuplicateImport { app: String, actor: String },
+    #[error("exported actor interface `{actor}` does not match any local actor")]
+    UnknownExportedActor { actor: String },
+    #[error("missing exported actor interface for local actor `{actor}`")]
+    MissingExport { actor: String },
+    #[error("exported actor interface `{actor}` has unexpected id `{found}`, expected `{expected}`")]
+    ExportIdMismatch { actor: String, expected: String, found: String },
+    #[error("exported actor interface `{actor}` has unexpected app `{found}`, expected `{expected}`")]
+    ExportAppMismatch { actor: String, expected: String, found: String },
+    #[error("exported actor interface `{actor}` has unexpected state `{found}`, expected `{expected}`")]
+    ExportStateMismatch { actor: String, expected: String, found: String },
+    #[error("exported actor interface `{actor}` fingerprint mismatch: expected `{expected}`, found `{found}`")]
+    ExportFingerprintMismatch { actor: String, expected: String, found: String },
+    #[error("exported actor `{actor}` is missing compiled Sil contract `{actor}`")]
+    MissingSilContract { actor: String },
+    #[error("exported actor `{actor}` is missing template receipt")]
+    MissingTemplateReceipt { actor: String },
+    #[error("exported actor `{actor}` references missing state `{state}`")]
+    MissingState { actor: String, state: String },
+    #[error("failed to compute actor interface fingerprint for `{actor}`: {message}")]
+    FingerprintCompute { actor: String, message: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,10 +188,335 @@ impl Artifact {
     pub fn check_consistency(&self) -> std::result::Result<(), ArtifactVerificationError> {
         self.check_schema_version()?;
         self.check_sil_abi_consistency()?;
+        self.check_structure_consistency()?;
         self.verify_template_frames()?;
         self.check_template_plan_consistency()?;
+        self.check_interface_consistency()?;
         self.check_cardinality_consistency()?;
         self.verify_id()?;
+        Ok(())
+    }
+
+    pub fn check_structure_consistency(&self) -> std::result::Result<(), StructureVerificationError> {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let mut seen_dependencies = BTreeSet::new();
+        for dependency in &self.dependencies {
+            if !seen_dependencies.insert(dependency.app.as_str()) {
+                return Err(StructureVerificationError::DuplicateDependency {
+                    artifact_app: self.app.clone(),
+                    app: dependency.app.clone(),
+                });
+            }
+        }
+
+        let mut states_by_name = BTreeMap::new();
+        for state in &self.argent.states {
+            if states_by_name.insert(state.name.as_str(), state).is_some() {
+                return Err(StructureVerificationError::DuplicateState { app: self.app.clone(), state: state.name.clone() });
+            }
+        }
+
+        let mut expansions_by_state = BTreeMap::new();
+        for expansion in &self.argent.state_expansions {
+            if expansions_by_state.insert(expansion.state.as_str(), expansion).is_some() {
+                return Err(StructureVerificationError::DuplicateStateExpansion { state: expansion.state.clone() });
+            }
+        }
+        for expansion in &self.argent.state_expansions {
+            let Some(expanded_state) = states_by_name.get(expansion.state.as_str()).copied() else {
+                return Err(StructureVerificationError::UnknownStateExpansionTarget {
+                    state: expansion.state.clone(),
+                    missing: expansion.state.clone(),
+                });
+            };
+            let Some(base_state) = states_by_name.get(expansion.base.as_str()).copied() else {
+                return Err(StructureVerificationError::UnknownStateExpansionTarget {
+                    state: expansion.state.clone(),
+                    missing: expansion.base.clone(),
+                });
+            };
+            if expansion.state == expansion.base {
+                return Err(StructureVerificationError::InvalidStateExpansion {
+                    state: expansion.state.clone(),
+                    message: "state cannot expand itself".to_string(),
+                });
+            }
+            if expansions_by_state.contains_key(expansion.base.as_str()) {
+                return Err(StructureVerificationError::InvalidStateExpansion {
+                    state: expansion.state.clone(),
+                    message: format!("base state `{}` cannot itself be an expanded state", expansion.base),
+                });
+            }
+            if expanded_state.fields != base_state.fields {
+                return Err(StructureVerificationError::InvalidStateExpansion {
+                    state: expansion.state.clone(),
+                    message: format!("storage fields do not match base state `{}`", expansion.base),
+                });
+            }
+            if expansion.digests.is_empty() {
+                return Err(StructureVerificationError::InvalidStateExpansion {
+                    state: expansion.state.clone(),
+                    message: "state expansion must bind at least one virtual slot".to_string(),
+                });
+            }
+            let mut seen_fields = BTreeSet::new();
+            for digest in &expansion.digests {
+                if !seen_fields.insert(digest.field.as_str()) {
+                    return Err(StructureVerificationError::InvalidStateExpansion {
+                        state: expansion.state.clone(),
+                        message: format!("duplicate digest expansion for virtual field `{}`", digest.field),
+                    });
+                }
+                if !base_state.fields.iter().any(|field| field.name == digest.field && field.virtual_slot) {
+                    return Err(StructureVerificationError::InvalidStateExpansion {
+                        state: expansion.state.clone(),
+                        message: format!("field `{}` is not a virtual slot on base state `{}`", digest.field, expansion.base),
+                    });
+                }
+                let Some(memory_state) = states_by_name.get(digest.state.as_str()).copied() else {
+                    return Err(StructureVerificationError::UnknownStateExpansionTarget {
+                        state: expansion.state.clone(),
+                        missing: digest.state.clone(),
+                    });
+                };
+                if digest.state == expansion.state {
+                    return Err(StructureVerificationError::InvalidStateExpansion {
+                        state: expansion.state.clone(),
+                        message: format!("digest field `{}` cannot recursively reference `{}`", digest.field, expansion.state),
+                    });
+                }
+                if expansions_by_state.contains_key(digest.state.as_str()) {
+                    return Err(StructureVerificationError::InvalidStateExpansion {
+                        state: expansion.state.clone(),
+                        message: format!("digest memory state `{}` cannot itself be an expanded state", digest.state),
+                    });
+                }
+                if memory_state.fields.is_empty() {
+                    return Err(StructureVerificationError::InvalidStateExpansion {
+                        state: expansion.state.clone(),
+                        message: format!("digest memory state `{}` cannot be empty", digest.state),
+                    });
+                }
+            }
+        }
+
+        let mut seen_actors = BTreeSet::new();
+        for actor in &self.argent.actors {
+            if !seen_actors.insert(actor.name.as_str()) {
+                return Err(StructureVerificationError::DuplicateActor { app: self.app.clone(), actor: actor.name.clone() });
+            }
+            let Some(sil_contract) = (actor.abi.contract == actor.name).then(|| self.sil_abi.contract(&actor.abi.contract)).flatten()
+            else {
+                return Err(StructureVerificationError::InvalidActorAbi {
+                    actor: actor.name.clone(),
+                    contract: actor.abi.contract.clone(),
+                });
+            };
+            let mut seen_entries = BTreeSet::new();
+            for entry in &actor.entries {
+                if !seen_entries.insert(entry.name.as_str()) {
+                    return Err(StructureVerificationError::DuplicateEntry {
+                        app: self.app.clone(),
+                        actor: actor.name.clone(),
+                        entry: entry.name.clone(),
+                    });
+                }
+                let Some(sil_entry) = (entry.abi.contract == actor.abi.contract && entry.abi.entry == entry.name)
+                    .then(|| sil_contract.entry(&entry.abi.entry))
+                    .flatten()
+                else {
+                    return Err(StructureVerificationError::InvalidEntryAbi {
+                        actor: actor.name.clone(),
+                        entry: entry.name.clone(),
+                        contract: entry.abi.contract.clone(),
+                        abi_entry: entry.abi.entry.clone(),
+                    });
+                };
+                if sil_entry.params.len() < entry.hidden_params.len() {
+                    return Err(StructureVerificationError::HiddenParamsAbiMismatch {
+                        actor: actor.name.clone(),
+                        entry: entry.name.clone(),
+                        abi_entry: entry.abi.entry.clone(),
+                        message: format!(
+                            "Sil entry has {} params, fewer than {} hidden params",
+                            sil_entry.params.len(),
+                            entry.hidden_params.len()
+                        ),
+                    });
+                }
+                let hidden_start = sil_entry.params.len() - entry.hidden_params.len();
+                if let Some(undeclared) = sil_entry.params[..hidden_start].iter().find(|param| param.name.starts_with("gen__")) {
+                    return Err(StructureVerificationError::HiddenParamsAbiMismatch {
+                        actor: actor.name.clone(),
+                        entry: entry.name.clone(),
+                        abi_entry: entry.abi.entry.clone(),
+                        message: format!(
+                            "Sil entry has undeclared generated hidden param `{}` before declared hidden suffix",
+                            undeclared.name
+                        ),
+                    });
+                }
+                for (sil_param, hidden_param) in sil_entry.params[hidden_start..].iter().zip(&entry.hidden_params) {
+                    if !hidden_param.name.starts_with("gen__")
+                        || sil_param.name != hidden_param.name
+                        || sil_param.ty != hidden_param.ty
+                    {
+                        return Err(StructureVerificationError::HiddenParamsAbiMismatch {
+                            actor: actor.name.clone(),
+                            entry: entry.name.clone(),
+                            abi_entry: entry.abi.entry.clone(),
+                            message: format!(
+                                "expected trailing hidden param `{}` ({:?}), found `{}` ({:?})",
+                                hidden_param.name, hidden_param.ty, sil_param.name, sil_param.ty
+                            ),
+                        });
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn compute_exported_actor_interface(
+        &self,
+        actor: &ActorArtifact,
+    ) -> std::result::Result<ActorInterfaceArtifact, InterfaceVerificationError> {
+        use std::collections::{BTreeMap, VecDeque};
+
+        let contract = self
+            .sil_abi
+            .contract(&actor.name)
+            .ok_or_else(|| InterfaceVerificationError::MissingSilContract { actor: actor.name.clone() })?;
+        let template = self
+            .argent
+            .template_plan
+            .templates
+            .iter()
+            .find(|candidate| candidate.actor == actor.name)
+            .ok_or_else(|| InterfaceVerificationError::MissingTemplateReceipt { actor: actor.name.clone() })?;
+
+        let states_by_name = self.argent.states.iter().map(|state| (state.name.as_str(), state)).collect::<BTreeMap<_, _>>();
+        let expansions_by_state = self.argent.state_expansions.iter().map(|exp| (exp.state.as_str(), exp)).collect::<BTreeMap<_, _>>();
+
+        let mut pending = VecDeque::new();
+        pending.push_back(actor.state.as_str());
+        if template.actor_type_handle.state != actor.state {
+            pending.push_back(template.actor_type_handle.state.as_str());
+        }
+
+        let mut closure_states = BTreeMap::new();
+        let mut closure_expansions = BTreeMap::new();
+        while let Some(state_name) = pending.pop_front() {
+            if closure_states.contains_key(state_name) {
+                continue;
+            }
+            let state = states_by_name.get(state_name).copied().ok_or_else(|| InterfaceVerificationError::MissingState {
+                actor: actor.name.clone(),
+                state: state_name.to_string(),
+            })?;
+            closure_states.insert(state_name, state);
+
+            for field in &state.fields {
+                collect_struct_type_names(&field.ty, &mut pending);
+                if let Some(target_state) = field.source_type.as_ref().and_then(|source| source.actor_state.as_deref())
+                    && states_by_name.contains_key(target_state)
+                {
+                    pending.push_back(target_state);
+                }
+            }
+            if let Some(expansion) = expansions_by_state.get(state_name).copied() {
+                closure_expansions.insert(state_name, expansion);
+                pending.push_back(expansion.base.as_str());
+                for digest in &expansion.digests {
+                    pending.push_back(digest.state.as_str());
+                }
+            }
+        }
+
+        let states = closure_states.into_values().collect::<Vec<_>>();
+        let state_expansions = closure_expansions.into_values().collect::<Vec<_>>();
+        let fingerprint_hex = actor_interface_fingerprint_hex(
+            &self.app,
+            &actor.name,
+            &actor.state,
+            &contract.runtime_state.fields,
+            &states,
+            &state_expansions,
+            &template.actor_type_handle.state,
+            &template.actor_type_handle.template.hash,
+        )
+        .map_err(|err| InterfaceVerificationError::FingerprintCompute { actor: actor.name.clone(), message: err.to_string() })?;
+
+        Ok(ActorInterfaceArtifact {
+            id: actor_interface_id(&actor.name),
+            app: self.app.clone(),
+            actor: actor.name.clone(),
+            state: actor.state.clone(),
+            fingerprint_hex,
+        })
+    }
+
+    pub fn compute_exported_actor_interfaces(&self) -> std::result::Result<Vec<ActorInterfaceArtifact>, InterfaceVerificationError> {
+        self.argent.actors.iter().map(|actor| self.compute_exported_actor_interface(actor)).collect()
+    }
+
+    pub fn check_interface_consistency(&self) -> std::result::Result<(), InterfaceVerificationError> {
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let mut seen_imports = BTreeSet::new();
+        for import in &self.argent.interfaces.imports {
+            if !seen_imports.insert((import.app.as_str(), import.actor.as_str())) {
+                return Err(InterfaceVerificationError::DuplicateImport { app: import.app.clone(), actor: import.actor.clone() });
+            }
+        }
+
+        let actors_by_name = self.argent.actors.iter().map(|actor| (actor.name.as_str(), actor)).collect::<BTreeMap<_, _>>();
+        let mut seen_exports = BTreeSet::new();
+        for export in &self.argent.interfaces.exports {
+            if !seen_exports.insert(export.actor.as_str()) {
+                return Err(InterfaceVerificationError::DuplicateExport { actor: export.actor.clone() });
+            }
+            let actor = actors_by_name
+                .get(export.actor.as_str())
+                .copied()
+                .ok_or_else(|| InterfaceVerificationError::UnknownExportedActor { actor: export.actor.clone() })?;
+            let expected = self.compute_exported_actor_interface(actor)?;
+            if export.id != expected.id {
+                return Err(InterfaceVerificationError::ExportIdMismatch {
+                    actor: export.actor.clone(),
+                    expected: expected.id,
+                    found: export.id.clone(),
+                });
+            }
+            if export.app != expected.app {
+                return Err(InterfaceVerificationError::ExportAppMismatch {
+                    actor: export.actor.clone(),
+                    expected: expected.app,
+                    found: export.app.clone(),
+                });
+            }
+            if export.state != expected.state {
+                return Err(InterfaceVerificationError::ExportStateMismatch {
+                    actor: export.actor.clone(),
+                    expected: expected.state,
+                    found: export.state.clone(),
+                });
+            }
+            if export.fingerprint_hex != expected.fingerprint_hex {
+                return Err(InterfaceVerificationError::ExportFingerprintMismatch {
+                    actor: export.actor.clone(),
+                    expected: expected.fingerprint_hex,
+                    found: export.fingerprint_hex.clone(),
+                });
+            }
+        }
+
+        for actor in &self.argent.actors {
+            if !seen_exports.contains(actor.name.as_str()) {
+                return Err(InterfaceVerificationError::MissingExport { actor: actor.name.clone() });
+            }
+        }
         Ok(())
     }
 
@@ -1230,7 +1611,10 @@ impl TemplatePlanArtifact {
                         continue;
                     }
                     RuntimeFieldRoleArtifact::TemplateRoot { leaves } => (leaves.clone(), TypeArtifact::FixedBytes { len: 32 }),
-                    RuntimeFieldRoleArtifact::Template { .. } => {
+                    RuntimeFieldRoleArtifact::Template { contract: target_contract } => {
+                        if !self.templates.iter().any(|template| template.actor == *target_contract) {
+                            return Err(TemplatePlanError::UnknownContract(target_contract.clone()));
+                        }
                         if sil_field.ty != (TypeArtifact::FixedBytes { len: 32 }) {
                             return Err(TemplatePlanError::RuntimeStatePlanMismatch {
                                 contract: runtime_state.contract.clone(),
@@ -1701,20 +2085,52 @@ pub fn actor_interface_id(actor: &str) -> String {
     format!("interface/actor/{actor}")
 }
 
+fn collect_struct_type_names<'a>(ty: &'a TypeArtifact, out: &mut std::collections::VecDeque<&'a str>) {
+    match ty {
+        TypeArtifact::Struct { name } => out.push_back(name.as_str()),
+        TypeArtifact::FixedArray { item, .. } | TypeArtifact::DynamicArray { item } => collect_struct_type_names(item, out),
+        _ => {}
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn actor_interface_fingerprint_hex(
+    app: &str,
     actor: &str,
     state: &str,
     runtime_fields: &[RuntimeFieldArtifact],
+    states: &[&ArgentStateArtifact],
+    state_expansions: &[&StateExpansionArtifact],
+    actor_type_handle_state: &str,
+    actor_type_handle_hash: &[u8; 32],
 ) -> std::result::Result<String, ArtifactIdentityError> {
     #[derive(Serialize)]
     struct ActorInterfaceFingerprint<'a> {
         kind: &'static str,
+        app: &'a str,
         actor: &'a str,
         state: &'a str,
         runtime_fields: &'a [RuntimeFieldArtifact],
+        states: &'a [&'a ArgentStateArtifact],
+        state_expansions: &'a [&'a StateExpansionArtifact],
+        actor_type_handle_state: &'a str,
+        actor_type_handle_hash_hex: String,
     }
 
-    hash_json("argent/interface/actor/v1", &ActorInterfaceFingerprint { kind: "actor", actor, state, runtime_fields })
+    hash_json(
+        "argent/interface/actor/v1",
+        &ActorInterfaceFingerprint {
+            kind: "actor",
+            app,
+            actor,
+            state,
+            runtime_fields,
+            states,
+            state_expansions,
+            actor_type_handle_state,
+            actor_type_handle_hash_hex: encode_hex(actor_type_handle_hash),
+        },
+    )
 }
 
 fn hash_json<T: Serialize>(domain: &'static str, value: &T) -> std::result::Result<String, ArtifactIdentityError> {
@@ -2712,5 +3128,196 @@ mod tests {
 
     fn test_template_receipt_id(actor: &str) -> String {
         format!("template/{}", actor.to_ascii_lowercase())
+    }
+
+    #[test]
+    fn structure_consistency_rejects_duplicate_actors_invalid_expansions_and_abi_drift() {
+        let mut base = empty_artifact();
+        base.argent.states.push(ArgentStateArtifact {
+            name: "Base".to_string(),
+            fields: vec![ArgentFieldArtifact {
+                name: "slot".to_string(),
+                ty: TypeArtifact::FixedBytes { len: 32 },
+                source_type: None,
+                virtual_slot: true,
+            }],
+        });
+        base.argent.states.push(ArgentStateArtifact {
+            name: "Mem".to_string(),
+            fields: vec![ArgentFieldArtifact { name: "n".to_string(), ty: TypeArtifact::Int, source_type: None, virtual_slot: false }],
+        });
+        base.argent.states.push(ArgentStateArtifact { name: "Exp1".to_string(), fields: base.argent.states[0].fields.clone() });
+        base.argent.states.push(ArgentStateArtifact { name: "Exp2".to_string(), fields: base.argent.states[0].fields.clone() });
+        let mut contract = test_contract("Foo", "Base", Vec::new(), &"11".repeat(32));
+        contract.entries.insert(
+            "run".to_string(),
+            SilEntryArtifact {
+                dispatch_tag: DispatchTag::from([1, 2, 3, 4]),
+                params: vec![ParamArtifact { name: "x".to_string(), ty: TypeArtifact::Int }],
+            },
+        );
+        base.sil_abi.contracts.insert("Foo".to_string(), contract);
+        let actor = ActorArtifact {
+            name: "Foo".to_string(),
+            state: "Base".to_string(),
+            abi: ActorAbiRefArtifact { contract: "Foo".to_string() },
+            leader_for: Vec::new(),
+            entries: vec![EntryArtifact {
+                name: "run".to_string(),
+                kind: EntryKindArtifact::Leader,
+                abi: EntryAbiRefArtifact { contract: "Foo".to_string(), entry: "run".to_string() },
+                route_plan: EntryRoutePlanArtifact::default(),
+                hidden_params: Vec::new(),
+                template_selectors: Vec::new(),
+                observes: Vec::new(),
+                spawns: Vec::new(),
+                witnesses: Vec::new(),
+                consumes: Vec::new(),
+                emits: EmitArtifact::None,
+                routes: Vec::new(),
+            }],
+        };
+        base.argent.actors.push(actor.clone());
+        base.check_structure_consistency().expect("baseline structure is valid");
+
+        // Duplicate actor name
+        let mut dup_actor = base.clone();
+        dup_actor.argent.actors.push(actor);
+        assert!(matches!(dup_actor.check_structure_consistency(), Err(StructureVerificationError::DuplicateActor { .. })));
+
+        // Self-cyclic expansion
+        let mut cyclic = base.clone();
+        cyclic.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Base".to_string(),
+            base: "Base".to_string(),
+            digests: Vec::new(),
+        });
+        assert!(matches!(cyclic.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
+
+        // Chained multi-hop expansion
+        let mut chained = base.clone();
+        chained.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp1".to_string(),
+            base: "Base".to_string(),
+            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "Mem".to_string() }],
+        });
+        chained.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp2".to_string(),
+            base: "Exp1".to_string(),
+            digests: Vec::new(),
+        });
+        assert!(matches!(chained.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
+
+        // Missing entry ABI
+        let mut bad_abi = base.clone();
+        bad_abi.argent.actors[0].entries[0].abi.entry = "missing".to_string();
+        assert!(matches!(bad_abi.check_structure_consistency(), Err(StructureVerificationError::InvalidEntryAbi { .. })));
+
+        // Cross-mapped entry ABI to a different existing Sil entry
+        let mut cross_abi = base.clone();
+        cross_abi.sil_abi.contracts.get_mut("Foo").unwrap().entries.insert(
+            "other".to_string(),
+            SilEntryArtifact {
+                dispatch_tag: DispatchTag::from([5, 6, 7, 8]),
+                params: vec![ParamArtifact { name: "x".to_string(), ty: TypeArtifact::Int }],
+            },
+        );
+        cross_abi.argent.actors[0].entries[0].abi.entry = "other".to_string();
+        assert!(matches!(cross_abi.check_structure_consistency(), Err(StructureVerificationError::InvalidEntryAbi { .. })));
+
+        // Mismatched trailing hidden_params
+        let mut bad_hidden = base.clone();
+        bad_hidden.argent.actors[0].entries[0].hidden_params.push(HiddenParamArtifact {
+            name: "gen__missing".to_string(),
+            ty: TypeArtifact::Bytes,
+            recipe_id: "recipe/0".to_string(),
+            subject: HiddenParamSubjectArtifact::Actor { actor: "Foo".to_string() },
+            purpose: HiddenParamPurposeArtifact::TemplatePrefixBytes,
+            usage: HiddenParamUsage::default(),
+            route_proof_id: None,
+        });
+        assert!(matches!(bad_hidden.check_structure_consistency(), Err(StructureVerificationError::HiddenParamsAbiMismatch { .. })));
+
+        // Incomplete hidden_params omitting an earlier gen__* Sil parameter
+        let mut partial_hidden = base.clone();
+        partial_hidden.sil_abi.contracts.get_mut("Foo").unwrap().entries.get_mut("run").unwrap().params.extend([
+            ParamArtifact { name: "gen__prefix".to_string(), ty: TypeArtifact::Bytes },
+            ParamArtifact { name: "gen__suffix".to_string(), ty: TypeArtifact::Bytes },
+        ]);
+        partial_hidden.argent.actors[0].entries[0].hidden_params.push(HiddenParamArtifact {
+            name: "gen__suffix".to_string(),
+            ty: TypeArtifact::Bytes,
+            recipe_id: "recipe/1".to_string(),
+            subject: HiddenParamSubjectArtifact::Actor { actor: "Foo".to_string() },
+            purpose: HiddenParamPurposeArtifact::TemplateSuffixBytes,
+            usage: HiddenParamUsage::default(),
+            route_proof_id: None,
+        });
+        assert!(matches!(
+            partial_hidden.check_structure_consistency(),
+            Err(StructureVerificationError::HiddenParamsAbiMismatch { .. })
+        ));
+
+        // Valid 1-hop expansion (including a memory state with a virtual slot byte[32])
+        let mut valid_exp = base.clone();
+        valid_exp.argent.states.push(ArgentStateArtifact {
+            name: "MemWithVirtual".to_string(),
+            fields: vec![ArgentFieldArtifact {
+                name: "inner_slot".to_string(),
+                ty: TypeArtifact::FixedBytes { len: 32 },
+                source_type: None,
+                virtual_slot: true,
+            }],
+        });
+        valid_exp.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp1".to_string(),
+            base: "Base".to_string(),
+            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "MemWithVirtual".to_string() }],
+        });
+        valid_exp.check_structure_consistency().expect("valid 1-hop expansion with virtual-slot memory state passes");
+
+        // Expanded state storage fields disagree with base state
+        let mut mismatched_storage = valid_exp.clone();
+        mismatched_storage.argent.states.iter_mut().find(|s| s.name == "Exp1").unwrap().fields.push(ArgentFieldArtifact {
+            name: "extra".to_string(),
+            ty: TypeArtifact::Int,
+            source_type: None,
+            virtual_slot: false,
+        });
+        assert!(matches!(
+            mismatched_storage.check_structure_consistency(),
+            Err(StructureVerificationError::InvalidStateExpansion { .. })
+        ));
+
+        // Digest memory target itself is an expanded state (2-hop through memory target)
+        let mut expanded_memory = valid_exp.clone();
+        expanded_memory.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp2".to_string(),
+            base: "Base".to_string(),
+            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "Exp1".to_string() }],
+        });
+        assert!(matches!(
+            expanded_memory.check_structure_consistency(),
+            Err(StructureVerificationError::InvalidStateExpansion { .. })
+        ));
+
+        // Empty expansion digests
+        let mut empty_digests = base.clone();
+        empty_digests.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp1".to_string(),
+            base: "Base".to_string(),
+            digests: Vec::new(),
+        });
+        assert!(matches!(empty_digests.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
+
+        // Empty memory state
+        let mut empty_mem = base;
+        empty_mem.argent.states.push(ArgentStateArtifact { name: "EmptyMem".to_string(), fields: Vec::new() });
+        empty_mem.argent.state_expansions.push(StateExpansionArtifact {
+            state: "Exp1".to_string(),
+            base: "Base".to_string(),
+            digests: vec![StateDigestExpansionArtifact { field: "slot".to_string(), state: "EmptyMem".to_string() }],
+        });
+        assert!(matches!(empty_mem.check_structure_consistency(), Err(StructureVerificationError::InvalidStateExpansion { .. })));
     }
 }
