@@ -7,19 +7,16 @@ use crate::compiler::model::AppCompilationContext;
 use crate::compiler::syntax::ActorDecl;
 use crate::compiler::syntax::node::{DeclId, EntryId, RootSlot};
 use crate::error::{ArgentError, Result};
-use silverscript_lang::ast::visit::AstVisitorMut;
-use silverscript_lang::ast::{
-    ArrayDim as SilArrayDim, ConstantAst, ContractAst, Expr as SilExpr, PragmaDirectiveAst, Span as SilSpan, TypeBase as SilTypeBase,
-    TypeRef as SilTypeRef,
-};
 use silverscript_lang::compiler::{CompileOptions, compile_contract_ast};
 
+use super::ast as sil;
 use super::functions::FunctionAstLowerer;
 use super::names::{ImportedTemplateSpec, SilNames, current_template_length_const_name, hidden_imported_template_const_name};
 use super::state_types::StateValueTypes;
 use super::state_types::{audit_omitted_equivalent_state_structs, contract_state_shell, lower_bound_type};
 use crate::compiler::codegen::abi::constructor_args_for_actor;
 use crate::compiler::model::StaticActorId;
+use sil::visit::AstVisitorMut;
 
 /// Lowers contract-wide sections from one completed actor model.
 pub(in crate::compiler::codegen) struct ContractLowerer<'m, 'src> {
@@ -36,7 +33,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
     }
 
     /// Lower and assemble one final actor AST from the completed model.
-    pub(in crate::compiler::codegen) fn lower_actor(&self) -> Result<ContractAst<'m>> {
+    pub(in crate::compiler::codegen) fn lower_actor(&self) -> Result<sil::ContractAst<'m>> {
         let (params, fields) = contract_state_shell(self.actor_id, self.model)?;
         let entries = self
             .actor
@@ -83,8 +80,8 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         functions.extend(self.authored_state_digest_helpers(&digest_helpers)?);
         functions.extend(self.checked_range_index_helper()?);
         functions.extend(entries.into_iter().map(|entry| entry.function));
-        let span = SilSpan::default();
-        let mut constants: Vec<ConstantAst<'m>> =
+        let span = sil::Span::default();
+        let mut constants: Vec<sil::ConstantAst<'m>> =
             self.shared_constants()?.into_iter().chain(self.imported_template_constants(&imported_templates)?).collect();
         let mut embeds_current_lengths = false;
         for index in 0..self.actor.entries.len() {
@@ -95,20 +92,16 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                 .contains(&StaticActorId::InApp(self.actor_id));
         }
         if embeds_current_lengths {
-            let span = SilSpan::default();
             for part in ["prefix", "suffix"] {
-                constants.push(ConstantAst {
-                    type_ref: SilTypeRef { base: SilTypeBase::Byte, array_dims: vec![SilArrayDim::Fixed(4)] },
-                    name: current_template_length_const_name(&self.actor.name, part),
-                    expr: SilExpr::bytes([0; 4].to_vec()),
-                    span,
-                    type_span: span,
-                    name_span: span,
-                });
+                constants.push(sil::constant(
+                    sil::ty_fixed_bytes(4),
+                    current_template_length_const_name(&self.actor.name, part),
+                    sil::bytes([0; 4]),
+                ));
             }
         }
-        let mut contract = ContractAst {
-            pragma: Some(PragmaDirectiveAst {
+        let mut contract = sil::ContractAst {
+            pragma: Some(sil::PragmaDirectiveAst {
                 name: "silverscript".to_string(),
                 value: "^0.1.0".to_string(),
                 span,
@@ -132,7 +125,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
     }
 
     /// Fill the fixed-width current template constants without changing the compiled cut.
-    fn resolve_current_template_lengths(&self, contract: &mut ContractAst<'m>) -> Result<()> {
+    fn resolve_current_template_lengths(&self, contract: &mut sil::ContractAst<'m>) -> Result<()> {
         let args = constructor_args_for_actor(self.actor_id, self.actor, self.model)?;
         let compiled = compile_contract_ast(contract, &args, CompileOptions::default()).map_err(|err| {
             ArgentError::new(format!("generated Silverscript for actor `{}` failed to compile: {err}", self.actor.name))
@@ -148,7 +141,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                 .iter_mut()
                 .find(|constant| constant.name == name)
                 .ok_or_else(|| ArgentError::new(format!("missing current template length constant `{name}`")))?;
-            constant.expr = SilExpr::bytes(len.to_le_bytes().to_vec());
+            constant.expr = sil::bytes(len.to_le_bytes());
         }
         let compiled = compile_contract_ast(contract, &args, CompileOptions::default()).map_err(|err| {
             ArgentError::new(format!("generated Silverscript for actor `{}` failed to compile: {err}", self.actor.name))
@@ -164,7 +157,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         Ok(())
     }
 
-    fn shared_constants(&self) -> Result<Vec<ConstantAst<'m>>> {
+    fn shared_constants(&self) -> Result<Vec<sil::ConstantAst<'m>>> {
         self.model
             .consts
             .iter()
@@ -185,20 +178,12 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                     .constant_id(owner)
                     .map(|value| self.state_values.sil_type_ref(value))
                     .unwrap_or_else(|| lower_bound_type(&ct.ty, resolved));
-                let span = SilSpan::default();
-                Ok(ConstantAst {
-                    type_ref,
-                    name: self.model.types.display_names[&owner].clone(),
-                    expr,
-                    span,
-                    type_span: span,
-                    name_span: span,
-                })
+                Ok(sil::constant(type_ref, self.model.types.display_names[&owner].clone(), expr))
             })
             .collect()
     }
 
-    fn imported_template_constants(&self, specs: &[ImportedTemplateSpec]) -> Result<Vec<ConstantAst<'static>>> {
+    fn imported_template_constants(&self, specs: &[ImportedTemplateSpec]) -> Result<Vec<sil::ConstantAst<'static>>> {
         specs
             .iter()
             .map(|spec| {
@@ -207,15 +192,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                 if bytes.len() != 32 {
                     return Err(ArgentError::new(format!("linked template hash for `{}` is not 32 bytes", spec.actor_reference())));
                 }
-                let span = SilSpan::default();
-                Ok(ConstantAst {
-                    type_ref: SilTypeRef { base: SilTypeBase::Byte, array_dims: vec![SilArrayDim::Fixed(32)] },
-                    name: hidden_imported_template_const_name(spec),
-                    expr: SilExpr::bytes(bytes),
-                    span,
-                    type_span: span,
-                    name_span: span,
-                })
+                Ok(sil::constant(sil::ty_bytes32(), hidden_imported_template_const_name(spec), sil::bytes(bytes)))
             })
             .collect()
     }
