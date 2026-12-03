@@ -416,6 +416,20 @@ fn observed_output_ranges_reject_scalar_and_unproven_successors() {
 fn spawn_ranges_pin_mixed_and_range_only_lowering() {
     let (sil, artifact) = emit_fixture("spawn_ranges", "Launcher");
     assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/spawn_ranges/Launcher.sil"));
+    for label in [
+        ":: spawned become leading.items -> Item",
+        ":: spawned become leading.tail -> Marker",
+        ":: spawned become mixed.head -> Marker",
+        ":: spawned become mixed.tail -> Marker",
+    ] {
+        let comment = format!("// {label}");
+        assert!(
+            sil.lines().zip(sil.lines().skip(1)).any(|(line, statement)| {
+                line.trim_start() == comment && statement.trim_start().starts_with("validateOutputState")
+            }),
+            "missing spawn check label `{label}`:\n{sil}"
+        );
+    }
 
     let launch = artifact.argent.actors.get("Launcher").unwrap().entries.values().next().unwrap();
     let index_witnesses = launch

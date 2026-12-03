@@ -43,6 +43,7 @@ contract Controller(byte[32] init_pair_type, int init_launches) {
         PairState left_state = PairState {amount: left_amount};
         PairState right_state = PairState {amount: right_amount};
         State next_state = State {pair_type: pair_type, launches: launches + 1};
+        // :: spawned become new_pair.left -> self.pair_type
         validateOutputStateWithTemplate(
             gen__new_pair_left_output_idx,
             left_state,
@@ -50,6 +51,7 @@ contract Controller(byte[32] init_pair_type, int init_launches) {
             gen__actor_type_self_pair_type_suffix,
             pair_type
         );
+        // :: spawned become new_pair.right -> self.pair_type
         validateOutputStateWithTemplate(
             gen__new_pair_right_output_idx,
             right_state,
