@@ -1,44 +1,21 @@
-//! Comments retained with the generated Sil AST until Sil supports comment nodes.
+//! Generated explanations anchored to the Sil AST for source formatting.
 
 use crate::compiler::model::{
-    CurrentInputGroupPolicy, GeneratedFieldId, InteractionLocation, InteractionSource, PhysicalFieldId, ResolvedSuccessor,
+    CurrentInputGroupPolicy, EntryModel, GeneratedFieldId, InteractionLocation, InteractionSource, PhysicalFieldId, ResolvedSuccessor,
 };
 use crate::compiler::syntax::node::EntryId;
 use crate::compiler::syntax::{EntryDecl, EntryKind};
 use crate::error::{ArgentError, Result};
-use silverscript_lang::ast::{ContractAst, ExprKind, Statement};
+use silverscript_lang::ast::{
+    AstComment, CommentAnchor, ContractAst, Expr, ExprKind, Statement, StatementStep, format_contract_ast_with_comments,
+};
 
 use super::contract::ContractLowerer;
 use super::names::{
     hidden_cov_id_name, hidden_input_count_name, hidden_input_idx_name, hidden_observe_cov_id_name, hidden_observed_input_idx_name,
-    hidden_observed_output_idx_name, hidden_output_count_name, hidden_output_idx_name, hidden_spawn_output_indices_name,
-    range_input_stem, range_output_stem,
+    hidden_observed_output_idx_name, hidden_output_count_name, hidden_output_idx_name, hidden_spawn_output_idx_name,
+    hidden_spawn_output_indices_name, range_input_stem, range_output_stem,
 };
-
-/// Indices refer to nodes in `AnnotatedContractAst::contract`, not source offsets.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::compiler::codegen) enum CommentAnchor {
-    Contract,
-    Struct(usize),
-    Fields,
-    Field(usize),
-    Constant(usize),
-    Function(usize),
-    Statement { function: usize, path: Vec<StatementStep> },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::compiler::codegen) enum StatementStep {
-    Body(usize),
-    Then,
-    Else,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(in crate::compiler::codegen) struct AstComment {
-    pub(in crate::compiler::codegen) anchor: CommentAnchor,
-    pub(in crate::compiler::codegen) text: String,
-}
 
 /// Owns the Sil AST and comment anchors in the same node order.
 pub(in crate::compiler::codegen) struct AnnotatedContractAst<'src> {
@@ -47,13 +24,17 @@ pub(in crate::compiler::codegen) struct AnnotatedContractAst<'src> {
 }
 
 impl AnnotatedContractAst<'_> {
+    pub(in crate::compiler::codegen) fn format_source(&self) -> String {
+        format_contract_ast_with_comments(&self.contract, &self.comments)
+    }
+
     fn comment(&mut self, anchor: CommentAnchor, text: impl Into<String>) {
         self.comments.push(AstComment { anchor, text: text.into() });
     }
 }
 
 impl ContractLowerer<'_, '_> {
-    /// Attach model-owned explanations to AST nodes without changing Sil output.
+    /// Attach model-owned explanations without changing the compilation AST.
     pub(in crate::compiler::codegen) fn annotate_actor<'src>(
         &self,
         contract: ContractAst<'src>,
@@ -71,7 +52,9 @@ impl ContractLowerer<'_, '_> {
                 self.actor.name
             )));
         }
-        annotated.comment(CommentAnchor::Fields, ":: route templates");
+        if physical.fields().iter().any(|field| matches!(field.id(), PhysicalFieldId::Generated(GeneratedFieldId::Template(_)))) {
+            annotated.comment(CommentAnchor::Fields, ":: route templates");
+        }
         for (index, field) in physical.fields().iter().enumerate() {
             let label = match field.id() {
                 PhysicalFieldId::Generated(GeneratedFieldId::Template(_)) => None,
@@ -265,26 +248,37 @@ impl ContractLowerer<'_, '_> {
                         path.pop();
                         continue;
                     };
-                    let route = match &first.kind {
+                    let (route, shared_handle) = match &first.kind {
                         ExprKind::Identifier(index_name) => {
-                            entry_model.routes().iter().find(|route| index_name == &hidden_output_idx_name(&route.output))
+                            let mut routes =
+                                entry_model.routes().iter().filter(|route| index_name == &hidden_output_idx_name(&route.output));
+                            (routes.next(), routes.next().is_some())
                         }
                         ExprKind::Call { name, .. } if name == "OpAuthOutputIdx" => {
                             let [only] = entry_model.routes() else {
                                 path.pop();
                                 continue;
                             };
-                            Some(only)
+                            (Some(only), false)
                         }
-                        _ => None,
+                        _ => (None, false),
                     };
                     let anchor = CommentAnchor::Statement { function, path: path.clone() };
                     if let Some(route) = route {
-                        let target = match &route.successor {
-                            ResolvedSuccessor::ExactSelf => self.actor.name.clone(),
-                            ResolvedSuccessor::Constructed { actor, .. } => actor.display(entry, entry_id, route.id, self.model)?,
+                        let target = if shared_handle {
+                            // An index identifies the output, not which branch chose its actor.
+                            format!("via {}", route.output)
+                        } else {
+                            match &route.successor {
+                                ResolvedSuccessor::ExactSelf => self.actor.name.clone(),
+                                ResolvedSuccessor::Constructed { actor, .. } => {
+                                    actor.display(entry, entry_id, route.id, self.model)?
+                                }
+                            }
                         };
                         comments.push(AstComment { anchor, text: format!(":: become {target}") });
+                    } else if let Some(text) = spawned_output_comment(entry_model, first) {
+                        comments.push(AstComment { anchor, text });
                     } else if let ExprKind::Identifier(index_name) = &first.kind {
                         for group in entry_model.existing_groups() {
                             let Some(observe) = group.observe() else { continue };
@@ -296,22 +290,6 @@ impl ContractLowerer<'_, '_> {
                                     comments.push(AstComment {
                                         anchor: anchor.clone(),
                                         text: format!(":: observed become {}.{} -> {}", observe.name, output.handle(), decl.actor),
-                                    });
-                                }
-                            }
-                        }
-                    } else if let ExprKind::ArrayIndex { source, .. } = &first.kind
-                        && let ExprKind::Identifier(indices) = &source.kind
-                    {
-                        for group in entry_model.genesis_groups() {
-                            let Some(spawn) = group.spawn() else { continue };
-                            for output in group.outputs().iter().filter(|output| output.location().is_range()) {
-                                if indices == &hidden_spawn_output_indices_name(output.id(), output.handle())
-                                    && let InteractionSource::SpawnOutput(decl) = output.source()
-                                {
-                                    comments.push(AstComment {
-                                        anchor: anchor.clone(),
-                                        text: format!(":: spawned become {}.{} -> {}", spawn.name, output.handle(), decl.actor),
                                     });
                                 }
                             }
@@ -339,6 +317,34 @@ impl ContractLowerer<'_, '_> {
     }
 }
 
+fn spawned_output_comment(entry: &EntryModel<'_>, index: &Expr<'_>) -> Option<String> {
+    let (name, ranged) = match &index.kind {
+        ExprKind::Identifier(name) => (name, false),
+        ExprKind::ArrayIndex { source, .. } => match &source.kind {
+            ExprKind::Identifier(name) => (name, true),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    entry.genesis_groups().find_map(|group| {
+        let spawn = group.spawn()?;
+        group.outputs().iter().filter(|output| output.location().is_range() == ranged).find_map(|output| {
+            let binding = if ranged {
+                hidden_spawn_output_indices_name(output.id(), output.handle())
+            } else {
+                hidden_spawn_output_idx_name(&spawn.name, output.handle())
+            };
+            if name == &binding
+                && let InteractionSource::SpawnOutput(decl) = output.source()
+            {
+                Some(format!(":: spawned become {}.{} -> {}", spawn.name, output.handle(), decl.actor))
+            } else {
+                None
+            }
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -346,15 +352,15 @@ mod tests {
 
     use crate::compiler::loader::load_inline_program;
     use crate::compiler::model::{AppCompilationContext, default_route_planner};
-    use silverscript_lang::ast::{Statement, format_contract_ast};
+    use silverscript_lang::ast::Statement;
 
     use super::{CommentAnchor, ContractLowerer, StatementStep};
 
     #[test]
-    fn comment_records_follow_the_retained_ast_without_entering_sil() {
-        for (case, actor, expected) in [
-            ("input_template_route_reuse", "Controller", ":: become Peer"),
-            ("open_observed_actor_binding", "Cell", ":: observed become remote.agent -> observed_agent"),
+    fn comment_records_follow_the_retained_ast_and_format_at_their_anchors() {
+        for (case, actor, expected, has_route_templates) in [
+            ("input_template_route_reuse", "Controller", ":: become Peer", true),
+            ("open_observed_actor_binding", "Cell", ":: observed become remote.agent -> observed_agent", false),
         ] {
             let path = PathBuf::from("tests/fixtures/emit").join(case).join("app.ag");
             let source = std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(&path)).expect("fixture exists");
@@ -363,11 +369,13 @@ mod tests {
                 .expect("fixture model validates");
             let lowerer = ContractLowerer::new(model.types.names[actor], &model).expect("actor lowerer exists");
             let annotated = lowerer.annotate_actor(lowerer.lower_actor().expect("contract lowers")).expect("comments attach");
-            assert!(
+            assert_eq!(
                 annotated
                     .comments
                     .iter()
-                    .any(|comment| comment.anchor == CommentAnchor::Fields && comment.text == ":: route templates")
+                    .any(|comment| comment.anchor == CommentAnchor::Fields && comment.text == ":: route templates"),
+                has_route_templates,
+                "{case}"
             );
             let comment = annotated.comments.iter().find(|comment| comment.text == expected).expect("route comment retained");
             let CommentAnchor::Statement { function, path } = &comment.anchor else {
@@ -375,7 +383,27 @@ mod tests {
             };
             let [StatementStep::Body(index)] = path.as_slice() else { panic!("route comment must point into an entry body") };
             assert!(matches!(annotated.contract.functions[*function].body[*index], Statement::FunctionCall { .. }));
-            assert!(!format_contract_ast(&annotated.contract).lines().any(|line| line.trim_start().starts_with("//")));
+            let source = annotated.format_source();
+            let comment_line = format!("// {expected}");
+            assert!(
+                source.lines().zip(source.lines().skip(1)).any(|(line, statement)| {
+                    line.trim_start() == comment_line && statement.trim_start().starts_with("validateOutputState")
+                }),
+                "{source}"
+            );
         }
+    }
+
+    #[test]
+    fn routes_sharing_an_output_name_the_handle_instead_of_guessing_the_actor() {
+        let path = PathBuf::from("examples/route_state_body_choice.ag");
+        let source = include_str!("../../../../examples/route_state_body_choice.ag");
+        let program = load_inline_program(path, source.to_string()).expect("example resolves");
+        let model = AppCompilationContext::from_resolved(&program, None, &BTreeMap::new(), &default_route_planner)
+            .expect("example model validates");
+        let lowerer = ContractLowerer::new(model.types.names["Lobby"], &model).expect("actor lowerer exists");
+        let annotated = lowerer.annotate_actor(lowerer.lower_actor().expect("contract lowers")).expect("comments attach");
+        let source = annotated.format_source();
+        assert_eq!(source.matches("// :: become via next\n").count(), 2, "{source}");
     }
 }

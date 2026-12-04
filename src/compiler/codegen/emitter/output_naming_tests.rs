@@ -238,7 +238,10 @@ fn output_temporaries_avoid_later_range_loops() {
         let sil = &actors["Coordinator"];
         assert!(sil.contains("gen__0_route_source_next ="), "{case}: {sil}");
         let loop_body = sil.split_once("for (gen__source_next_output_position,").expect("range loop keeps its name").1;
-        assert!(loop_body.contains("gen__1_route_source_source_next = values[gen__source_next_output_position]"), "{case}: {sil}");
+        assert!(
+            sil_contains(loop_body, "gen__1_route_source_source_next = values[gen__source_next_output_position]"),
+            "{case}: {sil}"
+        );
         if routed {
             assert!(loop_body.contains("gen__1_route_physical_source_next ="), "{case}: {sil}");
         }
@@ -282,8 +285,8 @@ fn output_temporaries_allocate_distinct_ranged_route_sites() {
     let actors = check_output_naming("branched-range-output-names", routed_counter_source(entry));
     let sil = &actors["Coordinator"];
     assert_eq!(sil.matches("values[gen__nextState_output_position]").count(), 2);
-    assert!(sil.contains("gen__0_route_source_next_state = values["));
-    assert!(sil.contains("gen__1_route_source_next_state = values["));
+    assert!(sil_contains(sil, "gen__0_route_source_next_state = values["));
+    assert!(sil_contains(sil, "gen__1_route_source_next_state = values["));
     assert!(sil.contains("gen__0_route_physical_next_state ="));
     assert!(sil.contains("gen__1_route_physical_next_state ="));
 }

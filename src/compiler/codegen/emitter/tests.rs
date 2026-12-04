@@ -240,15 +240,19 @@ fn optional_observed_input_range_reuses_a_guaranteed_input_from_another_group() 
     );
     let (actors, _) = inline_actor_sil_and_artifact("optional-observed-input-range-with-proof", &with_required_input);
     let sil = &actors["Observer"];
+    let (signature, body) = sil
+        .split_once("entry inspect_optional(")
+        .and_then(|(_, entry)| entry.split_once('{'))
+        .expect("optional entry has a signature and body");
+    assert!(sil_contains(signature, "int gen__asset_prefix_len, int gen__asset_suffix_len"), "{sil}");
     assert!(
-        sil.lines()
-            .any(|line| line.contains("entry inspect_optional(")
-                && line.contains("int gen__asset_prefix_len, int gen__asset_suffix_len")),
-        "{sil}"
-    );
-    assert!(
-        sil.lines().any(|line| line.contains("validateOutputStateWithInputTemplate(OpCovOutputIdx(gen__remote_cov_id,")
-            && line.contains("gen__other_asset_input_idx, gen__asset_prefix_len, gen__asset_suffix_len,")),
+        body.split(';').any(|statement| sil_contains(
+            statement,
+            "validateOutputStateWithInputTemplate(OpCovOutputIdx(gen__remote_cov_id,"
+        ) && sil_contains(
+            statement,
+            "gen__other_asset_input_idx, gen__asset_prefix_len, gen__asset_suffix_len,"
+        )),
         "{sil}"
     );
 }
@@ -304,15 +308,16 @@ fn observed_input_ranges_authenticate_members_and_reuse_the_first_template() {
         "gen__0_observed_1_accounts_authored_states[gen__checked_range_index(position, gen__0_observed_1_accounts_count)].balance",
         "tx.inputs[OpCovInputIdx(gen__asset_cov_id, 1 + 0)].value",
     ] {
-        assert!(sil.contains(expected), "missing `{expected}` in generated Sil:\n{sil}");
+        assert!(sil_contains(sil, expected), "missing `{expected}` in generated Sil:\n{sil}");
     }
-    let bounds = sil.find("require(gen__0_observed_1_accounts_count <= 3)").expect("range bound is emitted");
-    let first_read = sil.find("readInputStateWithTemplate(gen__asset_head_input_idx").expect("leading singleton is read");
+    let compact = compact_sil(sil);
+    let bounds = compact.find("require(gen__0_observed_1_accounts_count<=3)").expect("range bound is emitted");
+    let first_read = compact.find("readInputStateWithTemplate(gen__asset_head_input_idx").expect("leading singleton is read");
     assert!(bounds < first_read, "bounds must precede all reads of this observed group:\n{sil}");
     for index in ["gen__asset_after_output_idx", "gen__next_output_idx"] {
         assert!(
-            sil.lines().any(|line| line.contains(&format!("validateOutputStateWithInputTemplate({index},"))
-                && line.contains("OpCovInputIdx(gen__asset_cov_id, 1)")),
+            sil.split(';').any(|statement| sil_contains(statement, &format!("validateOutputStateWithInputTemplate({index},"))
+                && sil_contains(statement, "OpCovInputIdx(gen__asset_cov_id, 1)")),
             "wrong proof source for `{index}`:\n{sil}"
         );
     }
@@ -371,7 +376,7 @@ fn open_bulk_routes_require_the_handles_authored_state_array() {
 #[test]
 fn observed_output_ranges_pin_both_template_proof_paths() {
     let (sil, artifact) = emit_fixture("observed_input_output_ranges", "Observer");
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/observed_input_output_ranges/Observer.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/observed_input_output_ranges/Observer.sil"));
     let observer = artifact.argent.actors.get("Observer").expect("Observer exists");
     for (name, slot, minimum, witnesses) in [
         ("inspect", 1, 1, ["gen__asset_prefix_len", "gen__asset_suffix_len"]),
@@ -410,7 +415,21 @@ fn observed_output_ranges_reject_scalar_and_unproven_successors() {
 #[test]
 fn spawn_ranges_pin_mixed_and_range_only_lowering() {
     let (sil, artifact) = emit_fixture("spawn_ranges", "Launcher");
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/spawn_ranges/Launcher.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/spawn_ranges/Launcher.sil"));
+    for label in [
+        ":: spawned become leading.items -> Item",
+        ":: spawned become leading.tail -> Marker",
+        ":: spawned become mixed.head -> Marker",
+        ":: spawned become mixed.tail -> Marker",
+    ] {
+        let comment = format!("// {label}");
+        assert!(
+            sil.lines().zip(sil.lines().skip(1)).any(|(line, statement)| {
+                line.trim_start() == comment && statement.trim_start().starts_with("validateOutputState")
+            }),
+            "missing spawn check label `{label}`:\n{sil}"
+        );
+    }
 
     let launch = artifact.argent.actors.get("Launcher").unwrap().entries.values().next().unwrap();
     let index_witnesses = launch
@@ -1845,7 +1864,10 @@ fn self_cov_id_lowers_to_the_active_input_covenant_id() {
         "#;
     let sil = emit_inline_actor(source, "Foo");
 
-    assert!(sil.contains("require(OpInputCovenantId(this.activeInputIndex) == OpInputCovenantId(this.activeInputIndex));"), "{sil}");
+    assert!(
+        sil_contains(&sil, "require(OpInputCovenantId(this.activeInputIndex) == OpInputCovenantId(this.activeInputIndex));"),
+        "{sil}"
+    );
 }
 
 #[test]
@@ -2293,14 +2315,14 @@ fn state_valued_functions_are_characterized_in_aligned_and_augmented_contexts() 
 
     let inspect = reader_sil.split_once("entry inspect").map(|(_, body)| body).expect("Reader inspect entry is emitted");
     assert_eq!(inspect.matches("readInputStateWithTemplate(").count(), 1, "{inspect}");
-    assert!(inspect.contains("SharedState[2] fixed_from_peer = SharedState[2]{value, SharedState {"), "{inspect}");
-    assert!(inspect.contains("SharedState[] dynamic_from_peer = SharedState[]{SharedState {"), "{inspect}");
-    assert!(inspect.contains("SharedState[3] fixed_appended = fixed.append(SharedState {"), "{inspect}");
-    assert!(inspect.contains("SharedState[] appended = dynamic.append(SharedState {"), "{inspect}");
-    assert!(inspect.contains("appended = appended.append(SharedState {"), "{inspect}");
-    assert!(!inspect.contains("dynamic.append(peer)"), "{inspect}");
-    assert!(inspect.contains("require(dynamic.append(SharedState {"), "{inspect}");
-    assert!(inspect.contains("require(SharedState[]{SharedState {"), "{inspect}");
+    assert!(sil_contains(inspect, "SharedState[2] fixed_from_peer = SharedState[2]{value, SharedState {"), "{inspect}");
+    assert!(sil_contains(inspect, "SharedState[] dynamic_from_peer = SharedState[]{SharedState {"), "{inspect}");
+    assert!(sil_contains(inspect, "SharedState[3] fixed_appended = fixed.append(SharedState {"), "{inspect}");
+    assert!(sil_contains(inspect, "SharedState[] appended = dynamic.append(SharedState {"), "{inspect}");
+    assert!(sil_contains(inspect, "appended = appended.append(SharedState {"), "{inspect}");
+    assert!(!sil_contains(inspect, "dynamic.append(peer)"), "{inspect}");
+    assert!(sil_contains(inspect, "require(dynamic.append(SharedState {"), "{inspect}");
+    assert!(sil_contains(inspect, "require(SharedState[]{SharedState {"), "{inspect}");
     assert_eq!(inspect.matches("global_fixed(fixed)").count(), 1, "{inspect}");
     assert_eq!(inspect.matches("global_dynamic(dynamic)").count(), 1, "{inspect}");
     assert!(inspect.contains("SharedState indexed = global_fixed(fixed)[0];"), "{inspect}");
@@ -2993,8 +3015,8 @@ fn expanded_input_and_named_state_digests_use_the_same_storage_payload() {
     );
     let sil = &actors["Vault"];
     let initializer = |binding: &str| {
-        sil.lines()
-            .find_map(|line| line.trim().strip_prefix(&format!("byte[32] {binding} = ")).and_then(|value| value.strip_suffix(';')))
+        sil.split_once(&format!("byte[32] {binding} ="))
+            .and_then(|(_, tail)| tail.split_once(';').map(|(value, _)| value.trim()))
             .unwrap_or_else(|| panic!("missing `{binding}` initializer in:\n{sil}"))
     };
 
@@ -3512,9 +3534,9 @@ fn expanded_entry_params_keep_the_authored_nested_layout() {
 
     assert!(sil.contains("struct Expanded {"), "{sil}");
     assert!(sil.contains("Details detail;"), "{sil}");
-    assert!(sil.contains("entry inspect(Expanded value, Expanded[] values, byte[32] expected_digest,"), "{sil}");
+    assert!(sil_contains(sil, "entry inspect(Expanded value, Expanded[] values, byte[32] expected_digest,"), "{sil}");
     assert!(sil.contains("Expanded current = Expanded {"), "{sil}");
-    assert!(sil.contains("count: gen__detail_count}"), "{sil}");
+    assert!(sil_contains(sil, "count: gen__detail_count}"), "{sil}");
     assert!(sil.contains("Details copy = Details {"), "{sil}");
     assert!(sil.contains("byte[32] whole = blake3(byte[](nonce as byte[8] + byte[](detail)));"), "{sil}");
     assert!(sil.contains("int gen__detail_count = OpBin2Num(gen__detail_details_preimage.slice(0, 8));"), "{sil}");
@@ -4068,7 +4090,7 @@ fn argent_states_preserve_lossy_source_types() {
 fn state_expansion_uses_base_storage_layout() {
     let (sil, artifact) = emit_fixture("state_expansion", "Forager");
 
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/state_expansion/Forager.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/state_expansion/Forager.sil"));
     assert!(sil.contains("ForagerStrategy strategy;"), "{sil}");
     assert!(sil.contains("byte[32] strategy = init_strategy;"), "{sil}");
     assert!(!sil.contains("byte[32] strategy;"), "{sil}");
@@ -4652,8 +4674,8 @@ fn expanded_actor_records_sil_and_capsule_template_cuts() {
     let (sil, artifact) = emit_fixture("capsule_route_context", "ReserveAsset");
     let (wallet_sil, _) = emit_fixture("capsule_route_context", "WalletAsset");
 
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/capsule_route_context/ReserveAsset.sil"));
-    assert_eq!(wallet_sil, include_str!("../../../../tests/fixtures/emit/capsule_route_context/WalletAsset.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/capsule_route_context/ReserveAsset.sil"));
+    assert_pinned_sil_semantics(&wallet_sil, include_str!("../../../../tests/fixtures/emit/capsule_route_context/WalletAsset.sil"));
     assert!(sil.contains("byte[32] gen__wallet_asset_template"), "{sil}");
     assert!(sil.contains("ReserveAssetState next_asset = ReserveAssetState {"), "{sil}");
     assert!(sil.contains("validateOutputState(gen__next_output_idx, gen__0_route_physical_next);"), "{sil}");
@@ -5265,14 +5287,14 @@ fn observed_slots_lower_to_foreign_state_checks() {
     crate::build_file("examples/icc/minter.ag", &out_dir).expect("ICC example builds");
 
     let minter_sil = fs::read_to_string(out_dir.join("sil/Minter.sil")).expect("Minter.sil exists");
-    assert!(minter_sil.contains("byte[32] constant gen__token_asset__token_template_const = byte[32](0x"), "{minter_sil}");
+    assert!(sil_contains(&minter_sil, "byte[32] constant gen__token_asset__token_template_const = byte[32](0x"), "{minter_sil}");
     assert!(minter_sil.contains("entry mint("), "{minter_sil}");
     assert!(minter_sil.contains("sig owner_sig,"), "{minter_sil}");
     assert!(minter_sil.contains("byte[32] recipient_owner,"), "{minter_sil}");
     assert!(minter_sil.contains("int gen__token_asset__minter_proxy_prefix_len,"), "{minter_sil}");
     assert!(minter_sil.contains("byte[] gen__token_asset__token_suffix"), "{minter_sil}");
     assert!(
-        minter_sil.contains("byte[32] gen__token_asset__minter_proxy_template = gen__token_asset__minter_proxy_template_const;"),
+        sil_contains(&minter_sil, "byte[32] gen__token_asset__minter_proxy_template = gen__token_asset__minter_proxy_template_const;"),
         "{minter_sil}"
     );
     assert!(!minter_sil.contains("gen__init_token_asset__"), "{minter_sil}");
@@ -5288,9 +5310,9 @@ fn observed_slots_lower_to_foreign_state_checks() {
     assert!(minter_sil.contains("gen__token_asset__minter_proxy_template"), "{minter_sil}");
     assert!(minter_sil.contains("int gen__asset_proxy_output_idx = OpCovOutputIdx(gen__asset_cov_id, 0);"), "{minter_sil}");
     assert!(minter_sil.contains("int gen__asset_recipient_output_idx = OpCovOutputIdx(gen__asset_cov_id, 1);"), "{minter_sil}");
-    assert!(minter_sil.contains("validateOutputStateWithInputTemplate(gen__asset_proxy_output_idx,"), "{minter_sil}");
+    assert!(sil_contains(&minter_sil, "validateOutputStateWithInputTemplate(gen__asset_proxy_output_idx,"), "{minter_sil}");
     assert!(minter_sil.contains("gen__asset_proxy_input_idx,"), "{minter_sil}");
-    assert!(minter_sil.contains("validateOutputStateWithTemplate(gen__asset_recipient_output_idx,"), "{minter_sil}");
+    assert!(sil_contains(&minter_sil, "validateOutputStateWithTemplate(gen__asset_recipient_output_idx,"), "{minter_sil}");
     assert!(minter_sil.contains("gen__token_asset__token_template"), "{minter_sil}");
     assert!(minter_sil.contains("MinterProxyState prev_proxy = gen__asset_proxy_state;"), "{minter_sil}");
 
@@ -5318,7 +5340,7 @@ fn icc_asset_lowers_cov_id_co_spend_and_else_if() {
 
     let proxy_sil = fs::read_to_string(out_dir.join("sil/MinterProxy.sil")).expect("MinterProxy.sil exists");
     assert!(proxy_sil.contains("byte[32] controller_id = init_controller_id;"), "{proxy_sil}");
-    assert!(proxy_sil.contains("entry mint(MinterProxyState next_proxy,"), "{proxy_sil}");
+    assert!(sil_contains(&proxy_sil, "entry mint(MinterProxyState next_proxy,"), "{proxy_sil}");
     assert!(proxy_sil.contains("gen__token_template: gen__token_template"), "{proxy_sil}");
     assert!(proxy_sil.contains("controller_id: next_proxy.controller_id"), "{proxy_sil}");
     assert!(proxy_sil.contains("require(OpCovInputCount(controller_id) > 0);"), "{proxy_sil}");
@@ -5602,7 +5624,7 @@ fn rejects_duplicate_observed_handles() {
 fn in_app_observed_templates_use_shared_actor_witnesses() {
     let (sil, artifact) = emit_fixture("observed_template_witnesses", "Local");
 
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/observed_template_witnesses/Local.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/observed_template_witnesses/Local.sil"));
     assert!(sil.contains("ForeignState gen__asset_src_state = readInputStateWithTemplate("), "{sil}");
     assert!(sil.contains("validateOutputStateWithInputTemplate("), "{sil}");
 
@@ -5653,13 +5675,13 @@ fn in_app_observe_preserves_observed_route_context() {
     let (foreign_sil, _) = emit_fixture("in_app_observe_routes", "Foreign");
     let (target_sil, _) = emit_fixture("in_app_observe_routes", "Target");
 
-    assert_eq!(local_sil, include_str!("../../../../tests/fixtures/emit/in_app_observe_routes/Local.sil"));
-    assert_eq!(foreign_sil, include_str!("../../../../tests/fixtures/emit/in_app_observe_routes/Foreign.sil"));
-    assert_eq!(target_sil, include_str!("../../../../tests/fixtures/emit/in_app_observe_routes/Target.sil"));
+    assert_pinned_sil_semantics(&local_sil, include_str!("../../../../tests/fixtures/emit/in_app_observe_routes/Local.sil"));
+    assert_pinned_sil_semantics(&foreign_sil, include_str!("../../../../tests/fixtures/emit/in_app_observe_routes/Foreign.sil"));
+    assert_pinned_sil_semantics(&target_sil, include_str!("../../../../tests/fixtures/emit/in_app_observe_routes/Target.sil"));
 
     assert!(foreign_sil.contains("validateOutputStateWithTemplate("), "{foreign_sil}");
     assert!(local_sil.contains("function foreign_identity(ForeignState value): ForeignState"), "{local_sil}");
-    assert!(local_sil.contains("ForeignState next_foreign = foreign_identity(ForeignState {"), "{local_sil}");
+    assert!(sil_contains(&local_sil, "ForeignState next_foreign = foreign_identity(ForeignState {"), "{local_sil}");
 
     assert_eq!(
         runtime_state_plan(&artifact, "Foreign")
@@ -5704,7 +5726,7 @@ fn in_app_observe_preserves_observed_route_context() {
 fn consumed_route_reuses_input_template() {
     let (sil, artifact) = emit_fixture("input_template_route_reuse", "Controller");
 
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/input_template_route_reuse/Controller.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/input_template_route_reuse/Controller.sil"));
     assert!(sil.contains("PeerState gen__peer_state = readInputStateWithTemplate("), "{sil}");
     assert!(sil.contains("validateOutputStateWithInputTemplate("), "{sil}");
 
@@ -5788,7 +5810,7 @@ fn single_actor_self_consume_uses_direct_state_reads() {
 fn ranged_current_inputs_lower_to_a_pinned_input_reference_cache() {
     let (sil, artifact) = emit_fixture("entry_range_inputs", "Batch");
 
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/entry_range_inputs/Batch.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/entry_range_inputs/Batch.sil"));
     assert_fixture_artifact("entry_range_inputs", &artifact);
     let batch = artifact.argent.actors.get("Batch").expect("Batch actor exists");
     let batch_entry = batch.entries.values().next().expect("Batch entry exists");
@@ -5833,6 +5855,8 @@ fn generated_function_ast_compilation_matches_emitted_sil() {
                 let actor = model.actor_by_decl(model.types.names[actor_name])?;
                 emit_build_model(&program, &model, &out_dir)?;
                 let sil = fs::read_to_string(out_dir.join(format!("sil/{actor_name}.sil")))?;
+                assert!(sil.lines().any(|line| line == "// Generated by argentc. Do not edit by hand."), "{case}");
+                assert!(sil.lines().any(|line| line.trim_start() == "// :: entrypoints"), "{case}");
                 let artifact: Artifact = serde_json::from_str(&fs::read_to_string(out_dir.join("artifact.json"))?)
                     .map_err(|err| ArgentError::new(err.to_string()))?;
                 let (_, legacy_artifact) = emit_fixture(case, actor_name);
@@ -5912,7 +5936,7 @@ fn ranged_output_uses_planned_context_instead_of_same_actor_input_fields() {
 fn ranged_current_outputs_lower_to_a_pinned_validation_loop() {
     let (sil, artifact) = emit_fixture("entry_range_outputs", "Batch");
 
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/entry_range_outputs/Batch.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/entry_range_outputs/Batch.sil"));
     assert_fixture_artifact("entry_range_outputs", &artifact);
     let batch = artifact.argent.actors.get("Batch").expect("Batch actor exists");
     let batch_entry = batch.entries.values().next().expect("Batch entry exists");
@@ -5954,7 +5978,7 @@ fn ranged_current_outputs_lower_to_a_pinned_validation_loop() {
 fn ranged_inputs_and_outputs_lower_to_pinned_optional_template_paths() {
     let (sil, artifact) = emit_fixture("entry_range_inputs_outputs", "Batch");
 
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/entry_range_inputs_outputs/Batch.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/entry_range_inputs_outputs/Batch.sil"));
     assert_fixture_artifact("entry_range_inputs_outputs", &artifact);
     let batch = artifact.argent.actors.get("Batch").expect("Batch actor exists");
     let entry = batch.entries.values().next().expect("Batch entry exists");
@@ -5997,7 +6021,7 @@ fn nonempty_input_range_can_authenticate_an_output_template() {
     );
 
     assert!(
-        sil.contains("OpCovInputIdx(gen__cov_id, 1), gen__account_prefix_len"),
+        sil_contains(&sil, "OpCovInputIdx(gen__cov_id, 1), gen__account_prefix_len"),
         "the guaranteed first range input was not reused:\n{sil}"
     );
 }
@@ -6033,7 +6057,10 @@ fn singleton_input_can_authenticate_a_template_also_used_by_an_optional_range() 
     );
 
     assert!(sil.contains("int gen__account_prefix_len"), "full template bytes were requested unnecessarily:\n{sil}");
-    assert!(sil.contains("gen__anchor_input_idx, gen__account_prefix_len"), "the guaranteed singleton input was not reused:\n{sil}");
+    assert!(
+        sil_contains(&sil, "gen__anchor_input_idx, gen__account_prefix_len"),
+        "the guaranteed singleton input was not reused:\n{sil}"
+    );
 }
 
 #[test]
@@ -6274,7 +6301,7 @@ fn unselected_actors_do_not_shape_selected_app_state() {
 fn open_observed_actor_binding_lowers_to_runtime_template_handle() {
     let (sil, artifact) = emit_fixture("open_observed_actor_binding", "Cell");
 
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/open_observed_actor_binding/Cell.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/open_observed_actor_binding/Cell.sil"));
 
     assert!(runtime_state_plan(&artifact, "Cell").is_none(), "{:#?}", artifact.argent.template_plan.runtime_states);
 
@@ -6297,7 +6324,7 @@ fn open_observed_actor_binding_lowers_to_runtime_template_handle() {
 fn open_observed_state_handle_lowers_to_source_actor_type() {
     let (sil, artifact) = emit_fixture("open_observed_state_handle", "Cell");
 
-    assert_eq!(sil, include_str!("../../../../tests/fixtures/emit/open_observed_state_handle/Cell.sil"));
+    assert_pinned_sil_semantics(&sil, include_str!("../../../../tests/fixtures/emit/open_observed_state_handle/Cell.sil"));
 
     assert!(runtime_state_plan(&artifact, "Cell").is_none(), "{:#?}", artifact.argent.template_plan.runtime_states);
 
@@ -6549,14 +6576,14 @@ fn stones_embed_current_lengths_and_keep_foreign_template_witnesses() {
         player_sil.contains("validateOutputState(gen__opponent_out_output_idx, gen__1_route_physical_opponent_out);"),
         "{player_sil}"
     );
-    assert!(player_sil.contains("validateOutputStateWithTemplate(gen__game_output_idx,"), "{player_sil}");
+    assert!(sil_contains(&player_sil, "validateOutputStateWithTemplate(gen__game_output_idx,"), "{player_sil}");
     assert!(league_sil.contains("entry register_player("), "{league_sil}");
     assert!(league_sil.contains("byte[] gen__player_prefix,"), "{league_sil}");
     assert!(league_sil.contains("byte[] gen__player_suffix"), "{league_sil}");
     assert!(!league_sil.contains("gen__league_prefix"), "{league_sil}");
     assert!(league_sil.contains("tx.outputs[gen__league_output_idx].scriptPubKey"), "{league_sil}");
     assert!(league_sil.contains("== tx.inputs[this.activeInputIndex].scriptPubKey"), "{league_sil}");
-    assert!(league_sil.contains("validateOutputStateWithTemplate(gen__player_output_idx,"), "{league_sil}");
+    assert!(sil_contains(&league_sil, "validateOutputStateWithTemplate(gen__player_output_idx,"), "{league_sil}");
 
     let player_actor = artifact.argent.actors.get("Player").expect("Player actor exists");
     let accept_start = player_actor.entries.get("accept_start").expect("accept_start ABI exists");
@@ -7519,8 +7546,10 @@ fn selected_gates_open_from_the_family_table_and_direct_consumes_stay_concrete()
     assert!(consumer_sil.contains("byte[32] gen__knight_template = gen__init_knight_template;"), "{consumer_sil}");
     assert!(consumer_sil.contains("byte[32] gen__mux_template = gen__init_mux_template;"), "{consumer_sil}");
     assert!(
-        consumer_sil
-            .contains("gen__pawn_routes_digest: blake3(byte[](gen__pawn_template + gen__knight_template + gen__mux_template)),"),
+        sil_contains(
+            consumer_sil,
+            "gen__pawn_routes_digest: blake3(byte[](gen__pawn_template + gen__knight_template + gen__mux_template)),"
+        ),
         "{consumer_sil}"
     );
 
@@ -7576,7 +7605,7 @@ fn route_neutral_state_locals_convert_at_actor_routes() {
     assert!(straight_sil["Lobby"].contains("BoardState next_board = BoardState {"), "{}", straight_sil["Lobby"]);
     assert!(straight_sil["Lobby"].contains("Gen__MuxState gen__0_route_physical_next = Gen__MuxState {"), "{}", straight_sil["Lobby"]);
     assert!(
-        straight_sil["Lobby"].contains("validateOutputStateWithTemplate(gen__next_output_idx, gen__0_route_physical_next,"),
+        sil_contains(&straight_sil["Lobby"], "validateOutputStateWithTemplate(gen__next_output_idx, gen__0_route_physical_next,"),
         "{}",
         straight_sil["Lobby"]
     );
@@ -7601,7 +7630,7 @@ fn route_neutral_state_locals_convert_at_actor_routes() {
     assert!(choice_sil.contains("struct BoardState {"), "{choice_sil}");
     assert!(choice_sil.contains("BoardState next_board = BoardState {"), "{choice_sil}");
     assert!(choice_sil.contains("Gen__MuxState gen__1_route_physical_next = Gen__MuxState {"), "{choice_sil}");
-    assert!(choice_sil.contains("validateOutputStateWithTemplate(gen__next_output_idx, next_board,"), "{choice_sil}");
+    assert!(sil_contains(&choice_sil, "validateOutputStateWithTemplate(gen__next_output_idx, next_board,"), "{choice_sil}");
     assert!(choice_sil.contains("ply: next_board.ply"), "{choice_sil}");
 }
 
@@ -7783,7 +7812,7 @@ fn toy_chess_sil_uses_one_level_route_family_shape() {
     assert!(mux_sil.contains("require(gen__target_selector < 2);"), "{mux_sil}");
     assert!(mux_sil.contains("byte[32] gen__target_template = byte[32]("), "{mux_sil}");
     assert!(mux_sil.contains("gen__mux_routes.slice(gen__target_selector * 32, gen__target_selector * 32 + 32)"), "{mux_sil}");
-    assert!(mux_sil.contains("validateOutputStateWithTemplate(gen__next_output_idx,"), "{mux_sil}");
+    assert!(sil_contains(mux_sil, "validateOutputStateWithTemplate(gen__next_output_idx,"), "{mux_sil}");
     assert!(mux_sil.contains("gen__target_prefix,"), "{mux_sil}");
     assert!(mux_sil.contains("gen__target_template"), "{mux_sil}");
     assert!(mux_sil.contains("entry choose_knight_const(byte[] gen__target_prefix, byte[] gen__target_suffix)"), "{mux_sil}");
@@ -9865,6 +9894,15 @@ fn emit_selected_inline(path: &str, source: &str, app: &str) -> (BTreeMap<String
         .expect("selected inline actors emit")
 }
 
+// Keep checks of generated Sil snippets independent of line wrapping.
+fn compact_sil(source: &str) -> String {
+    source.split_ascii_whitespace().collect()
+}
+
+fn sil_contains(source: &str, snippet: &str) -> bool {
+    compact_sil(source).contains(&compact_sil(snippet))
+}
+
 fn assert_pinned_sil_semantics(actual: &str, expected: &str) {
     let pinned = silverscript_lang::ast::parse_contract_ast(expected).expect("pinned Sil parses");
     let args = pinned
@@ -10357,7 +10395,7 @@ fn sil_state_builtins_pass_through() {
         "validateOutputStateWithTemplate(0, candidate, prefix, suffix, template_hash);",
         "validateOutputStateWithInputTemplate(0, candidate, this.activeInputIndex, prefix_len, suffix_len, template_hash);",
     ] {
-        assert!(sil.contains(call), "missing `{call}` in generated Sil:\n{sil}");
+        assert!(sil_contains(sil, call), "missing `{call}` in generated Sil:\n{sil}");
     }
     let compiled = compile_contract(sil, &[SilExpr::int(0)], CompileOptions::default()).expect("formatted state builtins compile");
     assert_eq!(compiled.bytecode, artifact.sil_abi.contract("Counter").expect("Counter ABI exists").compiled.bytecode);
@@ -10433,7 +10471,7 @@ fn actor_sil_for_model(model: &AppCompilationContext<'_>) -> BTreeMap<String, St
 pub(super) fn emit_actor(actor: &ActorDecl, model: &AppCompilationContext<'_>) -> Result<String> {
     let lowerer = ContractLowerer::new(model.types.names[&actor.name], model)?;
     let contract = lowerer.annotate_actor(lowerer.lower_actor()?)?;
-    Ok(silverscript_lang::ast::format_contract_ast(&contract.contract))
+    Ok(contract.format_source())
 }
 
 pub(super) fn emit_artifact(program: &ResolvedModules, model: &AppCompilationContext<'_>) -> Result<Artifact> {
