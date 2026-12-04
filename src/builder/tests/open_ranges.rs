@@ -73,7 +73,7 @@ fn open_observed_ranges_use_witnesses_or_a_guaranteed_input() {
         .inputs
         .iter()
         .map(|input| match input {
-            ContextInput::Actor(input) => input.utxo.clone(),
+            ContextInput::Actor(input) | ContextInput::UnboundActor(input) => input.utxo.clone(),
             ContextInput::Ordinary(_) => unreachable!("test uses actor inputs only"),
         })
         .collect::<Vec<_>>();

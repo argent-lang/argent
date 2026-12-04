@@ -163,7 +163,7 @@ impl<'a> From<Vec<u8>> for InputSigScript<'a> {
     }
 }
 
-/// One actor covenant input in a transaction context.
+/// One typed actor entry call in a transaction context.
 #[derive(Debug)]
 pub struct ActorInput<'a> {
     pub actor: ActorPath,
@@ -187,6 +187,7 @@ pub struct OrdinaryInput<'a> {
 #[derive(Debug)]
 pub enum ContextInput<'a> {
     Actor(ActorInput<'a>),
+    UnboundActor(ActorInput<'a>),
     Ordinary(OrdinaryInput<'a>),
 }
 
@@ -353,6 +354,30 @@ impl<'a> TxContext<'a> {
         self
     }
 
+    /// Append a typed actor entry call for a P2SH input with no covenant ID.
+    ///
+    /// The entry must work without a current covenant. The builder still
+    /// resolves its witnesses and runs its script.
+    pub fn unbound_actor_input(
+        mut self,
+        actor: impl Into<ActorPath>,
+        state: BTreeMap<String, ArtifactValue>,
+        entry: impl Into<EntryCall<'a>>,
+        outpoint: TransactionOutpoint,
+        utxo: UtxoEntry,
+        sequence: u64,
+    ) -> Self {
+        self.inputs.push(ContextInput::UnboundActor(ActorInput {
+            actor: actor.into(),
+            state,
+            entry: entry.into(),
+            outpoint,
+            utxo,
+            sequence,
+        }));
+        self
+    }
+
     /// Append an ordinary non-actor input.
     pub fn input(
         mut self,
@@ -383,6 +408,19 @@ impl<'a> TxContext<'a> {
         self.outputs.push(ContextOutput {
             owner: OutputOwner::Actor { actor: actor.into(), state: state.into() },
             covenant: OutputCovenant::Existing(covenant),
+            value,
+        });
+        self
+    }
+
+    /// Append a typed actor P2SH output without a covenant binding.
+    ///
+    /// The builder derives its locking script from the actor and state. This
+    /// output is not a continuation or a genesis output.
+    pub fn unbound_actor_output(mut self, actor: impl Into<ActorPath>, state: impl Into<OutputState<'a>>, value: u64) -> Self {
+        self.outputs.push(ContextOutput {
+            owner: OutputOwner::Actor { actor: actor.into(), state: state.into() },
+            covenant: OutputCovenant::Unbound,
             value,
         });
         self

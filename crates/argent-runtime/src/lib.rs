@@ -396,8 +396,6 @@ pub enum BuilderError {
     GenesisAuthorizingInputIndexOverflow(usize),
     #[error("genesis output index {0} does not fit a covenant group")]
     GenesisOutputIndexOverflow(usize),
-    #[error("actor output {output_index} `{actor}` must have an existing or genesis covenant binding")]
-    UnboundActorOutput { output_index: usize, actor: String },
     #[error(
         "actor output {output_index} from app `{target_app}` cannot continue actor input {authorizing_input} from app `{source_app}`"
     )]
@@ -417,6 +415,8 @@ pub enum BuilderError {
     UnknownEntry { actor: String, entry: String },
     #[error("actor input {input_index} `{actor}` has no covenant id")]
     MissingActorInputCovenantId { input_index: usize, actor: String },
+    #[error("unbound actor input {input_index} `{actor}` must not have a covenant id")]
+    UnexpectedActorInputCovenantId { input_index: usize, actor: String },
     #[error("actor input {input_index} `{actor}` UTXO script does not match its declared state")]
     ActorInputScriptMismatch { input_index: usize, actor: String },
     #[error(
@@ -843,11 +843,15 @@ impl<'a> TxBuilder<'a> {
         Ok(materialize_redeem_script(&contract_ref.artifact.sil_abi, contract_ref.contract, &state)?)
     }
 
-    fn script_public_key_for_actor(
+    /// Derive the P2SH locking script for an actor and its authored state.
+    ///
+    /// This can be used to derive a receive address without building a transaction.
+    pub fn script_public_key_for_actor(
         &self,
-        actor: ActorPath,
+        actor: impl Into<ActorPath>,
         source_state: BTreeMap<String, ArtifactValue>,
     ) -> BuilderResult<kaspa_consensus_core::tx::ScriptPublicKey> {
+        let actor = actor.into();
         let contract_ref = match &actor.app {
             Some(app) => self.contract_ref_in_app(app, &actor.actor)?,
             None => self.contract_ref_in_artifact(self.bundle.primary(), &actor.actor)?,
@@ -879,7 +883,7 @@ impl<'a> TxBuilder<'a> {
         source_state: BTreeMap<String, ArtifactValue>,
         value: u64,
     ) -> BuilderResult<TransactionOutput> {
-        Ok(TransactionOutput::new(value, self.script_public_key_for_actor(actor.into(), source_state)?))
+        Ok(TransactionOutput::new(value, self.script_public_key_for_actor(actor, source_state)?))
     }
 
     /// Populate genesis covenant bindings and return first-spend handles.
@@ -1079,13 +1083,7 @@ impl<'a> TxBuilder<'a> {
         is_coinbase: bool,
         covenant_id: Option<Hash>,
     ) -> BuilderResult<UtxoEntry> {
-        Ok(UtxoEntry::new(
-            value,
-            self.script_public_key_for_actor(actor.into(), source_state)?,
-            block_daa_score,
-            is_coinbase,
-            covenant_id,
-        ))
+        Ok(UtxoEntry::new(value, self.script_public_key_for_actor(actor, source_state)?, block_daa_score, is_coinbase, covenant_id))
     }
 
     pub fn transaction_input(previous_outpoint: TransactionOutpoint, signature_script: Vec<u8>) -> TransactionInput {

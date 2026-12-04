@@ -62,6 +62,7 @@ mod observed_ranges;
 mod open_ranges;
 mod spawn_ranges;
 mod template_omissions;
+mod unbound_actor_io;
 
 static ARTIFACT_COUNTER: AtomicUsize = AtomicUsize::new(0);
 

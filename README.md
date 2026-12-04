@@ -284,6 +284,11 @@ let tx = builder.build(&context)?;
 Each input declares its sequence. Lock time, lane and gas, and payload can be
 set fluently on `TxContext`; their defaults produce a native transaction.
 
+Use `unbound_actor_input` to call an entry on an actor funded by an ordinary
+P2SH payment. The spent UTXO must have no covenant ID. The builder still fills
+the entry's hidden witnesses and runs its script. Use `unbound_actor_output`
+to pay an actor without creating a covenant or continuing one.
+
 The runtime API is Argent-specific while the language settles. The lower-level
 Silverscript ABI and artifact boundaries are split into small crates so they can
 be kept portable. Multi-app ICC uses `ArtifactBundle`; the transaction context
