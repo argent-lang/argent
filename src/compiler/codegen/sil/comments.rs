@@ -1,4 +1,7 @@
 //! Generated explanations anchored to the Sil AST for source formatting.
+//!
+//! Lowering preserves authored statement spans. Label checks by their Sil shape
+//! only on synthetic statements, since authored checks can look the same.
 
 use crate::compiler::model::{
     CurrentInputGroupPolicy, EntryModel, GeneratedFieldId, InteractionLocation, InteractionSource, PhysicalFieldId, ResolvedSuccessor,
@@ -7,7 +10,8 @@ use crate::compiler::syntax::node::EntryId;
 use crate::compiler::syntax::{EntryDecl, EntryKind};
 use crate::error::{ArgentError, Result};
 use silverscript_lang::ast::{
-    AstComment, CommentAnchor, ContractAst, Expr, ExprKind, Statement, StatementStep, format_contract_ast_with_comments,
+    AstComment, BinaryOp, CommentAnchor, ContractAst, Expr, ExprKind, Span, Statement, StatementStep,
+    format_contract_ast_with_comments,
 };
 
 use super::contract::ContractLowerer;
@@ -206,15 +210,20 @@ impl ContractLowerer<'_, '_> {
                             }
                         }
                     }
-                    Statement::Require { expr, .. } => {
-                        if let ExprKind::Binary { left, right, .. } = &expr.kind {
+                    // A synthetic span marks a compiler-generated check. Annotate only
+                    // those checks; leave authored checks unlabeled.
+                    Statement::Require { expr, span, .. } if *span == Span::default() => {
+                        if let ExprKind::Binary { op, left, right } = &expr.kind {
                             let left_call = matches!(&left.kind, ExprKind::Call { name, .. } if name == "OpAuthOutputCount");
                             let right_call = matches!(&right.kind, ExprKind::Call { name, .. } if name == "OpAuthOutputCount");
                             if (left_call || right_call) && !auth_outputs {
                                 function_comments.push(AstComment { anchor: anchor.clone(), text: ":: auth outputs".to_string() });
                                 auth_outputs = true;
                             }
-                            if matches!(&left.kind, ExprKind::Call { name, .. } if name == "OpCovOutputCount") && right_call {
+                            if *op == BinaryOp::Eq
+                                && matches!(&left.kind, ExprKind::Call { name, .. } if name == "OpCovOutputCount")
+                                && right_call
+                            {
                                 function_comments
                                     .push(AstComment { anchor, text: ":: leader authorizes all covenant continuations".to_string() });
                             }
@@ -229,7 +238,7 @@ impl ContractLowerer<'_, '_> {
         Ok(annotated)
     }
 
-    /// Follow nested Sil control flow to label each authenticated successor.
+    /// Find generated successor validation calls inside nested Sil control flow.
     fn annotate_route_statements(
         &self,
         comments: &mut Vec<AstComment>,
@@ -243,7 +252,11 @@ impl ContractLowerer<'_, '_> {
         for (index, statement) in statements.iter().enumerate() {
             path.push(StatementStep::Body(index));
             match statement {
-                Statement::FunctionCall { name, args, .. } if name.starts_with("validateOutputState") => {
+                // A synthetic span marks a compiler-generated call. Do not label
+                // authored calls, even when they have the same shape.
+                Statement::FunctionCall { name, args, span, .. }
+                    if *span == Span::default() && name.starts_with("validateOutputState") =>
+                {
                     let Some(first) = args.first() else {
                         path.pop();
                         continue;
@@ -405,5 +418,34 @@ mod tests {
         let annotated = lowerer.annotate_actor(lowerer.lower_actor().expect("contract lowers")).expect("comments attach");
         let source = annotated.format_source();
         assert_eq!(source.matches("// :: become via next\n").count(), 2, "{source}");
+    }
+
+    #[test]
+    fn authored_checks_are_not_labeled_as_generated_checks() {
+        let source = r#"
+            state CounterState { int count; }
+            actor Counter owns CounterState {
+                entry check(bool validate) emits next: Counter {
+                    State candidate = readInputState(this.activeInputIndex);
+                    require(OpCovOutputCount(self.cov_id) >= OpAuthOutputCount(this.activeInputIndex));
+                    require(OpCovOutputCount(self.cov_id) == OpAuthOutputCount(this.activeInputIndex));
+                    if (validate) {
+                        validateOutputState(OpAuthOutputIdx(this.activeInputIndex, 0), candidate);
+                    }
+                    require(next.value == self.value);
+                    become next <- self;
+                }
+            }
+            app Probe { actor Counter; }
+        "#;
+        let program = load_inline_program(PathBuf::from("authored-checks.ag"), source.to_string()).expect("example resolves");
+        let model = AppCompilationContext::from_resolved(&program, None, &BTreeMap::new(), &default_route_planner)
+            .expect("example model validates");
+        let lowerer = ContractLowerer::new(model.types.names["Counter"], &model).expect("actor lowerer exists");
+        let annotated = lowerer.annotate_actor(lowerer.lower_actor().expect("contract lowers")).expect("comments attach");
+        let source = annotated.format_source();
+        assert!(source.contains("validateOutputState(OpAuthOutputIdx"), "{source}");
+        assert!(!source.contains("// :: become"), "{source}");
+        assert!(!source.contains("// :: leader authorizes all covenant continuations"), "{source}");
     }
 }
