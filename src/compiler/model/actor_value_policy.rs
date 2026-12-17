@@ -186,16 +186,14 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
             return;
         }
         match self.values.expression(expression) {
-            Some(actual) => {
-                if !Self::is_handle_array_literal_carrier(expected, &actual, expression) {
-                    self.check_known(expected, &actual, expression.span, declaration);
-                }
+            Some(actual) if !Self::is_handle_array_literal_carrier(expected, &actual, expression) => {
+                self.check_known(expected, &actual, expression.span, declaration);
             }
             None if expected.is_nominal() => {
                 self.reject_unproven_nominal(expected, expression.span, declaration);
                 return;
             }
-            None => {}
+            None | Some(_) => {}
         }
         match &expression.kind {
             ExprKind::Array { values, .. } => {
