@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "5e2ea43a1712dfd56201f3da9e0cf22bf08b2c44be7d39371e98fec7bb4ee9d6",
+  "id": "e35eb20d05a997ffbbb3f229f0ba78b49acf6de660948582187707b0824c8ba2",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -1126,7 +1126,7 @@
   },
   "sil_abi": {
     "schema_version": 1,
-    "compiler_version": "0.1.2",
+    "compiler_version": "0.1.3",
     "structs": {
       "BoardState": {
         "fields": [

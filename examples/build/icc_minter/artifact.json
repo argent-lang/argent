@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "id": "2de5be0e9148306d9784f3e2c8c069ba934a663fd3468565eecebdb101ca2b49",
+  "id": "2c54eb899960bd2bed28524b6b3b5761af4230ec07473e08635bff5f8db2025f",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
   },
   "app": "TokenMintController",
   "dependencies": {
-    "TokenAsset": "49eac4ad6c9422d17acdcb5b4e9fef0d032ad52da5a9e9b162198e1d0ce5a287"
+    "TokenAsset": "b0c57608a9d531f31d880edb45492d4bb8d04c214e92c13908e255bfb283ee93"
   },
   "root": "examples/icc/minter.ag",
   "modules": [
@@ -327,7 +327,7 @@
   },
   "sil_abi": {
     "schema_version": 1,
-    "compiler_version": "0.1.2",
+    "compiler_version": "0.1.3",
     "structs": {
       "MinterProxyState": {
         "fields": [

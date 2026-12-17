@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "575f02bae034357a51b65d398bf1714f1c49efa6f09b8fa0e03363e9bf9b51bc",
+  "id": "c8a0d0c7fd2026b018dc8be4c76356087407573fd11dece717a5002cb6b49b77",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -244,7 +244,7 @@
   },
   "sil_abi": {
     "schema_version": 1,
-    "compiler_version": "0.1.2",
+    "compiler_version": "0.1.3",
     "structs": {
       "AccountState": {
         "fields": [
