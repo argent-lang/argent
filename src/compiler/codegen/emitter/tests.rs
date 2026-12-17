@@ -5830,6 +5830,7 @@ fn generated_function_ast_compilation_matches_emitted_sil() {
         ("entry_range_inputs", "Batch"),
         ("entry_range_outputs", "Batch"),
         ("entry_range_inputs_outputs", "Batch"),
+        ("spawn_ranges", "Launcher"),
         ("single_actor_self_consume", "Counter"),
         ("state_expansion", "Forager"),
         ("capsule_route_context", "ReserveAsset"),

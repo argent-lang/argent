@@ -54,6 +54,10 @@ pub(super) fn int(value: i64) -> Expr<'static> {
     Expr::int(value)
 }
 
+pub(super) fn neg<'a>(expr: Expr<'a>) -> Expr<'a> {
+    Expr::new(ExprKind::Unary { op: UnaryOp::Neg, expr: Box::new(expr) }, Span::default())
+}
+
 pub(super) fn bytes(data: impl Into<Vec<u8>>) -> Expr<'static> {
     Expr::bytes(data.into())
 }

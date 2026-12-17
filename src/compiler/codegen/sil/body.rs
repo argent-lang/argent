@@ -572,7 +572,10 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
     ) -> Vec<sil::Statement<'static>> {
         let previous = hidden_spawn_previous_index_name(spawn);
         // Carry the previous global index across both singleton records and range iterations.
-        let mut statements = vec![sil::let_var(sil::ty_int(), &previous, sil::int(-1))];
+        // `sil::int(-1)` compiles to Op1Negate, but Sil parses `-1` as unary negation,
+        // which compiles to Op1 followed by OpNegate. Use that AST shape so the emitted
+        // Sil recompiles to the same bytes as the artifact.
+        let mut statements = vec![sil::let_var(sil::ty_int(), &previous, sil::neg(sil::int(1)))];
         let append_record = |output_index: &str| {
             let mut parts = vec![sil::ident(preimage)];
             parts.extend(spawn_preimage_output(output_index));
