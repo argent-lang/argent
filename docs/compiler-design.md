@@ -17,7 +17,7 @@ flowchart TD
     MODEL["AppCompilationContext<br/>Plan types, routes, inputs, outputs, and state"]
     LOW["ContractLowerer<br/>Make one contract tree for each actor"]
     ANN["AnnotatedContractAst<br/>Retain comment anchors beside the contract tree"]
-    FMT["Sil formatter<br/>Format .sil without comments"]
+    FMT["Sil formatter<br/>Format .sil with generated comments"]
     CMP["CompiledActors<br/>Compile with placeholder values<br/>Compile again with known route values if needed"]
     ART["codegen::artifact<br/>Combine the plans and compiled results"]
     WRITE["codegen::emitter<br/>Write the output files"]
@@ -459,8 +459,6 @@ Each actor is lowered to one final contract AST. `CompiledActors` retains that
 tree for compilation, and the Sil formatter uses the same tree for generated
 source output.
 
-The pinned Sil AST has no comment nodes. `AnnotatedContractAst` therefore keeps
-generated explanations separately, anchored to contract nodes. This preserves
-their attachment for future comment-aware formatting without reparsing
-generated Sil. Today's formatter ignores the anchors and emits comment-free
-Sil; the comments do not participate in compilation.
+`AnnotatedContractAst` keeps generated comments beside the contract tree. Each
+comment is anchored to a node. The Sil formatter uses those anchors to place
+comments in the generated source. Compilation uses only the contract AST.

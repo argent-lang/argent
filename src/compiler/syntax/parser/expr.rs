@@ -9,6 +9,9 @@ use silverscript_lang::ast::{
 use super::{Parser, TokenKind};
 use crate::error::Result;
 
+const ZK_VERIFIER_DEPRECATION: &str =
+    "https://medium.com/@michaelsuttonil/what-the-risc-zero-advisory-means-for-kaspas-zk-covenants-e8cb067ea65b";
+
 #[cfg(test)]
 mod tests;
 
@@ -362,35 +365,20 @@ impl<'src> Parser<'src> {
             return Ok(Expr::new(kind, self.sil_span(start, self.previous().span.end)));
         }
         if self.check_symbol('(') && self.expression_end != Some(self.pos) {
+            if field == "verify"
+                && let Some(name) = removed_zk_verifier(&source)
+            {
+                return Err(self.file.error_at(
+                    start,
+                    format!(
+                        "ZK verifier `{name}` is no longer supported as of Silverscript 1.0.3. \
+                         To rebuild an existing covenant, use the toolchain versions that originally compiled it. \
+                         See {ZK_VERIFIER_DEPRECATION}"
+                    ),
+                ));
+            }
             let mut args = self.parse_expression_args()?;
             let end = self.previous().span.end;
-            if field == "verify" {
-                let mut parts = vec![field.as_str()];
-                let mut root = &source;
-                while let ExprKind::FieldAccess { source: parent, field: segment, .. } = &root.kind {
-                    parts.push(segment);
-                    root = parent;
-                }
-                if let ExprKind::Identifier(segment) = &root.kind {
-                    parts.push(segment);
-                    parts.reverse();
-                    let name = parts.join(".");
-                    if matches!(
-                        name.as_str(),
-                        "g16.verify"
-                            | "r0.g16.verify"
-                            | "r0.succinct.verify"
-                            | "r0.succinct.blake2b.verify"
-                            | "r0.succinct.poseidon2.verify"
-                            | "r0.succinct.sha256.verify"
-                    ) {
-                        return Ok(Expr::new(
-                            ExprKind::Call { name, args, name_span: self.sil_span(start, field_span.end()) },
-                            self.sil_span(start, end),
-                        ));
-                    }
-                }
-            }
             return match field.as_str() {
                 "append" if !args.is_empty() => Ok(Expr::new(
                     ExprKind::Append { source: Box::new(source), args, span: self.sil_span(field_start, end) },
@@ -532,4 +520,27 @@ impl<'src> Parser<'src> {
     pub(super) fn sil_span(&self, start: usize, end: usize) -> sil::Span<'src> {
         sil::Span::new(self.source, start, end).expect("token spans lie within their immutable source")
     }
+}
+
+// Recognize old verifier names for the removal diagnostic only.
+fn removed_zk_verifier(mut receiver: &Expr<'_>) -> Option<String> {
+    let mut parts = vec!["verify"];
+    while let ExprKind::FieldAccess { source, field, .. } = &receiver.kind {
+        parts.push(field.as_str());
+        receiver = source;
+    }
+    let ExprKind::Identifier(root) = &receiver.kind else { return None };
+    parts.push(root);
+    parts.reverse();
+    let name = parts.join(".");
+    matches!(
+        name.as_str(),
+        "g16.verify"
+            | "r0.g16.verify"
+            | "r0.succinct.verify"
+            | "r0.succinct.blake2b.verify"
+            | "r0.succinct.poseidon2.verify"
+            | "r0.succinct.sha256.verify"
+    )
+    .then_some(name)
 }

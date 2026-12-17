@@ -34,19 +34,6 @@ fn lock_requirements_keep_their_sil_variant_and_authored_target() {
 }
 
 #[test]
-fn dotted_sil_builtins_keep_their_call_name() {
-    let source = "fn check() { g16.verify(proof, key); }";
-    let sources = SourceSet::discover_inline(PathBuf::from("builtin.ag"), source.to_string()).expect("source discovery");
-    let program = sources.parse_modules().expect("source parser");
-    let body = program.modules[0].function_bodies.values().next().expect("helper body AST");
-    let Statement::FunctionCall { name, name_span, .. } = &body[0] else {
-        panic!("dotted builtin must be a call");
-    };
-    assert_eq!(name, "g16.verify");
-    assert_eq!(name_span.as_str(), "g16.verify");
-}
-
-#[test]
 fn nested_control_flow_and_destructuring_use_direct_sil_statements() {
     let source = r#"
         fn flow(int value) -> int {

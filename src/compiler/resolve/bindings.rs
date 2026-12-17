@@ -172,12 +172,6 @@ impl DeclarationBinder<'_, '_> {
                 | "ScriptPubKeyP2PK"
                 | "ScriptPubKeyP2SH"
                 | "ScriptPubKeyP2SHFromRedeemScript"
-                | "g16.verify"
-                | "r0.g16.verify"
-                | "r0.succinct.verify"
-                | "r0.succinct.blake2b.verify"
-                | "r0.succinct.poseidon2.verify"
-                | "r0.succinct.sha256.verify"
                 // SIL opcode builtins supported by the pinned Silverscript compiler.
                 | "OpTxSubnetId"
                 | "OpTxGas"

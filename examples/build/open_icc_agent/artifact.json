@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "abee16b61c611ce3f878ce65387a36864c0a6551daa3beb58b12d49dc075f8ae",
+  "id": "51217cdd8070bcdb9052fb70247a67d099e7b63e1e822c3ba0d4ea733d03f1d3",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -437,7 +437,7 @@
   },
   "sil_abi": {
     "schema_version": 1,
-    "compiler_version": "0.1.2",
+    "compiler_version": "0.1.3",
     "structs": {
       "AgentCapsule": {
         "fields": [

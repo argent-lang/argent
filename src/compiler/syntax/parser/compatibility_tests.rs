@@ -347,12 +347,6 @@ fn control_flow_and_terminal_statements_match_upstream() {
         "validateOutputState(index, next);",
         "validateOutputStateWithTemplate(index, next, prefix, suffix, hash);",
         "validateOutputStateWithInputTemplate(index, next, input, prefix_len, suffix_len, hash);",
-        "g16.verify(key, proof, input);",
-        "r0.g16.verify(journal, proof, image);",
-        "r0.succinct.verify(claim, index, digests, seal, journal, image, control);",
-        "r0.succinct.blake2b.verify(claim, index, digests, seal, journal, image, control);",
-        "r0.succinct.poseidon2.verify(claim, index, digests, seal, journal, image, control);",
-        "r0.succinct.sha256.verify(claim, index, digests, seal, journal, image, control);",
     ] {
         assert_statements(body);
     }
@@ -371,6 +365,7 @@ fn shared_malformed_syntax_is_rejected_by_both_parsers() {
         "return value +;",
         "Pair { left: int } = pair;",
         "require(data.split(1).2.length > 0);",
+        "library.helper(value);",
     ] {
         assert!(parse_function_ast(&format!("function probe() {{ {body} }}")).is_err(), "upstream accepted: {body}");
         for context in CONTEXTS {
@@ -379,6 +374,36 @@ fn shared_malformed_syntax_is_rejected_by_both_parsers() {
                 Err(_) => true,
             };
             assert!(rejected, "{context:?} accepted: {body}");
+        }
+    }
+}
+
+#[test]
+fn retired_zk_verifiers_report_the_toolchain_change() {
+    for body in [
+        "g16.verify(key, proof, input);",
+        "r0.g16.verify(journal, proof, image);",
+        "r0.succinct.verify(claim, index, digests, seal, journal, image, control);",
+        "r0.succinct.blake2b.verify(claim, index, digests, seal, journal, image, control);",
+        "r0.succinct.poseidon2.verify(claim, index, digests, seal, journal, image, control);",
+        "r0.succinct.sha256.verify(claim, index, digests, seal, journal, image, control);",
+    ] {
+        let (name, _) = body.split_once('(').expect("test call has an opening parenthesis");
+        assert!(parse_function_ast(&format!("function probe() {{ {body} }}")).is_err(), "upstream accepted: {body}");
+        for context in CONTEXTS {
+            let sources = SourceSet::discover_inline(PathBuf::from("retired-zk-verifier.ag"), context.source(body))
+                .expect("source discovery succeeds");
+            let error = sources.parse_modules().expect_err("retired verifier must fail during parsing");
+            let diagnostic = error.to_string();
+            assert!(
+                diagnostic.contains(&format!("ZK verifier `{name}` is no longer supported as of Silverscript 1.0.3")),
+                "{context:?}: {diagnostic}"
+            );
+            assert!(
+                diagnostic.contains("To rebuild an existing covenant, use the toolchain versions that originally compiled it"),
+                "{context:?}: {diagnostic}"
+            );
+            assert!(diagnostic.contains("e8cb067ea65b"), "{context:?}: missing advisory link: {diagnostic}");
         }
     }
 }

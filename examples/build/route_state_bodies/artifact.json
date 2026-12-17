@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "3684dfe91d89f9677e319bee50a9c71e97b2509ede413d72e42a541a4ba1b8dc",
+  "id": "6ae970121079b88c00442981e47b874248bcde36f47a5feddbfc46ee419a9960",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -942,7 +942,7 @@
   },
   "sil_abi": {
     "schema_version": 1,
-    "compiler_version": "0.1.2",
+    "compiler_version": "0.1.3",
     "structs": {
       "ArchiveState": {
         "fields": [

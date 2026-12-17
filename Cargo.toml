@@ -5,7 +5,7 @@ resolver = "3"
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.94.0"
+rust-version = "1.95.0"
 license = "ISC"
 authors = ["Argent-lang developers"]
 repository = "https://github.com/argent-lang/argent"
@@ -19,17 +19,17 @@ blake3 = "1.8.5"
 clap = { version = "4.6.1", features = ["derive"] }
 colored = "2.2.0"
 faster-hex = "0.10"
-kaspa-consensus-core = "2.1.0"
-kaspa-txscript = "2.2.0"
-kaspa-txscript-errors = "2.1.0"
+kaspa-consensus-core = "2.3.0"
+kaspa-txscript = "2.3.0"
+kaspa-txscript-errors = "2.3.0"
 secp256k1 = { version = "0.29.0", features = ["global-context"] }
 serde = { version = "1", features = ["derive"] }
 serde_bytes = "0.11"
 serde_json = "1"
-silverscript-abi = "1.0.2"
-silverscript-lang = "1.0.2"
+silverscript-abi = "1.0.3"
+silverscript-lang = "1.0.3"
 tempfile = "3"
-# date literals in the pinned Sil AST use chrono, so do Argent
+# Date literals in the Sil AST use chrono.
 chrono = { version = "0.4.45", default-features = false }
 thiserror = "2"
 
