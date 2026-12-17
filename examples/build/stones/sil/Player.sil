@@ -170,8 +170,10 @@ contract Player(
         require(pile > 0);
         require(max_take > 0);
         byte[32] self_ref = player_ref(owner, player_id);
-        byte[32] opponent_ref =
-            player_ref(gen__opponent_state.owner, gen__opponent_state.player_id);
+        byte[32] opponent_ref = player_ref(
+            gen__opponent_state.owner,
+            gen__opponent_state.player_id
+        );
         PlayerState next_self = PlayerState {
             owner: owner,
             player_id: player_id,

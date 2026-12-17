@@ -284,7 +284,7 @@ fn output_temporaries_allocate_distinct_ranged_route_sites() {
     }";
     let actors = check_output_naming("branched-range-output-names", routed_counter_source(entry));
     let sil = &actors["Coordinator"];
-    assert_eq!(sil.matches("values[gen__nextState_output_position]").count(), 2);
+    assert_eq!(compact_sil(sil).matches("values[gen__nextState_output_position]").count(), 2);
     assert!(sil_contains(sil, "gen__0_route_source_next_state = values["));
     assert!(sil_contains(sil, "gen__1_route_source_next_state = values["));
     assert!(sil.contains("gen__0_route_physical_next_state ="));

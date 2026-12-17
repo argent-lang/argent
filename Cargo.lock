@@ -3383,7 +3383,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 [[package]]
 name = "silverscript-abi"
 version = "1.0.2"
-source = "git+https://github.com/michaelsutton/silverscript?rev=f25c2b58631442832cfd9b402e458e47e0002db8#f25c2b58631442832cfd9b402e458e47e0002db8"
+source = "git+https://github.com/kaspanet/silverscript?rev=72ba63ee17d5c6b6781d2175844d11b7a30c7eb4#72ba63ee17d5c6b6781d2175844d11b7a30c7eb4"
 dependencies = [
  "faster-hex 0.10.0",
  "kaspa-txscript",
@@ -3397,7 +3397,7 @@ dependencies = [
 [[package]]
 name = "silverscript-core"
 version = "1.0.2"
-source = "git+https://github.com/michaelsutton/silverscript?rev=f25c2b58631442832cfd9b402e458e47e0002db8#f25c2b58631442832cfd9b402e458e47e0002db8"
+source = "git+https://github.com/kaspanet/silverscript?rev=72ba63ee17d5c6b6781d2175844d11b7a30c7eb4#72ba63ee17d5c6b6781d2175844d11b7a30c7eb4"
 dependencies = [
  "blake3",
  "kaspa-txscript",
@@ -3406,7 +3406,7 @@ dependencies = [
 [[package]]
 name = "silverscript-lang"
 version = "1.0.2"
-source = "git+https://github.com/michaelsutton/silverscript?rev=f25c2b58631442832cfd9b402e458e47e0002db8#f25c2b58631442832cfd9b402e458e47e0002db8"
+source = "git+https://github.com/kaspanet/silverscript?rev=72ba63ee17d5c6b6781d2175844d11b7a30c7eb4#72ba63ee17d5c6b6781d2175844d11b7a30c7eb4"
 dependencies = [
  "blake2b_simd",
  "blake3",

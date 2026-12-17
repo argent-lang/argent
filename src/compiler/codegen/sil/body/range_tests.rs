@@ -5,6 +5,10 @@ use std::path::PathBuf;
 use super::*;
 use crate::compiler::loader::SourceSet;
 
+fn sil_contains(sil: &str, snippet: &str) -> bool {
+    sil.split_ascii_whitespace().collect::<String>().contains(&snippet.split_ascii_whitespace().collect::<String>())
+}
+
 fn lower_test_body(source: &str, actor_name: &str) -> String {
     lower_test_body_result(source, actor_name).expect("body lowers")
 }
@@ -122,19 +126,24 @@ fn lowers_singleton_and_ranged_input_values_by_lexical_binding() {
 
     assert!(sil.contains("tx.inputs[gen__account_input_idx].value"), "singleton input value was not lowered:\n{sil}");
     assert!(
-        sil.contains(
+        sil_contains(
+            &sil,
             "tx.inputs[OpCovInputIdx(gen__cov_id, 2 + gen__checked_range_index(gen__accounts_count, gen__accounts_count))].value"
         ),
         "a one-past-end input index omitted its runtime check:\n{sil}"
     );
     assert!(
-        sil.contains(
+        sil_contains(
+            &sil,
             "tx.inputs[OpCovInputIdx(gen__cov_id, 2 + gen__checked_range_index(positions[gen__accounts_count - 1], gen__accounts_count))].value"
         ),
         "nested range index was not lowered:\n{sil}"
     );
     assert!(
-        sil.contains("tx.inputs[OpCovInputIdx(gen__cov_id, 2 + gen__checked_range_index(positions[0], gen__accounts_count))].value"),
+        sil_contains(
+            &sil,
+            "tx.inputs[OpCovInputIdx(gen__cov_id, 2 + gen__checked_range_index(positions[0], gen__accounts_count))].value"
+        ),
         "comments in the source must not turn an index into a field access:\n{sil}"
     );
     assert!(
@@ -142,7 +151,7 @@ fn lowers_singleton_and_ranged_input_values_by_lexical_binding() {
         "a guaranteed literal index retained a runtime check:\n{sil}"
     );
     assert!(
-        sil.contains("tx.inputs[OpCovInputIdx(gen__cov_id, 2 + gen__checked_range_index(1, gen__accounts_count))].value"),
+        sil_contains(&sil, "tx.inputs[OpCovInputIdx(gen__cov_id, 2 + gen__checked_range_index(1, gen__accounts_count))].value"),
         "an optional literal index omitted its runtime check:\n{sil}"
     );
     assert!(
@@ -220,19 +229,24 @@ fn lowers_ranged_output_values_and_named_state_array_routes() {
     assert!(sil.contains("require(positions_copy.length >= 0);"), "an unrelated local was rewritten as the output range:\n{sil}");
     assert!(sil.contains("require(gen__next_output_count == next_states.length);"), "range output length was not lowered:\n{sil}");
     assert!(
-        sil.contains(
+        sil_contains(
+            &sil,
             "tx.outputs[OpAuthOutputIdx(this.activeInputIndex, gen__checked_range_index(gen__next_output_count, gen__next_output_count))].value"
         ),
         "a one-past-end output index omitted its runtime check:\n{sil}"
     );
     assert!(
-        sil.contains(
+        sil_contains(
+            &sil,
             "tx.outputs[OpAuthOutputIdx(this.activeInputIndex, gen__checked_range_index(positions[next_states.length - 1], gen__next_output_count))].value"
         ),
         "nested range output index was not lowered:\n{sil}"
     );
     assert!(
-        sil.contains("tx.outputs[OpAuthOutputIdx(this.activeInputIndex, gen__checked_range_index(1, gen__next_output_count))].value"),
+        sil_contains(
+            &sil,
+            "tx.outputs[OpAuthOutputIdx(this.activeInputIndex, gen__checked_range_index(1, gen__next_output_count))].value"
+        ),
         "an optional output index omitted its runtime check:\n{sil}"
     );
     assert!(
@@ -291,19 +305,22 @@ fn checks_literal_zero_against_optional_input_and_output_range_lengths() {
     let sil = lower_test_body(source, "Batch");
 
     assert!(
-        sil.contains("tx.inputs[OpCovInputIdx(gen__cov_id, 1 + gen__checked_range_index(0, gen__accounts_count))].value"),
+        sil_contains(&sil, "tx.inputs[OpCovInputIdx(gen__cov_id, 1 + gen__checked_range_index(0, gen__accounts_count))].value"),
         "literal zero could alias the trailing input when the optional input range is empty:\n{sil}"
     );
     assert!(
-        sil.contains("tx.outputs[OpAuthOutputIdx(this.activeInputIndex, gen__checked_range_index(0, gen__next_output_count))].value"),
+        sil_contains(
+            &sil,
+            "tx.outputs[OpAuthOutputIdx(this.activeInputIndex, gen__checked_range_index(0, gen__next_output_count))].value"
+        ),
         "literal zero could alias the trailing output when the optional output range is empty:\n{sil}"
     );
     assert!(
-        sil.contains("gen__checked_range_index(gen__accounts_count, gen__accounts_count)"),
+        sil_contains(&sil, "gen__checked_range_index(gen__accounts_count, gen__accounts_count)"),
         "nested input range length was not lowered before its runtime check:\n{sil}"
     );
     assert!(
-        sil.contains("gen__checked_range_index(gen__next_output_count, gen__next_output_count)"),
+        sil_contains(&sil, "gen__checked_range_index(gen__next_output_count, gen__next_output_count)"),
         "nested output range length was not lowered before its runtime check:\n{sil}"
     );
     crate::compile_inline("optional-range-index-zero.ag", source)
@@ -609,7 +626,8 @@ fn lowers_observed_output_range_length_and_values() {
     assert!(lowered.contains("tx.outputs[gen__remote_head_output_idx].value"), "{lowered}");
     assert!(lowered.contains("OpCovOutputIdx(gen__remote_cov_id, 1 + 0)"), "{lowered}");
     assert!(
-        lowered.contains(
+        sil_contains(
+            &lowered,
             "OpCovOutputIdx(gen__remote_cov_id, 1 + gen__checked_range_index(idx, gen__0_observed_output_1_items_output_count))"
         ),
         "{lowered}"
