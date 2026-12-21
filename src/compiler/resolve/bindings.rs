@@ -686,6 +686,10 @@ impl DeclarationBinder<'_, '_> {
                 self.bindings.entry_emits.insert((index, output_index), id);
             }
         }
+        if let EmitSpec::DynamicScript { name } = &entry.emits {
+            let id = self.local(&mut scope, name, root);
+            self.bindings.entry_emits.insert((index, 0), id);
+        }
         let mut actor_locals: BTreeSet<String> =
             self.actor_fields.iter().flat_map(|field| [field.clone(), format!("self.{field}")]).collect();
         for param in &entry.params {
@@ -1003,6 +1007,7 @@ impl DeclarationBinder<'_, '_> {
                     }
                 }
             }
+            AuthoredEntryStatement::UnsafeBecome { .. } => {}
             AuthoredEntryStatement::Sil(statement) => {
                 self.sil_statement(cursor, statement, scope)?;
                 let declared = match statement.as_ref() {

@@ -50,15 +50,15 @@ runtime covenant instance.
 
 The model uses these rules:
 
-- One covenant ID belongs to one app. Actors that share a covenant ID cannot
-  come from different apps.
+- A closed covenant ID belongs to one app. An app with [open lineage](open-lineage.md)
+  can authorize a successor from a different app or locking program under the same ID.
 - One app can have many covenant IDs. Each launch subset or spawned actor group
   can start a separate instance of the app.
 - The same source actor can be a member of several apps. Each `App::Actor` is a
   separate compile target. It has the route context and actor handle of its
   app.
-- `consumes` and `emits` stay inside one app. They are part of the selected
-  app's route graph and commitment cuts.
+- Typed `emits` stay inside one app. Together with `consumes`,
+  they contribute to the selected app's route graph and commitment cuts.
 - `observes` connects the current covenant to an existing covenant. The target
   can be in the same app or in a different app.
 - `spawns` connects the current covenant to a new covenant. It has the output

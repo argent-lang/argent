@@ -22,7 +22,7 @@ compilers cannot emit.
 
 ## In-app actor template identity
 
-A covenant ID defines a closed app domain. Generated template readers
+In a closed lineage, the covenant ID defines the app domain. Generated template readers
 distinguish actors within that app. Each actor is identified by its template
 hash and physical state length, but two actor frames can still accept the same
 complete redeem script.
@@ -33,6 +33,15 @@ when their complete script lengths are equal, their prefixes are comparable,
 and their suffixes are comparable. The compiler checks final compiled frames,
 and artifact verification repeats the check.
 
+In an open lineage, identifying a local peer in a multi-actor app requires a
+template proof. If a peer check or a typed cross-actor output uses a direct
+template hash or a family commitment from route state, its trust anchor is the
+active actor's initialized commitment. A wallet accepting a handoff must verify
+that initialization against the intended artifact. Checks for the active actor
+use its executing template. Checks for statically linked actors use the linked
+artifact's template. Open ICC handles depend on an authenticated source for any
+actor identity the entry relies on.
+
 The complete definition and security argument are in
 [Template-frame identity](template-frame-identity.md).
 
@@ -42,14 +51,19 @@ A single-actor application can consume another input of the same actor without
 a template witness. The compiler uses `readInputState` only when the selected
 application has one actor and that actor consumes its own type.
 
-The covenant input group is closed to the application contract. Therefore,
-each input in that group has the same generated contract template. The direct
-read can use the current contract layout safely.
+The direct read assumes each selected input has the same generated contract
+template and physical layout as the current input. In a closed lineage,
+the covenant input group is confined to the application contract. In an open
+lineage, the launch and migration authorities must preserve this assumption.
 
 This exception must not apply to a multi-actor application. A matching source
 actor name or state layout is not enough. Another actor contract can be in the
 same covenant input group. In that case, the compiler must keep the template
 witness and use `readInputStateWithTemplate`.
+
+The same assumption applies to singleton same-actor observations, including
+ranges. Open apps also use the ordinary coordination rules. See
+[open-lineage peer authentication](../open-lineage.md#peer-authentication).
 
 ## Leader and delegate input groups
 

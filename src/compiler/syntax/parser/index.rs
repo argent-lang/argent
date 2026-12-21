@@ -287,6 +287,9 @@ impl<'src> Parser<'src> {
                     }
                 }
             }
+            AuthoredEntryStatement::UnsafeBecome { span, .. } => {
+                self.index_site(cursor, *span, None);
+            }
             AuthoredEntryStatement::Sil(statement) => self.index_statement(cursor, statement),
         }
     }

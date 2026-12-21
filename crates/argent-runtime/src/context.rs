@@ -397,7 +397,9 @@ impl<'a> TxContext<'a> {
 
     /// Append an actor covenant output.
     ///
-    /// If its authorizing input is an actor, the output must belong to the same app.
+    /// For an actor authorizing input, typed continuations require an output from
+    /// that input's app. A `dyn script` entry can authorize an actor from any
+    /// app in the bundle.
     pub fn actor_output(
         mut self,
         actor: impl Into<ActorPath>,
@@ -447,7 +449,10 @@ impl<'a> TxContext<'a> {
         self
     }
 
-    /// Append an ordinary non-actor output.
+    /// Append a concrete script output with an optional existing covenant binding.
+    ///
+    /// For a `dyn script` continuation, pass the destination's complete versioned
+    /// script public key and the spending input's index and covenant ID in `covenant`.
     pub fn output(mut self, script_public_key: ScriptPublicKey, covenant: Option<CovenantBinding>, value: u64) -> Self {
         self.outputs.push(ContextOutput {
             owner: OutputOwner::Spk(script_public_key),

@@ -1074,6 +1074,7 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
                     self.collect_entry_binding(&cursor.child(ChildEdge::ElseBranch), else_branch)?;
                 }
             }
+            AuthoredEntryStatement::UnsafeBecome { .. } => {}
             AuthoredEntryStatement::Sil(statement) => self.collect_sil_bindings(cursor, statement)?,
             AuthoredEntryStatement::Become { routes, .. } | AuthoredEntryStatement::ForeignBecome { routes, .. } => {
                 let foreign = matches!(statement, AuthoredEntryStatement::ForeignBecome { .. });

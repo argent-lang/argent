@@ -375,7 +375,8 @@ impl<'a> EntryModel<'a> {
                 unreachable!("current output has a current output identity")
             };
             let InteractionSource::CurrentOutput(output) = interaction.source else {
-                unreachable!("current output has an emit source")
+                debug_assert!(matches!(interaction.source, InteractionSource::DynamicOutput));
+                continue;
             };
             let mut targets = Vec::new();
             for (actor_index, _) in output.actors.iter().enumerate() {
@@ -550,7 +551,9 @@ impl<'a> EntryModel<'a> {
                         self.route_outputs.insert(route, (group_id, output));
                     }
                 }
-                AuthoredEntryStatement::Become { .. } | AuthoredEntryStatement::Sil(_) => {}
+                AuthoredEntryStatement::Become { .. }
+                | AuthoredEntryStatement::UnsafeBecome { .. }
+                | AuthoredEntryStatement::Sil(_) => {}
             }
         }
         Ok(())
@@ -606,6 +609,13 @@ impl<'a> EntryModel<'a> {
             .collect::<Result<Vec<_>>>()?;
         let current_outputs = match &entry.emits {
             EmitSpec::None => Vec::new(),
+            EmitSpec::DynamicScript { name } => vec![make_interaction(
+                InteractionId::CurrentOutput(0),
+                InteractionSource::DynamicOutput,
+                name,
+                ActorTarget::DynamicScript,
+                InteractionLocation::FromStart(0),
+            )?],
             EmitSpec::Outputs(outputs) => {
                 let locations = plan_interaction_locations(
                     outputs.iter().map(|output| (output.name.as_str(), &output.cardinality)),
@@ -1181,6 +1191,7 @@ pub(crate) enum InteractionSource<'a> {
     Consume(&'a ConsumeDecl),
     /// A current-covenant output.
     CurrentOutput(&'a EmitOutput),
+    DynamicOutput,
     /// An input from an `observes` clause.
     ObserveInput(&'a ObservedActorDecl),
     /// An output from an `observes` clause.
@@ -1194,6 +1205,7 @@ impl<'a> InteractionSource<'a> {
         match self {
             Self::Consume(consume) => &consume.cardinality,
             Self::CurrentOutput(output) => &output.cardinality,
+            Self::DynamicOutput => &Cardinality::One,
             Self::ObserveInput(observed) | Self::ObserveOutput(observed) => &observed.cardinality,
             Self::SpawnOutput(output) => &output.cardinality,
         }
@@ -1238,6 +1250,7 @@ fn resolve_cardinality_bound(
 /// A source-selected target or compiler-known static actor domain.
 #[derive(Debug)]
 pub(crate) enum ActorTarget {
+    DynamicScript,
     /// A runtime actor-type value or open observed binding.
     Source(String),
     /// One fixed actor or an expanded actor-enum domain.
@@ -1253,13 +1266,14 @@ impl ActorTarget {
             Self::Source(actor) => Ok(vec![actor.clone()]),
             Self::Static(actors) => actors.iter().map(|id| model.static_actor_reference(id)).collect(),
             Self::UnresolvedStatic(actors) => Ok(actors.clone()),
+            Self::DynamicScript => Ok(Vec::new()),
         }
     }
 
     /// Iterate only bound static actor identities.
     pub(crate) fn static_actors(&self) -> impl Iterator<Item = &StaticActorId> {
         match self {
-            Self::Source(_) | Self::UnresolvedStatic(_) => [].as_slice(),
+            Self::DynamicScript | Self::Source(_) | Self::UnresolvedStatic(_) => [].as_slice(),
             Self::Static(actors) => actors.as_slice(),
         }
         .iter()
@@ -1269,7 +1283,7 @@ impl ActorTarget {
     pub(crate) fn single_static_actor(&self) -> Option<&StaticActorId> {
         match self {
             Self::Static(actors) if actors.len() == 1 => Some(&actors[0]),
-            Self::Source(_) | Self::Static(_) | Self::UnresolvedStatic(_) => None,
+            Self::DynamicScript | Self::Source(_) | Self::Static(_) | Self::UnresolvedStatic(_) => None,
         }
     }
 

@@ -53,6 +53,8 @@ impl<'a> AppCompilationContext<'a> {
         } else {
             resolution.root_declarations().filter(|id| id.kind() == SymbolKind::Actor).collect()
         };
+        let open_lineage =
+            selected_app.is_some_and(|id| matches!(resolution.declaration(id), ResolvedDeclaration::App(app) if app.open_lineage));
         let declaration_names = resolution.selected_declaration_names(selected_app, &actor_ids)?;
         resolution.validate_actor_captures(&actor_ids)?;
         resolution.validate_authored_state_operations(&declaration_names, &actor_ids)?;
@@ -148,6 +150,7 @@ impl<'a> AppCompilationContext<'a> {
         let mut model = Self {
             resolution,
             app_name,
+            open_lineage,
             types,
             declaration_origins,
             app_dependencies: dependencies

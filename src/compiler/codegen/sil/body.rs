@@ -1261,13 +1261,12 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             return;
         }
         if let sil::ExprKind::FieldAccess { field, .. } = &expr.kind
-            && field == word::VALUE
+            && let Some(interaction) = self.output_plan.output_read(expr.span)
+            && let Some(output_index) = self.output_values.get(&interaction)
         {
-            let output_index = self.output_plan.value_use(expr.span).and_then(|interaction| self.output_values.get(&interaction));
-            if let Some(output_index) = output_index {
-                *expr = sil::output_value(sil::ident(output_index));
-                return;
-            }
+            let index = sil::ident(output_index);
+            *expr = if field == "scriptPubKey" { sil::output_spk(index) } else { sil::output_value(index) };
+            return;
         }
         if let sil::ExprKind::FieldAccess { source, field, .. } = &expr.kind
             && field == word::VALUE
@@ -1580,6 +1579,10 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         let mut result = Vec::with_capacity(statements.len());
         for (index, statement) in statements.iter().enumerate() {
             let statement_cursor = if indexed { cursor.child(ChildEdge::Statement(index)) } else { cursor.clone() };
+            // The parser checked the unsafe tail. The prelude binds its output and authored code decides its script.
+            if matches!(statement, AuthoredEntryStatement::UnsafeBecome { .. }) {
+                continue;
+            }
             if let AuthoredEntryStatement::ForeignBecome { routes, .. } = statement {
                 let entry_model = self.model.entry_model_by_id(self.entry_id).ok()?;
                 let group_site = self.model.resolution.nodes().find(&statement_cursor.child(ChildEdge::ForeignGroup).address)?;
@@ -1759,7 +1762,9 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                         else_span,
                     }
                 }
-                AuthoredEntryStatement::Become { .. } => unreachable!("current routes are handled above"),
+                AuthoredEntryStatement::Become { .. } | AuthoredEntryStatement::UnsafeBecome { .. } => {
+                    unreachable!("current routes are handled above")
+                }
                 AuthoredEntryStatement::ForeignBecome { .. } => return None,
             });
         }

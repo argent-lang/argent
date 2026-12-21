@@ -171,6 +171,7 @@ pub(super) fn emit_artifact_compiled(
         root: manifest_path(program.root_path()),
         modules: program.module_paths().map(manifest_path).collect(),
         argent: ArgentArtifact {
+            open_lineage: model.open_lineage,
             template_plan,
             interfaces: InterfaceSetArtifact { exports: BTreeMap::new(), imports },
             states: argent_states,
@@ -952,6 +953,7 @@ fn observed_actor_artifact(
 fn emit_spec_artifact(entry: &EntryModel<'_>, model: &AppCompilationContext<'_>) -> Result<EmitArtifact> {
     match &entry.source().emits {
         EmitSpec::None => Ok(EmitArtifact::None),
+        EmitSpec::DynamicScript { name } => Ok(EmitArtifact::DynamicScript { name: name.clone() }),
         EmitSpec::Outputs(_) => Ok(EmitArtifact::Outputs {
             outputs: entry
                 .current()

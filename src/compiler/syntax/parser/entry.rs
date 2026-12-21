@@ -29,14 +29,21 @@ impl<'src> Parser<'src> {
             self.expect_symbol('(')?;
             let condition = self.parse_expression()?;
             self.expect_symbol(')')?;
-            let then_branch = Box::new(self.parse_entry_statement()?);
-            let else_branch = if self.consume_ident(word::ELSE) { Some(Box::new(self.parse_entry_statement()?)) } else { None };
+            let then_branch = self.parse_entry_branch()?;
+            let else_branch = if self.consume_ident(word::ELSE) { Some(self.parse_entry_branch()?) } else { None };
             return Ok(AuthoredEntryStatement::If {
                 condition,
                 then_branch,
                 else_branch,
                 span: self.sil_span(start, self.previous().span.end),
             });
+        }
+        if self.check_ident("unsafe") && self.peek_ident(1, word::BECOME) {
+            self.advance();
+            self.advance();
+            let output = self.expect_any_ident()?;
+            self.expect_symbol(';')?;
+            return Ok(AuthoredEntryStatement::UnsafeBecome { output, span: self.sil_span(start, self.previous().span.end) });
         }
         if self.consume_ident(word::BECOME) {
             let routes = self.parse_entry_routes()?;
@@ -66,6 +73,16 @@ impl<'src> Parser<'src> {
             });
         }
         Ok(AuthoredEntryStatement::Sil(Box::new(self.parse_sil_statement()?)))
+    }
+
+    fn parse_entry_branch(&mut self) -> Result<Box<AuthoredEntryStatement<'src>>> {
+        let statement = self.parse_entry_statement()?;
+        // Give an unbraced unsafe handoff the same branch shape as a braced one.
+        let branch = match statement {
+            AuthoredEntryStatement::UnsafeBecome { span, .. } => AuthoredEntryStatement::Block { statements: vec![statement], span },
+            other => other,
+        };
+        Ok(Box::new(branch))
     }
 
     fn parse_entry_routes(&mut self) -> Result<Vec<AuthoredEntryRoute<'src>>> {

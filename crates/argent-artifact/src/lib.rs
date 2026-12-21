@@ -66,6 +66,10 @@ pub enum ArtifactVerificationError {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum StructureVerificationError {
+    #[error("entry `{actor}::{entry}` declares `dyn script` outside an ordinary open-lineage entry")]
+    InvalidDynamicOutput { actor: String, entry: String },
+    #[error("entry `{actor}::{entry}` declares a `dyn script` output with an empty role name")]
+    EmptyDynamicOutputName { actor: String, entry: String },
     #[error("state expansion `{state}` references unknown state `{missing}`")]
     UnknownStateExpansionTarget { state: String, missing: String },
     #[error("invalid state expansion `{state}`: {message}")]
@@ -102,6 +106,8 @@ pub enum InterfaceVerificationError {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArgentArtifact {
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub open_lineage: bool,
     #[serde(default)]
     pub template_plan: TemplatePlanArtifact,
     #[serde(default)]
@@ -281,6 +287,21 @@ impl Artifact {
                 });
             };
             for (entry_name, entry) in &actor.entries {
+                if let EmitArtifact::DynamicScript { name } = &entry.emits {
+                    if name.is_empty() {
+                        return Err(StructureVerificationError::EmptyDynamicOutputName {
+                            actor: actor_name.clone(),
+                            entry: entry_name.clone(),
+                        });
+                    }
+                    let ordinary = entry.kind == EntryKindArtifact::Leader && entry.consumes.is_empty();
+                    if !self.argent.open_lineage || !ordinary || !entry.routes.is_empty() {
+                        return Err(StructureVerificationError::InvalidDynamicOutput {
+                            actor: actor_name.clone(),
+                            entry: entry_name.clone(),
+                        });
+                    }
+                }
                 let Some(sil_entry) = (entry.abi.contract == actor.abi.contract && entry.abi.entry == *entry_name)
                     .then(|| sil_contract.entry(&entry.abi.entry))
                     .flatten()
@@ -1029,6 +1050,9 @@ pub struct ConsumeArtifact {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EmitArtifact {
     None,
+    DynamicScript {
+        name: String,
+    },
     Outputs {
         /// Outputs in declaration order.
         outputs: Vec<EmitOutputArtifact>,
@@ -2620,6 +2644,7 @@ mod tests {
             root: "nested.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
+                open_lineage: false,
                 interfaces: InterfaceSetArtifact::default(),
                 template_plan: TemplatePlanArtifact {
                     templates,
@@ -2784,6 +2809,7 @@ mod tests {
             root: "tiny.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
+                open_lineage: false,
                 template_plan: TemplatePlanArtifact::default(),
                 interfaces: InterfaceSetArtifact::default(),
                 states: BTreeMap::new(),

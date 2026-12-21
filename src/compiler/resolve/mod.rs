@@ -225,6 +225,17 @@ impl<'src> ResolvedModules<'src> {
         self.storage.source_text(module)
     }
 
+    pub(crate) fn error_at_node(&self, site: NodeId, message: impl Into<String>) -> ArgentError {
+        let node = self.nodes().node(site);
+        match node.origin {
+            Origin::Authored { source, start, .. } => {
+                let module = ModuleId::new(source.0);
+                ArgentError::at_source(self.storage.source_path(module), self.source_text(module), start, message)
+            }
+            Origin::Generated { .. } => ArgentError::at(self.declaration_path(node.address.owner), message),
+        }
+    }
+
     pub(crate) fn type_use(&self, id: NodeId) -> Option<&ArgentTypeUse> {
         self.storage.type_use(id)
     }

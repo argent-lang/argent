@@ -1,0 +1,33 @@
+state VaultState {
+    pubkey owner;
+}
+
+actor Vault owns VaultState {
+    entry rotate(sig authorization, pubkey next_owner) emits next: Vault {
+        require(checkSig(authorization, owner));
+        require(next.value == self.value);
+        VaultState next_state = { owner: next_owner };
+        become next <- Vault(next_state);
+    }
+
+    entry upgrade(datasig authorization) emits next: dyn script {
+        require(tx.version == 1);
+        require(next.value == self.value);
+
+        int i = this.activeInputIndex;
+        byte[32] digest = blake3(byte[](
+            byte[]("ArgentVault/upgrade/v1")
+            + tx.inputs[i].outpointTxId
+            + (tx.inputs[i].outpointIndex as byte[8])
+            + next.scriptPubKey
+        ));
+        require(checkMsgSig(authorization, digest, owner));
+
+        unsafe become next;
+    }
+}
+
+#[open_lineage]
+app VaultV1 {
+    actor Vault;
+}

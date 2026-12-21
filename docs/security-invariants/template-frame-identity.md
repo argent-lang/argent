@@ -6,7 +6,7 @@ compiled app. It expands the corresponding invariant in the
 
 ## Closed app domain
 
-A covenant ID defines a closed app domain. Inputs carrying that ID are assumed
+In a closed lineage, a covenant ID defines the app domain. Inputs carrying that ID are assumed
 to descend from outputs authorized by the app. Generated template readers do
 not identify contracts from a global set. They distinguish actors within that
 closed app.
@@ -20,8 +20,10 @@ on the app author, whether unaware or malicious, to preserve that identity.
 Argent implements template-authenticated cross-actor state checks through
 Silverscript's
 [template builtins](https://github.com/kaspanet/silverscript/blob/master/silverscript-lang/std/builtins.sil).
-A consume uses `readInputStateWithTemplate` to authenticate an input template
-before it reads the physical state. An emit uses
+A template-authenticated consume uses `readInputStateWithTemplate` to check
+an input's expected template and read its physical state. This builtin
+assumes a trusted, well-formed peer and gives no guarantee about arbitrary
+adversarial peer scripts. An emit uses
 `validateOutputStateWithTemplate` to validate a successor state against its
 target template.[^single-actor]
 
@@ -34,8 +36,9 @@ Together, `(template hash, physical state length)` is the actor identity used
 by generated contracts inside one app.
 
 [^single-actor]: A single-actor app can use same-template shortcuts such as
-    `readInputState` and `validateOutputState` because it does not need to
-    distinguish between in-app actor templates.
+    `readInputState` when peers share the expected template and layout.
+    Typed output checks can use
+    `validateOutputState` to enforce the active template.
 
 ## Template frame
 
@@ -230,6 +233,25 @@ remaining fields. Compiler generation enforces these conditions. Artifact
 verification checks the handle against the embedded layout and route plan
 under the compiler invariant that runtime state fields have fixed encoded
 widths.
+
+In an open lineage, UTXOs sharing a covenant ID can come from multiple apps.
+Ordinary compilation rules still apply, including direct reads of
+same-actor peers in a singleton app, for both singular and ranged roles.
+Those reads assume peers use the expected template and layout. Coordinated
+inputs also depend on their peers enforcing the leader and delegate rules.
+When generated checks use template proofs, their expected templates must
+come from trusted sources. Checks that use route state, including family
+tables, are anchored in the active actor's initialized commitment. The
+same requirement to authenticate the expected template applies to open
+actor handles.
+
+The genesis authority and each migration authority must preserve these assumptions
+across the whole lineage, including surviving UTXOs. This includes verifying
+well-formed locking scripts and initialized authored and compiler-owned
+state, including template commitments and routing metadata. A handoff must
+also preserve the assumptions of peers, observers, and protocols relying on
+the covenant ID. Observers follow V1 or V2 independently with the intended
+app and layout. See [lineage trust](../open-lineage.md#lineage-trust).
 
 ## Enforcement
 

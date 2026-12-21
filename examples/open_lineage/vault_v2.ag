@@ -1,0 +1,17 @@
+state VaultStateV2 {
+    pubkey owner;
+    int counter;
+}
+
+actor VaultV2 owns VaultStateV2 {
+    entry advance(sig authorization) emits next: VaultV2 {
+        require(checkSig(authorization, owner));
+        require(next.value == self.value);
+        VaultStateV2 next_state = { owner: owner, counter: counter + 1 };
+        become next <- VaultV2(next_state);
+    }
+}
+
+app VaultV2App {
+    actor VaultV2;
+}

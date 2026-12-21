@@ -45,6 +45,7 @@ pub(crate) enum AuthoredEntryStatement<'src> {
     Block { statements: Vec<Self>, span: sil::Span<'src> },
     If { condition: sil::Expr<'src>, then_branch: Box<Self>, else_branch: Option<Box<Self>>, span: sil::Span<'src> },
     Become { routes: Vec<AuthoredEntryRoute<'src>>, span: sil::Span<'src> },
+    UnsafeBecome { output: String, span: sil::Span<'src> },
     ForeignBecome { group: NamePath, routes: Vec<AuthoredEntryRoute<'src>>, span: sil::Span<'src> },
     Sil(Box<sil::Statement<'src>>),
 }
@@ -73,6 +74,7 @@ impl<'src> AuthoredEntryStatement<'src> {
                     }
                 }
             }
+            Self::UnsafeBecome { .. } => {}
             Self::Sil(statement) => visitor.visit_statement(&mut statement.as_ref().clone()),
         }
     }
@@ -242,6 +244,7 @@ pub struct ObservedActorDecl {
 pub enum EmitSpec {
     None,
     Outputs(Vec<EmitOutput>),
+    DynamicScript { name: String },
 }
 
 #[derive(Debug, Clone)]
@@ -273,6 +276,7 @@ pub enum CardinalityBound {
 #[derive(Debug, Clone)]
 pub struct AppDecl {
     pub name: String,
+    pub open_lineage: bool,
     pub actors: Vec<String>,
 }
 

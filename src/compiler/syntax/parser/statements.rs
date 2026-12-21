@@ -21,6 +21,7 @@ impl<'src> Parser<'src> {
         let start = self.current().span.start;
         if self.entry_loop_depth > 0
             && (self.check_ident("become")
+                || (self.check_ident("unsafe") && self.peek_ident(1, "become"))
                 || (self.check_ident("require")
                     && matches!(self.tokens.get(self.pos + 1).map(|token| &token.kind), Some(TokenKind::Ident(_)))
                     && matches!(self.tokens.get(self.pos + 2).map(|token| &token.kind), Some(TokenKind::Symbol('.')))
