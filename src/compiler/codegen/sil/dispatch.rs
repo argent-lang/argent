@@ -292,6 +292,7 @@ pub(super) fn serve<'ast>(
     state_values: &StateValueTypes<'_>,
     entry: EntryId,
     binders: &[(String, sil::Span<'ast>)],
+    prefix: &[sil::Statement<'ast>],
     mut answer: sil::Expr<'ast>,
     span: sil::Span<'ast>,
 ) -> sil::Statement<'ast> {
@@ -316,6 +317,7 @@ pub(super) fn serve<'ast>(
             &mut body,
         );
     }
+    body.extend_from_slice(prefix);
     fixed_string(&mut answer, &method.schema.result);
     body.push(sil::let_var(codec.ty(&method.result, &method.schema.result), ANSWER, answer));
     check_width(&method.schema.result, sil::ident(ANSWER), &mut body);

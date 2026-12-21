@@ -4,7 +4,7 @@ Argent is an actor-based language and compiler for building stateful,
 multi-contract and multi-app applications on covenant-native UTXO rails.
 
 Applications are expressed as transaction-wide state transitions over covenant
-UTXOs. Actors own typed state, entries consume and emit actors, and `become`
+UTXOs. Actors can own typed state, entries consume and emit actors, and `become`
 defines the successor actors created by one atomic transaction. Inter-Covenant
 Communication (ICC) extends the same model across independently compiled apps.
 
@@ -44,10 +44,11 @@ semantics and compiler model well enough to verify that the generated contracts
 match the intended application. Argent itself will still need further audit and
 hardening before general production use.
 
-The main pieces are present: compiler, generated Silverscript, portable
-artifacts, runtime transaction building, multi-actor routing, cross-app linking,
-constrained covenant spawning, actor enums, closed and open ICC, and
-virtual-slot state expansion.
+The compiler generates Silverscript and portable artifacts for the transaction
+builder. Apps support multi-actor routing, cross-app linking, constrained
+covenant spawning, actor enums, closed and open ICC, virtual-slot state
+expansion, [typed dispatch](docs/icc-semantics.md#typed-dispatch) and
+[open lineage](docs/open-lineage.md).
 
 ```text
 .ag source
@@ -206,11 +207,20 @@ Core terms:
 - `actor enum` defines a closed set of runtime-selected actor targets.
 - `virtual` slots and `state X expands Base` let concrete actors bind private
   digest-backed memory while preserving a shared base state layout.
-- `app` declares the closed actor set shared by its covenant instances.
+- `interface` declares methods. A caller passes a `cov_id` or an authenticated
+  input handle to `Interface::method`. An actor uses `implements` and `serve`
+  to check the proposed result against an expression or a block.
+- `bind_input(expected, i)` checks an input against a `p2sh` hash or a fixed
+  actor and returns a `p2sh_input` handle.
+- `app` declares the actors that can participate in typed transitions.
+  `#[open_lineage]` lets an entry authorize a `dyn script` successor under
+  the same covenant ID.
 
 ## Examples
 
+- [examples/dispatch](examples/dispatch) shows a swap calling an independent fee policy.
 - [examples/p2sh](examples/p2sh) shows a paired verifier and an interchangeable verifier selected by script hash.
+- [examples/open_lineage](examples/open_lineage) upgrades a vault while preserving its covenant ID.
 - [examples/tickets.ag](examples/tickets.ag): tiny single-file issuer/ticket app
 - [examples/spawns.ag](examples/spawns.ag): constrained genesis covenant launch
   with a complete two-output group
@@ -337,11 +347,11 @@ The compiler parses `.ag` source into an actor/state model and lowers each actor
 to one Silverscript contract. Source state fields become the contract state
 layout.
 
-A central compiler task is making each actor commit in advance to every actor
-template it may create next. Argent derives these commitments from the app's
-[route graph](docs/route-planner.md) and places the required context in generated
-contracts, so entries can validate successor templates without trusting values
-provided by callers.
+For typed transitions, Argent derives the template commitments from the app's
+[route graph](docs/route-planner.md). If an actor has a [fixed script](docs/compiler-design.md#fixed-scripts),
+`become` and `consumes` check its exact P2SH lock without a
+template witness. An open transition instead checks the authorizing input and
+covenant ID and leaves the destination policy to the entry.
 
 Compiler-generated fields and hidden entry arguments carry template receipts,
 route-family tables, observed-covenant witnesses, and expanded-state preimages.

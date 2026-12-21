@@ -182,8 +182,8 @@ actor targets. A colon separates the role name from the actor target. Commas
 separate the role bindings. Output handles are always named; a singleton can
 use the unbraced `emits name: Actor` shorthand.
 
-An actor target can be a fixed actor or a dynamic actor handle. This `observes`
-clause uses a dynamic actor handle:
+An actor target can be a statically named actor or a dynamic actor handle.
+This `observes` clause uses a dynamic actor handle.
 
 ```rust
 observes remote by self.agent_cov_id {
@@ -366,8 +366,8 @@ peer
 asset.inputs.src
 ```
 
-These names are input references. They are not authored state values. Each
-reference supports these reads:
+These names are input references. An input exposes its value and covenant ID.
+An actor with declared state also exposes its authored fields.
 
 ```rust
 ref.value
@@ -375,8 +375,10 @@ ref.cov_id
 ref.<authored_field>
 ```
 
-A field read projects one field from authenticated physical state. Use
-`state(ref)` to reconstruct the complete authored state:
+An actor that omits `owns` has no authored fields or `state(ref)` value.
+For an actor that owns state, a field read projects one field from
+authenticated physical state. Use `state(ref)` to reconstruct the complete
+authored state.
 
 ```rust
 AccountState current = state(self);
@@ -484,15 +486,18 @@ model:
 
 - An exact self-continuation with `output <- self` compares the successor output's
   script public key with the active input's script public key.
+- A statically named successor with a fixed script needs only an exact
+  locking script check. This also applies to a fixed peer in `consumes`.
+  Generated route fields count as physical state even when an actor omits `owns`.
 - A same-actor continuation with new state uses `validateOutputState`.
 - A foreign continuation can use `validateOutputStateWithInputTemplate` when a
   bound input already proves the target template.
 - Other foreign continuations use `validateOutputStateWithTemplate` and a
   compiler-planned template witness.
 
-Consumed and observed inputs follow the same rule. Argent uses
-`readInputState` only when the entry model proves the current template is the
-expected template; otherwise it uses `readInputStateWithTemplate`.
+When a state read is needed, Argent uses `readInputState` if the entry model
+proves the current template is the expected template. Otherwise it uses
+`readInputStateWithTemplate`. See [fixed scripts](compiler-design.md#fixed-scripts).
 
 ## Input and output shape
 
@@ -510,6 +515,10 @@ Standalone entries that neither consume peers nor lead delegates allow
 covenant batching. Delegates enforce a conservative minimum input count because
 the leader may coordinate additional actors. Every entry enforces its exact
 authorized output count and handle order.
+
+An entry that serves a method must be the covenant leader unless it is a
+fixed, outputless validator. Such a validator can also serve at a later
+input of its covenant or without a covenant. Delegates cannot serve.
 
 An `observes` clause declares the complete input and output groups of an
 existing covenant and checks their counts. An optional
