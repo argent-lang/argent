@@ -85,7 +85,7 @@ impl Lexer<'_> {
                     self.push(TokenKind::Arrow, start, self.pos);
                 }
                 b'{' | b'}' | b'(' | b')' | b'[' | b']' | b';' | b':' | b',' | b'|' | b'&' | b'^' | b'!' | b'=' | b'+' | b'-'
-                | b'*' | b'/' | b'%' | b'<' | b'>' | b'.' => {
+                | b'*' | b'/' | b'%' | b'<' | b'>' | b'.' | b'#' => {
                     let start = self.pos;
                     self.pos += 1;
                     self.push(TokenKind::Symbol(b as char), start, self.pos);

@@ -69,6 +69,10 @@ pub(crate) enum AuthoredEntryStatement<'src> {
         answer: Box<sil::Expr<'src>>,
         span: sil::Span<'src>,
     },
+    UnsafeBecome {
+        output: String,
+        span: sil::Span<'src>,
+    },
     Sil(Box<sil::Statement<'src>>),
 }
 
@@ -97,6 +101,7 @@ impl<'src> AuthoredEntryStatement<'src> {
                 }
             }
             Self::Serve { answer, .. } => visitor.visit_expr(&mut answer.as_ref().clone()),
+            Self::UnsafeBecome { .. } => {}
             Self::Sil(statement) => visitor.visit_statement(&mut statement.as_ref().clone()),
         }
     }
@@ -274,6 +279,7 @@ pub struct ObservedActorDecl {
 pub enum EmitSpec {
     None,
     Outputs(Vec<EmitOutput>),
+    DynamicScript { name: String },
 }
 
 #[derive(Debug, Clone)]
@@ -305,6 +311,7 @@ pub enum CardinalityBound {
 #[derive(Debug, Clone)]
 pub struct AppDecl {
     pub name: String,
+    pub open_lineage: bool,
     pub actors: Vec<String>,
 }
 

@@ -61,7 +61,7 @@ pub(crate) enum OutputProofRequirement {
 
 #[derive(Debug)]
 pub(crate) struct EntryOutputPlan {
-    value_uses: BTreeMap<(usize, usize), InteractionId>,
+    output_reads: BTreeMap<(usize, usize), InteractionId>,
     exact_current_output_count: Option<usize>,
     current_output_ranges: BTreeMap<InteractionId, (i64, i64, usize)>,
     coordinates_current_outputs: bool,
@@ -78,7 +78,7 @@ pub(crate) struct EntryOutputPlan {
 impl EntryOutputPlan {
     /// Bind each output's template proof to an authenticated input or witness source.
     pub(crate) fn new(entry_id: EntryId, actor: &ActorDecl, entry: &EntryDecl, model: &AppCompilationContext<'_>) -> Result<Self> {
-        let value_uses = Self::validate_value_uses(entry_id, actor, entry, model)?;
+        let output_reads = Self::validate_output_reads(entry_id, actor, entry, model)?;
         let input_plan = model.input_plan_by_id(entry_id)?;
         let entry_model = model.entry_model_by_id(entry_id)?;
         let mut current_output_ranges = BTreeMap::new();
@@ -200,7 +200,7 @@ impl EntryOutputPlan {
             }
         }
         Ok(Self {
-            value_uses,
+            output_reads,
             exact_current_output_count,
             current_output_ranges,
             coordinates_current_outputs,
@@ -228,7 +228,7 @@ impl EntryOutputPlan {
     }
 
     /// Enforce output-value policy from authored expression nodes before emission.
-    fn validate_value_uses(
+    fn validate_output_reads(
         entry_id: EntryId,
         actor: &ActorDecl,
         entry: &EntryDecl,
@@ -241,11 +241,15 @@ impl EntryOutputPlan {
         type RequiredOutputValue = (OutputPath, String, InteractionId);
         let mut required = Vec::<RequiredOutputValue>::new();
         let mut range_maxima = BTreeMap::new();
+        let mut dynamic = None;
         for (index, output) in entry_model.current().outputs().iter().enumerate() {
             let root = *bindings
                 .entry_emits
                 .get(&(entry_model.id.index, index))
                 .ok_or_else(|| ArgentError::new(format!("entry `{}::{}` has an unbound emitted output", actor.name, entry.name)))?;
+            if matches!(output.source(), InteractionSource::DynamicOutput) {
+                dynamic = Some((root, output.id()));
+            }
             if let Some((_, maximum)) = output.cardinality().range_bounds() {
                 if maximum > 0 {
                     range_maxima.insert((root, Vec::new()), (output.handle().to_string(), maximum));
@@ -317,7 +321,11 @@ impl EntryOutputPlan {
             range_maxima: &'a BTreeMap<OutputPath, (String, i64)>,
             references: &'a BTreeMap<(usize, usize), LocalId>,
             paths: BTreeSet<OutputPath>,
-            value_uses: BTreeMap<(usize, usize), InteractionId>,
+            output_reads: BTreeMap<(usize, usize), InteractionId>,
+            dynamic: Option<(LocalId, InteractionId)>,
+            invalid_dynamic_use: Option<usize>,
+            dynamic_assignment: Option<usize>,
+            dynamic_return: Option<usize>,
             invalid_unrestricted: Option<String>,
             invalid_range_index: Option<(String, i64, i64)>,
         }
@@ -349,6 +357,15 @@ impl EntryOutputPlan {
 
         impl<'src> AstVisitorMut<'src> for OutputValueUses<'_> {
             fn visit_statement(&mut self, statement: &mut Statement<'src>) {
+                if self.dynamic.is_some() && matches!(statement, Statement::Return { .. }) {
+                    self.dynamic_return = Some(statement.span().start());
+                }
+                if let Some((id, _)) = self.dynamic
+                    && let Statement::Assign { name_span, .. } = statement
+                    && self.references.get(&(name_span.start(), name_span.end())) == Some(&id)
+                {
+                    self.dynamic_assignment.get_or_insert(name_span.start());
+                }
                 if let Statement::FunctionCall { name, args, .. } = statement
                     && name == word::UNRESTRICTED
                     && (args.len() != 1
@@ -360,11 +377,32 @@ impl EntryOutputPlan {
             }
 
             fn visit_expr(&mut self, expr: &mut Expr<'src>) {
+                if let Some((id, output)) = self.dynamic {
+                    if let ExprKind::FieldAccess { source, field, .. } = &expr.kind
+                        && matches!(source.kind, ExprKind::Identifier(_))
+                        && self.references.get(&(source.span.start(), source.span.end())) == Some(&id)
+                    {
+                        if field == "scriptPubKey" {
+                            self.output_reads.insert((expr.span.start(), expr.span.end()), output);
+                            return;
+                        }
+                        if field == word::VALUE {
+                            self.output_reads.insert((expr.span.start(), expr.span.end()), output);
+                            self.paths.insert((id, vec![word::VALUE.to_string()]));
+                            return;
+                        }
+                    }
+                    if matches!(expr.kind, ExprKind::Identifier(_))
+                        && self.references.get(&(expr.span.start(), expr.span.end())) == Some(&id)
+                    {
+                        self.invalid_dynamic_use = Some(expr.span.start());
+                    }
+                }
                 if matches!(&expr.kind, ExprKind::FieldAccess { field, .. } if field == word::VALUE)
                     && let Some(path) = self.path(expr)
                 {
                     if let Some((_, _, interaction)) = self.required.iter().find(|(required, _, _)| *required == path) {
-                        self.value_uses.insert((expr.span.start(), expr.span.end()), *interaction);
+                        self.output_reads.insert((expr.span.start(), expr.span.end()), *interaction);
                     }
                     if let ExprKind::FieldAccess { source, .. } = &expr.kind
                         && let ExprKind::ArrayIndex { source, index } = &source.kind
@@ -393,12 +431,40 @@ impl EntryOutputPlan {
             range_maxima: &range_maxima,
             references: &references,
             paths: BTreeSet::new(),
-            value_uses: BTreeMap::new(),
+            output_reads: BTreeMap::new(),
+            dynamic,
+            invalid_dynamic_use: None,
+            dynamic_assignment: None,
+            dynamic_return: None,
             invalid_unrestricted: None,
             invalid_range_index: None,
         };
         for statement in body {
             statement.visit_with(&mut used);
+        }
+        if let Some(offset) = used.dynamic_assignment {
+            return Err(ArgentError::at_source(
+                model.resolution.declaration_path(entry_id.actor),
+                model.resolution.source_text(entry_id.actor.module),
+                offset,
+                "a `dyn script` output role is read-only and cannot be assigned to",
+            ));
+        }
+        if let Some(offset) = used.dynamic_return {
+            return Err(ArgentError::at_source(
+                model.resolution.declaration_path(entry_id.actor),
+                model.resolution.source_text(entry_id.actor.module),
+                offset,
+                "`return` cannot discharge a `dyn script` role",
+            ));
+        }
+        if let Some(offset) = used.invalid_dynamic_use {
+            return Err(ArgentError::at_source(
+                model.resolution.declaration_path(entry_id.actor),
+                model.resolution.source_text(entry_id.actor.module),
+                offset,
+                "a `dyn script` output only exposes `.value` and `.scriptPubKey` and has no actor state",
+            ));
         }
         if let Some(value) = used.invalid_unrestricted {
             return Err(ArgentError::new(format!(
@@ -429,12 +495,12 @@ impl EntryOutputPlan {
                 actor.name, entry.name,
             )));
         }
-        Ok(used.value_uses)
+        Ok(used.output_reads)
     }
 
-    /// Resolve an authored output-value expression to its completed interaction.
-    pub(crate) fn value_use(&self, span: silverscript_lang::ast::Span<'_>) -> Option<InteractionId> {
-        self.value_uses.get(&(span.start(), span.end())).copied()
+    /// Resolve an authored output read to its completed interaction.
+    pub(crate) fn output_read(&self, span: silverscript_lang::ast::Span<'_>) -> Option<InteractionId> {
+        self.output_reads.get(&(span.start(), span.end())).copied()
     }
 
     pub(crate) fn actor(&self, target: &StaticActorId) -> Result<&OutputProofRequirement> {

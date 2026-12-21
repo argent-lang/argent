@@ -66,6 +66,7 @@ pub(crate) use witnesses::{
 pub(crate) struct AppCompilationContext<'a> {
     pub(crate) resolution: &'a ResolvedModules<'a>,
     pub(crate) app_name: String,
+    pub(crate) open_lineage: bool,
     pub(crate) types: TypeTable,
     pub(crate) declaration_origins: BTreeMap<String, link::DeclarationOrigin>,
     /// Direct artifacts used to link the selected app, keyed by app name.

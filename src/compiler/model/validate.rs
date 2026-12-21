@@ -79,6 +79,9 @@ impl ReservedEntryNames {
                 names.reserve_unique(actor, entry, &output.name, ReservedEntryNameRole::EmitHandle)?;
             }
         }
+        if let EmitSpec::DynamicScript { name } = &entry.emits {
+            names.reserve_unique(actor, entry, name, ReservedEntryNameRole::EmitHandle)?;
+        }
         for observe in &entry.observes {
             names.reserve_unique(actor, entry, &observe.name, ReservedEntryNameRole::ObserveRoot)?;
             for output in &observe.outputs {
@@ -800,6 +803,9 @@ impl AppCompilationContext<'_> {
                         )?;
                     }
                 }
+                if let EmitSpec::DynamicScript { name } = &entry.emits {
+                    reject_reserved_identifier(&format!("entry `{}::{}` output", actor.name, entry.name), name)?;
+                }
                 if let EmitSpec::Outputs(outputs) = &entry.emits {
                     for output in outputs {
                         reject_reserved_identifier(&format!("entry `{}::{}` output handle", actor.name, entry.name), &output.name)?;
@@ -844,6 +850,25 @@ impl AppCompilationContext<'_> {
     }
 
     fn validate_entry(&self, entry_id: EntryId, actor: &ActorDecl, entry: &EntryDecl) -> Result<()> {
+        let entry_error = |message| {
+            let cursor = SourceNodeCursor::new(entry_id.actor, RootSlot::Entry(entry_id.index));
+            let site = self.resolution.nodes().find(&cursor.address).expect("parsed entry has an indexed source site");
+            self.resolution.error_at_node(site, message)
+        };
+        if matches!(entry.emits, EmitSpec::DynamicScript { .. }) {
+            if !self.open_lineage {
+                return Err(entry_error(format!(
+                    "entry `{}::{}` uses `dyn script` and requires an app marked `#[open_lineage]`",
+                    actor.name, entry.name
+                )));
+            }
+            if entry.kind != EntryKind::Leader || !entry.consumes.is_empty() {
+                return Err(entry_error(format!(
+                    "entry `{}::{}` uses `dyn script`, which requires an ordinary entry without `consumes`",
+                    actor.name, entry.name
+                )));
+            }
+        }
         for param in &entry.params {
             if param.ty.name == "State" {
                 return Err(ArgentError::new(format!(
@@ -969,7 +994,7 @@ impl AppCompilationContext<'_> {
         }
 
         match &entry.emits {
-            EmitSpec::None => {}
+            EmitSpec::None | EmitSpec::DynamicScript { .. } => {}
             EmitSpec::Outputs(outputs) => {
                 let mut names = BTreeSet::new();
                 let mut auth_indices = BTreeSet::new();
@@ -1275,7 +1300,10 @@ impl AppCompilationContext<'_> {
                         }
                     }
                 }
-                AuthoredEntryStatement::Become { .. } | AuthoredEntryStatement::Serve { .. } | AuthoredEntryStatement::Sil(_) => {}
+                AuthoredEntryStatement::Become { .. }
+                | AuthoredEntryStatement::UnsafeBecome { .. }
+                | AuthoredEntryStatement::Serve { .. }
+                | AuthoredEntryStatement::Sil(_) => {}
             }
         }
         for (index, spawn) in entry.spawns.iter().enumerate() {
@@ -1465,6 +1493,7 @@ impl AppCompilationContext<'_> {
                 "entry `{}::{}` has a `become` route to `{}`, but declares `emits none`",
                 actor.name, entry.name, target_label
             ))),
+            EmitSpec::DynamicScript { .. } => Err(ArgentError::new("`dyn script` requires `unsafe become`")),
             EmitSpec::Outputs(_) => {
                 let entry_model = self.entry_model_by_id(entry_id)?;
                 let output_id = entry_model
@@ -1519,7 +1548,7 @@ impl AppCompilationContext<'_> {
 
     fn validate_route_coverage(&self, actor: &ActorDecl, entry: &EntryDecl, entry_model: &EntryModel<'_>) -> Result<()> {
         match &entry.emits {
-            EmitSpec::None => Ok(()),
+            EmitSpec::None | EmitSpec::DynamicScript { .. } => Ok(()),
             EmitSpec::Outputs(_) => self.validate_named_output_coverage(actor, entry, entry_model),
         }
     }

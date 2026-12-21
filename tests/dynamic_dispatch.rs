@@ -968,3 +968,124 @@ fn portable_abi_binds_the_leading_bus_to_the_declared_method() {
         assert!(error.contains("Service::accept") && error.contains("declared dispatch bus name"), "{error}");
     }
 }
+
+#[test]
+fn open_verifier_migrates_to_closed_service_without_changing_caller() {
+    let old = portable_inline(
+        "prior.ag",
+        r#"
+        interface CairoOutput { fn verify(byte[5] profile, byte[32] digest) -> bool; }
+        state PriorState { byte[32] certified; byte[32] destination; }
+        actor Prior owns PriorState implements CairoOutput {
+            entry redeem() emits none {
+                serve CairoOutput::verify as |profile, claim| => claim == certified && byte[](profile) == byte[]("cairo");
+            }
+
+            entry upgrade_and_serve() emits next: dyn script {
+                require(next.value == self.value);
+                require(blake3(next.scriptPubKey) == destination);
+                serve CairoOutput::verify as |profile, claim| => claim == certified && byte[](profile) == byte[]("cairo");
+                unsafe become next;
+            }
+
+            entry upgrade() emits next: dyn script {
+                require(next.value == self.value);
+                require(blake3(next.scriptPubKey) == destination);
+                if (self.value > 1) unsafe become next;
+                else { unsafe become next; }
+            }
+        }
+        #[open_lineage]
+        app Previous { actor Prior; }
+        "#,
+    );
+    let new = example("receipt");
+    let caller = example("output_log");
+    assert!(old.argent.open_lineage && !new.argent.open_lineage);
+    assert_eq!(old.argent.dispatch_methods, new.argent.dispatch_methods);
+    let bundle = ArtifactBundle::new(&caller).unwrap().with_artifact(&old).unwrap().with_artifact(&new).unwrap();
+    let builder = TxBuilder::from_bundle(&bundle).unwrap();
+    let cid = id(13);
+    let digest = vec![0x67; 32];
+    let log_state = state! { zk_service: cid };
+    let next_state = state! { target: id(10), output_digest: digest.clone() };
+    let destination = builder.script_public_key_for_actor("receipt_app::Receipt", next_state.clone()).unwrap();
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&destination.version.to_be_bytes());
+    hasher.update(destination.script());
+    let old_state = state! { certified: digest.clone(), destination: hasher.finalize().as_bytes().to_vec() };
+    let prior = builder.covenant_utxo("Previous::Prior", old_state.clone(), 1_000, 0, false, Some(cid)).unwrap();
+    let log_utxo = builder.covenant_utxo("OutputLog", log_state.clone(), 2_000, 0, false, Some(id(10))).unwrap();
+    let read = |outpoint, claim: Vec<u8>| {
+        TxContext::new().actor_input(
+            "OutputLog",
+            log_state.clone(),
+            EntryCall::new("record").args(args![claim]),
+            outpoint,
+            log_utxo.clone(),
+            0,
+        )
+    };
+    let answer = |claim: Vec<u8>| {
+        EntryCall::new("redeem").statement(DispatchStatement::new(vec![b"cairo".to_vec().into(), claim.into()], true))
+    };
+
+    // V1 can serve normally, migrate by itself, or do both on the same spend.
+    let before = builder
+        .build(&read(point(10), digest.clone()).actor_input(
+            "Previous::Prior",
+            old_state.clone(),
+            answer(digest.clone()),
+            point(13),
+            prior.clone(),
+            0,
+        ))
+        .unwrap();
+    all_inputs(&before, &[log_utxo.clone(), prior.clone()]);
+    let reply_and_upgrade = |claim: Vec<u8>, target| {
+        let request = read(point(10), claim.clone());
+        let serve =
+            EntryCall::new("upgrade_and_serve").statement(DispatchStatement::new(vec![b"cairo".to_vec().into(), claim.into()], true));
+        builder.build(&request.actor_input("Previous::Prior", old_state.clone(), serve, point(13), prior.clone(), 0).actor_output(
+            "receipt_app::Receipt",
+            target,
+            CovenantBinding::new(1, cid),
+            1_000,
+        ))
+    };
+    let both = reply_and_upgrade(digest.clone(), next_state.clone()).unwrap();
+    all_inputs(&both, &[log_utxo.clone(), prior.clone()]);
+    let output = &both.outputs[0];
+    assert_eq!(output.covenant, Some(CovenantBinding::new(1, cid)));
+    assert_eq!(output.script_public_key, destination);
+    // The caller accepts the proposed claim, while V1 enforces both its truth and the migration destination.
+    assert_input_failure(reply_and_upgrade(vec![0x68; 32], next_state.clone()), 1);
+    assert_input_failure(reply_and_upgrade(digest.clone(), state! { target: id(11), output_digest: digest.clone() }), 1);
+    let binding = CovenantBinding::new(0, cid);
+    let migration = builder
+        .build(&TxContext::new().actor_input("Previous::Prior", old_state, "upgrade", point(13), prior.clone(), 0).actor_output(
+            "receipt_app::Receipt",
+            next_state.clone(),
+            binding,
+            1_000,
+        ))
+        .unwrap();
+    all_inputs(&migration, &[prior]);
+    assert_eq!(migration.inputs[0].signature_script[0], 0);
+    assert_eq!(migration.outputs[0].script_public_key, output.script_public_key);
+    assert_eq!(migration.outputs[0].covenant, Some(binding));
+    let receipt = UtxoEntry::new(output.value, output.script_public_key.clone(), 0, false, Some(cid));
+    // The first log input was consumed during migration. Use another UTXO of the same caller.
+    let after = |claim: Vec<u8>| {
+        builder.build(&read(point(11), claim.clone()).actor_input(
+            "receipt_app::Receipt",
+            next_state.clone(),
+            answer(claim),
+            TransactionOutpoint::new(both.id(), 0),
+            receipt.clone(),
+            0,
+        ))
+    };
+    all_inputs(&after(digest).unwrap(), &[log_utxo.clone(), receipt.clone()]);
+    assert_input_failure(after(vec![0x68; 32]), 1);
+}

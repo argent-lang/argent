@@ -49,6 +49,7 @@ impl SizeEstimate {
 pub struct InspectionReport {
     pub app: String,
     pub artifact_id: String,
+    pub open_lineage: bool,
     pub actors: Vec<ActorInspection>,
     pub route_families: usize,
     pub route_tables: usize,
@@ -123,6 +124,7 @@ pub fn inspect_artifact(artifact: &Artifact) -> Result<InspectionReport> {
     Ok(InspectionReport {
         app: artifact.app.clone(),
         artifact_id: artifact.id.clone(),
+        open_lineage: artifact.argent.open_lineage,
         actors,
         route_families: template_plan.route_families.len(),
         route_tables: template_plan.route_tables.len(),
@@ -135,6 +137,7 @@ pub fn render_report(report: &InspectionReport) -> String {
     let mut out = String::new();
     writeln!(out, "{} {}", "App".bold(), report.app.bright_cyan().bold()).unwrap();
     writeln!(out, "{} {}", "Artifact".bold(), report.artifact_id.dimmed()).unwrap();
+    writeln!(out, "{} {}", "Lineage".bold(), if report.open_lineage { "open" } else { "closed" }).unwrap();
     out.push('\n');
     writeln!(out, "{}", "Actors".bold().underline()).unwrap();
 
@@ -221,6 +224,7 @@ fn inspect_entry(
 
     let outputs = match &entry.emits {
         EmitArtifact::None => Vec::new(),
+        EmitArtifact::DynamicScript { name } => vec![format!("{name} -> dyn script")],
         EmitArtifact::Outputs { outputs } => outputs
             .iter()
             .map(|output| format!("{} -> {}{}", output.name, output.actors.join(" | "), cardinality_suffix(output.cardinality)))

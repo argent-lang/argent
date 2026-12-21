@@ -134,6 +134,9 @@ fn verify(args: VerifyArgs) -> Result<()> {
         proof.verify(&bundle, args.covenant_id).map_err(|err| ArgentError::at(path, err.to_string()))?;
         println!("covenant ID matches: {}", args.covenant_id);
         println!("checked: Argent source, authored states, and derived runtime state");
+        if bundle.primary().argent.open_lineage {
+            println!("lineage: open");
+        }
         return Ok(());
     }
 
@@ -161,7 +164,12 @@ fn verify(args: VerifyArgs) -> Result<()> {
     match &package.proof {
         GenesisProofLayer::Consensus(_) => println!("checked: genesis output scripts, values, indices, and authorizing outpoint"),
         GenesisProofLayer::Sil(_) => println!("checked: Silverscript ABIs, physical states, and derived scripts"),
-        GenesisProofLayer::Argent(_) => println!("checked: Argent artifacts, authored states, and derived runtime state"),
+        GenesisProofLayer::Argent(authored) => {
+            println!("checked: Argent artifacts, authored states, and derived runtime state");
+            if authored.primary.argent.open_lineage {
+                println!("lineage: open");
+            }
+        }
     }
     if args.source.is_some() {
         println!("source correspondence matches the primary app and dependency artifact IDs");
