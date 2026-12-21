@@ -141,14 +141,17 @@ pub(super) fn emit_artifact_compiled(
                 .entries
                 .get(&entry.name)
                 .ok_or_else(|| ArgentError::new(format!("missing artifact entry `{}::{}`", actor.name, entry.name)))?;
-            if compiled_entry.params.len() != entry.params.len() + roles.len() || projected_entry.hidden_params.len() != roles.len() {
+            if compiled_entry.params.len() != projected_entry.authored_start() + entry.params.len() + roles.len()
+                || projected_entry.hidden_params.len() != roles.len()
+            {
                 return Err(ArgentError::new(format!(
                     "entry `{}::{}` compiled ABI does not match its ordered witness roles",
                     actor.name, entry.name
                 )));
             }
-            for (compiled_param, planned_param) in
-                compiled_entry.params[entry.params.len()..].iter().zip(&projected_entry.hidden_params)
+            for (compiled_param, planned_param) in compiled_entry.params[projected_entry.authored_start() + entry.params.len()..]
+                .iter()
+                .zip(&projected_entry.hidden_params)
             {
                 if compiled_param.name != planned_param.name || compiled_param.ty != planned_param.ty {
                     return Err(ArgentError::new(format!(
@@ -171,6 +174,13 @@ pub(super) fn emit_artifact_compiled(
         root: manifest_path(program.root_path()),
         modules: program.module_paths().map(manifest_path).collect(),
         argent: ArgentArtifact {
+            dispatch_methods: {
+                let mut methods = BTreeMap::new();
+                for method in model.types.dispatch_methods.values() {
+                    methods.insert(method.layout.method_id, method.schema.clone());
+                }
+                methods.into_values().collect()
+            },
             template_plan,
             interfaces: InterfaceSetArtifact { exports: BTreeMap::new(), imports },
             states: argent_states,
@@ -803,6 +813,7 @@ fn entry_artifact(
         },
         abi: EntryAbiRefArtifact { contract: actor.name.clone(), entry: entry.name.clone() },
         hidden_params,
+        dispatch_bus: model.dispatch.bus(entry_id, &model.types),
         template_selectors: entry_model
             .template_selectors()
             .values()

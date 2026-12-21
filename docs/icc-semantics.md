@@ -26,11 +26,13 @@ same transaction
                 tx succeeds only if both pass
 ```
 
-Argent uses two complementary language features for this:
+Argent provides three complementary forms of ICC.
 
 - `id.co_spent()` proves that a covenant id participates in the transaction.
 - `observes` lets one actor name the foreign covenant inputs and outputs it
   expects to inspect or constrain.
+- Typed dispatch lets a caller use a result computed by a co-spent service
+  under a trusted covenant ID.
 
 The important semantic point is that presence is not the same thing as
 authorization scope. If covenant A only checks that covenant C is present, then
@@ -50,6 +52,190 @@ on an authority covenant id, while the authority knows the delegator's state or
 contract interface well enough to authorize it. That lets a general delegating
 contract stay independent of each concrete authority implementation, as long as
 the authority explicitly accepts responsibility for the delegated transition.
+
+## Typed dispatch
+
+An interface declares a public method and the types of its arguments and
+result. `Interface::method(id, ...)` reads a proposed result from `cov[0]`,
+the first transaction input spending the given `cov_id`. The interface comes
+from the call site, and the first argument supplies the covenant ID
+independently of the method's wire arguments. Pass a stored ID, an entry
+parameter or an observed input's `.cov_id` directly. An imported interface
+uses `alias::Interface::method(id, ...)`.
+
+A concrete app uses only the interfaces it references. A standalone source
+containing interface declarations and no app or actors still validates those
+interfaces.
+
+```rust
+state Reserves { int a; int b; }
+interface SwapFee {
+    fn quote(Reserves reserves, bool a_to_b, int amount) -> int;
+}
+
+// In a caller with a cov_id fees_id field
+int fee_bps = SwapFee::quote(self.fees_id, Reserves { a: 1000, b: -500 }, a_to_b, amount);
+require(fee_bps >= 0 && fee_bps <= max_fee_bps);
+```
+
+A provider declares `implements SwapFee` on its actor and supplies at least
+one serving entry per method. Entry names and authored arguments are independent
+of the public method. A serving entry has exactly one unconditional `serve`
+at entry-body scope. Its binders take the argument types in declaration order
+and are local to the answer expression. The answer can use the actor's state,
+ordinary entry arguments, transaction context and earlier local bindings.
+Use explicit state names for struct literals supplied as dispatch arguments
+or serve results. The serve assertion executes even without a caller. The
+entry still enforces its ordinary spend and continuation rules. An imported
+interface uses `serve alias::Interface::method as |...| => ...;`.
+
+```rust
+actor Flat owns FeeState implements SwapFee {
+    entry settle(int witness) emits next: Flat {
+        require(witness == 7);
+        serve SwapFee::quote as |reserves, a_to_b, amount| => bps;
+        require(next.value == self.value);
+        become next <- self;
+    }
+}
+```
+
+The composer proposes one statement per serving input. At the point of the
+call, the reader requires a `cov[0]` input with the trusted ID and checks
+that its transaction input index differs from the reader's active input
+index. The reader authenticates the leading push on `cov[0]`, checks the
+method and arguments, then validates and returns the proposed result.
+The serving entry requires its own input to be `cov[0]` and checks the
+computed result against the same bytes. A serving leader can spend with
+same-ID peers under the ordinary required, optional or ranged `consumes`
+rules. A delegate can call the method on its own group's leader.
+
+Dispatch calls are available only in entry bodies. Actor helpers, global
+helpers and constants cannot dispatch. Helpers can compute ordinary values
+from arguments supplied by the entry, including dispatch results. Calls follow
+the evaluation scope of their source expressions. A branch that is skipped
+does not read a statement, and `&&` and `||` short-circuit when the right
+operand contains a dispatch call. Use the result in an expression or bind it
+to a local before destructuring. A state-valued result can be used as a typed
+successor where its state type matches the destination. Both state-valued
+results and state-typed serve binders can be passed to `digest(...)` when their
+state supports the usual Argent digest layout.
+
+Multiple callers can read the same statement. Each reader supplies its
+expected argument values and runs its own policy on the answer. A second
+independent service can use its own covenant ID and statement. Inputs from
+different groups can be interleaved as long as each leader remains first in
+its group and each group meets its own input ordering rules. Script execution
+order is immaterial. In a cycle, each participant reads a proposed statement
+and validates its own. The composer must supply answers that satisfy all of
+those constraints simultaneously for the transaction to pass the VM.
+
+Trust in a provider covers the entire lineage of the covenant ID, including
+genesis and every way outputs can enter or continue under that ID. Genesis,
+mixed spawns and migrations must preserve the dispatch contract across that
+lineage. Every path under the ID must enforce the advertised statement when
+serving a method and prevent a forged statement on other spends. For example,
+an upgradeable ZK verifier can keep its ID as verification code changes when
+its issuance and migration rules preserve the guarantee attached to a
+successful verification statement. Each application chooses how to
+authenticate the ID and which lifecycle rules to trust.
+For action-specific authorization, include the relevant caller, action,
+amount, destination and freshness fields in the statement or check them in
+the transaction. A shared statement can be reused by other callers in its
+transaction.
+
+### Statement codec, version 1
+
+The first push starts at byte zero of the serving input's `signature_script`.
+Any app with an implementing actor reserves the first physical `byte[]`
+parameter on every entry of every selected actor, including siblings,
+delegate entries and admin paths. Each non-serving path checks a canonical
+empty push (`00`). The remaining SigScript items are the authored ABI
+arguments, existing generated witnesses, entry dispatch tag and P2SH redeem
+script push, in that order.
+
+```text
+statement = method_id[32] || encode(arg0) || ... || encode(argN) || encode(result)
+frame     = canonical_kaspa_push_header(statement.length) || statement
+```
+
+Both scripts know the exact frame width. The reader bounds-checks the signed
+script length, then compares the header, method ID and canonical encoding of
+the supplied arguments. It decodes the final field and requires a canonical
+round trip. The provider checks that the decoded ABI argument is byte-for-byte
+equal to the canonical frame at the start of its own SigScript, checks and
+decodes each argument, and compares the encoded answer. The push header comes
+from the Kaspa Script encoder, including its width transitions after 75, 255 and
+65,535 payload bytes. Composition includes the entry tag and final redeem
+push in the signature-script length limit. A second record or extra bytes in
+the push invalidate the frame.
+
+The method ID is the 32-byte BLAKE3 digest of the following descriptor. All
+lengths and counts in the descriptor are unsigned 32-bit little-endian
+integers. A name is its byte length followed by its UTF-8 bytes.
+
+```text
+"Argent/dispatch/method/v1" || 00
+|| name(declared interface) || name(method)
+|| parameter_count || type(arg0) || ... || type(argN) || type(result)
+```
+
+| Type | Descriptor | Statement encoding |
+| --- | --- | --- |
+| `bool` | `01` | Exactly one byte, `00` or `01` |
+| `int` | `02` | Eight little-endian signed-magnitude bytes using Kaspa NUM2BIN. The high bit of the last byte is the sign. Negative zero is invalid. |
+| `byte` | `03` | One raw byte |
+| `byte[N]` | `04` followed by `N` | Exactly `N` raw bytes, with positive `N` |
+| Fixed-layout state | `05` followed by the field count, then each field name and type | Fields encoded in declaration order, recursively |
+
+The declared interface name supplies the public namespace. Use a distinct
+interface name for a distinct protocol with the same method signature.
+Parameter names, aggregate type names, import aliases and implementation
+names are absent from the descriptor. Aggregate field names and order are
+part of the schema. Each method has its own identity, so adding a method
+doesn't change other IDs.
+
+For `SwapFee::quote` above, the method ID is
+`6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204`.
+With reserves `{a: 1000, b: -500}`, direction `true`, amount `100` and
+result `30`, the 66-byte SigScript prefix is the concatenation of these
+hex rows.
+
+```text
+41
+6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204
+e803000000000000
+f401000000000080
+01
+6400000000000000
+1e00000000000000
+```
+
+The ABI records the declared methods and whether each entry has an empty or
+serving leading bus. The first physical parameter is named `gen__dispatch_bus`
+for an empty bus and `gen__dispatch_bus_<method ID in lowercase hex>` for a
+serving bus. Structural verification checks that this name and the `byte[]`
+type agree with the declared role and schema. This check establishes
+consistency between the artifact's metadata and Sil ABI.
+
+Use `EntryCall::new("entry").args(args![...])` to supply authored arguments.
+On a serving input, append `.statement(statement)` for a known
+`DispatchStatement` or `.statement_with(|tx, input_index| ...)` to compute the
+statement from the assembled unsigned transaction and serving input index.
+Use `.try_statement_with(...)` when that computation can return an error.
+`DispatchStatement::new(method_args, result)` takes public method arguments
+in declaration order and the proposed result. The authored entry arguments
+are supplied separately, and `.args_with(...)` can derive them from the same
+transaction. The builder encodes the statement using the serving entry's ABI,
+supplies empty pushes on the other service-family paths and runs the VM.
+
+Version 1 fixes the public wire types to the table above. The private entry
+ABI still admits its ordinary types. The bus lives in witness data outside
+the v1 transaction ID. Applications can bind the answer in their state or
+outputs when they need a persistent commitment. `tx.payload` remains available
+to the application.
+
+See the fee and receipt [examples](../examples/dispatch/README.md).
 
 ## Observes
 
@@ -439,6 +625,9 @@ Current and expected source-level ICC features:
 
 - `cov_id`: covenant id value type
 - `id.co_spent()`: require the covenant id to be present in the transaction
+- `Interface::method(id, ...)` reads a typed statement from the co-spent ID.
+- `implements Interface` and `serve Interface::method as |...| => ...;`
+  declare and validate a serving path.
 - `observes <name> by <cov_id_expr>`: declare an observed covenant view
 - `inputs { handle: Actor, }`: name observed inputs
 - `outputs { handle: Actor, }`: name observed outputs

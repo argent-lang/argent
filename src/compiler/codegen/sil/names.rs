@@ -19,6 +19,7 @@ use crate::compiler::syntax::body::RouteId;
 use crate::compiler::syntax::lexer::{RESERVED_GENERATED_PREFIX, RESERVED_GENERATED_TYPE_PREFIX};
 use crate::compiler::syntax::node::{DeclId, ReferenceRole, RootSlot, SymbolKind};
 use crate::compiler::syntax::source::Origin;
+use crate::compiler::syntax::word;
 use crate::error::{ArgentError, Result};
 
 pub(in crate::compiler::codegen) fn witness_role_name(plan: &WitnessPlan, role: WitnessRole) -> String {
@@ -420,6 +421,11 @@ impl<'ast> AstVisitorMut<'ast> for SilNames<'_, '_> {
     fn visit_expr(&mut self, expr: &mut Expr<'ast>) {
         match &mut expr.kind {
             ExprKind::Array { type_ref, type_span, .. } => self.lower_type_dimensions(type_ref, *type_span),
+            ExprKind::Call { name, name_span, args }
+                if name == word::COVENANT_ID && args.len() == 1 && matches!(self.binding(*name_span), Some(Binding::Builtin)) =>
+            {
+                *name = "byte[32]".to_string();
+            }
             ExprKind::Call { name, name_span, .. } if name.starts_with("__as_cast_") => {
                 if let Some(lowered) = self.as_cast_name(*name_span) {
                     *name = lowered;

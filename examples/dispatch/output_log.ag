@@ -1,0 +1,11 @@
+import "./output.ag" as verifier;
+
+state LogState { cov_id zk_service; }
+
+actor OutputLog owns LogState {
+    entry record(byte[32] digest) emits none {
+        require(verifier::CairoOutput::verify(self.zk_service, "cairo", digest));
+    }
+}
+
+app LogApp { actor OutputLog; }

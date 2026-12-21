@@ -317,6 +317,27 @@ pub(crate) struct CallableId {
     pub(crate) member: Option<usize>,
 }
 
+impl CallableId {
+    pub(super) fn from_binding(owner: DeclId, binding: &Binding) -> Option<Self> {
+        match binding {
+            Binding::Source(ResolvedName::Declaration(id)) if id.kind() == SymbolKind::Function => {
+                Some(Self { owner: *id, member: None })
+            }
+            Binding::ActorHelper(member) => Some(Self { owner, member: Some(*member) }),
+            _ => None,
+        }
+    }
+}
+
+impl AppCompilationContext<'_> {
+    fn dispatch_state_result(&self, owner: DeclId, span: silverscript_lang::ast::Span<'_>) -> Option<PlannedStateValue> {
+        let (_, method) = self.dispatch_call(owner, span)?;
+        let ResolvedTypeBase::State(state) = method.result.base else { return None };
+        // Dispatch schemas only admit scalar, fixed-layout states.
+        Some(PlannedStateValue { source: self.source_state_id_by_decl(state).ok()?, shape: StateValueShape::Scalar })
+    }
+}
+
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub(crate) struct CallableSignature {
     pub(crate) params: Vec<ResolvedType>,
@@ -350,6 +371,7 @@ pub(crate) struct TypeTable {
     pub(crate) enum_variants: BTreeMap<DeclId, Vec<DeclId>>,
     pub(crate) constants: BTreeMap<DeclId, ResolvedType>,
     pub(crate) state_fields: BTreeMap<(DeclId, usize), ResolvedType>,
+    pub(crate) dispatch_methods: BTreeMap<super::dispatch::MethodKey, super::dispatch::MethodPlan>,
     pub(crate) callables: BTreeMap<CallableId, CallableSignature>,
     pub(crate) entry_params: BTreeMap<(DeclId, usize, usize), ResolvedType>,
     /// State types appearing in authored expression and statement nodes.
@@ -573,20 +595,16 @@ impl<'a, 'm> ExpressionTypePlanner<'a, 'm> {
             {
                 OperandType::CovenantId
             }
-            SilExprKind::Call { name_span, .. } => {
-                let callable = match self.binding(*name_span) {
-                    Some(Binding::Source(ResolvedName::Declaration(id))) if id.kind() == SymbolKind::Function => {
-                        Some(CallableId { owner: *id, member: None })
-                    }
-                    Some(Binding::ActorHelper(member)) => Some(CallableId { owner: self.owner, member: Some(*member) }),
-                    _ => None,
-                };
-                callable
-                    .and_then(|id| self.model.types.callables.get(&id))
-                    .and_then(|signature| signature.result.as_ref())
-                    .map(OperandType::from_resolved)
-                    .unwrap_or(OperandType::Other)
-            }
+            SilExprKind::Call { name_span, .. } => self
+                .model
+                .dispatch_call(self.owner, *name_span)
+                .map(|(_, method)| &method.result)
+                .or_else(|| {
+                    let callable = CallableId::from_binding(self.owner, self.binding(*name_span)?)?;
+                    self.model.types.callables.get(&callable)?.result.as_ref()
+                })
+                .map(OperandType::from_resolved)
+                .unwrap_or(OperandType::Other),
             SilExprKind::Array { type_span, .. } => {
                 self.operand_type_sites.get(&type_span.start()).copied().unwrap_or(OperandType::Other)
             }
@@ -640,16 +658,10 @@ impl<'a, 'm> ExpressionTypePlanner<'a, 'm> {
                 }
                 _ => None,
             },
-            SilExprKind::Call { name_span, .. } => {
-                let callable = match self.binding(*name_span) {
-                    Some(Binding::Source(ResolvedName::Declaration(id))) if id.kind() == SymbolKind::Function => {
-                        CallableId { owner: *id, member: None }
-                    }
-                    Some(Binding::ActorHelper(member)) => CallableId { owner: self.owner, member: Some(*member) },
-                    _ => return None,
-                };
+            SilExprKind::Call { name_span, .. } => self.model.dispatch_state_result(self.owner, *name_span).or_else(|| {
+                let callable = CallableId::from_binding(self.owner, self.binding(*name_span)?)?;
                 values.signature_ids.get(&callable)?.result().cloned()
-            }
+            }),
             SilExprKind::Array { type_ref, type_span, values: elements } => {
                 let state = self.state_type_sites.get(&type_span.start())?;
                 let source = self.model.source_state_id_by_decl(*state).ok()?;
@@ -842,6 +854,7 @@ impl TypeTable {
             enum_variants: BTreeMap::new(),
             constants: BTreeMap::new(),
             state_fields: BTreeMap::new(),
+            dispatch_methods: BTreeMap::new(),
             callables: BTreeMap::new(),
             entry_params: BTreeMap::new(),
             node_state_uses: BTreeMap::new(),
@@ -1003,7 +1016,7 @@ impl TypeTable {
                             .collect::<Result<_>>()?,
                     );
                 }
-                ResolvedDeclaration::App(_) => {}
+                ResolvedDeclaration::App(_) | ResolvedDeclaration::Interface(_) => {}
             }
         }
         Ok(table)
@@ -1075,6 +1088,20 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
                 }
             }
             AuthoredEntryStatement::Sil(statement) => self.collect_sil_bindings(cursor, statement)?,
+            AuthoredEntryStatement::Serve { .. } => {
+                let key = self.model.dispatch.serves[&self.id];
+                let method = &self.model.types.dispatch_methods[&key];
+                for (index, ty) in method.params.iter().enumerate() {
+                    if let Some(value) = ActorValuePlan::type_value(self.model, ty)? {
+                        let site = self.binding_site(&cursor.child(ChildEdge::ParamName(index)))?;
+                        let Binding::Local(local) = self.program.bindings(self.id.actor).sites[&site] else {
+                            unreachable!("bound serve parameter")
+                        };
+                        self.local_values.insert(local, value.clone());
+                        self.planned_nodes.insert(site, value);
+                    }
+                }
+            }
             AuthoredEntryStatement::Become { routes, .. } | AuthoredEntryStatement::ForeignBecome { routes, .. } => {
                 let foreign = matches!(statement, AuthoredEntryStatement::ForeignBecome { .. });
                 for (index, route) in routes.iter().enumerate() {
@@ -1382,7 +1409,7 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
                 }
                 _ => None,
             },
-            SilExprKind::Call { name, args, .. } => {
+            SilExprKind::Call { name, args, name_span } => {
                 if name == word::STATE
                     && let [reference] = args.as_slice()
                 {
@@ -1479,16 +1506,11 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
                     };
                     return Some(PlannedStateValue { source: current.or(observed)?, shape: StateValueShape::Scalar });
                 }
-                let target = self.program.nodes().find(&cursor.child(ChildEdge::CallTarget).address)?;
-                match self.program.bindings(self.id.actor).sites.get(&target) {
-                    Some(Binding::Source(ResolvedName::Declaration(id))) if id.kind() == SymbolKind::Function => {
-                        self.values.signature_ids.get(&CallableId { owner: *id, member: None })?.result().cloned()
-                    }
-                    Some(Binding::ActorHelper(member)) => {
-                        self.values.signature_ids.get(&CallableId { owner: self.id.actor, member: Some(*member) })?.result().cloned()
-                    }
-                    _ => None,
-                }
+                self.model.dispatch_state_result(self.id.actor, *name_span).or_else(|| {
+                    let target = self.program.nodes().find(&cursor.child(ChildEdge::CallTarget).address)?;
+                    let callable = CallableId::from_binding(self.id.actor, self.program.bindings(self.id.actor).sites.get(&target)?)?;
+                    self.values.signature_ids.get(&callable)?.result().cloned()
+                })
             }
             SilExprKind::Array { type_ref, values, .. } => {
                 let type_site = self.program.nodes().find(&cursor.child(ChildEdge::TypeUse).address)?;

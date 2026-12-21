@@ -6,6 +6,7 @@ mod ast;
 mod body;
 mod comments;
 mod contract;
+mod dispatch;
 mod expr;
 mod functions;
 mod names;

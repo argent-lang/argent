@@ -405,7 +405,15 @@ impl<'src> Parser<'src> {
                 "co_spent" if args.is_empty() => {
                     Ok(Expr::new(ExprKind::Call { name: field, args: vec![source], name_span: field_span }, self.sil_span(start, end)))
                 }
-                _ => Err(self.file.error_at(field_start, format!("unsupported method call `{field}`"))),
+                "append" | "split" | "slice" | "co_spent" => {
+                    Err(self.file.error_at(field_start, format!("unsupported method call `{field}`")))
+                }
+                _ => Err(self.file.error_at(
+                    field_start,
+                    format!(
+                        "unsupported method call `{field}`; dispatch calls use `Interface::{field}(cov_id, ...)` inside entry bodies"
+                    ),
+                )),
             };
         }
         let end = self.previous().span.end;

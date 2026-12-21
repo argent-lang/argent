@@ -4,6 +4,7 @@ use argent_artifact::{
     ActorArtifact, ActorTargetArtifact, CardinalityArtifact, CovenantIdSourceArtifact, EntryArtifact, EntryKindArtifact,
     HiddenParamPurposeArtifact, HiddenParamSubjectArtifact, HiddenParamUsage, ObserveArtifact, ObservedActorArtifact,
     SilContractArtifact, SilEntryArtifact, SpawnArtifact, SpawnOutputArtifact,
+    dispatch::{DispatchBus, DispatchError},
 };
 use kaspa_consensus_core::{
     Hash,
@@ -19,15 +20,22 @@ use crate::{
     ActorInput, ActorPath, Artifact, ArtifactValue, BuilderError, BuilderResult, ContextInput, ContextOutput, ContractRef, EntryArgs,
     HiddenArgContexts, InputActorTypeValues, InputSigScript, ObservedCovenantContext, ObservedInput, ObservedOutput, OrdinaryInput,
     OutputCovenant, OutputOwner, OutputState, ResolvedSpawnOutputs, Side, SpawnedOutputContext, StateContext, TxBuilder, TxContext,
-    artifact_app_alias, covenant_engine_flags, execute_transaction_with_covenants,
+    artifact_app_alias, context::EntryStatement, covenant_engine_flags, execute_transaction_with_covenants,
 };
 
 type ResolvedObservations = BTreeMap<String, ObservedCovenantContext>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ResolvedEntryArgs {
+    // Physical ABI prefix containing the optional bus followed by authored values.
     values: Vec<ArtifactValue>,
     template_selectors: BTreeMap<String, String>,
+}
+
+impl ResolvedEntryArgs {
+    fn authored_values(&self, entry: &EntryArtifact) -> &[ArtifactValue] {
+        &self.values[entry.authored_start()..]
+    }
 }
 
 #[derive(Default)]
@@ -116,7 +124,11 @@ impl<'artifact> ResolveActorInput<'artifact, '_, '_> {
 
     fn actor_type_values(&self) -> InputActorTypeValues<'_> {
         let args = self.args.as_ref().expect("actor-type resolution follows entry argument resolution");
-        InputActorTypeValues { state: &self.source.state, entry: self.sil_entry, args: &args.values }
+        InputActorTypeValues {
+            state: &self.source.state,
+            params: self.artifact_entry.authored_params(self.sil_entry).expect("verified entry argument positions"),
+            args: args.authored_values(self.artifact_entry),
+        }
     }
 }
 
@@ -392,7 +404,7 @@ impl<'artifact> TxBuilder<'artifact> {
         Ok(MutableTransaction::with_entries(transaction, entries))
     }
 
-    /// Resolve user-visible entry arguments for every actor input.
+    /// Resolve dispatch statements and user-visible entry arguments for every actor input.
     ///
     /// Resolved values are stored on their corresponding inputs. Hidden
     /// arguments are filled by later passes over the same context.
@@ -406,19 +418,41 @@ impl<'artifact> TxBuilder<'artifact> {
                 continue;
             };
 
-            let expected_arg_count =
-                input.sil_entry.params.len().checked_sub(input.artifact_entry.hidden_params.len()).ok_or_else(|| {
-                    BuilderError::InvalidTransition {
+            let expected_arg_count = input.artifact_entry.authored_params(input.sil_entry).map(<[_]>::len).ok_or_else(|| {
+                BuilderError::InvalidTransition {
+                    actor: input.source.actor.to_string(),
+                    entry: input.source.entry.name.clone(),
+                    message: format!(
+                        "Sil entry has {} total params, but the dispatch prefix requires {} and the hidden suffix requires {}",
+                        input.sil_entry.params.len(),
+                        input.artifact_entry.authored_start(),
+                        input.artifact_entry.hidden_params.len()
+                    ),
+                }
+            })?;
+            let call = &input.source.entry;
+            let dispatch = match (&input.artifact_entry.dispatch_bus, call.dispatch()) {
+                (_, Some(EntryStatement::Duplicate)) => Err(DispatchError::Duplicate),
+                (Some(DispatchBus::Serve { method }), Some(EntryStatement::Static(statement))) => method.encode(statement).map(Some),
+                (Some(DispatchBus::Serve { method }), Some(EntryStatement::WithTransaction(build))) => {
+                    let statement = build(unsigned, input_index).map_err(|source| BuilderError::EntryStatementCallback {
+                        input_index,
                         actor: input.source.actor.to_string(),
-                        entry: input.source.entry.name.clone(),
-                        message: format!(
-                            "artifact has {} hidden parameters but the Sil entry has {} total parameters",
-                            input.artifact_entry.hidden_params.len(),
-                            input.sil_entry.params.len()
-                        ),
-                    }
-                })?;
-            let source_args = match &input.source.entry.args {
+                        entry: call.name.clone(),
+                        source,
+                    })?;
+                    method.encode(&statement).map(Some)
+                }
+                (_, Some(_)) => Err(DispatchError::Unexpected),
+                (Some(bus), None) => bus.encode(None).map(Some),
+                (None, None) => Ok(None),
+            };
+            let dispatch_bus = dispatch.map_err(|error| BuilderError::InvalidTransition {
+                actor: input.source.actor.to_string(),
+                entry: call.name.clone(),
+                message: error.to_string(),
+            })?;
+            let source_args = match &call.args {
                 EntryArgs::Static(args) => args.clone(),
                 EntryArgs::WithTransaction(build) => {
                     build(unsigned, input_index).map_err(|source| BuilderError::EntryArgsCallback {
@@ -437,13 +471,16 @@ impl<'artifact> TxBuilder<'artifact> {
                 }
                 .into());
             }
-            let (values, template_selectors) = self.lower_arg_values(
+            let (mut values, template_selectors) = self.lower_arg_values(
                 &input.source.actor.actor,
                 &input.source.entry.name,
                 input.sil_entry,
                 input.artifact_entry,
                 source_args,
             )?;
+            if let Some(bus) = dispatch_bus {
+                values.insert(0, ArtifactValue::Bytes(bus));
+            }
             input.args = Some(ResolvedEntryArgs { values, template_selectors });
         }
 
@@ -466,7 +503,7 @@ impl<'artifact> TxBuilder<'artifact> {
             let mut observations = BTreeMap::new();
 
             for observe in &input.artifact_entry.observes {
-                let covenant_id = observed_covenant_id(input.source, args, observe)?;
+                let covenant_id = observed_covenant_id(input.source, args.authored_values(input.artifact_entry), observe)?;
                 let observation = resolve_observation(context, unsigned, observe, covenant_id)?;
                 observations.insert(observe.name.clone(), observation);
             }
@@ -792,6 +829,7 @@ impl<'artifact> TxBuilder<'artifact> {
         self.resolve_context_spawns(&mut context)?;
         self.resolve_context_hidden_args(&mut context)?;
         let mut signature_scripts = Vec::with_capacity(context.inputs.len());
+        let script_limit = silverscript_abi::MAX_SIGNATURE_SCRIPT_LEN.min(kaspa_txscript::MAX_SCRIPTS_SIZE);
 
         for (input_index, input) in context.inputs.iter().enumerate() {
             let signature_script = match input {
@@ -826,6 +864,16 @@ impl<'artifact> TxBuilder<'artifact> {
                     }
                 },
             };
+            if let ResolveInput::Actor(input) = input
+                && input.artifact_entry.dispatch_bus.is_some()
+                && signature_script.len() > script_limit
+            {
+                return Err(BuilderError::InvalidTransition {
+                    actor: input.source.actor.to_string(),
+                    entry: input.source.entry.name.clone(),
+                    message: format!("signature script of {} bytes exceeds the limit of {script_limit}", signature_script.len()),
+                });
+            }
             signature_scripts.push(signature_script);
         }
 
@@ -888,20 +936,18 @@ fn dynamic_spawn_actor_type_handle(input: &ResolveActorInput<'_, '_, '_>, actor:
     Ok(handle.clone())
 }
 
-fn observed_covenant_id(input: &ActorInput<'_>, args: &ResolvedEntryArgs, observe: &ObserveArtifact) -> BuilderResult<Hash> {
+fn observed_covenant_id(input: &ActorInput<'_>, args: &[ArtifactValue], observe: &ObserveArtifact) -> BuilderResult<Hash> {
     let value = match &observe.covenant_id_source {
         CovenantIdSourceArtifact::StateField { field } => input.state.get(field).ok_or_else(|| BuilderError::InvalidTransition {
             actor: input.actor.to_string(),
             entry: input.entry.name.clone(),
             message: format!("observe `{}` references missing state field `{field}`", observe.name),
         })?,
-        CovenantIdSourceArtifact::EntryArgument { index } => {
-            args.values.get(*index).ok_or_else(|| BuilderError::InvalidTransition {
-                actor: input.actor.to_string(),
-                entry: input.entry.name.clone(),
-                message: format!("observe `{}` references missing entry argument {index}", observe.name),
-            })?
-        }
+        CovenantIdSourceArtifact::EntryArgument { index } => args.get(*index).ok_or_else(|| BuilderError::InvalidTransition {
+            actor: input.actor.to_string(),
+            entry: input.entry.name.clone(),
+            message: format!("observe `{}` references missing entry argument {index}", observe.name),
+        })?,
     };
     let ArtifactValue::Bytes(bytes) = value else {
         return Err(BuilderError::InvalidObservedCovenantId { observe: observe.name.clone() });
@@ -1075,6 +1121,7 @@ mod tests {
         ConsumeArtifact, DispatchTag, EmitArtifact, EntryAbiRefArtifact, EntryArtifact, EntryKindArtifact, EntryRefArtifact,
         GeneratorArtifact, InterfaceSetArtifact, RuntimeFieldArtifact, RuntimeStateArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact,
         SilContractArtifact, SilEntryArtifact, StateSpanArtifact, TemplatePlanArtifact, TemplateSelectorArtifact, TypeArtifact,
+        dispatch::{BUS_PARAMETER, DISPATCH_CODEC_VERSION, DispatchMethod, DispatchStatement, DispatchType},
     };
     use kaspa_consensus_core::{
         Hash,
@@ -1125,6 +1172,7 @@ mod tests {
             root: "app.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
+                dispatch_methods: Vec::new(),
                 template_plan: TemplatePlanArtifact {
                     templates: BTreeMap::from([(
                         template_id,
@@ -1172,6 +1220,7 @@ mod tests {
                                 kind: EntryKindArtifact::Leader,
                                 abi: EntryAbiRefArtifact { contract: actor.to_string(), entry: entry.to_string() },
                                 hidden_params: Vec::new(),
+                                dispatch_bus: None,
                                 template_selectors,
                                 observes: Vec::new(),
                                 spawns: Vec::new(),
@@ -1207,6 +1256,43 @@ mod tests {
                 )]),
             },
         };
+        artifact.argent.interfaces.exports = artifact.compute_exported_actor_interfaces().expect("test exported interfaces compute");
+        artifact.id = artifact.computed_id_hex().expect("test artifact id computes");
+        artifact
+    }
+
+    fn dispatch_artifact() -> Artifact {
+        let method = DispatchMethod {
+            version: DISPATCH_CODEC_VERSION,
+            interface: "Service".to_string(),
+            method: "read".to_string(),
+            params: vec![DispatchType::Int],
+            result: DispatchType::Int,
+        };
+        let mut artifact = artifact_with_entry(
+            "primary",
+            "Counter",
+            "serve",
+            vec![
+                argent_artifact::ParamArtifact { name: method.layout().unwrap().parameter_name(), ty: TypeArtifact::Bytes },
+                argent_artifact::ParamArtifact { name: "delta".to_string(), ty: TypeArtifact::Int },
+            ],
+            Vec::new(),
+        );
+        artifact.argent.dispatch_methods.push(method.clone());
+        let entries = &mut artifact.argent.actors.get_mut("Counter").unwrap().entries;
+        let mut empty_entry = entries["serve"].clone();
+        empty_entry.abi.entry = "ping".to_string();
+        empty_entry.dispatch_bus = Some(DispatchBus::Empty);
+        entries.insert("ping".to_string(), empty_entry);
+        entries.get_mut("serve").unwrap().dispatch_bus = Some(DispatchBus::Serve { method });
+        artifact.sil_abi.contracts.get_mut("Counter").unwrap().entries.insert(
+            "ping".to_string(),
+            SilEntryArtifact {
+                dispatch_tag: DispatchTag::from([1, 0, 0, 0]),
+                params: vec![argent_artifact::ParamArtifact { name: BUS_PARAMETER.to_string(), ty: TypeArtifact::Bytes }],
+            },
+        );
         artifact.argent.interfaces.exports = artifact.compute_exported_actor_interfaces().expect("test exported interfaces compute");
         artifact.id = artifact.computed_id_hex().expect("test artifact id computes");
         artifact
@@ -1610,6 +1696,94 @@ mod tests {
         assert_eq!(resolved_args(&resolved, 2).expect("input 2 is an actor").values, vec![ArtifactValue::Int(4)]);
         assert!(entry_callback_called.get());
         assert!(!ordinary_callback_called.get());
+    }
+
+    #[test]
+    fn context_resolves_deferred_statement_before_authored_arguments_in_the_abi() {
+        let artifact = dispatch_artifact();
+        let builder = TxBuilder::new(&artifact).expect("dispatch artifact builds");
+        let covenant_id = Hash::from_bytes([0x55; 32]);
+        let utxo = builder.covenant_utxo("Counter", state(2), 1_000, 0, false, Some(covenant_id)).expect("counter UTXO builds");
+        let call = EntryCall::new("serve")
+            .statement_with(|tx, input_index| {
+                assert_eq!(input_index, 1);
+                assert_eq!(tx.tx.inputs.len(), 2);
+                assert!(tx.tx.inputs.iter().all(|input| input.signature_script.is_empty()));
+                assert_eq!(tx.entries[input_index].as_ref().unwrap().amount, 1_000);
+                DispatchStatement::new(vec![ArtifactValue::Int(3)], ArtifactValue::Int(tx.tx.outputs[0].value as i64))
+            })
+            .args_with(|tx, input_index| vec![ArgValue::Value(ArtifactValue::Int(tx.tx.inputs[input_index].sequence as i64))]);
+        let context = TxContext::new()
+            .actor_input("Counter", state(2), "ping", outpoint(1), utxo.clone(), 0)
+            .actor_input("Counter", state(2), call, outpoint(2), utxo, 4)
+            .actor_output("Counter", state(3), CovenantBinding::new(1, covenant_id), 900);
+        let mut resolved = builder.bind_context(&context).expect("context binds");
+        let unsigned = builder.unsigned_transaction(&resolved).expect("context materializes");
+
+        builder.resolve_context_args(&mut resolved, &unsigned).expect("dispatch and arguments resolve");
+
+        let statement = DispatchStatement::new(vec![ArtifactValue::Int(3)], ArtifactValue::Int(900));
+        let bus = artifact.argent.dispatch_methods[0].encode(&statement).expect("statement encodes");
+        assert_eq!(resolved_args(&resolved, 0).unwrap().values, vec![ArtifactValue::Bytes(Vec::new())]);
+        assert_eq!(resolved_args(&resolved, 1).unwrap().values, vec![ArtifactValue::Bytes(bus), ArtifactValue::Int(4)]);
+    }
+
+    #[test]
+    fn build_rejects_missing_unexpected_and_duplicate_dispatch_statements() {
+        let artifact = dispatch_artifact();
+        let builder = TxBuilder::new(&artifact).expect("dispatch artifact builds");
+        let covenant_id = Hash::from_bytes([0x55; 32]);
+        let utxo = builder.covenant_utxo("Counter", state(2), 1_000, 0, false, Some(covenant_id)).expect("counter UTXO builds");
+        let statement = || DispatchStatement::new(vec![ArtifactValue::Int(3)], ArtifactValue::Int(9));
+        let unused = |_: &MutableTransaction<Transaction>, _: usize| panic!("invalid dispatch must not invoke the callback");
+        for (call, expected) in [
+            (EntryCall::new("serve"), DispatchError::Missing),
+            (EntryCall::new("ping").statement(statement()), DispatchError::Unexpected),
+            (EntryCall::new("ping").statement_with(unused), DispatchError::Unexpected),
+            (EntryCall::new("serve").statement(statement()).statement(statement()), DispatchError::Duplicate),
+            (EntryCall::new("serve").statement(statement()).statement_with(unused), DispatchError::Duplicate),
+            (EntryCall::new("serve").statement_with(unused).statement(statement()), DispatchError::Duplicate),
+            (EntryCall::new("serve").statement_with(unused).statement_with(unused), DispatchError::Duplicate),
+        ] {
+            let context = TxContext::new().actor_input("Counter", state(2), call, outpoint(1), utxo.clone(), 0);
+            assert!(matches!(
+                builder.build(&context),
+                Err(BuilderError::InvalidTransition { message, .. }) if message == expected.to_string()
+            ));
+        }
+
+        let plain_artifact = self::artifact("primary", "Counter", "bump");
+        let builder = TxBuilder::new(&plain_artifact).expect("plain artifact builds");
+        let utxo = builder.covenant_utxo("Counter", state(2), 1_000, 0, false, Some(covenant_id)).expect("counter UTXO builds");
+        let context =
+            TxContext::new().actor_input("Counter", state(2), EntryCall::new("bump").statement_with(unused), outpoint(1), utxo, 0);
+        assert!(matches!(
+            builder.build(&context),
+            Err(BuilderError::InvalidTransition { message, .. }) if message == DispatchError::Unexpected.to_string()
+        ));
+    }
+
+    #[test]
+    fn build_reports_a_fallible_statement_callback_with_input_identity() {
+        let artifact = dispatch_artifact();
+        let builder = TxBuilder::new(&artifact).expect("dispatch artifact builds");
+        let covenant_id = Hash::from_bytes([0x55; 32]);
+        let utxo = builder.covenant_utxo("Counter", state(2), 1_000, 0, false, Some(covenant_id)).expect("counter UTXO builds");
+        let call = EntryCall::new("serve").try_statement_with(|_, _| Err(std::io::Error::other("service unavailable")));
+        let context = TxContext::new().actor_input("Counter", state(2), "ping", outpoint(1), utxo.clone(), 0).actor_input(
+            "Counter",
+            state(2),
+            call,
+            outpoint(2),
+            utxo,
+            0,
+        );
+
+        assert!(matches!(
+            builder.build(&context),
+            Err(BuilderError::EntryStatementCallback { input_index: 1, actor, entry, source })
+                if actor == "Counter" && entry == "serve" && source.to_string() == "service unavailable"
+        ));
     }
 
     #[test]

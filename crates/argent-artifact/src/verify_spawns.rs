@@ -316,6 +316,7 @@ mod tests {
             kind: EntryKindArtifact::Leader,
             abi: EntryAbiRefArtifact { contract: "Counter".to_string(), entry: "launch".to_string() },
             hidden_params: Vec::new(),
+            dispatch_bus: None,
             template_selectors: Vec::new(),
             observes: Vec::new(),
             spawns: vec![SpawnArtifact { name: "children".to_string(), covenant: "child_id".to_string(), outputs: Vec::new() }],

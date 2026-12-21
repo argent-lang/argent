@@ -13,6 +13,8 @@ mod cardinality;
 mod template_frames;
 mod verify_spawns;
 
+pub mod dispatch;
+
 pub use cardinality::{ArtifactCardinalityError, MAX_ENTRY_RANGE_CARDINALITY};
 pub use template_frames::{TemplateFrameLengths, TemplateFrameVerificationError};
 
@@ -66,6 +68,8 @@ pub enum ArtifactVerificationError {
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum StructureVerificationError {
+    #[error("invalid dispatch ABI: {0}")]
+    InvalidDispatch(String),
     #[error("state expansion `{state}` references unknown state `{missing}`")]
     UnknownStateExpansionTarget { state: String, missing: String },
     #[error("invalid state expansion `{state}`: {message}")]
@@ -74,7 +78,7 @@ pub enum StructureVerificationError {
     InvalidActorAbi { actor: String, contract: String },
     #[error("entry `{actor}::{entry}` ABI `{contract}::{abi_entry}` is invalid or missing from Sil ABI")]
     InvalidEntryAbi { actor: String, entry: String, contract: String, abi_entry: String },
-    #[error("entry `{actor}::{entry}` trailing hidden params do not match Sil ABI entry `{abi_entry}`: {message}")]
+    #[error("entry `{actor}::{entry}` generated params do not match Sil ABI entry `{abi_entry}`: {message}")]
     HiddenParamsAbiMismatch { actor: String, entry: String, abi_entry: String, message: String },
 }
 
@@ -104,6 +108,8 @@ pub enum InterfaceVerificationError {
 pub struct ArgentArtifact {
     #[serde(default)]
     pub template_plan: TemplatePlanArtifact,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dispatch_methods: Vec<dispatch::DispatchMethod>,
     #[serde(default)]
     pub interfaces: InterfaceSetArtifact,
     pub states: BTreeMap<String, ArgentStateArtifact>,
@@ -272,6 +278,17 @@ impl Artifact {
             }
         }
 
+        let mut method_ids = BTreeSet::new();
+        let mut method_layouts = Vec::new();
+        for method in &self.argent.dispatch_methods {
+            let layout = method.layout().map_err(|error| StructureVerificationError::InvalidDispatch(error.to_string()))?;
+            if !method_ids.insert(layout.method_id) {
+                return Err(StructureVerificationError::InvalidDispatch("duplicate dispatch method identity".into()));
+            }
+            method_layouts.push((method, layout));
+        }
+        let has_bus = self.argent.actors.values().any(|actor| actor.entries.values().any(|entry| entry.dispatch_bus.is_some()));
+        let mut has_serving_entry = false;
         for (actor_name, actor) in &self.argent.actors {
             let Some(sil_contract) = (actor.abi.contract == *actor_name).then(|| self.sil_abi.contract(&actor.abi.contract)).flatten()
             else {
@@ -292,20 +309,52 @@ impl Artifact {
                         abi_entry: entry.abi.entry.clone(),
                     });
                 };
-                if sil_entry.params.len() < entry.hidden_params.len() {
+                let dispatch_error =
+                    |message: &str| StructureVerificationError::InvalidDispatch(format!("{actor_name}::{entry_name}: {message}"));
+                if has_bus != entry.dispatch_bus.is_some() {
+                    return Err(dispatch_error("leading dispatch parameters must cover every entry in a service app"));
+                }
+                if let Some(bus) = &entry.dispatch_bus {
+                    let (name, bus_size) = match bus {
+                        dispatch::DispatchBus::Empty => (dispatch::BUS_PARAMETER.to_string(), 1),
+                        dispatch::DispatchBus::Serve { method } => {
+                            if entry.kind != EntryKindArtifact::Leader {
+                                return Err(dispatch_error("serving entry must be a leader"));
+                            }
+                            let layout = method_layouts
+                                .iter()
+                                .find_map(|(candidate, layout)| (*candidate == method).then_some(layout))
+                                .ok_or_else(|| dispatch_error("serving entry references an undeclared dispatch method"))?;
+                            has_serving_entry = true;
+                            (layout.parameter_name(), layout.push_header.len() + layout.statement_len)
+                        }
+                    };
+                    if !sil_entry.params.first().is_some_and(|param| param.name == name && param.ty == TypeArtifact::Bytes) {
+                        return Err(dispatch_error("first physical ABI parameter must be byte[] with the declared dispatch bus name"));
+                    }
+                    use kaspa_txscript::script_builder::ScriptBuilder;
+                    let minimum_size = bus_size
+                        + ScriptBuilder::canonical_data_size(sil_entry.dispatch_tag.as_bytes())
+                        + ScriptBuilder::canonical_data_size(&sil_contract.compiled.bytecode);
+                    if minimum_size > silverscript_abi::MAX_SIGNATURE_SCRIPT_LEN {
+                        return Err(dispatch_error("dispatch bus, entry tag and redeem script exceed the signature script limit"));
+                    }
+                }
+                let Some(authored) = entry.authored_params(sil_entry) else {
                     return Err(StructureVerificationError::HiddenParamsAbiMismatch {
                         actor: actor_name.clone(),
                         entry: entry_name.clone(),
                         abi_entry: entry.abi.entry.clone(),
                         message: format!(
-                            "Sil entry has {} params, fewer than {} hidden params",
+                            "Sil entry has {} total params, but the dispatch prefix requires {} and the hidden suffix requires {}",
                             sil_entry.params.len(),
+                            entry.authored_start(),
                             entry.hidden_params.len()
                         ),
                     });
-                }
-                let hidden_start = sil_entry.params.len() - entry.hidden_params.len();
-                if let Some(undeclared) = sil_entry.params[..hidden_start].iter().find(|param| param.name.starts_with("gen__")) {
+                };
+                let hidden_start = entry.authored_start() + authored.len();
+                if let Some(undeclared) = authored.iter().find(|param| param.name.starts_with("gen__")) {
                     return Err(StructureVerificationError::HiddenParamsAbiMismatch {
                         actor: actor_name.clone(),
                         entry: entry_name.clone(),
@@ -333,6 +382,9 @@ impl Artifact {
                     }
                 }
             }
+        }
+        if has_bus && !has_serving_entry {
+            return Err(StructureVerificationError::InvalidDispatch("dispatch bus requires at least one serving entry".into()));
         }
         Ok(())
     }
@@ -850,6 +902,8 @@ pub struct EntryArtifact {
     pub abi: EntryAbiRefArtifact,
     #[serde(default)]
     pub hidden_params: Vec<HiddenParamArtifact>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch_bus: Option<dispatch::DispatchBus>,
     #[serde(default)]
     pub template_selectors: Vec<TemplateSelectorArtifact>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -859,6 +913,17 @@ pub struct EntryArtifact {
     pub consumes: Vec<ConsumeArtifact>,
     pub emits: EmitArtifact,
     pub routes: Vec<RouteArtifact>,
+}
+
+impl EntryArtifact {
+    pub fn authored_start(&self) -> usize {
+        usize::from(self.dispatch_bus.is_some())
+    }
+
+    pub fn authored_params<'a>(&self, entry: &'a silverscript_abi::SilEntryArtifact) -> Option<&'a [silverscript_abi::ParamArtifact]> {
+        let end = entry.params.len().checked_sub(self.hidden_params.len())?;
+        entry.params.get(self.authored_start()..end)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2334,6 +2399,7 @@ mod tests {
                 kind: EntryKindArtifact::Leader,
                 abi: EntryAbiRefArtifact { contract: "Mux".to_string(), entry: "step".to_string() },
                 hidden_params: vec![hidden],
+                dispatch_bus: None,
                 template_selectors: Vec::new(),
                 observes: Vec::new(),
                 spawns: Vec::new(),
@@ -2620,6 +2686,7 @@ mod tests {
             root: "nested.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
+                dispatch_methods: Vec::new(),
                 interfaces: InterfaceSetArtifact::default(),
                 template_plan: TemplatePlanArtifact {
                     templates,
@@ -2784,6 +2851,7 @@ mod tests {
             root: "tiny.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
+                dispatch_methods: Vec::new(),
                 template_plan: TemplatePlanArtifact::default(),
                 interfaces: InterfaceSetArtifact::default(),
                 states: BTreeMap::new(),
@@ -2817,6 +2885,103 @@ mod tests {
 
     fn test_template_receipt_id(actor: &str) -> String {
         format!("template/{}", actor.to_ascii_lowercase())
+    }
+
+    #[test]
+    fn structure_consistency_checks_serving_entries_and_dispatch_prefix() {
+        use dispatch::{BUS_PARAMETER, DISPATCH_CODEC_VERSION, DispatchBus, DispatchMethod, DispatchType};
+
+        let method = DispatchMethod {
+            version: DISPATCH_CODEC_VERSION,
+            interface: "Service".to_string(),
+            method: "read".to_string(),
+            params: Vec::new(),
+            result: DispatchType::Int,
+        };
+        let bus_name = method.layout().unwrap().parameter_name();
+        let mut artifact = empty_artifact();
+        artifact.argent.dispatch_methods.push(method.clone());
+        let mut contract = test_contract("Foo", "State", Vec::new(), &"11".repeat(32));
+        contract.entries.insert(
+            "run".to_string(),
+            SilEntryArtifact {
+                dispatch_tag: DispatchTag::from([1, 2, 3, 4]),
+                params: vec![ParamArtifact { name: bus_name, ty: TypeArtifact::Bytes }],
+            },
+        );
+        artifact.sil_abi.contracts.insert("Foo".to_string(), contract);
+        let mut entry = EntryArtifact {
+            kind: EntryKindArtifact::Leader,
+            abi: EntryAbiRefArtifact { contract: "Foo".to_string(), entry: "run".to_string() },
+            hidden_params: Vec::new(),
+            dispatch_bus: Some(DispatchBus::Serve { method }),
+            template_selectors: Vec::new(),
+            observes: Vec::new(),
+            spawns: vec![SpawnArtifact { name: "spawn".to_string(), covenant: "child".to_string(), outputs: Vec::new() }],
+            consumes: vec![ConsumeArtifact {
+                name: "peer".to_string(),
+                actor: "Foo".to_string(),
+                cardinality: CardinalityArtifact::Range { minimum: 0, maximum: 2 },
+            }],
+            emits: EmitArtifact::None,
+            routes: Vec::new(),
+        };
+        artifact.argent.actors.insert(
+            "Foo".to_string(),
+            ActorArtifact {
+                state: "State".to_string(),
+                abi: ActorAbiRefArtifact { contract: "Foo".to_string() },
+                leader_for: Vec::new(),
+                entries: BTreeMap::from([("run".to_string(), entry.clone())]),
+            },
+        );
+        artifact.check_structure_consistency().expect("serving leader with optional consumes and a spawn is valid");
+
+        let check_entry = |entry| {
+            let mut candidate = artifact.clone();
+            candidate.argent.actors.get_mut("Foo").unwrap().entries.insert("run".to_string(), entry);
+            candidate.check_structure_consistency()
+        };
+        entry.kind = EntryKindArtifact::Delegate;
+        assert!(matches!(
+            check_entry(entry.clone()),
+            Err(StructureVerificationError::InvalidDispatch(message)) if message.contains("must be a leader")
+        ));
+        entry.kind = EntryKindArtifact::Leader;
+
+        for cardinality in [CardinalityArtifact::One, CardinalityArtifact::Range { minimum: 1, maximum: 2 }] {
+            entry.consumes[0].cardinality = cardinality;
+            check_entry(entry.clone()).expect("serving leader with required consumes is valid");
+        }
+
+        entry.hidden_params.push(HiddenParamArtifact {
+            name: "gen__suffix".to_string(),
+            ty: TypeArtifact::Bytes,
+            recipe_id: "recipe/0".to_string(),
+            subject: HiddenParamSubjectArtifact::Actor { actor: "Foo".to_string() },
+            purpose: HiddenParamPurposeArtifact::TemplateSuffixBytes,
+            usage: HiddenParamUsage::default(),
+            route_proof_id: None,
+        });
+        assert_eq!(
+            check_entry(entry.clone()),
+            Err(StructureVerificationError::HiddenParamsAbiMismatch {
+                actor: "Foo".to_string(),
+                entry: "run".to_string(),
+                abi_entry: "run".to_string(),
+                message: "Sil entry has 1 total params, but the dispatch prefix requires 1 and the hidden suffix requires 1"
+                    .to_string(),
+            })
+        );
+
+        entry.hidden_params.clear();
+        entry.dispatch_bus = Some(DispatchBus::Empty);
+        artifact.argent.actors.get_mut("Foo").unwrap().entries.insert("run".to_string(), entry);
+        artifact.sil_abi.contracts.get_mut("Foo").unwrap().entries.get_mut("run").unwrap().params[0].name = BUS_PARAMETER.to_string();
+        assert!(matches!(
+            artifact.check_structure_consistency(),
+            Err(StructureVerificationError::InvalidDispatch(message)) if message.contains("at least one serving entry")
+        ));
     }
 
     #[test]
@@ -2861,6 +3026,7 @@ mod tests {
                     kind: EntryKindArtifact::Leader,
                     abi: EntryAbiRefArtifact { contract: "Foo".to_string(), entry: "run".to_string() },
                     hidden_params: Vec::new(),
+                    dispatch_bus: None,
                     template_selectors: Vec::new(),
                     observes: Vec::new(),
                     spawns: Vec::new(),

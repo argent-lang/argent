@@ -1,0 +1,24 @@
+import "./fee.ag" as fee;
+
+state ImbalanceState {
+    int volatility_bps;
+    int minimum_amount;
+}
+
+fn compute_fee(fee::Reserves reserves, bool a_to_b, int amount, int floor, int surcharge) -> int {
+    int supplied = reserves.b;
+    if (a_to_b) { supplied = reserves.a; }
+    if (amount >= floor && supplied > 0) { surcharge = surcharge + 5; }
+    return surcharge;
+}
+
+actor Imbalance owns ImbalanceState implements fee::SwapFee {
+    entry apply(int adjustment) emits none {
+        require(adjustment == 2);
+        int checked_volatility = volatility_bps + adjustment;
+        serve fee::SwapFee::quote as |reserves, a_to_b, amount| =>
+            compute_fee(reserves, a_to_b, amount, minimum_amount, checked_volatility);
+    }
+}
+
+app ImbalanceApp { actor Imbalance; }

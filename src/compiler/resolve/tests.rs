@@ -403,7 +403,7 @@ fn source_bindings_respect_lexical_scopes_and_preserve_authored_text() {
         })
         .collect::<Vec<_>>();
     assert_eq!(names, ["LIMIT", "Item", "Item", "LIMIT", "INDEX"]);
-    let closure = program.declaration_closure([function]);
+    let closure = program.declaration_closure([function], |_, _| true);
     assert!(!closure.iter().any(|id| matches!(program.declaration(*id).name(), "PARAM" | "PAIR")));
     assert_eq!(program.source_text(function.module), text_before);
 }
@@ -446,6 +446,33 @@ fn source_bindings_distinguish_numeric_units_from_declaration_references() {
         let source = program.source_text(actor.module);
         assert_eq!(&source[start..end], unit);
         assert!(source[..start].ends_with("count + "));
+    }
+}
+
+#[test]
+fn app_closure_ignores_interfaces_of_indirect_actor_dependencies() {
+    let program = load_inline_program(
+        PathBuf::from("dispatch-closure.ag"),
+        r#"
+            interface Fee { fn quote() -> int; }
+            state S { int n; }
+            actor Provider owns S implements Fee {
+                entry quote() emits none { serve Fee::quote as || => n; }
+            }
+            actor Consumer owns S {
+                entry run() consumes peer: Provider emits none {}
+            }
+            app Callers { actor Consumer; }
+            app Providers { actor Provider; }
+        "#
+        .to_string(),
+    )
+    .unwrap();
+
+    for (app, includes_fee) in [("Callers", false), ("Providers", true)] {
+        let declarations = program.app_declarations(program.root_app(Some(app)).unwrap()).unwrap();
+        assert!(declarations.iter().any(|id| program.declaration(*id).name() == "Provider"));
+        assert_eq!(declarations.iter().any(|id| program.declaration(*id).name() == "Fee"), includes_fee);
     }
 }
 

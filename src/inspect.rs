@@ -2,7 +2,6 @@
 //!
 //! Reports combine Argent artifact metadata with compiled Sil contract metrics.
 
-use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -208,9 +207,8 @@ fn inspect_entry(
     sil_entry: &SilEntryArtifact,
     script: &[u8],
 ) -> Result<EntryInspection> {
-    let hidden_names = entry.hidden_params.iter().map(|hidden| hidden.name.as_str()).collect::<BTreeSet<_>>();
-    let arguments = sil_entry.params.iter().filter(|param| !hidden_names.contains(param.name.as_str())).map(param_label).collect();
-    let generated_arguments = entry
+    let arguments = entry.authored_params(sil_entry).expect("verified entry argument positions").iter().map(param_label).collect();
+    let mut generated_arguments: Vec<String> = entry
         .hidden_params
         .iter()
         .map(|hidden| format!("{}: {} ({})", hidden.name, type_label(&hidden.ty), hidden_purpose_label(hidden.purpose)))
@@ -238,7 +236,23 @@ fn inspect_entry(
         .collect();
 
     let mut signature_script_bytes = SizeEstimate::exact(ScriptBuilder::canonical_data_size(script));
-    for param in &sil_entry.params {
+    if let Some(bus) = &entry.dispatch_bus {
+        use argent_artifact::dispatch::{BUS_PARAMETER, DispatchBus};
+        let (name, size, role) = match bus {
+            DispatchBus::Empty => (BUS_PARAMETER.to_string(), 1, "empty dispatch bus".to_string()),
+            DispatchBus::Serve { method } => {
+                let layout = method.layout().map_err(|err| ArgentError::new(err.to_string()))?;
+                (
+                    layout.parameter_name(),
+                    layout.push_header.len() + layout.statement_len,
+                    format!("serve {}::{}", method.interface, method.method),
+                )
+            }
+        };
+        generated_arguments.insert(0, format!("{name}: byte[] ({role}, {size} serialized bytes)"));
+        signature_script_bytes = signature_script_bytes.plus(SizeEstimate::exact(size));
+    }
+    for param in &sil_entry.params[entry.authored_start()..] {
         let estimate = if let Some(hidden) = entry.hidden_params.iter().find(|hidden| hidden.name == param.name) {
             hidden_param_size(artifact, entry, hidden)?.unwrap_or_else(|| type_size(artifact, contract, &param.ty))
         } else {

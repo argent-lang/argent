@@ -41,6 +41,7 @@ impl AuthoredEntryStatement<'_> {
             Self::Block { span, .. } | Self::If { span, .. } | Self::Become { span, .. } | Self::ForeignBecome { span, .. } => {
                 span.start()
             }
+            Self::Serve { span, .. } => span.start(),
             Self::Sil(statement) => statement.span().start(),
         }
     }
@@ -59,7 +60,7 @@ impl AuthoredEntryStatement<'_> {
             }
             Self::Become { routes, .. } => Ok(TerminalInfo::terminal(routes.iter().map(AuthoredEntryRoute::semantic).collect())),
             Self::Block { statements, span } => analyze_authored_sequence(statements, file, span.end().saturating_sub(1)),
-            Self::ForeignBecome { .. } | Self::Sil(_) => Ok(TerminalResult::empty()),
+            Self::ForeignBecome { .. } | Self::Serve { .. } | Self::Sil(_) => Ok(TerminalResult::empty()),
         }
     }
 }

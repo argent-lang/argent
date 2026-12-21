@@ -1,0 +1,8 @@
+state Reserves {
+    int a;
+    int b;
+}
+
+interface SwapFee {
+    fn quote(Reserves reserves, bool a_to_b, int amount) -> int;
+}

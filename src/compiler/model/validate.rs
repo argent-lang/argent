@@ -898,6 +898,18 @@ impl AppCompilationContext<'_> {
 
             let mut visitor = ReservedBindingVisitor { reserved: &names.body_bindings, collision: None };
             for statement in body {
+                if let AuthoredEntryStatement::Serve { binders, .. } = statement {
+                    for (name, span) in binders {
+                        if let Some(role) = names.body_bindings.get(name) {
+                            return Err(ArgentError::at_source(
+                                self.resolution.declaration_path(entry_id.actor),
+                                self.resolution.source_text(entry_id.actor.module),
+                                span.start(),
+                                format!("serve binder `{name}` collides with {} of the same name", role.description()),
+                            ));
+                        }
+                    }
+                }
                 statement.visit_with(&mut visitor);
             }
             if let Some((name, role)) = visitor.collision {
@@ -1263,7 +1275,7 @@ impl AppCompilationContext<'_> {
                         }
                     }
                 }
-                AuthoredEntryStatement::Become { .. } | AuthoredEntryStatement::Sil(_) => {}
+                AuthoredEntryStatement::Become { .. } | AuthoredEntryStatement::Serve { .. } | AuthoredEntryStatement::Sil(_) => {}
             }
         }
         for (index, spawn) in entry.spawns.iter().enumerate() {

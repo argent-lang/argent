@@ -83,6 +83,25 @@ impl SourceValueType {
     }
 }
 
+struct InputReferenceType {
+    state: Option<DeclId>,
+    ranged: bool,
+}
+
+impl InputReferenceType {
+    fn new(state: Option<DeclId>, cardinality: &Cardinality) -> Self {
+        Self { state, ranged: !matches!(cardinality, Cardinality::One) }
+    }
+
+    fn state_value(&self) -> Option<SourceValueType> {
+        Some(SourceValueType {
+            base: ResolvedTypeBase::State(self.state?),
+            dimensions: if self.ranged { vec![ArrayDim::Dynamic] } else { Vec::new() },
+            literal_base: None,
+        })
+    }
+}
+
 /// Queries bound declarations, not initializer provenance or generated Sil types.
 pub(super) struct SourceValueResolver<'a, 'src> {
     pub(super) program: &'a ResolvedModules<'src>,
@@ -91,7 +110,8 @@ pub(super) struct SourceValueResolver<'a, 'src> {
     references: BTreeMap<(usize, usize), Binding>,
     type_sites: BTreeMap<usize, SourceValueType>,
     locals: BTreeMap<LocalId, SourceValueType>,
-    observed_inputs: BTreeMap<(LocalId, String), SourceValueType>,
+    consumed_inputs: BTreeMap<LocalId, InputReferenceType>,
+    observed_inputs: BTreeMap<LocalId, BTreeMap<String, InputReferenceType>>,
     actor_state: Option<DeclId>,
 }
 
@@ -142,8 +162,23 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
         for (site, binding) in &bindings.sites {
             let Binding::Local(local) = binding else { continue };
             let mut address = program.nodes().node(*site).address.clone();
-            if address.children.pop() != Some(ChildEdge::BindingName) {
-                continue;
+            match address.children.pop() {
+                Some(ChildEdge::BindingName) => {}
+                Some(ChildEdge::LoopBinding) => {
+                    locals.insert(*local, Self::builtin("int"));
+                    continue;
+                }
+                Some(ChildEdge::ParamName(index)) if matches!(address.root, RootSlot::Entry(_)) => {
+                    address.children.push(ChildEdge::CallTarget);
+                    if let Some(Binding::InterfaceMethod { interface, index: method }) =
+                        program.nodes().find(&address).and_then(|id| bindings.sites.get(&id))
+                        && let Some(param) = types.dispatch_methods[&(*interface, *method)].params.get(index)
+                    {
+                        locals.insert(*local, SourceValueType::declared(param));
+                    }
+                    continue;
+                }
+                _ => continue,
             }
             address.children.push(ChildEdge::TypeUse);
             if let Some(ty) = program.nodes().find(&address).and_then(|site| indexed_types.get(&site)) {
@@ -165,6 +200,7 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                 locals.insert(*local, SourceValueType::declared(ty));
             }
         }
+        locals.extend(bindings.entry_spawn_covenants.values().map(|local| (*local, Self::builtin(word::COVENANT_ID))));
         let mut resolver = Self {
             program,
             types,
@@ -172,6 +208,7 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             references,
             type_sites,
             locals,
+            consumed_inputs: BTreeMap::new(),
             observed_inputs: BTreeMap::new(),
             actor_state: types.actor_states.get(&owner).copied(),
         };
@@ -216,18 +253,11 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
     fn seed_input_states(&mut self) {
         let ResolvedDeclaration::Actor(actor) = self.program.declaration(self.owner) else { return };
         let bindings = self.program.bindings(self.owner);
-        let state_value = |state, cardinality: &Cardinality| SourceValueType {
-            base: ResolvedTypeBase::State(state),
-            dimensions: if matches!(cardinality, Cardinality::One) { Vec::new() } else { vec![ArrayDim::Dynamic] },
-            literal_base: None,
-        };
         for (entry_index, entry) in actor.entries.iter().enumerate() {
             for (index, input) in entry.consumes.iter().enumerate() {
-                if let Some(local) = bindings.entry_consumes.get(&(entry_index, index))
-                    && let Some(target) = bindings.entry_consume_targets.get(&(entry_index, index))
-                    && let Some(state) = self.actor_state(*target)
-                {
-                    self.locals.insert(*local, state_value(state, &input.cardinality));
+                if let Some(local) = bindings.entry_consumes.get(&(entry_index, index)) {
+                    let state = bindings.entry_consume_targets.get(&(entry_index, index)).and_then(|target| self.actor_state(*target));
+                    self.consumed_inputs.insert(*local, InputReferenceType::new(state, &input.cardinality));
                 }
             }
             for (observe_index, observe) in entry.observes.iter().enumerate() {
@@ -237,25 +267,41 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                         .child(ChildEdge::Observe(observe_index))
                         .child(ChildEdge::ObservedInput(input_index))
                         .child(ChildEdge::ActorTarget);
-                    if let Some(site) = self.program.nodes().find(&cursor.address)
-                        && let Some(state) = self.interaction_state(site)
+                    let site = self.program.nodes().find(&cursor.address);
+                    let state = site.and_then(|site| self.interaction_state(site));
+                    if let (Some(site), Some(state)) = (site, state)
+                        && bindings.open_state_targets.contains_key(&site)
+                        && let Some(ActorSourceBinding::Local(local)) = bindings.local_actor_targets.get(&site)
                     {
-                        if bindings.open_state_targets.contains_key(&site)
-                            && let Some(ActorSourceBinding::Local(local)) = bindings.local_actor_targets.get(&site)
-                        {
-                            self.locals.insert(
-                                *local,
-                                SourceValueType {
-                                    base: ResolvedTypeBase::ActorHandle(state),
-                                    dimensions: Vec::new(),
-                                    literal_base: None,
-                                },
-                            );
-                        }
-                        self.observed_inputs.insert((*group, input.name.clone()), state_value(state, &input.cardinality));
+                        self.locals.insert(
+                            *local,
+                            SourceValueType { base: ResolvedTypeBase::ActorHandle(state), dimensions: Vec::new(), literal_base: None },
+                        );
                     }
+                    self.observed_inputs
+                        .entry(*group)
+                        .or_default()
+                        .insert(input.name.clone(), InputReferenceType::new(state, &input.cardinality));
                 }
             }
+        }
+    }
+
+    fn input_reference(&self, expr: &Expr<'_>) -> Option<&InputReferenceType> {
+        match &expr.kind {
+            ExprKind::Identifier(_) => {
+                let Some(Binding::Local(local)) = self.binding(expr.span) else { return None };
+                self.consumed_inputs.get(local)
+            }
+            ExprKind::FieldAccess { source, field, .. } => {
+                let ExprKind::FieldAccess { source: group, field: inputs, .. } = &source.kind else { return None };
+                if inputs != word::INPUTS {
+                    return None;
+                }
+                let Some(Binding::Local(group)) = self.binding(group.span) else { return None };
+                self.observed_inputs.get(group)?.get(field)
+            }
+            _ => None,
         }
     }
 
@@ -268,19 +314,13 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
     }
 
     pub(super) fn callable(&self, span: Span<'_>) -> Option<&CallableSignature> {
-        let callable = match self.binding(span)? {
-            Binding::Source(ResolvedName::Declaration(owner)) if owner.kind() == SymbolKind::Function => {
-                CallableId { owner: *owner, member: None }
-            }
-            Binding::ActorHelper(member) => CallableId { owner: self.owner, member: Some(*member) },
-            _ => return None,
-        };
+        let callable = CallableId::from_binding(self.owner, self.binding(span)?)?;
         self.types.callables.get(&callable)
     }
 
     pub(super) fn named_value(&self, span: Span<'_>, name: &str) -> Option<SourceValueType> {
         match self.binding(span)? {
-            Binding::Local(local) => self.locals.get(local).cloned(),
+            Binding::Local(local) => self.locals.get(local).cloned().or_else(|| self.consumed_inputs.get(local)?.state_value()),
             Binding::ActorField => self.actor_state.and_then(|state| {
                 self.field(&SourceValueType { base: ResolvedTypeBase::State(state), dimensions: Vec::new(), literal_base: None }, name)
             }),
@@ -363,6 +403,14 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
         SourceValueType { base: ResolvedTypeBase::Builtin(name.to_string()), dimensions: Vec::new(), literal_base: None }
     }
 
+    fn input_member(field: &str) -> Option<SourceValueType> {
+        match field {
+            word::COVENANT_ID => Some(Self::builtin(word::COVENANT_ID)),
+            word::VALUE => Some(Self::builtin("int")),
+            _ => None,
+        }
+    }
+
     fn builtin_bytes(dimension: ArrayDim) -> SourceValueType {
         SourceValueType { base: ResolvedTypeBase::Builtin("byte".to_string()), dimensions: vec![dimension], literal_base: None }
     }
@@ -390,6 +438,9 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
     }
 
     pub(super) fn call_result(&self, name: &str, name_span: Span<'_>, args: &[Expr<'_>]) -> Option<SourceValueType> {
+        if let Some(Binding::InterfaceMethod { interface, index }) = self.binding(name_span) {
+            return self.types.dispatch_methods.get(&(*interface, *index)).map(|call| SourceValueType::declared(&call.result));
+        }
         if name == word::STATE && matches!(self.binding(name_span), Some(Binding::Builtin)) {
             let [reference] = args else { return None };
             if matches!(self.binding(reference.span), Some(Binding::RuntimeRoot))
@@ -547,12 +598,8 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             ExprKind::Call { name, name_span, args, .. } => self.call_result(name, *name_span, args),
             ExprKind::ArrayIndex { source, .. } => self.expression(source)?.element(),
             ExprKind::FieldAccess { source, field, .. } => {
-                if let ExprKind::FieldAccess { source: group, field: inputs, .. } = &source.kind
-                    && inputs == "inputs"
-                    && let Some(Binding::Local(group)) = self.binding(group.span)
-                    && let Some(ty) = self.observed_inputs.get(&(*group, field.clone()))
-                {
-                    return Some(ty.clone());
+                if let Some(input) = self.input_reference(expr) {
+                    return input.state_value();
                 }
                 if matches!(self.binding(source.span), Some(Binding::RuntimeRoot))
                     && matches!(&source.kind, ExprKind::Identifier(name) if name == "self")
@@ -565,20 +612,19 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                     {
                         return Some(field_ty);
                     }
-                    return match field.as_str() {
-                        word::COVENANT_ID => Some(Self::builtin(word::COVENANT_ID)),
-                        word::VALUE => Some(Self::builtin("int")),
-                        _ => None,
-                    };
+                    return Self::input_member(field);
                 }
-                let source_ty = self.expression(source)?;
-                if let Some(field_ty) = self.field(&source_ty, field) {
-                    return Some(field_ty);
+                let (input, indexed) = match &source.kind {
+                    ExprKind::ArrayIndex { source, .. } => (self.input_reference(source), true),
+                    _ => (self.input_reference(source), false),
+                };
+                if let Some(input) = input
+                    && input.ranged == indexed
+                    && let Some(member) = Self::input_member(field)
+                {
+                    return Some(member);
                 }
-                if matches!(source_ty.base, ResolvedTypeBase::State(_)) && source_ty.dimensions.is_empty() && field == word::VALUE {
-                    return Some(Self::builtin("int"));
-                }
-                None
+                self.field(&self.expression(source)?, field)
             }
             ExprKind::StructLiteral { name_span, .. } | ExprKind::New { name_span, .. } => self.type_at(*name_span),
             ExprKind::Array { type_span, .. } => self.type_at(*type_span),
