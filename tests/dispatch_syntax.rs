@@ -118,6 +118,7 @@ fn serve_blocks_require_one_terminal_result_and_keep_bindings_local() {
     compile(valid, "", "").unwrap();
 
     for (answer, before, after, diagnostic) in [
+        ("{}", "", "", "single-value return"),
         ("{ require(amount > 0); }", "", "", "single-value return"),
         ("{ return; }", "", "", "single-value return"),
         ("{ return (amount, n); }", "", "", "single-value return"),
@@ -136,6 +137,26 @@ fn serve_blocks_require_one_terminal_result_and_keep_bindings_local() {
         let error = compile(answer, before, after).unwrap_err();
         assert!(error.message.contains(diagnostic), "{answer}: {error}");
     }
+}
+
+#[test]
+fn serve_block_lowers_co_spend_and_state_digest() {
+    argent::compile_inline(
+        "serve-digest.ag",
+        "state Reserves { int a; }
+         interface Quote { fn hash(Reserves r) -> byte[32]; }
+         state S { cov_id peer; }
+         actor Provider owns S implements Quote {
+             entry quote() emits none {
+                 serve Quote::hash as |r| => {
+                     require(self.peer.co_spent());
+                     byte[32] h = digest(r);
+                     return h;
+                 };
+             }
+         }",
+    )
+    .unwrap();
 }
 
 #[test]

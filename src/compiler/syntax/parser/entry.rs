@@ -72,6 +72,10 @@ impl<'src> Parser<'src> {
             self.expect_symbol('>')?;
             let answer_start = self.pos;
             let braced = self.check_symbol('{');
+            const MISSING_RETURN: &str = "serve block must end with a single-value return";
+            if braced && matches!(self.tokens.get(self.pos + 1).map(|token| &token.kind), Some(TokenKind::Symbol('}'))) {
+                return Err(self.error(MISSING_RETURN));
+            }
             let (prefix, answer) = match self.parse_expression() {
                 Ok(answer) => (Vec::new(), answer),
                 // Keep parsing anonymous struct literals as expressions so they retain their dispatch diagnostic.
@@ -81,7 +85,7 @@ impl<'src> Parser<'src> {
                     let mut prefix = self.parse_sil_statement_sequence()?;
                     let answer = match prefix.pop() {
                         Some(Statement::Return { mut exprs, .. }) if exprs.len() == 1 => exprs.remove(0),
-                        _ => return Err(self.error("serve block must end with a single-value return")),
+                        _ => return Err(self.error(MISSING_RETURN)),
                     };
                     self.expect_symbol('}')?;
                     (prefix, answer)

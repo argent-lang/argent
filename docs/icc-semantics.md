@@ -107,11 +107,14 @@ entry continues. Assignments to earlier entry locals follow ordinary block
 scoping and are visible after the block.
 
 ```rust
-int earlier = bps;
+// Add 15 basis points for trades over 10% of the input reserve.
+int large_bps = self.bps + 15;
 serve SwapFee::quote as |r, a_to_b, amount| => {
-    int x = r.a;
-    if (!a_to_b) { x = r.b; }
-    return x + earlier;
+    int reserve = r.a;
+    if (!a_to_b) { reserve = r.b; }
+    int fee = self.bps;
+    if (amount > reserve / 10) { fee = large_bps; }
+    return fee;
 };
 ```
 
