@@ -437,7 +437,9 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             | "OpTxInputSpkLen"
             | "OpTxOutputSpkLen"
             | "OpTxPayloadLen" => Some(Self::builtin("int")),
-            "checkSig" | "checkDataSig" | "checkMultiSig" | "co_spent" | "OpTxInputIsCoinbase" => Some(Self::builtin("bool")),
+            "checkSig" | "checkSigEcdsa" | "checkMsgSig" | "checkMsgSigEcdsa" | "co_spent" | "OpTxInputIsCoinbase" => {
+                Some(Self::builtin("bool"))
+            }
             _ => None,
         }
     }
@@ -619,5 +621,30 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             }
         }
         name
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::compiler::loader::load_inline_program;
+
+    #[test]
+    fn signature_builtins_infer_scalar_bool() {
+        let program = load_inline_program("signature-builtins.ag".into(), "fn probe() -> bool { return true; }".into())
+            .expect("source resolves");
+        let names = program.selected_declaration_names(None, &[]).expect("declarations resolve");
+        let types = TypeTable::new(&program, &names).expect("source types resolve");
+        let constants = ConstResolver::from_resolved(&program, &names);
+        let resolver = SourceValueResolver::new(&program, &types, types.names["probe"], &constants);
+        let span = Span::new("", 0, 0).expect("valid empty span");
+
+        for name in ["checkSig", "checkSigEcdsa", "checkMsgSig", "checkMsgSigEcdsa"] {
+            let result = resolver.call_result(name, span, &[]);
+            assert_eq!(result.as_ref().map(|ty| resolver.display(ty)).as_deref(), Some("bool"), "{name}");
+        }
+        for name in ["checkDataSig", "checkMultiSig"] {
+            assert!(resolver.call_result(name, span, &[]).is_none(), "{name}");
+        }
     }
 }

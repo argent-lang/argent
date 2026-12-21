@@ -280,7 +280,7 @@ test('offers the Silverscript query builtins except automated state-template hel
 
 test('does not offer unsupported legacy signature builtins', () => {
   const names = new Set(BUILTINS.map((builtin) => builtin.name));
-  for (const name of ['checkSigFromStack', 'checkSigFromStackECDSA', 'checkMultiSig']) {
+  for (const name of ['checkSigFromStack', 'checkSigFromStackECDSA', 'checkDataSig', 'checkMultiSig']) {
     assert.equal(names.has(name), false, `unsupported builtin ${name} must not be offered`);
   }
 });
