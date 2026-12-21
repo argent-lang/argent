@@ -67,6 +67,7 @@ fn emit_manifest(program: &ResolvedModules, model: &AppCompilationContext<'_>) -
             let entry_model = model.entry_model_by_id(crate::compiler::syntax::node::EntryId { actor: actor_id, index: entry_idx })?;
             let emits = match &entry_model.source().emits {
                 EmitSpec::None => json!({ "kind": "none" }),
+                EmitSpec::DynamicScript { name } => json!({ "kind": "dynamic_script", "name": name }),
                 EmitSpec::Outputs(_) => {
                     let outputs = entry_model
                         .current()
@@ -142,7 +143,7 @@ fn emit_manifest(program: &ResolvedModules, model: &AppCompilationContext<'_>) -
             "entries": entries,
         }));
     }
-    let manifest = json!({
+    let mut manifest = json!({
         "app": &model.app_name,
         "root": manifest_path(program.root_path()),
         "modules": program.module_paths().map(manifest_path).collect::<Vec<_>>(),
@@ -153,6 +154,9 @@ fn emit_manifest(program: &ResolvedModules, model: &AppCompilationContext<'_>) -
         })).collect::<Vec<_>>(),
         "actors": actors,
     });
+    if model.open_lineage {
+        manifest["open_lineage"] = json!(true);
+    }
     let mut out = serde_json::to_string_pretty(&manifest).map_err(|err| ArgentError::new(err.to_string()))?;
     out.push('\n');
     Ok(out)

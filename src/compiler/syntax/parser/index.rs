@@ -296,6 +296,9 @@ impl<'src> Parser<'src> {
                 }
                 self.index_expression(&cursor.child(ChildEdge::Expression), answer, None);
             }
+            AuthoredEntryStatement::UnsafeBecome { span, .. } => {
+                self.index_site(cursor, *span, None);
+            }
             AuthoredEntryStatement::Sil(statement) => self.index_statement(cursor, statement),
         }
     }

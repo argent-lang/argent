@@ -54,8 +54,8 @@ pub(crate) fn discover_imports(file: &SourceFile, tokens: &[Token]) -> Result<Ve
             continue;
         }
 
-        let block_terminated =
-            [word::STATE, word::FN, word::ACTOR, word::APP, "interface"].iter().any(|keyword| parser.check_ident(keyword));
+        let block_terminated = parser.check_symbol('#')
+            || [word::STATE, word::FN, word::ACTOR, word::APP, "interface"].iter().any(|keyword| parser.check_ident(keyword));
         let (mut braces, mut parentheses, mut brackets) = (0usize, 0usize, 0usize);
         while !parser.is_eof() {
             let mut complete = false;
@@ -198,7 +198,7 @@ impl<'src> Parser<'src> {
                 self.owner = Some(id);
                 module.interfaces.push(self.parse_interface()?);
                 Some(id)
-            } else if self.check_ident(word::APP) {
+            } else if self.check_ident(word::APP) || self.check_symbol('#') {
                 let id = DeclId::new(ModuleId::new(self.file.id.0), SymbolKind::App, module.apps.len());
                 self.owner = Some(id);
                 module.apps.push(self.parse_app()?);
@@ -533,7 +533,7 @@ impl<'src> Parser<'src> {
             SourceNodeCursor::new(self.owner.expect("entry has a declaration"), self.member.expect("entry belongs to an actor"))
                 .child(ChildEdge::Body);
         self.index_entry_sequence(&cursor, &statements);
-        let route_analysis = analyze_authored_entry_routes(&statements, self.file, content_end)?;
+        let route_analysis = analyze_authored_entry_routes(&statements, self.file, content_end, &emits)?;
         self.entry_bodies.insert(body_node, statements);
         Ok(EntryDecl {
             kind: EntryKind::Leader,
@@ -568,7 +568,7 @@ impl<'src> Parser<'src> {
             SourceNodeCursor::new(self.owner.expect("delegate has a declaration"), self.member.expect("delegate belongs to an actor"))
                 .child(ChildEdge::Body);
         self.index_entry_sequence(&cursor, &statements);
-        let route_analysis = analyze_authored_entry_routes(&statements, self.file, content_end)?;
+        let route_analysis = analyze_authored_entry_routes(&statements, self.file, content_end, &EmitSpec::None)?;
         self.entry_bodies.insert(body_node, statements);
         Ok(EntryDecl {
             kind: EntryKind::Delegate,
@@ -584,6 +584,14 @@ impl<'src> Parser<'src> {
     }
 
     fn parse_app(&mut self) -> Result<AppDecl> {
+        let open_lineage = if self.consume_symbol('#') {
+            self.expect_symbol('[')?;
+            self.expect_ident("open_lineage")?;
+            self.expect_symbol(']')?;
+            true
+        } else {
+            false
+        };
         self.expect_ident(word::APP)?;
         let name_span = self.current().span;
         let name = self.expect_any_ident()?;
@@ -607,7 +615,7 @@ impl<'src> Parser<'src> {
             }
         }
         self.expect_symbol('}')?;
-        Ok(AppDecl { name, actors })
+        Ok(AppDecl { name, actors, open_lineage })
     }
 
     fn parse_param_list(&mut self) -> Result<Vec<ParamDecl>> {
@@ -940,6 +948,16 @@ impl<'src> Parser<'src> {
             while !self.check_symbol('}') {
                 let name = self.expect_any_ident()?;
                 self.expect_symbol(':')?;
+                if self.consume_dynamic_script()? {
+                    if !outputs.is_empty() {
+                        return Err(self.error("`dyn script` must be the sole emitted role"));
+                    }
+                    self.expect_list_separator_or_end('}')?;
+                    if !self.consume_symbol('}') {
+                        return Err(self.error("`dyn script` must be the sole emitted role"));
+                    }
+                    return Ok(EmitSpec::DynamicScript { name });
+                }
                 let actors = self.parse_actor_union(outputs.len())?;
                 let site = SourceNodeCursor::new(self.owner.expect("entry has a declaration"), self.member.expect("entry clause"))
                     .child(ChildEdge::EmitOutput(outputs.len()));
@@ -956,6 +974,9 @@ impl<'src> Parser<'src> {
                 return Err(self.error("`emits one Type` has been removed; declare a named output with `emits name: Type`"));
             }
             self.expect_symbol(':')?;
+            if self.consume_dynamic_script()? {
+                return Ok(EmitSpec::DynamicScript { name });
+            }
             let actors = self.parse_actor_union(0)?;
             let site = SourceNodeCursor::new(self.owner.expect("entry has a declaration"), self.member.expect("entry clause"))
                 .child(ChildEdge::EmitOutput(0));
@@ -964,9 +985,24 @@ impl<'src> Parser<'src> {
         }
     }
 
+    fn consume_dynamic_script(&mut self) -> Result<bool> {
+        if !(self.check_ident("dyn") && self.peek_ident(1, "script")) {
+            return Ok(false);
+        }
+        self.advance();
+        self.advance();
+        if self.check_symbol('[') || self.check_symbol('|') {
+            return Err(self.error("`dyn script` must be a single output role without a range or other targets"));
+        }
+        Ok(true)
+    }
+
     fn parse_actor_union(&mut self, output_index: usize) -> Result<Vec<String>> {
         let mut actors = Vec::new();
         loop {
+            if self.check_ident("dyn") && self.peek_ident(1, "script") {
+                return Err(self.error("`dyn script` must be declared as the sole output with `emits name: dyn script`"));
+            }
             let start = self.current().span.start;
             actors.push(self.expect_any_qualified_ident()?);
             self.record_name_path(

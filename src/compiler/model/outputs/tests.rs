@@ -273,7 +273,7 @@ fn output_value_policy_is_checked_from_authored_ast_during_model_construction() 
                             .position(|candidate| std::ptr::eq(candidate, entry))
                             .expect("entry belongs to actor")
                     })?
-                    .value_uses
+                    .output_reads
                     .values()
                     .any(|id| *id == output)
             );
@@ -433,7 +433,7 @@ fn covenant_output_targets_are_selected_before_lowering() {
                     .expect("fixture output exists");
                 let id = interaction.id();
                 if spawned {
-                    assert!(outputs.value_uses.values().any(|value| *value == id), "spawned output value has a bound use site");
+                    assert!(outputs.output_reads.values().any(|value| *value == id), "spawned output value has a bound use site");
                 }
                 let target = if spawned {
                     outputs.spawned(id)?;

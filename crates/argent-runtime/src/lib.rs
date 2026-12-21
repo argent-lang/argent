@@ -2361,6 +2361,7 @@ mod tests {
             generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
             argent: ArgentArtifact {
                 dispatch_methods: Vec::new(),
+                open_lineage: false,
                 states: BTreeMap::new(),
                 state_expansions: BTreeMap::new(),
                 actor_enums: BTreeMap::new(),
@@ -2452,6 +2453,7 @@ mod tests {
                 generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
                 argent: ArgentArtifact {
                     dispatch_methods: Vec::new(),
+                    open_lineage: false,
                     states: BTreeMap::new(),
                     state_expansions: BTreeMap::new(),
                     actor_enums: BTreeMap::new(),
@@ -2496,6 +2498,7 @@ mod tests {
             generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
             argent: ArgentArtifact {
                 dispatch_methods: Vec::new(),
+                open_lineage: false,
                 states: BTreeMap::new(),
                 state_expansions: BTreeMap::new(),
                 actor_enums: BTreeMap::new(),

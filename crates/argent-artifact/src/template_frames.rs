@@ -276,6 +276,7 @@ mod tests {
             modules: Vec::new(),
             argent: ArgentArtifact {
                 dispatch_methods: Vec::new(),
+                open_lineage: false,
                 template_plan: TemplatePlanArtifact::default(),
                 interfaces: InterfaceSetArtifact::default(),
                 states: BTreeMap::new(),

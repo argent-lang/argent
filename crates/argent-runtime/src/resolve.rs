@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use argent_artifact::{
-    ActorArtifact, ActorTargetArtifact, CardinalityArtifact, CovenantIdSourceArtifact, EntryArtifact, EntryKindArtifact,
+    ActorArtifact, ActorTargetArtifact, CardinalityArtifact, CovenantIdSourceArtifact, EmitArtifact, EntryArtifact, EntryKindArtifact,
     HiddenParamPurposeArtifact, HiddenParamSubjectArtifact, HiddenParamUsage, ObserveArtifact, ObservedActorArtifact,
     SilContractArtifact, SilEntryArtifact, SpawnArtifact, SpawnOutputArtifact,
     dispatch::{DispatchBus, DispatchError},
@@ -248,6 +248,7 @@ impl<'artifact> TxBuilder<'artifact> {
                     if let OutputCovenant::Existing(binding) = output.covenant
                         && let Some(ResolveInput::Actor(authorizer)) = inputs.get(usize::from(binding.authorizing_input))
                         && authorizer.artifact.app != contract.artifact.app
+                        && !matches!(authorizer.artifact_entry.emits, EmitArtifact::DynamicScript { .. })
                     {
                         return Err(BuilderError::ActorOutputAppMismatch {
                             output_index,
@@ -1173,6 +1174,7 @@ mod tests {
             modules: Vec::new(),
             argent: ArgentArtifact {
                 dispatch_methods: Vec::new(),
+                open_lineage: false,
                 template_plan: TemplatePlanArtifact {
                     templates: BTreeMap::from([(
                         template_id,

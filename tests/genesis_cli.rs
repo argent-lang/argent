@@ -33,6 +33,7 @@ fn fails(command: &mut Command) -> String {
     let Output { status, stdout, stderr } = command.output().expect("CLI starts");
     assert!(!status.success(), "CLI unexpectedly succeeded: {}", String::from_utf8_lossy(&stdout));
     assert!(!String::from_utf8_lossy(&stdout).contains("covenant ID matches"));
+    assert!(!String::from_utf8_lossy(&stdout).contains("lineage: open"));
     String::from_utf8(stderr).expect("CLI prints UTF-8")
 }
 
@@ -216,6 +217,51 @@ fn artifact_composition_preserves_embedded_artifacts_and_matches_source_mode() {
 }
 
 #[test]
+fn genesis_verify_reports_open_lineage_only_for_the_opted_in_app() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let closed_source = fs::read_to_string(source()).expect("source reads");
+    for (name, marker, lineage) in [("closed", "", ""), ("open", "#[open_lineage]\n", "lineage: open\n")] {
+        let source_path = dir.path().join(format!("{name}.ag"));
+        let build_path = dir.path().join(name);
+        let proof = dir.path().join(format!("{name}.json"));
+        fs::write(&source_path, closed_source.replace("app Asset", &format!("{marker}app Asset"))).expect("source writes");
+        build_file_bundle(&source_path, &build_path).expect("app builds");
+        succeeds(
+            cli()
+                .args(["genesis", "compose", "--artifact"])
+                .arg(build_path.join("artifact.json"))
+                .arg("--bootstrap")
+                .arg(bootstrap())
+                .arg("--out")
+                .arg(&proof),
+        );
+        let GenesisProofLayer::Argent(authored) = read_package(&proof).proof else {
+            panic!("Argent package expected");
+        };
+        let id = authored.proof.claimed_covenant_id.to_string();
+        let output = succeeds(cli().args(["genesis", "verify"]).arg(&proof).args(["--covenant-id", &id]));
+        let artifact_checks =
+            format!("covenant ID matches: {id}\nchecked: Argent artifacts, authored states, and derived runtime state\n{lineage}");
+        assert_eq!(output, format!("{artifact_checks}source correspondence was not checked\n"));
+        let output =
+            succeeds(cli().args(["genesis", "verify"]).arg(&proof).args(["--covenant-id", &id, "--source"]).arg(&source_path));
+        assert_eq!(output, format!("{artifact_checks}source correspondence matches the primary app and dependency artifact IDs\n"));
+        let output = succeeds(
+            cli()
+                .args(["genesis", "verify", "--source"])
+                .arg(&source_path)
+                .arg("--bootstrap")
+                .arg(bootstrap())
+                .args(["--covenant-id", &id]),
+        );
+        assert_eq!(
+            output,
+            format!("covenant ID matches: {id}\nchecked: Argent source, authored states, and derived runtime state\n{lineage}")
+        );
+    }
+}
+
+#[test]
 fn verify_rejects_wrong_ids_changed_states_and_changed_claims() {
     let dir = tempfile::tempdir().expect("temporary directory");
     let (path, package, id) = compose_source(&dir);
@@ -292,9 +338,12 @@ fn sil_abi_composition_and_verification_keep_independent_units_and_report_scope(
     );
     assert_eq!(read_package(&path), package);
     let stdout = succeeds(cli().args(["genesis", "verify"]).arg(&path).args(["--covenant-id", &id.to_string()]));
-    assert!(stdout.contains("checked: Silverscript ABIs, physical states, and derived scripts"));
-    assert!(!stdout.contains("checked: Argent"));
-    assert!(stdout.contains("source correspondence was not checked"));
+    assert_eq!(
+        stdout,
+        format!(
+            "covenant ID matches: {id}\nchecked: Silverscript ABIs, physical states, and derived scripts\nsource correspondence was not checked\n"
+        ),
+    );
     for option in ["--require-argent", "--source"] {
         let mut command = cli();
         command.args(["genesis", "verify"]).arg(&path).args(["--covenant-id", &id.to_string(), option]);
@@ -343,8 +392,12 @@ fn consensus_verification_does_not_claim_contract_or_authored_state_checks() {
     let path = dir.path().join("consensus.json");
     write_json(&path, &GenesisProofPackage::new(proof));
     let stdout = succeeds(cli().args(["genesis", "verify"]).arg(&path).args(["--covenant-id", &id.to_string()]));
-    assert!(stdout.contains("checked: genesis output scripts, values, indices, and authorizing outpoint"));
-    assert!(!stdout.contains("checked: Argent"));
+    assert_eq!(
+        stdout,
+        format!(
+            "covenant ID matches: {id}\nchecked: genesis output scripts, values, indices, and authorizing outpoint\nsource correspondence was not checked\n"
+        ),
+    );
     let err = fails(cli().args(["genesis", "verify"]).arg(&path).args(["--covenant-id", &id.to_string(), "--require-argent"]));
     assert!(err.contains("requires an Argent proof package, found `consensus`"), "{err}");
 }

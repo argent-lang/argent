@@ -1087,6 +1087,7 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
                     self.collect_entry_binding(&cursor.child(ChildEdge::ElseBranch), else_branch)?;
                 }
             }
+            AuthoredEntryStatement::UnsafeBecome { .. } => {}
             AuthoredEntryStatement::Sil(statement) => self.collect_sil_bindings(cursor, statement)?,
             AuthoredEntryStatement::Serve { .. } => {
                 let key = self.model.dispatch.serves[&self.id];
