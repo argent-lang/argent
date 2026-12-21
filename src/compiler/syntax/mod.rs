@@ -66,6 +66,7 @@ pub(crate) enum AuthoredEntryStatement<'src> {
         method: String,
         method_span: sil::Span<'src>,
         binders: Vec<(String, sil::Span<'src>)>,
+        prefix: Vec<sil::Statement<'src>>,
         answer: Box<sil::Expr<'src>>,
         span: sil::Span<'src>,
     },
@@ -102,7 +103,12 @@ impl<'src> AuthoredEntryStatement<'src> {
                     }
                 }
             }
-            Self::Serve { answer, .. } => visitor.visit_expr(&mut answer.as_ref().clone()),
+            Self::Serve { prefix, answer, .. } => {
+                for statement in prefix {
+                    visitor.visit_statement(&mut statement.clone());
+                }
+                visitor.visit_expr(&mut answer.as_ref().clone());
+            }
             Self::UnsafeBecome { .. } => {}
             Self::Sil(statement) => visitor.visit_statement(&mut statement.as_ref().clone()),
         }

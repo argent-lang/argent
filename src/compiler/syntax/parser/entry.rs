@@ -1,5 +1,7 @@
 //! Entry control flow and transitions parsed on the shared source cursor.
 
+use silverscript_lang::ast::Statement;
+
 use super::{AuthoredEntryRoute, AuthoredEntryStatement, AuthoredSuccessor, NamePath, Origin, Parser, RouteId, TokenKind, word};
 use crate::error::Result;
 
@@ -68,7 +70,28 @@ impl<'src> Parser<'src> {
             self.expect_symbol('|')?;
             self.expect_symbol('=')?;
             self.expect_symbol('>')?;
-            let answer = Box::new(self.parse_expression()?);
+            let answer_start = self.pos;
+            let braced = self.check_symbol('{');
+            const MISSING_RETURN: &str = "serve block must end with a single-value return";
+            if braced && matches!(self.tokens.get(self.pos + 1).map(|token| &token.kind), Some(TokenKind::Symbol('}'))) {
+                return Err(self.error(MISSING_RETURN));
+            }
+            let (prefix, answer) = match self.parse_expression() {
+                Ok(answer) => (Vec::new(), answer),
+                // Keep parsing anonymous struct literals as expressions so they retain their dispatch diagnostic.
+                Err(_) if braced => {
+                    self.pos = answer_start;
+                    self.expect_symbol('{')?;
+                    let mut prefix = self.parse_sil_statement_sequence()?;
+                    let answer = match prefix.pop() {
+                        Some(Statement::Return { mut exprs, .. }) if exprs.len() == 1 => exprs.remove(0),
+                        _ => return Err(self.error(MISSING_RETURN)),
+                    };
+                    self.expect_symbol('}')?;
+                    (prefix, answer)
+                }
+                Err(error) => return Err(error),
+            };
             self.expect_symbol(';')?;
             return Ok(AuthoredEntryStatement::Serve {
                 interface: NamePath {
@@ -78,7 +101,8 @@ impl<'src> Parser<'src> {
                 method,
                 method_span,
                 binders,
-                answer,
+                prefix,
+                answer: Box::new(answer),
                 span: self.sil_span(start, self.previous().span.end),
             });
         }
