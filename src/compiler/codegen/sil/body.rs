@@ -1764,8 +1764,8 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
             }
             result.push(match statement {
                 AuthoredEntryStatement::Sil(statement) => (**statement).clone(),
-                AuthoredEntryStatement::Serve { binders, answer, span, .. } => {
-                    super::dispatch::serve(self.model, self.state_values, self.entry_id, binders, (**answer).clone(), *span)
+                AuthoredEntryStatement::Serve { binders, prefix, answer, span, .. } => {
+                    super::dispatch::serve(self.model, self.state_values, self.entry_id, binders, prefix, (**answer).clone(), *span)
                 }
                 AuthoredEntryStatement::Block { statements, span } => {
                     let mut nested_selectors = materialized_selectors.clone();

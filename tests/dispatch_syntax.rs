@@ -97,6 +97,70 @@ fn serve_binders_use_lexical_scope() {
 }
 
 #[test]
+fn serve_blocks_require_one_terminal_result_and_keep_bindings_local() {
+    let compile = |answer: &str, before: &str, after: &str| {
+        argent::compile_inline(
+            "serve-block.ag",
+            format!(
+                "interface Fee {{ fn quote(int amount) -> int; }}
+                 state Wallet {{ int n; }}
+                 actor Provider owns Wallet implements Fee {{
+                     entry quote() emits none {{
+                         {before}
+                         serve Fee::quote as |amount| => {answer};
+                         {after}
+                     }}
+                 }}"
+            ),
+        )
+    };
+    let valid = "{ int fee = amount; return fee; }";
+    compile(valid, "", "").unwrap();
+
+    for (answer, before, after, diagnostic) in [
+        ("{ require(amount > 0); }", "", "", "single-value return"),
+        ("{ return; }", "", "", "single-value return"),
+        ("{ return (amount, n); }", "", "", "single-value return"),
+        ("{ return amount; require(n > 0); }", "", "", "single-value return"),
+        ("{ return amount; return n; }", "", "", "must serve unconditionally"),
+        ("{ if (n > 0) { return n; } return amount; }", "", "", "must serve unconditionally"),
+        ("{ for (i, 0, 1, 1) { return n; } return amount; }", "", "", "must serve unconditionally"),
+        ("{ serve Fee::quote as |v| => v; return amount; }", "", "", "serve must be unconditional"),
+        ("{ become next <- self; return amount; }", "", "", "expected `;`, found identifier `next`"),
+        (valid, "return;", "", "must serve unconditionally"),
+        (valid, "", "return;", "must serve unconditionally"),
+        (valid, "", "require(fee > 0);", "unknown reference `fee`"),
+        (valid, "", "require(amount > 0);", "unknown reference `amount`"),
+        ("{ return later; }", "", "int later = 1;", "unknown reference `later`"),
+    ] {
+        let error = compile(answer, before, after).unwrap_err();
+        assert!(error.message.contains(diagnostic), "{answer}: {error}");
+    }
+}
+
+#[test]
+fn serve_blocks_return_named_state_values() {
+    let compile = |answer: &str| {
+        argent::compile_inline(
+            "serve-state.ag",
+            format!(
+                "state Reply {{ int fee; }}
+                 interface Fee {{ fn quote(int amount) -> Reply; }}
+                 actor Provider owns Reply implements Fee {{
+                     entry quote() emits none {{ serve Fee::quote as |amount| => {answer}; }}
+                 }}"
+            ),
+        )
+    };
+    compile("{ Reply reply = { fee: amount }; return reply; }").unwrap();
+    compile("{ return Reply { fee: amount }; }").unwrap();
+    for answer in ["{ fee: amount }", "{ return { fee: amount }; }"] {
+        let error = compile(answer).unwrap_err();
+        assert!(error.message.contains("serve result requires an explicitly named struct literal"), "{error}");
+    }
+}
+
+#[test]
 fn dispatch_metadata_follows_the_selected_app() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("apps.ag");

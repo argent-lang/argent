@@ -289,13 +289,14 @@ impl<'src> Parser<'src> {
                     }
                 }
             }
-            AuthoredEntryStatement::Serve { interface, method_span, binders, answer, span, .. } => {
+            AuthoredEntryStatement::Serve { interface, method_span, binders, prefix, answer, span, .. } => {
                 self.index_site(cursor, *span, None);
                 self.index_origin(&cursor.child(ChildEdge::ServeInterface), interface.origin, ReferenceRole::Type);
                 self.index_site(&cursor.child(ChildEdge::CallTarget), *method_span, Some(ReferenceRole::Call));
                 for (index, (_, span)) in binders.iter().enumerate() {
                     self.index_site(&cursor.child(ChildEdge::ParamName(index)), *span, Some(ReferenceRole::Binding));
                 }
+                self.index_statement_sequence(cursor, prefix);
                 self.index_expression(&cursor.child(ChildEdge::Expression), answer, None);
             }
             AuthoredEntryStatement::UnsafeBecome { span, .. } => {

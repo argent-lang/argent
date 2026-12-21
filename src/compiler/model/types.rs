@@ -1100,7 +1100,7 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
             }
             AuthoredEntryStatement::UnsafeBecome { .. } => {}
             AuthoredEntryStatement::Sil(statement) => self.collect_sil_bindings(cursor, statement)?,
-            AuthoredEntryStatement::Serve { .. } => {
+            AuthoredEntryStatement::Serve { prefix, .. } => {
                 let key = self.model.dispatch.serves[&self.id];
                 let method = &self.model.types.dispatch_methods[&key];
                 for (index, ty) in method.params.iter().enumerate() {
@@ -1112,6 +1112,9 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
                         self.local_values.insert(local, value.clone());
                         self.planned_nodes.insert(site, value);
                     }
+                }
+                for (index, statement) in prefix.iter().enumerate() {
+                    self.collect_sil_bindings(&cursor.child(ChildEdge::Statement(index)), statement)?;
                 }
             }
             AuthoredEntryStatement::Become { routes, .. } | AuthoredEntryStatement::ForeignBecome { routes, .. } => {

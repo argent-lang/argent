@@ -82,8 +82,9 @@ A provider declares `implements SwapFee` on its actor and supplies at least
 one serving entry per method. Entry names and authored arguments are independent
 of the public method. A serving entry has exactly one unconditional `serve`
 at entry-body scope. Its binders take the argument types in declaration order
-and are local to the answer expression. The answer can use the actor's state,
-ordinary entry arguments, transaction context and earlier local bindings.
+and are scoped to the answer expression or block. The answer can use the
+actor's state, ordinary entry arguments, transaction context and earlier local
+bindings.
 Use explicit state names for struct literals supplied as dispatch arguments
 or serve results. The serve assertion executes even without a caller. The
 entry still enforces its ordinary spend and continuation rules. An imported
@@ -98,6 +99,20 @@ actor Flat owns FeeState implements SwapFee {
         become next <- self;
     }
 }
+```
+
+A block answer runs ordinary scoped statements and ends with a single-value
+`return`. The returned value is checked against the proposed result before the
+entry continues. Assignments to earlier entry locals follow ordinary block
+scoping and are visible after the block.
+
+```rust
+int earlier = bps;
+serve SwapFee::quote as |r, a_to_b, amount| => {
+    int x = r.a;
+    if (!a_to_b) { x = r.b; }
+    return x + earlier;
+};
 ```
 
 The composer proposes one statement per serving input. The reader checks

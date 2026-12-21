@@ -1079,13 +1079,13 @@ impl DeclarationBinder<'_, '_> {
         actor_locals: &mut BTreeSet<String>,
     ) -> Result<()> {
         match statement {
-            AuthoredEntryStatement::Serve { interface, method, binders, answer, .. } => {
-                let prefix = interface.segments.join("::");
-                let interface = self.required(&prefix, &[SymbolKind::Interface])?;
+            AuthoredEntryStatement::Serve { interface, method, binders, prefix, answer, .. } => {
+                let interface_name = interface.segments.join("::");
+                let interface = self.required(&interface_name, &[SymbolKind::Interface])?;
                 let node = self.node_id(&cursor.child(ChildEdge::ServeInterface))?;
                 self.bindings.sites.insert(node, Binding::Source(ResolvedName::Declaration(interface)));
                 let target = self.node_id(&cursor.child(ChildEdge::CallTarget))?;
-                self.bind_interface_method(target, interface, &prefix, method)?;
+                self.bind_interface_method(target, interface, &interface_name, method)?;
                 let mut scope = scope.clone();
                 for (index, (name, span)) in binders.iter().enumerate() {
                     if scope.contains_key(name) {
@@ -1096,6 +1096,7 @@ impl DeclarationBinder<'_, '_> {
                     }
                     self.local_at(&mut scope, name, &cursor.child(ChildEdge::ParamName(index)))?;
                 }
+                self.sil_statements(cursor, prefix, &mut scope)?;
                 self.expr(&cursor.child(ChildEdge::Expression), answer, &scope)?;
             }
             AuthoredEntryStatement::Block { statements, .. } => {

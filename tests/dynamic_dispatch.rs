@@ -270,6 +270,48 @@ fn portable_inline(name: &str, source: &str) -> Artifact {
 }
 
 #[test]
+fn serve_block_checks_the_result_and_preserves_assignments_to_entry_locals() {
+    let artifact = portable_inline(
+        "serve-block.ag",
+        r#"
+        state Reserves { int a; int b; }
+        interface SwapFee { fn quote(Reserves reserves, bool a_to_b, int amount) -> int; }
+        state FeeState { int base; }
+        actor Provider owns FeeState implements SwapFee {
+            entry quote(int after) emits none {
+                int earlier = base;
+                {
+                    earlier = earlier + 1;
+                }
+                serve SwapFee::quote as |r, a_to_b, amount| => {
+                    int x = r.a;
+                    if (!a_to_b) { x = r.b; }
+                    earlier = earlier + amount;
+                    return x + earlier;
+                };
+                require(earlier == after);
+            }
+        }
+        "#,
+    );
+    let builder = TxBuilder::new(&artifact).unwrap();
+    let fee_state = state! { base: 7 };
+    let utxo = builder.covenant_utxo("Provider", fee_state.clone(), 1_000, 0, false, Some(id(41))).unwrap();
+    let compose = |a_to_b: bool, answer, after: i64| {
+        let reserves = state! { a: 100, b: 200 };
+        let statement = DispatchStatement::new(vec![reserves.into(), a_to_b.into(), 5.into()], answer);
+        let entry = EntryCall::new("quote").args(args![after]).statement(statement);
+        builder.build(&TxContext::new().actor_input("Provider", fee_state.clone(), entry, point(41), utxo.clone(), 0))
+    };
+    for (direction, answer) in [(true, 113), (false, 213)] {
+        let tx = compose(direction, answer, 13).unwrap();
+        all_inputs(&tx, std::slice::from_ref(&utxo));
+        assert_input_failure(compose(direction, answer + 1, 13), 0);
+        assert_input_failure(compose(direction, answer, 8), 0);
+    }
+}
+
+#[test]
 fn dispatch_in_entries_follows_branches_and_short_circuits() {
     let artifact = portable_inline(
         "dispatch-scope.ag",
