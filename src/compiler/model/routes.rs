@@ -79,6 +79,7 @@ pub(crate) fn infer_direct_routes<'a>(
     actor_models: &BTreeMap<DeclId, ActorModel<'a>>,
     app_actors: &AppActors,
     types: &TypeTable,
+    fixed_actors: &BTreeSet<DeclId>,
     route_planner: &CompilerRoutePlanner,
 ) -> Result<CompilerRoutePlan> {
     let mut graph = RouteGraph::default();
@@ -134,11 +135,14 @@ pub(crate) fn infer_direct_routes<'a>(
                     for target in interaction.target().static_actors() {
                         let StaticActorId::InApp(target_id) = target else { continue };
                         let Some(target_name) = app_actors.name(*target_id) else { continue };
-                        // A single-actor covenant already authenticates its only
-                        // possible template, so its self-input needs no route leaf.
-                        if !app_actors.is_singleton_actor_self_target(actor_model.id, *target_id) {
-                            graph.add_consume(actor.name.clone(), target_name.to_string());
+                        // Singleton self-inputs and fixed peers in the current covenant
+                        // can be authenticated without a route leaf.
+                        if app_actors.is_singleton_actor_self_target(actor_model.id, *target_id)
+                            || (group.id() == super::CovenantGroupId::Current && fixed_actors.contains(target_id))
+                        {
+                            continue;
                         }
+                        graph.add_consume(actor.name.clone(), target_name.to_string());
                     }
                 }
                 for interaction in group.outputs() {
@@ -147,7 +151,9 @@ pub(crate) fn infer_direct_routes<'a>(
                         let Some(target_name) = app_actors.name(*target_id) else { continue };
                         // A self-output adds no dependency edge. Still plan its no-op
                         // cut transition so an actor-enum output may select the current actor.
-                        if actor_id != *target_id {
+                        if actor_id != *target_id
+                            && !(group.id() == super::CovenantGroupId::Current && fixed_actors.contains(target_id))
+                        {
                             graph.add_emit(actor.name.clone(), target_name.to_string());
                         }
                         transition_pairs.insert((actor.name.clone(), target_name.to_string()));

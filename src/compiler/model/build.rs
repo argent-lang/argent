@@ -40,6 +40,30 @@ fn compute_leader_for(
 }
 
 impl<'a> AppCompilationContext<'a> {
+    /// Embedding a fixed successor can remove the last route field from its
+    /// predecessor. Replan until no new script becomes fixed. Each pass adds
+    /// at least one actor, and cyclic routes keep their ordinary commitments.
+    fn resolve_fixed_scripts(&mut self, route_planner: &CompilerRoutePlanner) -> Result<()> {
+        loop {
+            let previous = self.fixed_actors.len();
+            for (id, _) in self.app_actors.iter_with_ids() {
+                if self.storage_state_for_actor(id)?.fields.is_empty()
+                    && self.route_leaves_by_actor[&id].is_empty()
+                    && self.route_family_for_actor_id(id).is_none()
+                {
+                    self.fixed_actors.insert(id);
+                }
+            }
+            if self.fixed_actors.len() == previous {
+                return Ok(());
+            }
+            let plan = infer_direct_routes(&self.actor_models, &self.app_actors, &self.types, &self.fixed_actors, route_planner)?;
+            self.route_families = plan.families;
+            self.route_leaves_by_actor = plan.leaves_by_actor;
+            self.route_transitions = plan.transitions;
+        }
+    }
+
     /// Construct the completed selected-app model from resolved source identities.
     pub(crate) fn from_resolved(
         resolution: &'a ResolvedModules<'a>,
@@ -60,7 +84,7 @@ impl<'a> AppCompilationContext<'a> {
         resolution.validate_authored_state_operations(&declaration_names, &actor_ids)?;
         let mut types = TypeTable::new(resolution, &declaration_names)?;
         types.build_dispatch_methods(resolution, resolution.app_declarations(selected_app)?)?;
-        super::actor_value_policy::validate_actor_value_policy(resolution, &types, &actor_ids)?;
+        types.p2sh_casts = super::actor_value_policy::validate_actor_value_policy(resolution, &types, &actor_ids)?;
         let mut consts = Vec::new();
         let mut functions = Vec::new();
         let mut states = BTreeMap::new();
@@ -74,11 +98,7 @@ impl<'a> AppCompilationContext<'a> {
             match declaration {
                 ResolvedDeclaration::Const(declaration) => consts.push((id, declaration)),
                 ResolvedDeclaration::State(declaration) => {
-                    let origin = super::link::DeclarationOrigin::Source {
-                        path: resolution.declaration_path(id).to_path_buf(),
-                        kind: SymbolKind::State,
-                        index: id.index,
-                    };
+                    let origin = super::link::DeclarationOrigin::from_resolved(resolution, id);
                     state_decl_ids_by_source.insert(super::SourceStateId::from_origin(&declaration_names[&id], origin), id);
                     states.insert(declaration_names[&id].clone(), declaration);
                     local_state_ids.insert(declaration_names[&id].clone(), id);
@@ -105,12 +125,9 @@ impl<'a> AppCompilationContext<'a> {
             let name = &types.display_names[id];
             let actor =
                 actors_by_id.get(id).copied().ok_or_else(|| ArgentError::new(format!("app references unknown actor `{name}`")))?;
-            let state = types
-                .actor_states
-                .get(id)
-                .ok_or_else(|| ArgentError::new(format!("actor `{name}` owns unknown state `{}`", actor.state)))?;
+            let state = types.actor_states.get(id).ok_or_else(|| ArgentError::new(format!("actor `{name}` has no bound state")))?;
             if !states.contains_key(&types.display_names[state]) {
-                return Err(ArgentError::new(format!("actor `{}` owns unknown state `{}`", actor.name, actor.state)));
+                return Err(ArgentError::new(format!("actor `{}` has no selected state", actor.name)));
             }
         }
 
@@ -146,7 +163,7 @@ impl<'a> AppCompilationContext<'a> {
         }
         let actor_models = build_actor_models(&actor_ids, &actors_by_id, &const_resolver, &types, resolution, &static_actor_ids)?;
         let CompilerRoutePlan { families: route_families, leaves_by_actor: route_leaves_by_actor, transitions: route_transitions } =
-            infer_direct_routes(&actor_models, &app_actors, &types, route_planner)?;
+            infer_direct_routes(&actor_models, &app_actors, &types, &BTreeSet::new(), route_planner)?;
         let leader_for = compute_leader_for(&actor_ids, &actor_models);
         let mut model = Self {
             resolution,
@@ -184,6 +201,7 @@ impl<'a> AppCompilationContext<'a> {
             leader_for,
             route_leaves_by_actor,
             route_transitions,
+            fixed_actors: BTreeSet::new(),
             state_lowering_by_actor: BTreeMap::new(),
         };
         let mut expansion_sources = Vec::new();
@@ -209,13 +227,15 @@ impl<'a> AppCompilationContext<'a> {
         model.dispatch = super::dispatch::DispatchPlan::build(&model, &const_resolver)?;
         model.linked_actor_values = LinkedActorValuePlan::new(&model)?;
         model.validate_pre_layout()?;
+        model.resolve_fixed_scripts(route_planner)?;
         model.state_lowering_by_actor = build_contract_state_lowerings(&model)?;
+        model.dispatch.validate_fixed_layouts(&model)?;
         model.actor_value_plans = model
             .app_actors
             .iter_with_ids()
             .map(|(id, _)| Ok((id, ActorValuePlan::new(id, model.actor_by_decl(id)?, &model)?)))
             .collect::<Result<_>>()?;
-        model.types.body_values = model.types.plan_body_values(&model, resolution)?;
+        model.types.body_values = model.types.plan_body_values(&model, resolution, &const_resolver)?;
         let (co_spent_sites, digest_operands, actor_field_uses) = model.types.plan_expression_sites(&model)?;
         model.types.co_spent_sites = co_spent_sites;
         model.types.digest_operands = digest_operands;
@@ -278,16 +298,22 @@ fn build_actor_enums(
             if !seen.insert(*variant_id) {
                 return Err(ArgentError::new(format!("actor enum `{}` repeats variant `{variant}`", actor_enum.name)));
             }
-            if app_actors.name(*variant_id).is_none() {
+            let Some(name) = app_actors.name(*variant_id) else {
                 return Err(ArgentError::new(format!(
                     "actor enum `{}` references actor `{variant}` outside the app",
                     actor_enum.name
                 )));
-            }
+            };
             let actor_state = types
                 .actor_states
                 .get(variant_id)
                 .ok_or_else(|| ArgentError::new(format!("actor enum `{}` references unknown actor `{variant}`", actor_enum.name)))?;
+            if actors_by_name[name].authored_state().is_none() {
+                return Err(ArgentError::new(format!(
+                    "actor enum `{}` requires a shared owned state, but variant `{variant}` declares no `owns`",
+                    actor_enum.name
+                )));
+            }
             if let Some(expected) = state {
                 if expected != *actor_state {
                     return Err(ArgentError::new(format!(

@@ -1,0 +1,28 @@
+interface DigestProof {
+    fn verify(byte[32] expected_digest) -> bool;
+}
+
+state ClaimState {
+    p2sh verifier;
+    byte[32] commitment;
+}
+
+actor Claim owns ClaimState {
+    entry redeem(int i) emits none {
+        // The spender supplies the absolute transaction input index.
+        p2sh_input v = bind_input(self.verifier, i);
+        require(DigestProof::verify(v, self.commitment));
+    }
+}
+
+// Fund this stateless verifier with an ordinary P2SH output.
+actor Verifier implements DigestProof {
+    entry prove(byte[32] preimage) emits none {
+        serve DigestProof::verify as |expected_digest| => blake2b(byte[](preimage)) == expected_digest;
+    }
+}
+
+app UnboundProof {
+    actor Claim;
+    actor Verifier;
+}

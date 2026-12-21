@@ -162,7 +162,7 @@ pub(crate) struct SourceNode {
 pub(crate) struct ModuleNodeIndex {
     nodes: Vec<SourceNode>,
     by_address: BTreeMap<NodeAddress, NodeId>,
-    route_sites: BTreeMap<(EntryId, RouteId), (NodeId, NodeId)>,
+    route_sites: BTreeMap<(EntryId, RouteId), (NodeId, Option<NodeId>)>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -226,7 +226,7 @@ impl ModuleNodeIndex {
         self.nodes[id.index].operation = Some(operation);
     }
 
-    pub(crate) fn insert_route_sites(&mut self, entry: EntryId, route: RouteId, actor: NodeId, state: NodeId) {
+    pub(crate) fn insert_route_sites(&mut self, entry: EntryId, route: RouteId, actor: NodeId, state: Option<NodeId>) {
         assert!(self.route_sites.insert((entry, route), (actor, state)).is_none(), "authored route identity is unique");
     }
 
@@ -250,7 +250,7 @@ impl SourceNodeIndex {
         self.modules.get(address.owner.module.index())?.by_address.get(address).copied()
     }
 
-    pub(crate) fn route_sites(&self, entry: EntryId, route: RouteId) -> Option<(NodeId, NodeId)> {
+    pub(crate) fn route_sites(&self, entry: EntryId, route: RouteId) -> Option<(NodeId, Option<NodeId>)> {
         self.modules.get(entry.actor.module.index())?.route_sites.get(&(entry, route)).copied()
     }
 

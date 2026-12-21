@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use silverscript_lang::ast::visit::{AstVisitorMut, NameKind, walk_expr_mut};
-use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, TypeRef as SilTypeRef};
+use silverscript_lang::ast::visit::{AstVisitorMut, NameKind, walk_expr_mut, walk_statement_mut};
+use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, Statement, TypeBase, TypeRef as SilTypeRef};
 use silverscript_lang::span::Span;
 
 use crate::codec::encode_hex;
@@ -102,6 +102,7 @@ pub(in crate::compiler::codegen) fn hidden_physical_field_init_name(field: &str)
 
 pub(in crate::compiler::codegen) struct SilNames<'m, 'src> {
     model: &'m AppCompilationContext<'src>,
+    owner: DeclId,
     sites: BTreeMap<(usize, usize), Binding>,
     type_sites: BTreeMap<usize, DeclId>,
     actor_handle_type_sites: BTreeSet<usize>,
@@ -308,6 +309,7 @@ impl<'m, 'src> SilNames<'m, 'src> {
             bindings.parameter_ids.iter().filter_map(|((callable, index), id)| (*callable == root).then_some((*index, *id))).collect();
         Self {
             model,
+            owner,
             sites,
             type_sites,
             actor_handle_type_sites,
@@ -357,6 +359,9 @@ impl<'m, 'src> SilNames<'m, 'src> {
     }
 
     pub(super) fn as_cast_name(&self, span: Span<'_>) -> Option<String> {
+        if self.model.types.p2sh_casts.contains(&(self.owner, span.start())) {
+            return Some("byte[32]".to_string());
+        }
         let ty = self.dimension_types.get(&span.start())?;
         Some(format!("__as_cast_{}", ty.type_name()))
     }
@@ -395,6 +400,32 @@ impl<'m, 'src> SilNames<'m, 'src> {
         matches!(self.sites.get(&(span.start(), span.end())), Some(Binding::Builtin))
     }
 
+    pub(super) fn is_nominal_byte_cast(&self, name: &str, name_span: Span<'_>) -> bool {
+        matches!(name, word::COVENANT_ID | word::P2SH) && self.is_builtin(name_span)
+    }
+
+    pub(super) fn lower_nominal_byte_cast_binding<'ast>(&self, statement: &mut Statement<'ast>) {
+        let Statement::FunctionCallAssign { bindings, name, args, span, name_span } = statement else { return };
+        let [argument] = args.as_slice() else { return };
+        if bindings.len() != 1 || !self.is_nominal_byte_cast(name, *name_span) {
+            return;
+        }
+        let expr_span = name_span.join(&argument.span);
+        let expr =
+            Expr::new(ExprKind::Call { name: std::mem::take(name), args: std::mem::take(args), name_span: *name_span }, expr_span);
+        let binding = bindings.pop().expect("one cast binding");
+        *statement = Statement::VariableDefinition {
+            type_ref: binding.type_ref,
+            modifiers: Vec::new(),
+            name: binding.name,
+            expr: Some(expr),
+            span: *span,
+            type_span: binding.type_span,
+            modifier_spans: Vec::new(),
+            name_span: binding.name_span,
+        };
+    }
+
     pub(super) fn binding(&self, span: Span<'_>) -> Option<&Binding> {
         self.sites.get(&(span.start(), span.end()))
     }
@@ -418,12 +449,21 @@ impl<'ast> AstVisitorMut<'ast> for SilNames<'_, '_> {
         *name = self.name(name, kind, span);
     }
 
+    fn visit_statement(&mut self, statement: &mut Statement<'ast>) {
+        self.lower_nominal_byte_cast_binding(statement);
+        walk_statement_mut(self, statement);
+    }
+
     fn visit_expr(&mut self, expr: &mut Expr<'ast>) {
         match &mut expr.kind {
-            ExprKind::Array { type_ref, type_span, .. } => self.lower_type_dimensions(type_ref, *type_span),
-            ExprKind::Call { name, name_span, args }
-                if name == word::COVENANT_ID && args.len() == 1 && matches!(self.binding(*name_span), Some(Binding::Builtin)) =>
-            {
+            ExprKind::Array { type_ref, type_span, .. } => {
+                self.lower_type_dimensions(type_ref, *type_span);
+                if matches!(&type_ref.base, TypeBase::Custom(name) if name == word::P2SH) && self.is_builtin(*type_span) {
+                    type_ref.base = TypeBase::Byte;
+                    type_ref.array_dims.insert(0, ArrayDim::Fixed(32));
+                }
+            }
+            ExprKind::Call { name, name_span, args } if args.len() == 1 && self.is_nominal_byte_cast(name, *name_span) => {
                 *name = "byte[32]".to_string();
             }
             ExprKind::Call { name, name_span, .. } if name.starts_with("__as_cast_") => {
@@ -511,6 +551,10 @@ pub(super) fn hidden_storage_state_type_name(state: &str) -> String {
 
 pub(in crate::compiler::codegen) fn hidden_template_name(actor: &str) -> String {
     format!("{RESERVED_GENERATED_PREFIX}{}_template", hidden_actor_suffix(actor))
+}
+
+pub(super) fn fixed_actor_spk_name(actor: &str) -> String {
+    format!("{RESERVED_GENERATED_PREFIX}{}_fixed_spk", hidden_actor_suffix(actor))
 }
 
 pub(in crate::compiler::codegen) fn route_family_suffix_by_id(family_id: &str) -> String {

@@ -113,7 +113,8 @@ fn canonicalize_sil_abi_struct_state_refs(
     if representation.sil_type() != &SilStateType::State {
         return Err(ArgentError::new(format!(
             "generated Sil ABI for actor `{}` contains a global struct that references physical `State`, but `{}` is not equivalent to `State`",
-            actor.name, actor.state
+            actor.name,
+            actor.authored_state().unwrap_or(source.as_str())
         )));
     }
 
@@ -295,7 +296,7 @@ pub(super) fn placeholder_expr_for_type<'i>(ty: &TypeRef) -> Result<SilExpr<'i>>
         ("byte", None) => Ok(SilExpr::byte(0)),
         ("string", None) => Ok(SilExpr::string("")),
         ("pubkey", None) => Ok(zero_byte_array_expr(32)),
-        (word::COVENANT_ID, None) => Ok(zero_byte_array_expr(32)),
+        (word::COVENANT_ID | word::P2SH, None) => Ok(zero_byte_array_expr(32)),
         ("sig", None) => Ok(zero_byte_array_expr(65)),
         ("datasig", None) => Ok(zero_byte_array_expr(64)),
         (name, None) => Err(ArgentError::new(format!("unsupported constructor placeholder type `{name}`"))),
@@ -366,7 +367,7 @@ pub(super) fn runtime_state_plan_artifact(
 pub(super) fn type_artifact(ty: &TypeRef) -> TypeArtifact {
     if ty.is_actor_type() {
         TypeArtifact::FixedBytes { len: 32 }
-    } else if ty.name == word::COVENANT_ID {
+    } else if matches!(ty.name.as_str(), word::COVENANT_ID | word::P2SH) {
         match ty.array {
             Some(ArrayDim::Fixed(len)) => TypeArtifact::FixedArray { item: Box::new(TypeArtifact::FixedBytes { len: 32 }), len },
             Some(ArrayDim::Dynamic) => TypeArtifact::dynamic_array(TypeArtifact::FixedBytes { len: 32 }),

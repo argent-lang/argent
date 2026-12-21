@@ -212,7 +212,7 @@ fn source_type_artifact(ty: &TypeRef) -> SourceTypeArtifact {
 }
 
 fn source_type_annotation(ty: &TypeRef) -> Option<SourceTypeArtifact> {
-    (ty.name == word::COVENANT_ID || ty.is_actor_type()).then(|| source_type_artifact(ty))
+    (matches!(ty.name.as_str(), word::COVENANT_ID | word::P2SH) || ty.is_actor_type()).then(|| source_type_artifact(ty))
 }
 
 fn imported_interfaces_artifact(
@@ -1007,7 +1007,7 @@ fn route_artifact(
             RouteSuccessorArtifact::Constructed {
                 actor: name.clone(),
                 template_id: template_receipt_id(&name),
-                state_expr: compact_expr(state),
+                state_expr: state.map(compact_expr).unwrap_or_default(),
             }
         }
     };

@@ -131,7 +131,7 @@ fn state_types_and_callable_signatures_share_source_identity() {
         entry.actor == types.names["Routed"]
             && value.actor_target == BoundRouteActor::Fixed(types.names["Routed"])
             && program.nodes().node(value.actor_site).address.root == RootSlot::Entry(entry.index)
-            && program.nodes().node(value.state_site).address.root == RootSlot::Entry(entry.index)
+            && value.state_site.is_some_and(|site| program.nodes().node(site).address.root == RootSlot::Entry(entry.index))
     }));
 }
 

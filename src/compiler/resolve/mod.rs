@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::compiler::syntax::lexer::RESERVED_GENERATED_MODULE_NAME_PREFIX;
+use crate::compiler::syntax::lexer::{RESERVED_GENERATED_MODULE_NAME_PREFIX, RESERVED_GENERATED_TYPE_PREFIX};
 use crate::compiler::syntax::node::{
     ChildEdge, DeclId, EntryId, ModuleId, NodeId, RootSlot, SourceNodeCursor, SourceNodeIndex, SymbolKind,
 };
@@ -89,6 +89,8 @@ pub(crate) struct ResolvedModules<'src> {
     exports: Arc<NamespaceTable>,
     /// What references inside each declaration refer to.
     bindings: Arc<BTreeMap<DeclId, DeclarationBindings>>,
+    /// Empty layouts for actors that omit `owns`, outside the authored namespaces.
+    implicit_states: Arc<BTreeMap<DeclId, StateDecl>>,
 }
 
 #[derive(Debug, Clone)]
@@ -105,12 +107,24 @@ impl<'src> ResolvedModules<'src> {
         }
 
         let exports = NamespaceTable::new(&storage, &imports)?;
+        let mut implicit_states = BTreeMap::new();
+        for module_index in 0..storage.module_count() {
+            let module_id = ModuleId::new(module_index);
+            let module = storage.module(module_id);
+            for (index, actor) in module.actors.iter().enumerate().filter(|(_, actor)| actor.authored_state().is_none()) {
+                let id = DeclId::new(module_id, SymbolKind::State, module.states.len() + index);
+                let name = format!("{RESERVED_GENERATED_TYPE_PREFIX}NoState__{}", actor.name);
+                implicit_states.insert(id, StateDecl { name, fields: Vec::new(), expansion: None });
+            }
+        }
+        let bindings = implicit_states.keys().map(|id| (*id, DeclarationBindings::default())).collect();
         let mut resolved = Self {
             storage,
             imports: Arc::new(imports),
             view: ModuleView { root, reachable: Vec::new() },
             exports: Arc::new(exports),
-            bindings: Arc::new(BTreeMap::new()),
+            bindings: Arc::new(bindings),
+            implicit_states: Arc::new(implicit_states),
         };
         resolved.view = resolved.module_view(root);
         for module_index in 0..resolved.storage.module_count() {
@@ -141,7 +155,22 @@ impl<'src> ResolvedModules<'src> {
     }
 
     pub(crate) fn declaration(&self, id: DeclId) -> ResolvedDeclaration<'_> {
+        if let Some(state) = self.implicit_states.get(&id) {
+            return ResolvedDeclaration::State(state);
+        }
         Self::declaration_in_module(self.storage.module(id.module), id)
+    }
+
+    fn implicit_actor_state(&self, actor: DeclId) -> DeclId {
+        DeclId::new(actor.module, SymbolKind::State, self.storage.module(actor.module).states.len() + actor.index)
+    }
+
+    pub(crate) fn is_implicit_state(&self, state: DeclId) -> bool {
+        self.implicit_states.contains_key(&state)
+    }
+
+    pub(crate) fn actor_state(&self, actor: DeclId) -> Option<DeclId> {
+        self.bindings(actor).actor_state
     }
 
     fn declaration_in_module(module: &Module, id: DeclId) -> ResolvedDeclaration<'_> {
@@ -221,7 +250,7 @@ impl<'src> ResolvedModules<'src> {
     }
 
     pub(crate) fn declaration_path(&self, id: DeclId) -> &std::path::Path {
-        self.storage.source_path(ModuleId::new(self.storage.nodes().source(id).0))
+        self.storage.source_path(id.module)
     }
 
     pub(crate) fn error_at_origin(&self, origin: Origin, message: impl Into<String>) -> ArgentError {
@@ -266,11 +295,11 @@ impl<'src> ResolvedModules<'src> {
     }
 
     /// Read a constructed route's expressions from their indexed authored sites.
-    pub(crate) fn route_texts(&self, id: EntryId, route: RouteId) -> Result<(&str, &str)> {
+    pub(crate) fn route_texts(&self, id: EntryId, route: RouteId) -> Result<(&str, Option<&str>)> {
         let (actor, state) = self
             .nodes()
             .route_sites(id, route)
-            .ok_or_else(|| ArgentError::new("constructed route has no indexed authored expressions"))?;
+            .ok_or_else(|| ArgentError::new("constructed route has no indexed authored actor expression"))?;
         let text = self.source_text(id.actor.module);
         let source = |site| match self.nodes().node(site).origin {
             Origin::Authored { start, end, .. } => {
@@ -278,7 +307,7 @@ impl<'src> ResolvedModules<'src> {
             }
             Origin::Generated { .. } => Err(ArgentError::new("constructed route expression has no authored source")),
         };
-        Ok((source(actor)?, source(state)?))
+        Ok((source(actor)?, state.map(source).transpose()?))
     }
 
     /// Return the parsed body of a global or actor helper.
@@ -470,7 +499,7 @@ impl<'src> ResolvedModules<'src> {
         }
         if let ResolvedDeclaration::Actor(actor) = self.declaration(owner) {
             names.extend(actor.functions.iter().map(|function| function.name.clone()));
-            let Some(ResolvedName::Declaration(mut state_id)) = bindings.names.get(&actor.state).copied() else {
+            let Some(mut state_id) = bindings.actor_state else {
                 return names;
             };
             let mut seen = BTreeSet::new();

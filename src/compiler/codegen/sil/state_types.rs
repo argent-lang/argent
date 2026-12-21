@@ -184,7 +184,7 @@ impl ContractLowerer<'_, '_> {
         let mut named_physical_layouts = BTreeMap::new();
         for (index, _) in self.actor.entries.iter().enumerate() {
             let entry_id = EntryId { actor: self.actor_id, index };
-            for target_id in self.model.input_plan_by_id(entry_id)?.external_targets() {
+            for target_id in self.model.input_plan_by_id(entry_id)?.state_read_targets() {
                 let target = lowering.target(target_id).ok_or_else(|| ArgentError::new("input requirement has no physical target"))?;
                 let sil_type = render_sil_state_type(target.sil_type())?;
                 if sil_type == "State" {
@@ -223,6 +223,13 @@ impl ContractLowerer<'_, '_> {
                 };
                 if matches!(bound.actor_target, BoundRouteActor::Fixed(_) | BoundRouteActor::Linked(_)) {
                     for target in self.model.route_target_ids_by_id(entry_id, route)? {
+                        if entry_model
+                            .route_output(route.id)
+                            .is_some_and(|(group, _)| group == crate::compiler::model::CovenantGroupId::Current)
+                            && self.model.fixed_current_target(self.actor_id, &target).is_some()
+                        {
+                            continue;
+                        }
                         let output = output_state_target(self.actor_id, output_plan.actor(&target)?, self.model)?;
                         if let Some((sil_type, layout)) = output.named_physical_layout() {
                             insert_named_physical_layout(&mut named_physical_layouts, sil_type, layout, self.actor)?;
@@ -332,7 +339,7 @@ pub(in crate::compiler::codegen) fn lower_bound_type(ty: &ArgentTypeRef, resolve
 
 /// Render a type using the model's resolved actor-enum category.
 pub(in crate::compiler::codegen) fn lower_planned_type(ty: &ArgentTypeRef, actor_enum: bool) -> sil::TypeRef {
-    if ty.is_actor_type() || ty.name == crate::compiler::syntax::word::COVENANT_ID {
+    if ty.is_actor_type() || matches!(ty.name.as_str(), word::COVENANT_ID | word::P2SH) {
         let mut array_dims = vec![sil::ArrayDim::Fixed(32)];
         match ty.array {
             Some(ArgentArrayDim::Dynamic) => array_dims.push(sil::ArrayDim::Dynamic),

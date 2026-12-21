@@ -24,7 +24,7 @@ fn lower_test_contract(source: &str, actor_name: &str) -> String {
                 &crate::compiler::model::default_route_planner,
             )?;
             let actor_id = model.types.names[actor_name];
-            let contract = super::super::ContractLowerer::new(actor_id, &model)?.lower_actor()?;
+            let contract = super::super::ContractLowerer::new(actor_id, &model)?.lower_actor(&Default::default())?;
             Ok(silverscript_lang::ast::format_contract_ast(&contract))
         })
         .expect("contract lowers")
@@ -190,7 +190,7 @@ fn lowers_ranged_output_values_and_named_state_array_routes() {
     let sil = lower_test_body(
         r#"
             state BatchState {}
-            state AccountState {}
+            state AccountState { int balance; }
 
             actor Batch owns BatchState {
                 entry inspect(int[] positions)
@@ -198,7 +198,7 @@ fn lowers_ranged_output_values_and_named_state_array_routes() {
                     next: Account[1..=3],
                 } {
                     AccountState[] next_states;
-                    AccountState first = AccountState {};
+                    AccountState first = AccountState { balance: 1 };
                     next_states = next_states.append(first);
 
                     {
@@ -358,6 +358,92 @@ fn permanently_empty_output_range_has_no_value_policy() {
         "empty successor array was not tied to the range:\n{sil}"
     );
     crate::compile_inline("empty-output-range.ag", source).expect("a statically empty output range compiles");
+}
+
+#[test]
+fn stateless_zero_max_range_preserves_build_route_metadata() {
+    use crate::artifact::{CardinalityArtifact, EmitArtifact, RouteSuccessorArtifact};
+
+    let out = tempfile::tempdir().expect("build directory");
+    let artifact = crate::build_inline(
+        "stateless-zero-range.ag",
+        r#"
+            actor V {
+                entry finish() emits vs: V[0..=0] {
+                    require(vs.length == 0);
+                    become vs <- V[]();
+                }
+            }
+        "#,
+        out.path(),
+    )
+    .expect("a statically empty stateless range builds");
+    let entry = &artifact.actor("V").expect("actor artifact").entries["finish"];
+    let EmitArtifact::Outputs { outputs } = &entry.emits else { panic!("missing range output") };
+    assert_eq!(outputs[0].cardinality, CardinalityArtifact::Range { minimum: 0, maximum: 0 });
+    assert!(matches!(&entry.routes[0].successor, RouteSuccessorArtifact::Constructed { state_expr, .. } if state_expr.is_empty()));
+    assert!(entry.hidden_params.is_empty());
+
+    let manifest = std::fs::read(out.path().join("manifest.json")).expect("manifest file");
+    let manifest: serde_json::Value = serde_json::from_slice(&manifest).expect("manifest JSON");
+    let successor = &manifest["actors"][0]["entries"][0]["routes"][0]["successor"];
+    assert_eq!(successor, &serde_json::json!({ "kind": "constructed", "actor": "V", "arity": "many", "state": null }));
+}
+
+#[test]
+fn stateless_current_self_range_materializes_generated_fields() {
+    let source = r#"
+        state Payload { int amount; }
+        actor Leaf owns Payload { entry finish() emits none { require(amount > 0); } }
+        actor V {
+            entry repeat() emits vs: V[1..=2] {
+                unrestricted(vs[0].value);
+                become vs <- V[]();
+            }
+            entry forward() emits leaf: Leaf {
+                unrestricted(leaf.value);
+                become leaf <- Leaf(Payload { amount: 7 });
+            }
+        }
+    "#;
+    let sil = lower_test_body(source, "V");
+    assert!(sil_contains(&sil, "validateOutputState(OpAuthOutputIdx(this.activeInputIndex, gen__vs_output_position),"), "{sil}");
+    let artifact = crate::compile_inline("routed-self-range.ag", source).expect("self range with generated fields compiles");
+    assert!(!artifact.sil_abi.contract("V").expect("V contract").runtime_state.fields.is_empty());
+}
+
+#[test]
+fn stateless_foreign_ranges_require_the_same_physical_layout_as_scalar_outputs() {
+    for (clause, value_use, kind) in [
+        ("spawns remote by genesis_id { outputs { vs: V[1..=2] } }", "unrestricted(remote.outputs.vs[0].value);", "spawn"),
+        ("observes remote by self.remote_id { outputs { vs: V[1..=2] } }", "", "observe"),
+    ] {
+        let source = format!(
+            "state Payload {{ int amount; }}
+             state HostState {{ cov_id remote_id; }}
+             actor Leaf owns Payload {{ entry finish() emits none {{ require(amount > 0); }} }}
+             actor V {{ entry finish() emits none {{}} ROUTE }}
+             actor Host owns HostState {{
+                 entry check() {clause} emits none {{
+                     {value_use}
+                     require remote.outputs become {{ vs <- V[]() }};
+                 }}
+             }}"
+        );
+        let error = crate::compile_inline("stateless-foreign-range.ag", source.replace("ROUTE", "")).unwrap_err();
+        assert!(error.message.contains(&format!("{kind} output `vs` targets an actor with an empty physical layout")), "{error}");
+        crate::compile_inline(
+            "stateless-foreign-range.ag",
+            source.replace(
+                "ROUTE",
+                "entry forward() emits leaf: Leaf {
+                    unrestricted(leaf.value);
+                    become leaf <- Leaf(Payload { amount: 7 });
+                }",
+            ),
+        )
+        .expect("a foreign range can materialize generated fields just like a scalar output");
+    }
 }
 
 #[test]

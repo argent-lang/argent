@@ -1,6 +1,6 @@
 //! Selected-app semantic context and domain models shared by planning and code generation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::artifact::EntryRefArtifact;
 use crate::compiler::resolve::{Binding, ResolvedModules, ResolvedName};
@@ -99,6 +99,7 @@ pub(crate) struct AppCompilationContext<'a> {
     /// The planned route commitment cut carried by each app actor.
     pub(crate) route_leaves_by_actor: BTreeMap<DeclId, Vec<RouteRootLeaf>>,
     pub(crate) route_transitions: BTreeMap<(DeclId, DeclId), CompilerRouteTransition>,
+    fixed_actors: BTreeSet<DeclId>,
     /// Contract-local state representation plans built after route planning.
     pub(crate) state_lowering_by_actor: BTreeMap<DeclId, ContractStateLowering>,
 }
@@ -211,11 +212,7 @@ impl AppCompilationContext<'_> {
         if id.kind() != SymbolKind::State {
             return Err(ArgentError::new("resolved source identity is not a state declaration"));
         }
-        let origin = link::DeclarationOrigin::Source {
-            path: self.resolution.declaration_path(id).to_path_buf(),
-            kind: SymbolKind::State,
-            index: id.index,
-        };
+        let origin = link::DeclarationOrigin::from_resolved(self.resolution, id);
         let source = SourceStateId::from_origin(String::new(), origin.clone());
         let name = self
             .state_names_by_source
@@ -258,6 +255,17 @@ impl AppCompilationContext<'_> {
         self.storage_state_by_source(&source)
     }
 
+    pub(crate) fn has_empty_physical_layout(&self, actor: DeclId) -> Result<bool> {
+        Ok(self.state_lowering_by_id(actor)?.active().physical().fields().is_empty())
+    }
+
+    pub(crate) fn fixed_current_target(&self, source: DeclId, target: &StaticActorId) -> Option<DeclId> {
+        match target {
+            StaticActorId::InApp(id) if *id != source && self.fixed_actors.contains(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// Follow a completed expansion relation by nominal source identity.
     pub(crate) fn storage_source_id<'s>(&'s self, source: &'s SourceStateId) -> &'s SourceStateId {
         self.storage_source_by_source.get(source).unwrap_or(source)
@@ -266,6 +274,10 @@ impl AppCompilationContext<'_> {
     /// Return a selected source declaration ID when the state belongs to this build.
     pub(crate) fn state_decl_id_by_source(&self, source: &SourceStateId) -> Option<DeclId> {
         self.state_decl_ids_by_source.get(source).copied()
+    }
+
+    pub(crate) fn is_implicit_state(&self, source: &SourceStateId) -> bool {
+        matches!(self.declaration_origins.get(source.as_str()), Some(link::DeclarationOrigin::ImplicitState { .. }))
     }
 
     /// Iterate the verified nominal identities of local and linked states.
@@ -386,7 +398,7 @@ impl AppCompilationContext<'_> {
     /// Collect shared local and imported actor-template uses for one entry.
     pub(crate) fn entry_template_uses(&self, id: EntryId) -> Result<ActorTemplateUses> {
         let entry_model = self.entry_model_by_id(id)?;
-        let mut uses = entry_model.actor_template_uses(entry_model.id.actor, &self.app_actors);
+        let mut uses = entry_model.actor_template_uses(entry_model.id.actor, &self.app_actors, &self.fixed_actors);
 
         // Current interactions are restricted to the selected app; only external
         // covenant groups can reference imported actors.

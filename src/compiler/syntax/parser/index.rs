@@ -269,14 +269,16 @@ impl<'src> Parser<'src> {
                         }
                         AuthoredSuccessor::Constructed { actor, state, .. } => {
                             let actor_cursor = route_cursor.child(ChildEdge::RouteActor);
-                            let state_cursor = route_cursor.child(ChildEdge::RouteState);
                             self.index_expression(&actor_cursor, actor, Some(ReferenceRole::ActorTarget));
-                            self.index_expression(&state_cursor, state, None);
+                            let state_site = state.as_ref().map(|state| {
+                                let state_cursor = route_cursor.child(ChildEdge::RouteState);
+                                self.index_expression(&state_cursor, state, None);
+                                self.nodes.find(&state_cursor.address).expect("indexed route state")
+                            });
                             let RootSlot::Entry(entry_index) = cursor.address.root else {
                                 unreachable!("entry route has an entry root");
                             };
                             let actor_site = self.nodes.find(&actor_cursor.address).expect("indexed route actor");
-                            let state_site = self.nodes.find(&state_cursor.address).expect("indexed route state");
                             self.nodes.insert_route_sites(
                                 EntryId { actor: cursor.address.owner, index: entry_index },
                                 route.id,

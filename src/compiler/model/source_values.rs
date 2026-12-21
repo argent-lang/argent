@@ -9,7 +9,7 @@ use silverscript_lang::ast::{
 use crate::compiler::resolve::{ActorSourceBinding, Binding, LocalId, ResolvedDeclaration, ResolvedModules, ResolvedName};
 use crate::compiler::syntax::node::{ChildEdge, DeclId, NodeId, RootSlot, SourceNodeCursor, SymbolKind};
 use crate::compiler::syntax::source::Origin;
-use crate::compiler::syntax::{Cardinality, word};
+use crate::compiler::syntax::{Cardinality, EmitSpec, word};
 
 use super::ConstResolver;
 use super::types::{CallableId, CallableSignature, ResolvedType, ResolvedTypeBase, TypeTable};
@@ -39,12 +39,17 @@ impl SourceValueType {
     }
 
     pub(super) fn is_nominal(&self) -> bool {
-        matches!(self.base, ResolvedTypeBase::ActorHandle(_) | ResolvedTypeBase::ActorEnum(_))
+        self.base.is_p2sh() || matches!(self.base, ResolvedTypeBase::ActorHandle(_) | ResolvedTypeBase::ActorEnum(_))
     }
 
     pub(super) fn is_nominal_concat_operand(&self) -> bool {
-        matches!(self.base, ResolvedTypeBase::ActorHandle(_))
+        self.base.is_p2sh()
+            || matches!(self.base, ResolvedTypeBase::ActorHandle(_))
             || (matches!(self.base, ResolvedTypeBase::ActorEnum(_)) && !self.dimensions.is_empty())
+    }
+
+    pub(super) fn is_bytes32(&self) -> bool {
+        matches!(&self.base, ResolvedTypeBase::Builtin(name) if name == "byte") && self.dimensions == [ArrayDim::Fixed(32)]
     }
 
     pub(super) fn concat_nominal_arrays(left: &Self, right: &Self) -> Option<Self> {
@@ -112,6 +117,8 @@ pub(super) struct SourceValueResolver<'a, 'src> {
     locals: BTreeMap<LocalId, SourceValueType>,
     consumed_inputs: BTreeMap<LocalId, InputReferenceType>,
     observed_inputs: BTreeMap<LocalId, BTreeMap<String, InputReferenceType>>,
+    emitted_outputs: BTreeMap<LocalId, bool>,
+    grouped_outputs: BTreeMap<LocalId, BTreeMap<String, bool>>,
     actor_state: Option<DeclId>,
 }
 
@@ -210,18 +217,16 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             locals,
             consumed_inputs: BTreeMap::new(),
             observed_inputs: BTreeMap::new(),
+            emitted_outputs: BTreeMap::new(),
+            grouped_outputs: BTreeMap::new(),
             actor_state: types.actor_states.get(&owner).copied(),
         };
-        resolver.seed_input_states();
+        resolver.seed_clause_references();
         resolver
     }
 
     fn actor_state(&self, actor: DeclId) -> Option<DeclId> {
-        let ResolvedDeclaration::Actor(declaration) = self.program.declaration(actor) else { return None };
-        match self.program.bindings(actor).names.get(&declaration.state)? {
-            ResolvedName::Declaration(state) => Some(*state),
-            _ => None,
-        }
+        self.program.actor_state(actor).filter(|state| !self.program.is_implicit_state(*state))
     }
 
     fn interaction_state(&self, site: NodeId) -> Option<DeclId> {
@@ -250,7 +255,7 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
         }
     }
 
-    fn seed_input_states(&mut self) {
+    fn seed_clause_references(&mut self) {
         let ResolvedDeclaration::Actor(actor) = self.program.declaration(self.owner) else { return };
         let bindings = self.program.bindings(self.owner);
         for (entry_index, entry) in actor.entries.iter().enumerate() {
@@ -262,6 +267,10 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             }
             for (observe_index, observe) in entry.observes.iter().enumerate() {
                 let Some(group) = bindings.entry_observes.get(&(entry_index, observe_index)) else { continue };
+                self.grouped_outputs.insert(
+                    *group,
+                    observe.outputs.iter().map(|output| (output.name.clone(), output.cardinality != Cardinality::One)).collect(),
+                );
                 for (input_index, input) in observe.inputs.iter().enumerate() {
                     let cursor = SourceNodeCursor::new(self.owner, RootSlot::Entry(entry_index))
                         .child(ChildEdge::Observe(observe_index))
@@ -284,7 +293,29 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                         .insert(input.name.clone(), InputReferenceType::new(state, &input.cardinality));
                 }
             }
+            for (index, spawn) in entry.spawns.iter().enumerate() {
+                if let Some(group) = bindings.entry_spawns.get(&(entry_index, index)) {
+                    self.grouped_outputs.insert(
+                        *group,
+                        spawn.outputs.iter().map(|output| (output.name.clone(), output.cardinality != Cardinality::One)).collect(),
+                    );
+                }
+            }
+            if let EmitSpec::Outputs(outputs) = &entry.emits {
+                for (index, output) in outputs.iter().enumerate() {
+                    if let Some(local) = bindings.entry_emits.get(&(entry_index, index)) {
+                        self.emitted_outputs.insert(*local, output.cardinality != Cardinality::One);
+                    }
+                }
+            }
         }
+    }
+
+    fn group_member<'expr>(&self, expr: &'expr Expr<'_>, side: &str) -> Option<(LocalId, &'expr str)> {
+        let ExprKind::FieldAccess { source, field, .. } = &expr.kind else { return None };
+        let ExprKind::FieldAccess { source: group, field: members, .. } = &source.kind else { return None };
+        let Some(Binding::Local(group)) = self.binding(group.span) else { return None };
+        (members == side).then_some((*group, field))
     }
 
     fn input_reference(&self, expr: &Expr<'_>) -> Option<&InputReferenceType> {
@@ -293,16 +324,20 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                 let Some(Binding::Local(local)) = self.binding(expr.span) else { return None };
                 self.consumed_inputs.get(local)
             }
-            ExprKind::FieldAccess { source, field, .. } => {
-                let ExprKind::FieldAccess { source: group, field: inputs, .. } = &source.kind else { return None };
-                if inputs != word::INPUTS {
-                    return None;
-                }
-                let Some(Binding::Local(group)) = self.binding(group.span) else { return None };
-                self.observed_inputs.get(group)?.get(field)
+            _ => {
+                let (group, field) = self.group_member(expr, word::INPUTS)?;
+                self.observed_inputs.get(&group)?.get(field)
             }
-            _ => None,
         }
+    }
+
+    fn output_is_ranged(&self, expr: &Expr<'_>) -> Option<bool> {
+        if let ExprKind::Identifier(_) = &expr.kind {
+            let Some(Binding::Local(local)) = self.binding(expr.span) else { return None };
+            return self.emitted_outputs.get(local).copied();
+        }
+        let (group, field) = self.group_member(expr, word::OUTPUTS)?;
+        self.grouped_outputs.get(&group)?.get(field).copied()
     }
 
     pub(super) fn binding(&self, span: Span<'_>) -> Option<&Binding> {
@@ -417,7 +452,9 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
 
     fn parse_builtin_type_name(name: &str) -> Option<SourceValueType> {
         match name {
-            "int" | "bool" | "byte" | "string" | "temporal" | "pubkey" | "sig" | "datasig" | "cov_id" => Some(Self::builtin(name)),
+            "int" | "bool" | "byte" | "string" | "temporal" | "pubkey" | "sig" | "datasig" | word::COVENANT_ID | word::P2SH => {
+                Some(Self::builtin(name))
+            }
             "byte[]" => Some(Self::builtin_bytes(ArrayDim::Dynamic)),
             _ => {
                 let rest = name.strip_prefix("byte[")?.strip_suffix(']')?;
@@ -614,15 +651,18 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
                     }
                     return Self::input_member(field);
                 }
-                let (input, indexed) = match &source.kind {
-                    ExprKind::ArrayIndex { source, .. } => (self.input_reference(source), true),
-                    _ => (self.input_reference(source), false),
+                let (reference, indexed) = match &source.kind {
+                    ExprKind::ArrayIndex { source, .. } => (source.as_ref(), true),
+                    _ => (source.as_ref(), false),
                 };
-                if let Some(input) = input
+                if let Some(input) = self.input_reference(reference)
                     && input.ranged == indexed
                     && let Some(member) = Self::input_member(field)
                 {
                     return Some(member);
+                }
+                if field == word::VALUE && self.output_is_ranged(reference) == Some(indexed) {
+                    return Some(Self::builtin("int"));
                 }
                 self.field(&self.expression(source)?, field)
             }

@@ -48,6 +48,8 @@ const PRIMITIVE_TYPES = Object.freeze([
   'cov_id',
   'datasig',
   'int',
+  'p2sh',
+  'p2sh_input',
   'pubkey',
   'sig',
   'string',
@@ -55,6 +57,10 @@ const PRIMITIVE_TYPES = Object.freeze([
 ]);
 
 const PRIMITIVE_DOCUMENTATION = Object.freeze({
+  p2sh:
+    'A 32-byte hash of a complete P2SH redeem script. Use an explicit cast through byte[32] to convert it.',
+  p2sh_input:
+    'An entry-local input handle authenticated by bind_input. Pass it as the first argument of an interface call to read that input’s statement.',
   cov_id:
     'A 32-byte handle identifying a covenant instance; use it as the target of an `observes` clause or call `.co_spent()` to require that covenant as a valid input in the current transaction.',
   actor_type:
@@ -72,6 +78,13 @@ function standardModuleRelativePath(moduleName) {
 }
 
 const BUILTINS = Object.freeze([
+  {
+    name: 'bind_input',
+    signature: 'bind_input(expected: p2sh | fixed actor, index: int) -> p2sh_input',
+    params: ['expected', 'index'],
+    documentation:
+      'Authenticate a different input by its complete locking script at an absolute transaction input index. Use a trusted p2sh value or a fixed actor name.',
+  },
   {
     name: 'state',
     signature: 'state(input_reference) -> AuthoredState',

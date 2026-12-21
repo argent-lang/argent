@@ -73,15 +73,15 @@ explicit indices or an unambiguous matching rule. Record openness and the
 binding rule in the artifact so the runtime and transaction builder resolve
 the same handles.
 
-## Support empty authored and physical states
+## Extend empty state support to general values and dynamic actor types
 
 **Area:** State values, actor-type handles, and compiler code generation.
 
-**Current limit:** Silverscript rejects named structs with no fields. Argent
-does not yet lower an empty authored state to another representation. An empty
-state therefore cannot be used where generated Sil needs a named authored
-value. This includes helper and entry parameters, return values, locals,
-arrays, observed state, and constructed successors.
+**Current limit:** Fixed script checks handle statically named actors in
+`become` and `consumes`, including actors declared without `owns`.
+Silverscript still rejects named structs with no fields. General empty
+values in helper and entry parameters, return values, locals, arrays and
+observed state need separate treatment.
 
 **Context:** `readInputStateWithTemplate` authenticates a template while it
 decodes state fields. It is not the right operation when an actor's complete

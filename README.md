@@ -191,7 +191,7 @@ authority that can consume and mutate that actor's state.
 Core terms:
 
 - `state` defines a persistent covenant state layout.
-- `actor` defines one contract template that owns a state layout.
+- `actor` defines a contract template. Add `owns` to give it authored state.
 - `entry` defines a callable transition path.
 - `delegate` defines a non-leading check in a coordinated transition.
 - `consumes` names peer covenant inputs in the same transaction.
@@ -210,6 +210,7 @@ Core terms:
 
 ## Examples
 
+- [examples/p2sh](examples/p2sh) shows a paired verifier and an interchangeable verifier selected by script hash.
 - [examples/tickets.ag](examples/tickets.ag): tiny single-file issuer/ticket app
 - [examples/spawns.ag](examples/spawns.ag): constrained genesis covenant launch
   with a complete two-output group

@@ -2,7 +2,7 @@
 
 use silverscript_lang::ast::{self as sil, ExprKind, ParamAst, Statement, StructBindingAst};
 
-use super::{Parser, TokenKind};
+use super::{ArgentTypeUse, Parser, RootSlot, TokenKind, word};
 use crate::error::Result;
 
 impl<'src> Parser<'src> {
@@ -21,6 +21,9 @@ impl<'src> Parser<'src> {
         let start = self.current().span.start;
         if self.is_serve_start() {
             return Err(self.error("serve must be unconditional at entry-body scope"));
+        }
+        if self.check_ident(word::P2SH_INPUT) {
+            return self.parse_p2sh_input_binding();
         }
         if self.entry_loop_depth > 0
             && (self.check_ident("become")
@@ -292,6 +295,43 @@ impl<'src> Parser<'src> {
             _ => return Err(self.file.error_at(start, "expected Sil call, assignment, or definition")),
         };
         Ok(Statement::FunctionCall { name, args, span: self.sil_span(start, self.previous().span.end), name_span })
+    }
+
+    fn parse_p2sh_input_binding(&mut self) -> Result<Statement<'src>> {
+        if !matches!(self.member, Some(RootSlot::Entry(_))) {
+            return Err(self.error("`p2sh_input` is only allowed as an entry-local binding"));
+        }
+        let type_token = self.current().span;
+        self.expect_ident(word::P2SH_INPUT)?;
+        let name_token = self.current().span;
+        let name = self.expect_any_ident()?;
+        self.check_interface_identifier("p2sh_input binding", &name, name_token.start)?;
+        self.expect_symbol('=')?;
+        let call_start = self.current().span.start;
+        self.expect_ident(word::BIND_INPUT)?;
+        let name_span = self.sil_span(call_start, self.previous().span.end);
+        let args = self.parse_expression_args()?;
+        if args.len() != 2 {
+            return Err(self.file.error_at(call_start, "`bind_input` expects a p2sh value and an input index"));
+        }
+        let expr = sil::Expr::new(
+            ExprKind::Call { name: word::BIND_INPUT.to_string(), args, name_span },
+            self.sil_span(call_start, self.previous().span.end),
+        );
+        self.expect_symbol(';')?;
+        // Retain the binding in the ordinary statement tree so loops and lexical blocks are shared.
+        let type_ref = sil::TypeRef { base: sil::TypeBase::Custom(word::P2SH_INPUT.to_string()), array_dims: Vec::new() };
+        self.pending_type_uses.insert((type_token.start, type_token.end), ArgentTypeUse { ty: type_ref.clone(), actor_state: None });
+        Ok(Statement::VariableDefinition {
+            type_ref,
+            modifiers: Vec::new(),
+            name,
+            expr: Some(expr),
+            span: self.sil_span(type_token.start, self.previous().span.end),
+            type_span: self.sil_span(type_token.start, type_token.end),
+            modifier_spans: Vec::new(),
+            name_span: self.sil_span(name_token.start, name_token.end),
+        })
     }
 
     fn parse_sil_block_or_statement(&mut self) -> Result<(Vec<Statement<'src>>, sil::Span<'src>)> {

@@ -15,6 +15,7 @@ use super::names::{ImportedTemplateSpec, SilNames, current_template_length_const
 use super::state_types::StateValueTypes;
 use super::state_types::{audit_omitted_equivalent_state_structs, contract_state_shell, lower_bound_type};
 use crate::compiler::codegen::abi::constructor_args_for_actor;
+use crate::compiler::codegen::compile::FixedActorScripts;
 use crate::compiler::model::StaticActorId;
 use sil::visit::AstVisitorMut;
 
@@ -33,7 +34,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
     }
 
     /// Lower and assemble one final actor AST from the completed model.
-    pub(in crate::compiler::codegen) fn lower_actor(&self) -> Result<sil::ContractAst<'m>> {
+    pub(in crate::compiler::codegen) fn lower_actor(&self, fixed_scripts: &FixedActorScripts) -> Result<sil::ContractAst<'m>> {
         let (params, fields) = contract_state_shell(self.actor_id, self.model)?;
         let entries = self
             .actor
@@ -85,12 +86,22 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         let mut constants: Vec<sil::ConstantAst<'m>> =
             self.shared_constants()?.into_iter().chain(self.imported_template_constants(&imported_templates)?).collect();
         let mut embeds_current_lengths = false;
+        let mut fixed_targets = self.model.dispatch.local_fixed_targets(self.actor_id).collect::<BTreeSet<_>>();
         for index in 0..self.actor.entries.len() {
-            embeds_current_lengths |= self
-                .model
-                .entry_template_uses(EntryId { actor: self.actor_id, index })?
-                .reads()
-                .contains(&StaticActorId::InApp(self.actor_id));
+            let uses = self.model.entry_template_uses(EntryId { actor: self.actor_id, index })?;
+            embeds_current_lengths |= uses.reads().contains(&StaticActorId::InApp(self.actor_id));
+            fixed_targets.extend(uses.fixed_scripts().iter().copied());
+        }
+        for target in fixed_targets {
+            let actor = &self.model.types.display_names[&target];
+            let spk = fixed_scripts.get(&target).ok_or_else(|| {
+                ArgentError::new(format!("actor `{}` has no final script for fixed target `{actor}`", self.actor.name))
+            })?;
+            constants.push(sil::constant(
+                sil::ty_fixed_bytes(spk.len()),
+                super::names::fixed_actor_spk_name(actor),
+                sil::bytes(spk.clone()),
+            ));
         }
         if embeds_current_lengths {
             for part in ["prefix", "suffix"] {

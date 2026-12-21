@@ -230,10 +230,10 @@ impl ResolvedModules<'_> {
             let ResolvedDeclaration::Actor(actor) = resolution.declaration(*actor_id) else {
                 unreachable!("selected actor ID resolves to an actor");
             };
-            let Some(ResolvedName::Declaration(state_id)) = resolution.bindings(*actor_id).names.get(&actor.state) else {
+            let Some(state_id) = resolution.actor_state(*actor_id) else {
                 return Err(ArgentError::new(format!("actor `{}` has no bound source state", actor.name)));
             };
-            let ResolvedDeclaration::State(state) = resolution.declaration(*state_id) else {
+            let ResolvedDeclaration::State(state) = resolution.declaration(state_id) else {
                 unreachable!("bound actor state resolves to a state");
             };
             let expanded_fields = state
@@ -242,7 +242,7 @@ impl ResolvedModules<'_> {
                 .map(|expansion| expansion.digests.iter().map(|digest| digest.field.as_str()).collect::<BTreeSet<_>>())
                 .unwrap_or_default();
             let base_state = if let Some(expansion) = &state.expansion {
-                resolution.bindings(*state_id).names.get(&expansion.base).and_then(|resolved| match resolved {
+                resolution.bindings(state_id).names.get(&expansion.base).and_then(|resolved| match resolved {
                     ResolvedName::Declaration(id) => match resolution.declaration(*id) {
                         ResolvedDeclaration::State(base) => Some(base),
                         _ => None,
@@ -745,7 +745,10 @@ impl AppCompilationContext<'_> {
                 reject_reserved_identifier(&format!("function `{}` parameter", function.name), &param.name)?;
             }
         }
-        for state in self.states.values() {
+        for (name, state) in &self.states {
+            if self.is_implicit_state(&self.source_state_id(name)?) {
+                continue;
+            }
             reject_reserved_identifier(word::STATE, &state.name)?;
             for field in &state.fields {
                 reject_reserved_identifier(&format!("state `{}` field", state.name), &field.name)?;
@@ -1233,12 +1236,12 @@ impl AppCompilationContext<'_> {
                         };
                         if !output.cardinality().is_range() && *many {
                             return Err(ArgentError::new(format!(
-                                "{label} `{name}` singleton output `{handle}` must use scalar become syntax `{handle} <- Actor(state)`"
+                                "{label} `{name}` singleton output `{handle}` must use scalar become syntax `{handle} <- Actor(state)` or `Actor()` for an actor without `owns`"
                             )));
                         }
                         if output.cardinality().is_range() && !*many {
                             return Err(ArgentError::new(format!(
-                                "{label} `{name}` range output `{handle}` must use bulk become syntax `{handle} <- Actor[](states)`"
+                                "{label} `{name}` range output `{handle}` must use bulk become syntax `{handle} <- Actor[](states)` or `Actor[]()` for an actor without `owns`"
                             )));
                         }
                         let expected = match output.source() {
@@ -1516,13 +1519,13 @@ impl AppCompilationContext<'_> {
                 match (matches!(output.cardinality, Cardinality::Range { .. }), arity) {
                     (true, RouteArity::One) => {
                         return Err(ArgentError::new(format!(
-                            "entry `{}::{}` range output `{}` must use bulk become syntax `{} <- Actor[](states)`",
+                            "entry `{}::{}` range output `{}` must use bulk become syntax `{} <- Actor[](states)` or `Actor[]()` for an actor without `owns`",
                             actor.name, entry.name, output.name, output.name
                         )));
                     }
                     (false, RouteArity::Many) => {
                         return Err(ArgentError::new(format!(
-                            "entry `{}::{}` singleton output `{}` must use scalar become syntax `{} <- Actor(state)`",
+                            "entry `{}::{}` singleton output `{}` must use scalar become syntax `{} <- Actor(state)` or `Actor()` for an actor without `owns`",
                             actor.name, entry.name, output.name, output.name
                         )));
                     }

@@ -17,6 +17,17 @@ const {
   tokenize,
 } = require('./language-service');
 
+test('explains script values and explicit input binding', () => {
+  for (const type of ['p2sh', 'p2sh_input']) {
+    assert.ok(PRIMITIVE_TYPES.includes(type));
+    assert.ok(PRIMITIVE_DOCUMENTATION[type]);
+  }
+  const tokens = tokenize('p2sh_input v = bind_input(Verifier, i);');
+  const call = builtinCall(tokens, tokens.findIndex((token) => token.value === 'bind_input'));
+  assert.deepEqual(call.params, ['expected', 'index']);
+  assert.match(call.signature, /p2sh_input$/);
+});
+
 test('includes temporal among Argent primitive types', () => {
   assert.ok(PRIMITIVE_TYPES.includes('temporal'));
 });

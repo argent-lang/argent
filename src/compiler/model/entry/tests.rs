@@ -379,6 +379,7 @@ fn bound_local_selector_identity_controls_route_expansion() {
         &model.actor_models,
         &model.app_actors,
         &model.types,
+        &Default::default(),
         &crate::compiler::model::default_route_planner,
     )
     .expect_err("the route adapter must use bound variant state identities");

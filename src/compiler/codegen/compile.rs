@@ -1,19 +1,73 @@
 //! Retains each actor contract AST for base and fixed-context compilation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::compiler::model::AppCompilationContext;
 use crate::compiler::syntax::node::{DeclId, SymbolKind};
+use crate::compiler::versioned_p2sh_script;
 use crate::error::{ArgentError, Result};
 use silverscript_lang::ast::{ContractAst, Expr};
 use silverscript_lang::compiler::{CompileOptions, CompiledContract, compile_contract_ast};
 
-use super::sil::AnnotatedContractAst;
+use super::sil::{AnnotatedContractAst, ContractLowerer};
+
+/// Complete versioned P2SH scripts for already lowered and compiled actors.
+pub(super) type FixedActorScripts = BTreeMap<DeclId, Vec<u8>>;
 
 pub(super) struct CompiledActors<'src> {
     contracts: BTreeMap<DeclId, AnnotatedContractAst<'src>>,
 }
 
 impl<'src> CompiledActors<'src> {
+    pub(super) fn from_model(model: &'src AppCompilationContext<'_>) -> Result<Self> {
+        let mut dependencies = BTreeMap::<DeclId, BTreeSet<DeclId>>::new();
+        for (_, entry) in model.entries_in_app_order() {
+            dependencies.entry(entry.id.actor).or_default().extend(model.entry_template_uses(entry.id)?.fixed_scripts());
+        }
+        for (actor, _) in model.app_actors.iter_with_ids() {
+            dependencies.entry(actor).or_default().extend(model.dispatch.local_fixed_targets(actor));
+        }
+        let mut targets = dependencies.values().flatten().copied().collect::<BTreeSet<_>>();
+        let mut fixed_scripts = FixedActorScripts::new();
+        let mut contracts = BTreeMap::new();
+        while !targets.is_empty() {
+            let actor = targets
+                .iter()
+                .copied()
+                .find(|actor| dependencies[actor].iter().all(|target| fixed_scripts.contains_key(target)))
+                .ok_or_else(|| {
+                    let actors = targets.iter().map(|actor| model.types.display_names[actor].as_str()).collect::<Vec<_>>();
+                    ArgentError::new(format!("fixed actor script dependency cycle involving {}", actors.join(", ")))
+                })?;
+            targets.remove(&actor);
+            let lowerer = ContractLowerer::new(actor, model)?;
+            let contract = lowerer.lower_actor(&fixed_scripts)?;
+            if !model.has_empty_physical_layout(actor)? || !contract.params.is_empty() || !contract.fields.is_empty() {
+                return Err(ArgentError::new(format!("fixed actor `{}` has physical state", contract.name)));
+            }
+            let compiled = compile_contract_ast(&contract, &[], CompileOptions::default()).map_err(|err| {
+                ArgentError::new(format!("generated Silverscript for fixed actor `{}` failed to compile: {err}", contract.name))
+            })?;
+            if compiled.state_layout.len != 0 {
+                return Err(ArgentError::new(format!("fixed actor `{}` compiled with a nonempty state span", contract.name)));
+            }
+            fixed_scripts.insert(actor, versioned_p2sh_script(&compiled.bytecode));
+            contracts.insert(actor, lowerer.annotate_actor(contract)?);
+        }
+        for (actor, _) in model.app_actors.iter_with_ids().filter(|(actor, _)| !fixed_scripts.contains_key(actor)) {
+            let lowerer = ContractLowerer::new(actor, model)?;
+            contracts.insert(actor, lowerer.annotate_actor(lowerer.lower_actor(&fixed_scripts)?)?);
+        }
+        Self::from_contracts(contracts, &model.types.display_names)
+    }
+
+    pub(super) fn format_actor(&self, actor: DeclId) -> Result<String> {
+        self.contracts
+            .get(&actor)
+            .map(AnnotatedContractAst::format_source)
+            .ok_or_else(|| ArgentError::new(format!("missing generated Silverscript for actor identity `{actor:?}`")))
+    }
+
     /// Retain the final actor ASTs used for both source formatting and compilation.
     pub(super) fn from_contracts(
         contracts: BTreeMap<DeclId, AnnotatedContractAst<'src>>,

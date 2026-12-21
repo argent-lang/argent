@@ -1063,7 +1063,7 @@ fn hidden_route_family_table_name(family: &RouteFamily) -> String {
 
 /// Return the SIL spelling used by layout compatibility checks.
 fn lower_layout_type(ty: &TypeRef) -> String {
-    if ty.name == word::COVENANT_ID && ty.array.is_none() { "byte[32]".to_string() } else { ty.to_sil() }
+    if matches!(ty.name.as_str(), word::COVENANT_ID | word::P2SH) && ty.array.is_none() { "byte[32]".to_string() } else { ty.to_sil() }
 }
 
 fn packed_layout_field_len(
@@ -1125,7 +1125,7 @@ pub(crate) fn packed_field_len(ty: &TypeRef) -> Result<usize> {
         ("int" | "temporal", None) => Ok(8),
         ("bool", None) | ("byte", None) => Ok(1),
         ("byte", Some(ArrayDim::Fixed(len))) => Ok(len),
-        ("pubkey", None) | (word::COVENANT_ID, None) => Ok(32),
+        ("pubkey" | word::COVENANT_ID | word::P2SH, None) => Ok(32),
         ("sig", None) => Ok(65),
         ("datasig", None) => Ok(64),
         ("bytes", None) | ("string", None) | (_, Some(_)) => Err(ArgentError::new("only fixed-width scalar fields are supported")),

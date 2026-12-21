@@ -38,6 +38,9 @@ impl<'src> Parser<'src> {
     }
 
     pub(super) fn parse_sil_type_tail(&mut self, name: String) -> Result<(SilTypeRef, Option<NamePath>)> {
+        if name == word::P2SH_INPUT {
+            return Err(self.file.error_at(self.previous().span.start, "`p2sh_input` is only allowed as an entry-local binding"));
+        }
         let actor_state = if name == word::ACTOR_TYPE && self.consume_symbol('<') {
             let start = self.current().span.start;
             let state = self.expect_any_qualified_ident()?;
