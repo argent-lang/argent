@@ -501,8 +501,23 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             return Some(target);
         }
         match name {
-            "blake2b" | "blake2bWithKey" | "blake3" | "blake3WithKey" | "sha256" | "OpSha256" | "templateHash" | "digest"
-            | "OpInputCovenantId" | "OpOutputCovenantId" | "OpOutpointTxId" => Some(Self::builtin_bytes(ArrayDim::Fixed(32))),
+            "blake2b" | "blake2bWithKey" | "blake2s" | "blake3" | "blake3WithKey" | "sha256" | "OpSha256" | "templateHash"
+            | "digest" | "OpInputCovenantId" | "OpOutputCovenantId" | "OpOutpointTxId" => {
+                Some(Self::builtin_bytes(ArrayDim::Fixed(32)))
+            }
+            "qm31Add" | "qm31Sub" | "qm31Mul" => {
+                let [left, right] = args else { return None };
+                let dimension = match (self.qm31_operand_dimension(left)?, self.qm31_operand_dimension(right)?) {
+                    (ArrayDim::Fixed(16), _) | (_, ArrayDim::Fixed(16)) => ArrayDim::Fixed(16),
+                    (ArrayDim::Fixed(left), ArrayDim::Fixed(right)) => ArrayDim::Fixed(left.max(right)),
+                    _ => ArrayDim::Dynamic,
+                };
+                Some(Self::builtin_bytes(dimension))
+            }
+            "qm31Inv" => {
+                let [operand] = args else { return None };
+                self.qm31_operand_dimension(operand).map(Self::builtin_bytes)
+            }
             "OpTxInputSpkSubstr"
             | "OpTxOutputSpkSubstr"
             | "OpTxPayloadSubstr"
@@ -528,6 +543,18 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             "checkSig" | "checkSigEcdsa" | "checkMsgSig" | "checkMsgSigEcdsa" | "co_spent" | "OpTxInputIsCoinbase" => {
                 Some(Self::builtin("bool"))
             }
+            _ => None,
+        }
+    }
+
+    fn qm31_operand_dimension(&self, operand: &Expr<'_>) -> Option<ArrayDim> {
+        let ty = self.expression(operand)?;
+        if !matches!(&ty.base, ResolvedTypeBase::Builtin(name) if name == "byte") {
+            return None;
+        }
+        match ty.dimensions.as_slice() {
+            [ArrayDim::Fixed(width @ (4 | 8 | 16))] => Some(ArrayDim::Fixed(*width)),
+            [ArrayDim::Dynamic | ArrayDim::Inferred] => Some(ArrayDim::Dynamic),
             _ => None,
         }
     }

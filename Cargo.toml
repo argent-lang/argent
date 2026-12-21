@@ -71,3 +71,10 @@ thiserror = { workspace = true }
 blake3 = { workspace = true }
 kaspa-txscript-errors = { workspace = true }
 secp256k1 = { workspace = true }
+
+[patch.crates-io]
+kaspa-consensus-core = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8923e2f1815bc991dfd32f287230daa81cb100bf" }
+kaspa-txscript = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8923e2f1815bc991dfd32f287230daa81cb100bf" }
+kaspa-txscript-errors = { git = "https://github.com/michaelsutton/rusty-kaspa", rev = "8923e2f1815bc991dfd32f287230daa81cb100bf" }
+silverscript-abi = { git = "https://github.com/michaelsutton/silverscript", rev = "388c95b88ed504195527b976aea98093e4ad5f20" }
+silverscript-lang = { git = "https://github.com/michaelsutton/silverscript", rev = "388c95b88ed504195527b976aea98093e4ad5f20" }

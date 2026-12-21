@@ -1440,8 +1440,7 @@ dependencies = [
 [[package]]
 name = "kaspa-addresses"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5cec02cba1f9e9fdf75ea57dbd811c7f8f48fd2578fbaacf33ecf46b49f1c68"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "borsh",
  "js-sys",
@@ -1456,8 +1455,7 @@ dependencies = [
 [[package]]
 name = "kaspa-consensus-core"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f96e8d167648f498c2695ec116e4fe2a702bdde8e58d8449a2f2b05df9312df7"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -1494,8 +1492,7 @@ dependencies = [
 [[package]]
 name = "kaspa-hashes"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2d116c886f08411369957c7234dd9d893f37239504b4d2f5ab811bbb5cc5895"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "blake2b_simd",
  "blake3",
@@ -1515,8 +1512,7 @@ dependencies = [
 [[package]]
 name = "kaspa-math"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "db3bfa368a7274aca19ab404b0fa5779afacee8acac888a28daab0305e4d7ee7"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "borsh",
  "faster-hex 0.9.0",
@@ -1530,8 +1526,7 @@ dependencies = [
 [[package]]
 name = "kaspa-merkle"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e3a8cddc1bfafe79135ffaea55c6daaab52273d3ee69a1b2346117273843a76e"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "kaspa-hashes",
 ]
@@ -1539,8 +1534,7 @@ dependencies = [
 [[package]]
 name = "kaspa-muhash"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8cfb1c0bda64a69a606744454416ba2de5ac62a1941c16a94f5646fb5d69fc7a"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "kaspa-hashes",
  "kaspa-math",
@@ -1562,8 +1556,7 @@ dependencies = [
 [[package]]
 name = "kaspa-smt"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae4566ffc2cc33e68dc6c3e730a8d658ec1f1405009229cbb60d05f09bf3f7bf"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "blake3",
  "kaspa-hashes",
@@ -1574,8 +1567,7 @@ dependencies = [
 [[package]]
 name = "kaspa-txscript"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b084204e38094d4b2ec7d24c0e763e4fe89e29dfa2c8ad3a4b6527852a5ff066"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "ark-bn254",
  "ark-ec",
@@ -1583,6 +1575,7 @@ dependencies = [
  "ark-relations",
  "ark-serialize",
  "ark-snark",
+ "blake2",
  "blake2b_simd",
  "blake3",
  "borsh",
@@ -1619,8 +1612,7 @@ dependencies = [
 [[package]]
 name = "kaspa-txscript-errors"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70ba33ff248dea13c206eaf211e363c2f826e3fb86f90a20f62f6d620938aab3"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "borsh",
  "kaspa-hashes",
@@ -1630,8 +1622,7 @@ dependencies = [
 [[package]]
 name = "kaspa-utils"
 version = "2.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5080d78036ea8a1218cb95e0973e32eb493076e6bd0ea9e2f4512d3e379e5253"
+source = "git+https://github.com/michaelsutton/rusty-kaspa?rev=8923e2f1815bc991dfd32f287230daa81cb100bf#8923e2f1815bc991dfd32f287230daa81cb100bf"
 dependencies = [
  "async-channel",
  "borsh",
@@ -2571,8 +2562,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 [[package]]
 name = "silverscript-abi"
 version = "1.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ec24662e25a57239ad90a0d04f1126519e7b9e14504c3ef7293fb6a2264a518"
+source = "git+https://github.com/michaelsutton/silverscript?rev=388c95b88ed504195527b976aea98093e4ad5f20#388c95b88ed504195527b976aea98093e4ad5f20"
 dependencies = [
  "faster-hex 0.10.0",
  "kaspa-txscript",
@@ -2586,8 +2576,7 @@ dependencies = [
 [[package]]
 name = "silverscript-core"
 version = "1.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9452ddf87820eb67f0e75ce91db792402b4fdfecf6e2c035137eeb6cc6a1e600"
+source = "git+https://github.com/michaelsutton/silverscript?rev=388c95b88ed504195527b976aea98093e4ad5f20#388c95b88ed504195527b976aea98093e4ad5f20"
 dependencies = [
  "blake3",
  "kaspa-txscript",
@@ -2596,8 +2585,7 @@ dependencies = [
 [[package]]
 name = "silverscript-lang"
 version = "1.0.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4a9a5961bd1e843b911d8a30b9726df4764eda25ca46c9a59787433a69b88a04"
+source = "git+https://github.com/michaelsutton/silverscript?rev=388c95b88ed504195527b976aea98093e4ad5f20#388c95b88ed504195527b976aea98093e4ad5f20"
 dependencies = [
  "blake2b_simd",
  "blake3",
