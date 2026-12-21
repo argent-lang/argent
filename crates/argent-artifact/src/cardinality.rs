@@ -350,6 +350,7 @@ mod tests {
             root: "tiny.ag".to_string(),
             modules: Vec::new(),
             argent: ArgentArtifact {
+                dispatch_methods: Vec::new(),
                 template_plan: TemplatePlanArtifact::default(),
                 interfaces: InterfaceSetArtifact::default(),
                 states: BTreeMap::new(),
@@ -367,6 +368,7 @@ mod tests {
                                 kind: EntryKindArtifact::Leader,
                                 abi: EntryAbiRefArtifact { contract: "Counter".to_string(), entry: "merge".to_string() },
                                 hidden_params: Vec::new(),
+                                dispatch_bus: None,
                                 template_selectors: Vec::new(),
                                 observes: Vec::new(),
                                 spawns: Vec::new(),

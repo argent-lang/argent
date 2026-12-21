@@ -16,6 +16,7 @@ pub(crate) enum SymbolKind {
     Function,
     Actor,
     ActorEnum,
+    Interface,
     App,
 }
 
@@ -68,6 +69,8 @@ pub(crate) enum RootSlot {
     DigestField(usize),
     DigestState(usize),
     ActorState,
+    Implements(usize),
+    InterfaceMethod(usize),
     ActorFunction(usize),
     Entry(usize),
     ActorEnumVariant(usize),
@@ -103,6 +106,7 @@ pub(crate) enum ChildEdge {
     BindingName,
     AssignmentTarget,
     CallTarget,
+    ServeInterface,
     FieldLabel,
     Route(usize),
     RouteOutput,

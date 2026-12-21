@@ -1,0 +1,16 @@
+import "./fee.ag" as fees;
+
+state PairState {
+    cov_id fees_id;
+    int max_fee_bps;
+}
+
+actor Pair owns PairState {
+    entry swap(fees::Reserves reserves, bool a_to_b, int amount) emits none {
+        require(amount > 0);
+        int fee_bps = fees::SwapFee::quote(self.fees_id, reserves, a_to_b, amount);
+        require(fee_bps >= 0 && fee_bps <= max_fee_bps);
+    }
+}
+
+app PairApp { actor Pair; }

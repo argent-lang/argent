@@ -33,6 +33,7 @@ fn indexes_entries_without_changing_source_order() {
     let actor = ActorDecl {
         name: "Worker".to_string(),
         state: "WorkerState".to_string(),
+        implements: Vec::new(),
         functions: Vec::new(),
         entries: vec![entry("z"), entry("a")],
     };
@@ -47,6 +48,7 @@ fn rejects_duplicate_entry_names() {
     let actor = ActorDecl {
         name: "Worker".to_string(),
         state: "WorkerState".to_string(),
+        implements: Vec::new(),
         functions: Vec::new(),
         entries: vec![entry("step"), entry("step")],
     };
@@ -61,6 +63,7 @@ fn indexes_functions_without_changing_source_order() {
     let actor = ActorDecl {
         name: "Worker".to_string(),
         state: "WorkerState".to_string(),
+        implements: Vec::new(),
         functions: vec![function("z"), function("a")],
         entries: Vec::new(),
     };
@@ -74,6 +77,7 @@ fn rejects_duplicate_function_names() {
     let actor = ActorDecl {
         name: "Worker".to_string(),
         state: "WorkerState".to_string(),
+        implements: Vec::new(),
         functions: vec![function("step"), function("step")],
         entries: Vec::new(),
     };
@@ -88,6 +92,7 @@ fn rejects_function_and_entry_with_the_same_name() {
     let actor = ActorDecl {
         name: "Worker".to_string(),
         state: "WorkerState".to_string(),
+        implements: Vec::new(),
         functions: vec![function("step")],
         entries: vec![entry("step")],
     };

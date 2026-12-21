@@ -135,6 +135,7 @@ dependencies = [
  "blake2b_simd",
  "blake3",
  "faster-hex 0.10.0",
+ "kaspa-txscript",
  "serde",
  "serde_bytes",
  "serde_json",

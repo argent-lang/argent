@@ -1,0 +1,3 @@
+interface CairoOutput {
+    fn verify(byte[5] profile, byte[32] digest) -> bool;
+}

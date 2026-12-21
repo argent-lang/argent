@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, error::Error, fmt};
 
+use argent_artifact::dispatch::DispatchStatement;
 use kaspa_consensus_core::{
     Hash,
     subnets::SubnetworkId,
@@ -54,6 +55,7 @@ impl fmt::Display for ActorPath {
 
 pub(crate) type CallbackError = Box<dyn Error + Send + Sync + 'static>;
 type EntryArgsCallback<'a> = dyn Fn(&MutableTransaction<Transaction>, usize) -> Result<Vec<ArgValue>, CallbackError> + 'a;
+type EntryStatementCallback<'a> = dyn Fn(&MutableTransaction<Transaction>, usize) -> Result<DispatchStatement, CallbackError> + 'a;
 
 /// User arguments for an Argent entry call.
 pub enum EntryArgs<'a> {
@@ -72,23 +74,72 @@ impl fmt::Debug for EntryArgs<'_> {
     }
 }
 
-/// An Argent entry name and its user-visible arguments.
+pub(crate) enum EntryStatement<'a> {
+    Static(DispatchStatement),
+    WithTransaction(Box<EntryStatementCallback<'a>>),
+    Duplicate,
+}
+
+impl fmt::Debug for EntryStatement<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Static(statement) => formatter.debug_tuple("Static").field(statement).finish(),
+            Self::WithTransaction(_) => formatter.write_str("WithTransaction(<callback>)"),
+            Self::Duplicate => formatter.write_str("Duplicate"),
+        }
+    }
+}
+
+/// An Argent entry name, its user-visible arguments, and an optional dispatch statement.
 #[derive(Debug)]
 pub struct EntryCall<'a> {
-    pub name: String,
-    pub args: EntryArgs<'a>,
+    pub(crate) name: String,
+    pub(crate) args: EntryArgs<'a>,
+    dispatch: Option<EntryStatement<'a>>,
 }
 
 impl<'a> EntryCall<'a> {
     /// Call an entry without user arguments.
     pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into(), args: EntryArgs::Static(Vec::new()) }
+        Self { name: name.into(), args: EntryArgs::Static(Vec::new()), dispatch: None }
     }
 
     /// Supply arguments that do not depend on the transaction.
     pub fn args(mut self, args: Vec<ArgValue>) -> Self {
         self.args = EntryArgs::Static(args);
         self
+    }
+
+    /// Supply the proposed statement independently of the entry's authored arguments.
+    pub fn statement(self, statement: DispatchStatement) -> Self {
+        self.with_statement(EntryStatement::Static(statement))
+    }
+
+    /// Build the dispatch statement from the unsigned transaction and this input's index.
+    pub fn statement_with(self, build: impl Fn(&MutableTransaction<Transaction>, usize) -> DispatchStatement + 'a) -> Self {
+        self.with_statement(EntryStatement::WithTransaction(Box::new(move |tx, input_index| Ok(build(tx, input_index)))))
+    }
+
+    /// Fallibly build the dispatch statement from the unsigned transaction and this input's index.
+    pub fn try_statement_with<E>(
+        self,
+        build: impl Fn(&MutableTransaction<Transaction>, usize) -> Result<DispatchStatement, E> + 'a,
+    ) -> Self
+    where
+        E: Error + Send + Sync + 'static,
+    {
+        self.with_statement(EntryStatement::WithTransaction(Box::new(move |tx, input_index| {
+            build(tx, input_index).map_err(|error| Box::new(error) as CallbackError)
+        })))
+    }
+
+    fn with_statement(mut self, statement: EntryStatement<'a>) -> Self {
+        self.dispatch = Some(if self.dispatch.is_some() { EntryStatement::Duplicate } else { statement });
+        self
+    }
+
+    pub(crate) fn dispatch(&self) -> Option<&EntryStatement<'a>> {
+        self.dispatch.as_ref()
     }
 
     /// Build arguments from the unsigned transaction and this input's index.

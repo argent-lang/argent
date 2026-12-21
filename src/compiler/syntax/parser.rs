@@ -54,7 +54,8 @@ pub(crate) fn discover_imports(file: &SourceFile, tokens: &[Token]) -> Result<Ve
             continue;
         }
 
-        let block_terminated = [word::STATE, word::FN, word::ACTOR, word::APP].iter().any(|keyword| parser.check_ident(keyword));
+        let block_terminated =
+            [word::STATE, word::FN, word::ACTOR, word::APP, "interface"].iter().any(|keyword| parser.check_ident(keyword));
         let (mut braces, mut parentheses, mut brackets) = (0usize, 0usize, 0usize);
         while !parser.is_eof() {
             let mut complete = false;
@@ -150,6 +151,7 @@ impl<'src> Parser<'src> {
             states: Vec::new(),
             functions: Vec::new(),
             actors: Vec::new(),
+            interfaces: Vec::new(),
             actor_enums: Vec::new(),
             apps: Vec::new(),
         };
@@ -191,6 +193,11 @@ impl<'src> Parser<'src> {
                     module.actors.push(self.parse_actor()?);
                     Some(id)
                 }
+            } else if self.check_ident("interface") {
+                let id = DeclId::new(ModuleId::new(self.file.id.0), SymbolKind::Interface, module.interfaces.len());
+                self.owner = Some(id);
+                module.interfaces.push(self.parse_interface()?);
+                Some(id)
             } else if self.check_ident(word::APP) {
                 let id = DeclId::new(ModuleId::new(self.file.id.0), SymbolKind::App, module.apps.len());
                 self.owner = Some(id);
@@ -361,6 +368,51 @@ impl<'src> Parser<'src> {
         Ok(FunctionDecl { name, params, return_ty })
     }
 
+    fn parse_interface(&mut self) -> Result<InterfaceDecl> {
+        self.expect_ident("interface")?;
+        let name_span = self.current().span;
+        let name = self.expect_any_ident()?;
+        self.check_interface_identifier("interface", &name, name_span.start)?;
+        self.record_site(RootSlot::Name, Vec::new(), name_span);
+        self.expect_symbol('{')?;
+        let mut methods: Vec<FunctionDecl> = Vec::new();
+        while !self.check_symbol('}') {
+            self.expect_ident(word::FN)?;
+            let name_span = self.current().span;
+            let method = self.expect_any_ident()?;
+            self.check_interface_identifier("interface method", &method, name_span.start)?;
+            if methods.iter().any(|item| item.name == method) {
+                return Err(self.file.error_at(name_span.start, format!("duplicate interface method `{method}`")));
+            }
+            let root = RootSlot::InterfaceMethod(methods.len());
+            self.member = Some(root);
+            self.record_site(root, vec![ChildEdge::Name], name_span);
+            let params = self.parse_param_list()?;
+            if !self.consume_arrow() {
+                return Err(self.error("interface methods require a result type"));
+            }
+            let start = self.current().span.start;
+            let (ty, type_use) = self.parse_type()?;
+            let node = self.record_site(root, vec![ChildEdge::ReturnType], Span { start, end: self.previous().span.end });
+            self.type_uses.insert(node, type_use);
+            self.expect_symbol(';')?;
+            self.member = None;
+            methods.push(FunctionDecl { name: method, params, return_ty: Some(ty) });
+        }
+        self.expect_symbol('}')?;
+        if methods.is_empty() {
+            return Err(self.error("interface must declare at least one method"));
+        }
+        Ok(InterfaceDecl { name, methods })
+    }
+
+    fn check_interface_identifier(&self, context: &str, name: &str, start: usize) -> Result<()> {
+        if matches!(name, "self" | "tx" | "this" | "State" | "true" | "false" | "new") {
+            return Err(self.file.error_at(start, format!("{context} identifier `{name}` is reserved")));
+        }
+        Ok(())
+    }
+
     fn parse_actor(&mut self) -> Result<ActorDecl> {
         self.expect_ident(word::ACTOR)?;
         let name_span = self.current().span;
@@ -376,6 +428,24 @@ impl<'src> Parser<'src> {
             &state,
             ReferenceRole::Type,
         );
+        let mut implements = Vec::new();
+        if self.consume_ident("implements") {
+            loop {
+                let start = self.current().span.start;
+                let interface = self.expect_any_qualified_ident()?;
+                self.record_name_path(
+                    RootSlot::Implements(implements.len()),
+                    Vec::new(),
+                    Span { start, end: self.previous().span.end },
+                    &interface,
+                    ReferenceRole::Type,
+                );
+                implements.push(interface);
+                if !self.consume_symbol(',') {
+                    break;
+                }
+            }
+        }
         self.expect_symbol('{')?;
         let mut functions = Vec::new();
         let mut entries = Vec::new();
@@ -401,7 +471,7 @@ impl<'src> Parser<'src> {
             }
         }
         self.expect_symbol('}')?;
-        Ok(ActorDecl { name, state, functions, entries })
+        Ok(ActorDecl { name, state, implements, functions, entries })
     }
 
     fn parse_actor_enum(&mut self) -> Result<ActorEnumDecl> {
@@ -451,7 +521,7 @@ impl<'src> Parser<'src> {
         let body_start = self.current().span.start;
         self.next_route_id = 0;
         self.expect_symbol('{')?;
-        let statements = self.parse_entry_statement_sequence()?;
+        let statements = self.parse_entry_statement_sequence(true)?;
         let content_end = self.current().span.start;
         self.expect_symbol('}')?;
         let body_node = self.record_site(
@@ -486,7 +556,7 @@ impl<'src> Parser<'src> {
         let body_start = self.current().span.start;
         self.next_route_id = 0;
         self.expect_symbol('{')?;
-        let statements = self.parse_entry_statement_sequence()?;
+        let statements = self.parse_entry_statement_sequence(true)?;
         let content_end = self.current().span.start;
         self.expect_symbol('}')?;
         let body_node = self.record_site(
@@ -555,6 +625,9 @@ impl<'src> Parser<'src> {
             self.type_uses.insert(type_node, type_use);
             let name_span = self.current().span;
             let name = self.expect_any_ident()?;
+            if matches!(root, RootSlot::InterfaceMethod(_)) {
+                self.check_interface_identifier("interface method parameter", &name, name_span.start)?;
+            }
             self.record_site(root, vec![ChildEdge::ParamName(params.len())], name_span);
             params.push(ParamDecl { name, ty });
             if self.consume_symbol(',') {
@@ -992,18 +1065,24 @@ impl<'src> Parser<'src> {
     /// Same as [expect_any_ident], with optional namespace qualification.
     fn expect_any_qualified_ident(&mut self) -> Result<String> {
         let mut name = self.expect_any_ident()?;
-        while self.check_symbol(':') {
-            let first = self.current().span;
-            self.advance();
-            let second = self.current().span;
-            self.expect_symbol(':')?;
-            if first.end != second.start {
-                return Err(self.file.error_at(first.start, "path separator `::` cannot contain spaces"));
-            }
+        while self.consume_path_separator()? {
             name.push_str("::");
             name.push_str(&self.expect_any_ident()?);
         }
         Ok(name)
+    }
+
+    fn consume_path_separator(&mut self) -> Result<bool> {
+        let first = self.current().span;
+        if !self.consume_symbol(':') {
+            return Ok(false);
+        }
+        let second = self.current().span;
+        self.expect_symbol(':')?;
+        if first.end != second.start {
+            return Err(self.file.error_at(first.start, "path separator `::` cannot contain spaces"));
+        }
+        Ok(true)
     }
 
     fn check_ident(&self, expected: &str) -> bool {

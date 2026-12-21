@@ -550,7 +550,7 @@ impl<'a> EntryModel<'a> {
                         self.route_outputs.insert(route, (group_id, output));
                     }
                 }
-                AuthoredEntryStatement::Become { .. } | AuthoredEntryStatement::Sil(_) => {}
+                AuthoredEntryStatement::Become { .. } | AuthoredEntryStatement::Serve { .. } | AuthoredEntryStatement::Sil(_) => {}
             }
         }
         Ok(())

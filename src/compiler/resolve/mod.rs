@@ -31,6 +31,7 @@ pub(crate) enum ResolvedDeclaration<'a> {
     Function(&'a FunctionDecl),
     Actor(&'a ActorDecl),
     ActorEnum(&'a ActorEnumDecl),
+    Interface(&'a InterfaceDecl),
     App(&'a AppDecl),
 }
 
@@ -120,6 +121,7 @@ impl<'src> ResolvedModules<'src> {
                 (SymbolKind::Function, source.functions.len()),
                 (SymbolKind::Actor, source.actors.len()),
                 (SymbolKind::ActorEnum, source.actor_enums.len()),
+                (SymbolKind::Interface, source.interfaces.len()),
                 (SymbolKind::App, source.apps.len()),
             ] {
                 for index in 0..declaration_count {
@@ -149,6 +151,7 @@ impl<'src> ResolvedModules<'src> {
             SymbolKind::Function => ResolvedDeclaration::Function(&module.functions[id.index]),
             SymbolKind::Actor => ResolvedDeclaration::Actor(&module.actors[id.index]),
             SymbolKind::ActorEnum => ResolvedDeclaration::ActorEnum(&module.actor_enums[id.index]),
+            SymbolKind::Interface => ResolvedDeclaration::Interface(&module.interfaces[id.index]),
             SymbolKind::App => ResolvedDeclaration::App(&module.apps[id.index]),
         }
     }
@@ -221,6 +224,13 @@ impl<'src> ResolvedModules<'src> {
         self.storage.source_path(ModuleId::new(self.storage.nodes().source(id).0))
     }
 
+    pub(crate) fn error_at_origin(&self, origin: Origin, message: impl Into<String>) -> ArgentError {
+        match origin {
+            Origin::Authored { source, start, .. } => self.storage.program.modules[source.0].source.error_at(start, message),
+            Origin::Generated { .. } => ArgentError::new(message),
+        }
+    }
+
     pub(crate) fn source_text(&self, module: ModuleId) -> &str {
         self.storage.source_text(module)
     }
@@ -285,8 +295,12 @@ impl<'src> ResolvedModules<'src> {
         })
     }
 
-    /// Collects the starting declarations and everything they reference, directly or indirectly.
-    pub(crate) fn declaration_closure(&self, roots: impl IntoIterator<Item = DeclId>) -> BTreeSet<DeclId> {
+    /// Collects the starting declarations and their allowed dependencies.
+    fn declaration_closure(
+        &self,
+        roots: impl IntoIterator<Item = DeclId>,
+        include_dependency: impl Fn(DeclId, DeclId) -> bool,
+    ) -> BTreeSet<DeclId> {
         let mut declarations = BTreeSet::new();
         let mut pending = roots.into_iter().collect::<Vec<_>>();
         while let Some(id) = pending.pop() {
@@ -294,7 +308,7 @@ impl<'src> ResolvedModules<'src> {
                 continue;
             }
             if let Some(bindings) = self.bindings.get(&id) {
-                pending.extend(bindings.declarations.iter().copied());
+                pending.extend(bindings.declarations.iter().copied().filter(|dependency| include_dependency(id, *dependency)));
             }
         }
         declarations
@@ -361,22 +375,30 @@ impl<'src> ResolvedModules<'src> {
         Ok(declarations.into_iter().flat_map(|id| self.bindings[&id].apps.iter().copied()).collect())
     }
 
-    /// Collects root constants, states, functions and actor enums, plus the selected app's actors
-    /// and everything they reference. Without an app, includes all actors available in the root module.
+    /// Collects shared declarations, selected actors, and their dependencies. Interface dependencies
+    /// come from the selected actors. Standalone modules without actors also validate their interfaces.
     pub(crate) fn app_declarations(&self, app: Option<DeclId>) -> Result<BTreeSet<DeclId>> {
-        let mut roots =
-            self.root_declarations().filter(|id| !matches!(id.kind(), SymbolKind::Actor | SymbolKind::App)).collect::<Vec<_>>();
-        if let Some(app) = app {
-            roots.extend(self.app_actor_ids(app)?);
+        let actors = if let Some(app) = app {
+            self.app_actor_ids(app)?
         } else {
-            roots.extend(self.root_declarations().filter(|id| id.kind() == SymbolKind::Actor));
-        }
-        Ok(self.declaration_closure(roots))
+            self.root_declarations().filter(|id| id.kind() == SymbolKind::Actor).collect()
+        };
+        let standalone = app.is_none() && actors.is_empty();
+        let roots = self
+            .root_declarations()
+            .filter(|id| match id.kind() {
+                SymbolKind::Actor | SymbolKind::App => false,
+                SymbolKind::Interface => standalone,
+                _ => true,
+            })
+            .chain(actors.iter().copied());
+        Ok(self.declaration_closure(roots, |owner, dependency| dependency.kind() != SymbolKind::Interface || actors.contains(&owner)))
     }
 
     /// Assign distinct Sil display names to declarations in a selected source closure.
     pub(crate) fn selected_declaration_names(&self, app: Option<DeclId>, actors: &[DeclId]) -> Result<BTreeMap<DeclId, String>> {
-        let declarations = self.app_declarations(app)?;
+        let mut declarations = self.app_declarations(app)?;
+        declarations.retain(|id| id.kind() != SymbolKind::Interface);
         let reserved_names = declarations.iter().map(|id| (*id, self.reserved_local_names(*id))).collect::<BTreeMap<_, _>>();
         let mut names = BTreeMap::new();
         let mut occupied = BTreeSet::new();
@@ -486,6 +508,7 @@ impl SymbolKind {
             Self::Actor => "an actor",
             Self::ActorEnum => "an actor enum",
             Self::App => "an app",
+            Self::Interface => "an interface",
         }
     }
 }
@@ -498,6 +521,7 @@ impl ResolvedDeclaration<'_> {
             Self::Function(item) => &item.name,
             Self::Actor(item) => &item.name,
             Self::ActorEnum(item) => &item.name,
+            Self::Interface(item) => &item.name,
             Self::App(item) => &item.name,
         }
     }

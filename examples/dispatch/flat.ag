@@ -1,0 +1,37 @@
+import "./fee.ag" as policy;
+
+state FlatState { int bps; }
+
+actor Flat owns FlatState implements policy::SwapFee {
+    entry settle(int check) emits next: Flat {
+        require(check == 7);
+        serve policy::SwapFee::quote as |reserves, a_to_b, amount| => bps;
+        require(next.value == self.value);
+        become next <- self;
+    }
+
+    entry admin(int check) emits none {
+        require(check == 7);
+    }
+}
+
+state SiblingState { int marker; }
+actor Sibling owns SiblingState {
+    entry retire(int check) emits none {
+        require(check == marker);
+    }
+
+    delegate assist(int check) consumes { leader: Coordinator } {
+        require(check == marker);
+    }
+}
+
+actor Coordinator owns SiblingState {
+    entry retire() consumes { sibling: Sibling } emits none {}
+}
+
+app FlatApp {
+    actor Flat;
+    actor Sibling;
+    actor Coordinator;
+}

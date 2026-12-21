@@ -1,0 +1,22 @@
+import "./output.ag" as claim;
+
+state ReceiptState {
+    cov_id target;
+    byte[32] output_digest;
+}
+
+fn checked_claim(byte[5] profile, byte[32] digest, byte[32] certified) -> bool {
+    require(byte[](profile) == byte[]("cairo"));
+    require(digest == certified);
+    return true;
+}
+
+actor Receipt owns ReceiptState implements claim::CairoOutput {
+    entry redeem() emits none {
+        require(target.co_spent());
+        serve claim::CairoOutput::verify as |profile, digest| =>
+            checked_claim(profile, digest, output_digest);
+    }
+}
+
+app ReceiptApp { actor Receipt; }

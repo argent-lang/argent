@@ -19,6 +19,9 @@ impl<'src> Parser<'src> {
 
     pub(super) fn parse_sil_statement(&mut self) -> Result<Statement<'src>> {
         let start = self.current().span.start;
+        if self.is_serve_start() {
+            return Err(self.error("serve must be unconditional at entry-body scope"));
+        }
         if self.entry_loop_depth > 0
             && (self.check_ident("become")
                 || (self.check_ident("require")

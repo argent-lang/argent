@@ -70,11 +70,33 @@ impl DeclarationBinder<'_, '_> {
     }
 
     fn call_target(&mut self, cursor: &SourceNodeCursor, name: &str, scope: &BTreeMap<String, Binding>) -> Result<()> {
-        if self.source.type_uses.contains_key(&self.node_id(cursor)?) {
+        let target = self.node_id(cursor)?;
+        if let Some((prefix, method)) = name.rsplit_once("::")
+            && let Ok(ResolvedName::Declaration(interface)) = self.program.resolve(self.owner.module, prefix)
+            && interface.kind() == SymbolKind::Interface
+        {
+            if !matches!(cursor.address.root, RootSlot::Entry(_)) || cursor.address.children.first() != Some(&ChildEdge::Body) {
+                return Err(self.program.error_at_origin(
+                    self.program.nodes().node(target).origin,
+                    format!("dispatch call `{name}` is only allowed inside an entry body"),
+                ));
+            }
+            self.record(ResolvedName::Declaration(interface));
+            self.bind_interface_method(target, interface, prefix, method)
+        } else if self.source.type_uses.contains_key(&target) {
             self.type_use(cursor)
         } else {
             self.reference(cursor, name, scope)
         }
+    }
+
+    fn bind_interface_method(&mut self, target: NodeId, interface: DeclId, prefix: &str, method: &str) -> Result<()> {
+        let ResolvedDeclaration::Interface(declaration) = self.program.declaration(interface) else { unreachable!() };
+        let index = declaration.methods.iter().position(|item| item.name == method).ok_or_else(|| {
+            self.program.error_at_origin(self.program.nodes().node(target).origin, format!("unknown method `{prefix}::{method}`"))
+        })?;
+        self.bindings.sites.insert(target, Binding::InterfaceMethod { interface, index });
+        Ok(())
     }
 
     fn reference(&mut self, cursor: &SourceNodeCursor, name: &str, scope: &BTreeMap<String, Binding>) -> Result<()> {
@@ -102,6 +124,12 @@ impl DeclarationBinder<'_, '_> {
                 return Err(ArgentError::at(
                     self.program.declaration_path(self.owner),
                     format!("module namespace `{name}` cannot be used as a value"),
+                ));
+            }
+            if matches!(target, ResolvedName::Declaration(id) if id.kind() == SymbolKind::Interface) {
+                return Err(self.program.error_at_origin(
+                    self.program.nodes().node(id).origin,
+                    format!("interface `{name}` requires a qualified method call `{name}::method(cov_id, ...)` inside an entry body"),
                 ));
             }
             self.record(target);
@@ -374,6 +402,7 @@ pub(crate) enum Binding {
     Local(LocalId),
     ActorField,
     ActorHelper(usize),
+    InterfaceMethod { interface: DeclId, index: usize },
     ClauseMember,
     Builtin,
     RuntimeRoot,
@@ -446,7 +475,19 @@ impl DeclarationBindings {
                 }
             }
             ResolvedDeclaration::Function(item) => binder.function(0, item, &BTreeSet::new())?,
+            ResolvedDeclaration::Interface(item) => {
+                for (index, method) in item.methods.iter().enumerate() {
+                    let cursor = SourceNodeCursor::new(owner, RootSlot::InterfaceMethod(index));
+                    for param_index in 0..method.params.len() {
+                        binder.type_use(&cursor.child(ChildEdge::ParamType(param_index)))?;
+                    }
+                    binder.type_use(&cursor.child(ChildEdge::ReturnType))?;
+                }
+            }
             ResolvedDeclaration::Actor(item) => {
+                for index in 0..item.implements.len() {
+                    binder.required_site(&SourceNodeCursor::new(owner, RootSlot::Implements(index)), &[SymbolKind::Interface])?;
+                }
                 let state = binder.required_site(&SourceNodeCursor::new(owner, RootSlot::ActorState), &[SymbolKind::State])?;
                 binder.actor_helpers.extend(item.functions.iter().enumerate().map(|(index, function)| (function.name.clone(), index)));
                 let mut scope = BTreeSet::new();
@@ -918,6 +959,25 @@ impl DeclarationBinder<'_, '_> {
         actor_locals: &mut BTreeSet<String>,
     ) -> Result<()> {
         match statement {
+            AuthoredEntryStatement::Serve { interface, method, binders, answer, .. } => {
+                let prefix = interface.segments.join("::");
+                let interface = self.required(&prefix, &[SymbolKind::Interface])?;
+                let node = self.node_id(&cursor.child(ChildEdge::ServeInterface))?;
+                self.bindings.sites.insert(node, Binding::Source(ResolvedName::Declaration(interface)));
+                let target = self.node_id(&cursor.child(ChildEdge::CallTarget))?;
+                self.bind_interface_method(target, interface, &prefix, method)?;
+                let mut scope = scope.clone();
+                for (index, (name, span)) in binders.iter().enumerate() {
+                    if scope.contains_key(name) {
+                        return Err(self
+                            .source
+                            .source
+                            .error_at(span.start(), format!("serve binder `{name}` collides with an in-scope binding")));
+                    }
+                    self.local_at(&mut scope, name, &cursor.child(ChildEdge::ParamName(index)))?;
+                }
+                self.expr(&cursor.child(ChildEdge::Expression), answer, &scope)?;
+            }
             AuthoredEntryStatement::Block { statements, .. } => {
                 self.entry_statements(cursor, statements, &mut scope.clone(), &mut actor_locals.clone())?;
             }

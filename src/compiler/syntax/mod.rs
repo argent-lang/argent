@@ -42,10 +42,33 @@ pub(crate) struct SourceModule<'src> {
 /// Combined source syntax for an entry; ordinary statements use Sil nodes.
 #[derive(Debug)]
 pub(crate) enum AuthoredEntryStatement<'src> {
-    Block { statements: Vec<Self>, span: sil::Span<'src> },
-    If { condition: sil::Expr<'src>, then_branch: Box<Self>, else_branch: Option<Box<Self>>, span: sil::Span<'src> },
-    Become { routes: Vec<AuthoredEntryRoute<'src>>, span: sil::Span<'src> },
-    ForeignBecome { group: NamePath, routes: Vec<AuthoredEntryRoute<'src>>, span: sil::Span<'src> },
+    Block {
+        statements: Vec<Self>,
+        span: sil::Span<'src>,
+    },
+    If {
+        condition: sil::Expr<'src>,
+        then_branch: Box<Self>,
+        else_branch: Option<Box<Self>>,
+        span: sil::Span<'src>,
+    },
+    Become {
+        routes: Vec<AuthoredEntryRoute<'src>>,
+        span: sil::Span<'src>,
+    },
+    ForeignBecome {
+        group: NamePath,
+        routes: Vec<AuthoredEntryRoute<'src>>,
+        span: sil::Span<'src>,
+    },
+    Serve {
+        interface: NamePath,
+        method: String,
+        method_span: sil::Span<'src>,
+        binders: Vec<(String, sil::Span<'src>)>,
+        answer: Box<sil::Expr<'src>>,
+        span: sil::Span<'src>,
+    },
     Sil(Box<sil::Statement<'src>>),
 }
 
@@ -73,6 +96,7 @@ impl<'src> AuthoredEntryStatement<'src> {
                     }
                 }
             }
+            Self::Serve { answer, .. } => visitor.visit_expr(&mut answer.as_ref().clone()),
             Self::Sil(statement) => visitor.visit_statement(&mut statement.as_ref().clone()),
         }
     }
@@ -112,6 +136,7 @@ pub struct Module {
     /// Global functions shared by every actor contract.
     pub functions: Vec<FunctionDecl>,
     pub actors: Vec<ActorDecl>,
+    pub interfaces: Vec<InterfaceDecl>,
     pub actor_enums: Vec<ActorEnumDecl>,
     pub apps: Vec<AppDecl>,
 }
@@ -162,9 +187,16 @@ pub struct FunctionDecl {
 }
 
 #[derive(Debug, Clone)]
+pub struct InterfaceDecl {
+    pub name: String,
+    pub methods: Vec<FunctionDecl>,
+}
+
+#[derive(Debug, Clone)]
 pub struct ActorDecl {
     pub name: String,
     pub state: String,
+    pub implements: Vec<String>,
     /// Contract-scoped functions available only to this actor.
     pub functions: Vec<FunctionDecl>,
     pub entries: Vec<EntryDecl>,

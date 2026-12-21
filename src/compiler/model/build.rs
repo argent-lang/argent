@@ -56,7 +56,8 @@ impl<'a> AppCompilationContext<'a> {
         let declaration_names = resolution.selected_declaration_names(selected_app, &actor_ids)?;
         resolution.validate_actor_captures(&actor_ids)?;
         resolution.validate_authored_state_operations(&declaration_names, &actor_ids)?;
-        let types = TypeTable::new(resolution, &declaration_names)?;
+        let mut types = TypeTable::new(resolution, &declaration_names)?;
+        types.build_dispatch_methods(resolution, resolution.app_declarations(selected_app)?)?;
         super::actor_value_policy::validate_actor_value_policy(resolution, &types, &actor_ids)?;
         let mut consts = Vec::new();
         let mut functions = Vec::new();
@@ -88,7 +89,7 @@ impl<'a> AppCompilationContext<'a> {
                 ResolvedDeclaration::ActorEnum(declaration) => {
                     actor_enum_decls.insert(id, declaration);
                 }
-                ResolvedDeclaration::App(_) => {}
+                ResolvedDeclaration::App(_) | ResolvedDeclaration::Interface(_) => {}
             }
         }
 
@@ -157,6 +158,7 @@ impl<'a> AppCompilationContext<'a> {
             app_actors,
             route_families,
             consts,
+            dispatch: Default::default(),
             functions,
             states,
             linked_states,
@@ -201,6 +203,7 @@ impl<'a> AppCompilationContext<'a> {
                 return Err(ArgentError::new(format!("state `{source}` has conflicting storage source identities")));
             }
         }
+        model.dispatch = super::dispatch::DispatchPlan::build(&model, &const_resolver)?;
         model.linked_actor_values = LinkedActorValuePlan::new(&model)?;
         model.validate_pre_layout()?;
         model.state_lowering_by_actor = build_contract_state_lowerings(&model)?;

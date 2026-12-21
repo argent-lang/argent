@@ -15,6 +15,7 @@ mod actor_value_policy;
 mod actor_values;
 mod build;
 mod consts;
+pub(crate) mod dispatch;
 mod entry;
 mod inputs;
 mod layout;
@@ -72,6 +73,7 @@ pub(crate) struct AppCompilationContext<'a> {
     pub(crate) app_actors: AppActors,
     pub(crate) route_families: Vec<RouteFamily>,
     pub(crate) consts: Vec<(DeclId, &'a ConstDecl)>,
+    pub(crate) dispatch: dispatch::DispatchPlan,
     pub(crate) functions: Vec<(DeclId, &'a FunctionDecl)>,
     pub(crate) states: BTreeMap<String, &'a StateDecl>,
     pub(crate) linked_states: BTreeMap<String, StateDecl>,

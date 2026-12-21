@@ -5344,3 +5344,65 @@ fn bare_tx_time_enforces_locktime_while_clock_field_compares_field() {
     run(&lock_artifact, before, after as u64).expect("tx lock_time >= deadline succeeds regardless of param.time");
     run(&lock_artifact, after, before as u64).expect_err("tx lock_time < deadline fails even when param.time >= deadline");
 }
+
+#[test]
+fn deferred_statement_preserves_signed_entry_arguments() {
+    use crate::artifact::dispatch::DispatchStatement;
+    let artifact = inline_artifact(
+        "signed-dispatch-entry",
+        r#"
+            interface Policy { fn quote() -> int; }
+            state PolicyState { pubkey owner; int rate; }
+            actor PolicyActor owns PolicyState implements Policy {
+                entry quote(sig owner_signature, int bonus) emits next: PolicyActor {
+                    require(checkSig(owner_signature, owner));
+                    int balance_delta = self.value - next.value;
+                    serve Policy::quote as || => rate + bonus + balance_delta;
+                    become next <- self;
+                }
+            }
+        "#,
+    );
+    let builder = TxBuilder::new(&artifact).unwrap();
+    let signer = Keypair::from_secret_key(&Secp256k1::new(), &SecretKey::from_slice(&[21; 32]).unwrap());
+    let rate = 30;
+    let bonus = 3;
+    let state = state! { owner: signer.x_only_public_key().0.serialize().to_vec(), rate: rate };
+    let id = Hash::from_bytes([66; 32]);
+    let entry = builder.covenant_utxo("PolicyActor", state.clone(), 1_000, 0, false, Some(id)).unwrap();
+    for (output_value, expected_quote) in [(980, 53), (990, 43)] {
+        let call = EntryCall::new("quote")
+            .args_with(|tx, input_index| args![sign_mutable_input(tx, input_index, &signer), bonus])
+            .statement_with(|tx, input_index| {
+                let input_value = tx.entries[input_index].as_ref().unwrap().amount;
+                let output = tx
+                    .tx
+                    .outputs
+                    .iter()
+                    .find(|output| output.covenant.is_some_and(|binding| usize::from(binding.authorizing_input) == input_index))
+                    .unwrap();
+                DispatchStatement::new(vec![], rate + bonus + (input_value - output.value) as i64)
+            });
+        let tx = builder
+            .build(
+                &TxContext::new()
+                    .actor_input(
+                        "PolicyActor",
+                        state.clone(),
+                        call,
+                        TransactionOutpoint::new(TransactionId::from_bytes([67; 32]), 0),
+                        entry.clone(),
+                        0,
+                    )
+                    .actor_output("PolicyActor", state.clone(), CovenantBinding::new(0, id), output_value),
+            )
+            .unwrap();
+        execute_input_with_covenants(&tx, vec![entry.clone()], 0).unwrap();
+        let proposed = DispatchStatement::new(vec![], expected_quote);
+        let bus = artifact.argent.dispatch_methods[0].encode(&proposed).unwrap();
+        let mut expected = ScriptBuilder::new();
+        expected.add_data(&bus).unwrap();
+        assert!(tx.inputs[0].signature_script.starts_with(expected.script()));
+        assert_eq!(tx.inputs[0].signature_script[expected.script().len()], 65);
+    }
+}

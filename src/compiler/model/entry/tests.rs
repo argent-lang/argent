@@ -1058,5 +1058,11 @@ fn resolve_test_cardinality(cardinality: &Cardinality, source: &str) -> Result<R
 }
 
 fn test_actor() -> ActorDecl {
-    ActorDecl { name: "Source".to_string(), state: "Game".to_string(), functions: Vec::new(), entries: Vec::new() }
+    ActorDecl {
+        name: "Source".to_string(),
+        state: "Game".to_string(),
+        implements: Vec::new(),
+        functions: Vec::new(),
+        entries: Vec::new(),
+    }
 }

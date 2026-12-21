@@ -37,6 +37,9 @@ impl NamespaceTable {
             for (index, item) in module.actor_enums.iter().enumerate() {
                 insert_declaration(&item.name, SymbolKind::ActorEnum, index);
             }
+            for (index, item) in module.interfaces.iter().enumerate() {
+                insert_declaration(&item.name, SymbolKind::Interface, index);
+            }
             for (index, item) in module.apps.iter().enumerate() {
                 insert_declaration(&item.name, SymbolKind::App, index);
             }

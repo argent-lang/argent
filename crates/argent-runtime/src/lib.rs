@@ -450,6 +450,14 @@ pub enum BuilderError {
         #[source]
         source: Box<dyn Error + Send + Sync + 'static>,
     },
+    #[error("failed to build dispatch statement for actor input {input_index} `{actor}::{entry}`: {source}")]
+    EntryStatementCallback {
+        input_index: usize,
+        actor: String,
+        entry: String,
+        #[source]
+        source: Box<dyn Error + Send + Sync + 'static>,
+    },
     #[error("failed to build signature script for input {input_index}: {source}")]
     InputSigScriptCallback {
         input_index: usize,
@@ -671,7 +679,7 @@ struct HiddenArgContexts<'a> {
 #[derive(Clone, Copy)]
 struct InputActorTypeValues<'a> {
     state: &'a BTreeMap<String, ArtifactValue>,
-    entry: &'a SilEntryArtifact,
+    params: &'a [argent_artifact::ParamArtifact],
     args: &'a [ArtifactValue],
 }
 
@@ -680,7 +688,7 @@ impl<'a> InputActorTypeValues<'a> {
         if let Some(field) = actor.strip_prefix("self.") {
             self.state.get(field)
         } else {
-            self.entry.params.iter().zip(self.args).find_map(|(param, value)| (param.name == actor).then_some(value))
+            self.params.iter().zip(self.args).find_map(|(param, value)| (param.name == actor).then_some(value))
         }
     }
 }
@@ -1014,7 +1022,7 @@ impl<'a> TxBuilder<'a> {
         for (idx, arg) in user_args.into_iter().enumerate() {
             match arg {
                 ArgValue::Value(value) => {
-                    if let Some(param) = sil_entry.params.get(idx)
+                    if let Some(param) = artifact_entry.authored_params(sil_entry).and_then(|params| params.get(idx))
                         && let Some(selector) = artifact_entry.template_selectors.iter().find(|selector| selector.name == param.name)
                         && let Some(fixed) = &selector.fixed_actor
                         && let ArtifactValue::Int(choice) = &value
@@ -1037,7 +1045,7 @@ impl<'a> TxBuilder<'a> {
                     artifact_args.push(value);
                 }
                 ArgValue::Actor(selected_actor) => {
-                    let Some(param) = sil_entry.params.get(idx) else {
+                    let Some(param) = artifact_entry.authored_params(sil_entry).and_then(|params| params.get(idx)) else {
                         return Err(BuilderError::ActorArgumentWithoutSelector {
                             actor: actor_name.to_string(),
                             entry: entry_name.to_string(),
@@ -2352,6 +2360,7 @@ mod tests {
             dependencies: BTreeMap::new(),
             generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
             argent: ArgentArtifact {
+                dispatch_methods: Vec::new(),
                 states: BTreeMap::new(),
                 state_expansions: BTreeMap::new(),
                 actor_enums: BTreeMap::new(),
@@ -2442,6 +2451,7 @@ mod tests {
                 dependencies: BTreeMap::new(),
                 generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
                 argent: ArgentArtifact {
+                    dispatch_methods: Vec::new(),
                     states: BTreeMap::new(),
                     state_expansions: BTreeMap::new(),
                     actor_enums: BTreeMap::new(),
@@ -2485,6 +2495,7 @@ mod tests {
             dependencies: BTreeMap::new(),
             generator: GeneratorArtifact { name: "argent".to_string(), version: "0.1.0".to_string() },
             argent: ArgentArtifact {
+                dispatch_methods: Vec::new(),
                 states: BTreeMap::new(),
                 state_expansions: BTreeMap::new(),
                 actor_enums: BTreeMap::new(),
@@ -2522,6 +2533,7 @@ mod tests {
                 fixed_actor: Some("B".to_string()),
             }],
             hidden_params: vec![],
+            dispatch_bus: None,
         };
 
         let wrong_fixed = builder

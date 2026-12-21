@@ -4,24 +4,89 @@ use super::{AuthoredEntryRoute, AuthoredEntryStatement, AuthoredSuccessor, NameP
 use crate::error::Result;
 
 impl<'src> Parser<'src> {
-    pub(super) fn parse_entry_statement_sequence(&mut self) -> Result<Vec<AuthoredEntryStatement<'src>>> {
+    pub(super) fn parse_entry_statement_sequence(&mut self, top_level: bool) -> Result<Vec<AuthoredEntryStatement<'src>>> {
         let mut statements = Vec::new();
         while !self.check_symbol('}') && !self.is_eof() {
             if self.consume_symbol(';') {
                 continue;
             }
-            statements.push(self.parse_entry_statement()?);
+            let statement = self.parse_entry_statement(top_level)?;
+            if let AuthoredEntryStatement::Serve { span, .. } = &statement
+                && statements.iter().any(|item| matches!(item, AuthoredEntryStatement::Serve { .. }))
+            {
+                return Err(self.file.error_at(span.start(), "an entry may contain only one serve"));
+            }
+            statements.push(statement);
         }
         Ok(statements)
     }
 
-    fn parse_entry_statement(&mut self) -> Result<AuthoredEntryStatement<'src>> {
+    pub(super) fn is_serve_start(&self) -> bool {
+        self.check_ident("serve")
+            && matches!(self.tokens.get(self.pos + 1).map(|token| &token.kind), Some(TokenKind::Ident(_)))
+            && matches!(self.tokens.get(self.pos + 2).map(|token| &token.kind), Some(TokenKind::Symbol('.' | ':')))
+    }
+
+    fn parse_entry_statement(&mut self, top_level: bool) -> Result<AuthoredEntryStatement<'src>> {
         let start = self.current().span.start;
+        if self.is_serve_start() {
+            if !top_level {
+                return Err(self.error("serve must be unconditional at entry-body scope"));
+            }
+            self.advance();
+            let interface_start = self.current().span.start;
+            let mut segments = vec![self.expect_any_ident()?];
+            let (method, method_span, interface_end) = loop {
+                let interface_end = self.previous().span.end;
+                if !self.consume_path_separator()? {
+                    return Err(self.error("expected `::` in serve target `Interface::method`"));
+                }
+                let start = self.current().span.start;
+                let segment = self.expect_any_ident()?;
+                if !self.check_symbol(':') && !self.check_symbol('.') {
+                    break (segment, self.sil_span(start, self.previous().span.end), interface_end);
+                }
+                segments.push(segment);
+            };
+            self.expect_ident("as")?;
+            self.expect_symbol('|')?;
+            let mut binders: Vec<(String, silverscript_lang::ast::Span<'src>)> = Vec::new();
+            if !self.check_symbol('|') {
+                loop {
+                    let start = self.current().span.start;
+                    let name = self.expect_any_ident()?;
+                    self.check_interface_identifier("serve binder", &name, start)?;
+                    if binders.iter().any(|(binder, _)| binder == &name) {
+                        return Err(self.file.error_at(start, format!("repeated serve binder `{name}`")));
+                    }
+                    binders.push((name, self.sil_span(start, self.previous().span.end)));
+                    if !self.consume_symbol(',') {
+                        break;
+                    }
+                }
+            }
+            self.expect_symbol('|')?;
+            self.expect_symbol('=')?;
+            self.expect_symbol('>')?;
+            let answer = Box::new(self.parse_expression()?);
+            self.expect_symbol(';')?;
+            return Ok(AuthoredEntryStatement::Serve {
+                interface: NamePath {
+                    segments,
+                    origin: Origin::Authored { source: self.file.id, start: interface_start, end: interface_end },
+                },
+                method,
+                method_span,
+                binders,
+                answer,
+                span: self.sil_span(start, self.previous().span.end),
+            });
+        }
         if self.braced_assignment_start() {
             return Ok(AuthoredEntryStatement::Sil(Box::new(self.parse_sil_statement()?)));
         }
         if self.consume_symbol('{') {
-            let statements = self.parse_entry_statement_sequence()?;
+            let statements = self.parse_entry_statement_sequence(false)?;
             self.expect_symbol('}')?;
             return Ok(AuthoredEntryStatement::Block { statements, span: self.sil_span(start, self.previous().span.end) });
         }
@@ -29,8 +94,8 @@ impl<'src> Parser<'src> {
             self.expect_symbol('(')?;
             let condition = self.parse_expression()?;
             self.expect_symbol(')')?;
-            let then_branch = Box::new(self.parse_entry_statement()?);
-            let else_branch = if self.consume_ident(word::ELSE) { Some(Box::new(self.parse_entry_statement()?)) } else { None };
+            let then_branch = Box::new(self.parse_entry_statement(false)?);
+            let else_branch = if self.consume_ident(word::ELSE) { Some(Box::new(self.parse_entry_statement(false)?)) } else { None };
             return Ok(AuthoredEntryStatement::If {
                 condition,
                 then_branch,

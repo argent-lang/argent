@@ -79,6 +79,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         );
         functions.extend(self.authored_state_digest_helpers(&digest_helpers)?);
         functions.extend(self.checked_range_index_helper()?);
+        functions.extend(self.dispatch_helpers());
         functions.extend(entries.into_iter().map(|entry| entry.function));
         let span = sil::Span::default();
         let mut constants: Vec<sil::ConstantAst<'m>> =

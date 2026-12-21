@@ -71,7 +71,8 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         let witnesses = self.model.witness_plan_by_id(entry_id)?;
         let params = self.entry_params(entry_id, entry, witnesses)?;
         let imported = ImportedTemplateSpec::from_witness_plan(witnesses, self.model)?;
-        let mut prefix = self.entry_template_prelude(witnesses, &imported);
+        let mut prefix = super::dispatch::bus_prelude(self.model, entry_id);
+        prefix.extend(self.entry_template_prelude(witnesses, &imported));
         if self.model.entry_template_uses(entry_id)?.reads().contains(&StaticActorId::InApp(self.actor_id)) {
             for (part, name) in [
                 ("prefix", hidden_witness_prefix_len_name(&self.actor.name)),
@@ -103,6 +104,9 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         witness_specs: &WitnessPlan,
     ) -> Result<Vec<sil::ParamAst<'static>>> {
         let mut params = Vec::new();
+        if let Some(parameter) = super::dispatch::bus_parameter(self.model, entry_id) {
+            params.push(sil::param(sil::ty_bytes(), parameter));
+        }
         for (index, param) in entry.params.iter().enumerate() {
             let resolved = self.model.types.entry_params.get(&(entry_id.actor, entry_id.index, index)).ok_or_else(|| {
                 ArgentError::new(format!(
@@ -1061,16 +1065,17 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
                 )));
                 return;
             }
-            if matches!(value.kind, sil::ExprKind::Identifier(_)) {
-                if let Ok(lowering) = self.model.state_lowering_by_id(self.entry_id.actor)
-                    && let Some(lowered) = authored_state_payload_digest_ast(planned.source(), value, lowering, self.model)
-                {
+            let inline = matches!(value.kind, sil::ExprKind::Identifier(_));
+            let operand = if inline { value.clone() } else { sil::ident("gen__digest_value") };
+            if let Ok(lowering) = self.model.state_lowering_by_id(self.entry_id.actor)
+                && let Some(lowered) = authored_state_payload_digest_ast(planned.source(), operand, lowering, self.model)
+            {
+                if inline {
                     *expr = lowered;
-                    return;
+                } else {
+                    self.digest_helpers.borrow_mut().insert(planned.source().clone());
+                    *expr = sil::call(self.state_values.digest_helper_name(planned.source()), [value]);
                 }
-            } else {
-                self.digest_helpers.borrow_mut().insert(planned.source().clone());
-                *expr = sil::call(self.state_values.digest_helper_name(planned.source()), [value]);
                 return;
             }
             self.error = Some(ArgentError::new(format!("cannot lower authored state digest for `{}`", planned.source().as_str())));
@@ -1567,6 +1572,7 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                 names.visit_statement(statement);
             }
         }
+        super::dispatch::lower_calls(self.model, owner, &mut authored_statements);
         Ok(LoweredEntryBody { digest_helpers: self.digest_helpers.into_inner(), authored_statements })
     }
 
@@ -1711,6 +1717,9 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
             }
             result.push(match statement {
                 AuthoredEntryStatement::Sil(statement) => (**statement).clone(),
+                AuthoredEntryStatement::Serve { binders, answer, span, .. } => {
+                    super::dispatch::serve(self.model, self.state_values, self.entry_id, binders, (**answer).clone(), *span)
+                }
                 AuthoredEntryStatement::Block { statements, span } => {
                     let mut nested_selectors = materialized_selectors.clone();
                     sil::Statement::Block {

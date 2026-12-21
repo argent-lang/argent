@@ -16,3 +16,4 @@ serde_bytes = { workspace = true }
 serde_json = { workspace = true }
 silverscript-abi = { workspace = true }
 thiserror = { workspace = true }
+kaspa-txscript = { workspace = true }
