@@ -354,7 +354,7 @@ can read from the authenticated state. For example, use
 `state(assets.inputs.previous[i])`. Whole-state reconstruction still requires
 validated openings for all expanded fields.
 
-An observed range can name a fixed actor or use one `actor_type<State>` handle
+An observed range can name an actor directly or use one `actor_type<State>` handle
 for every member. A handle in state or an entry argument can be used with a
 zero minimum. A range that introduces a handle, for example
 `items: actor_type<ItemState> as observed_item[1..=3]`, must have a positive
@@ -389,7 +389,7 @@ and has no observed outputs, so the results do not include output validation.
 
 ### Spawns
 
-A spawn output range can name a fixed actor in this app or a linked app, or
+A spawn output range can name an actor in this app or a linked app, or
 use one explicit `actor_type<State>` value for every member. The builder
 partitions the named `spawn::<clause>` group in transaction order.
 It supplies one `int[]` of global output indices for the range and a scalar
@@ -414,8 +414,9 @@ Use `batch.outputs.items.length` for the count and
 ## Current implementation boundary
 
 The compiler and runtime support leader `consumes` ranges, current `emits`
-ranges, and fixed or open actor ranges in observed inputs, observed outputs,
-and spawn outputs. Singleton items can appear before and after a range.
+ranges, and statically named or open actor ranges in observed inputs,
+observed outputs and spawn outputs. Singleton items can appear before and
+after a range.
 Delegate consume ranges are not supported. Artifact checks reject unsupported
 shapes rather than interpreting them as singletons.
 
@@ -548,9 +549,9 @@ genesis rules add more cases.
 
 ### 6. Implement observes
 
-- Authenticate fixed-actor input ranges and reuse their first input as a
+- Authenticate statically named input ranges and reuse their first input as a
   template proof where applicable.
-- Validate fixed-actor output ranges in bounded loops.
+- Validate statically named output ranges in bounded loops.
 - Partition observed sides in transaction order in the runtime.
 - Leave shared open actor types and their witnesses for a later stage.
 

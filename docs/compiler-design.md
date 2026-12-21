@@ -377,6 +377,16 @@ A route that still carries generated fields requires a state proof even
 if the source actor omitted `owns`. Exact self continuation retains the
 active input comparison described above.
 
+This shortcut covers statically named peers and successors in the current
+covenant. An explicit `bind_input(hash, i)` checks a complete lock at runtime.
+An `actor_type<State>` handle still identifies a template. A script hash
+cannot replace that handle.
+
+Omitting `owns` allows `Verifier()` and `Verifier[]()` without a state
+argument. This does not introduce general empty struct values in Silverscript.
+Observed and spawned outputs still use the template validator, which rejects
+an empty physical layout. See the [constructor tests](../tests/optional_owns.rs).
+
 #### Current-actor template witnesses
 
 A static target that names the executing actor needs no prefix/suffix entry

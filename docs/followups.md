@@ -73,50 +73,6 @@ explicit indices or an unambiguous matching rule. Record openness and the
 binding rule in the artifact so the runtime and transaction builder resolve
 the same handles.
 
-## Extend empty state support to general values and dynamic actor types
-
-**Area:** State values, actor-type handles, and compiler code generation.
-
-**Current limit:** Fixed script checks handle statically named actors in
-`become` and `consumes`, including actors declared without `owns`.
-Silverscript still rejects named structs with no fields. General empty
-values in helper and entry parameters, return values, locals, arrays and
-observed state need separate treatment.
-
-**Context:** `readInputStateWithTemplate` authenticates a template while it
-decodes state fields. It is not the right operation when an actor's complete
-physical state, including compiler-owned fields, is empty. In that case the
-redeem script is fixed, so its P2SH hash identifies the complete actor script.
-
-Argent must represent an empty authored state without emitting
-`struct Empty {}`. This is a required lowering path, not only an optimization.
-
-If generated route fields make the physical state non-empty, use the normal
-template-authenticated state operations. If the physical state is also empty,
-emit no state reads or writes and authenticate the actor through its script
-public key.
-
-Silverscript can construct the locking script from a runtime hash with
-`new ScriptPubKeyP2SH(hash)`.
-
-**Follow-up:** Represent an empty-state actor-type handle by its redeem-script
-hash. Authenticate its inputs and outputs by comparing their script public keys
-instead of generating an empty state read or validation.
-
-The default handle for such an actor must be `blake2b(redeem_script)`, with the
-complete script hashed as one unit. It is not Silverscript's template hash over
-the length-delimited template prefix and suffix. With no state boundary to
-preserve, the exact redeem script is the actor identity.
-
-For a static actor reference, embed the expected script public key as a contract
-constant. For a runtime actor-type handle, construct it with
-`new ScriptPubKeyP2SH(handle)`. Keep using the typed state-template operations
-when the effective physical state is non-empty, even if the authored state has
-no fields.
-
-Add pinned generated-Sil and runtime coverage for static and runtime-selected
-empty-state actors, including rejection of an incorrect actor-type handle.
-
 ## Decode observed application transactions
 
 **Area:** `argent-rt`, the artifact ABI, and application observers or indexers.

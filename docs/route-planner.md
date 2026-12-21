@@ -58,8 +58,11 @@ The compiler supplies three inputs:
 - one ordered domain for each declared actor state;
 - selector requirements for actor-enum values used as route selectors.
 
-The compiler expands fixed and dynamic enum routes to their concrete targets.
-This gives the planner the complete dependency graph.
+The compiler expands enum routes to their concrete targets. A statically
+named peer or successor in the current covenant whose [script is fixed](compiler-design.md#fixed-scripts)
+needs no template edge. Removing those edges can eliminate the last routing
+field of another actor. The compiler repeats planning until the set of
+fixed scripts stops growing.
 
 For each domain, `route_plan` finds weak emit components. It uses only edges
 whose endpoints are in that domain. It uses the complete graph to find gates,

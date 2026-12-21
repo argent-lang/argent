@@ -56,12 +56,14 @@ the authority explicitly accepts responsibility for the delegated transition.
 ## Typed dispatch
 
 An interface declares a public method and the types of its arguments and
-result. `Interface::method(id, ...)` reads a proposed result from `cov[0]`,
-the first transaction input spending the given `cov_id`. The interface comes
-from the call site, and the first argument supplies the covenant ID
-independently of the method's wire arguments. Pass a stored ID, an entry
-parameter or an observed input's `.cov_id` directly. An imported interface
-uses `alias::Interface::method(id, ...)`.
+result. The first argument of `Interface::method(target, ...)` selects the
+input carrying the statement. The remaining arguments match the public
+signature. A `cov_id` selects `cov[0]`, the first transaction input spending
+that ID. A [script binding or typed input handle](#dispatch-by-script)
+selects a specific input. Both forms use the same method and wire format.
+
+Pass a stored ID, an entry parameter or an observed input's `.cov_id`
+directly. An imported interface uses `alias::Interface::method(target, ...)`.
 
 A concrete app uses only the interfaces it references. A standalone source
 containing interface declarations and no app or actors still validates those
@@ -75,7 +77,7 @@ interface SwapFee {
 
 // In a caller with a cov_id fees_id field
 int fee_bps = SwapFee::quote(self.fees_id, Reserves { a: 1000, b: -500 }, a_to_b, amount);
-require(fee_bps >= 0 && fee_bps <= max_fee_bps);
+require(fee_bps >= 0 && fee_bps <= self.max_fee_bps);
 ```
 
 A provider declares `implements SwapFee` on its actor and supplies at least
@@ -91,10 +93,12 @@ entry still enforces its ordinary spend and continuation rules. An imported
 interface uses `serve alias::Interface::method as |...| => ...;`.
 
 ```rust
+state FeeState { int bps; }
+
 actor Flat owns FeeState implements SwapFee {
     entry settle(int witness) emits next: Flat {
         require(witness == 7);
-        serve SwapFee::quote as |reserves, a_to_b, amount| => bps;
+        serve SwapFee::quote as |reserves, a_to_b, amount| => self.bps;
         require(next.value == self.value);
         become next <- self;
     }
@@ -102,9 +106,13 @@ actor Flat owns FeeState implements SwapFee {
 ```
 
 A block answer runs ordinary scoped statements and ends with a single-value
-`return`. The returned value is checked against the proposed result before the
-entry continues. Assignments to earlier entry locals follow ordinary block
-scoping and are visible after the block.
+`return`. Early and nested returns are rejected. The compiler checks the
+computed value against the proposed result before the entry continues.
+Locals declared inside the block stay there. Assignments to earlier entry
+locals are visible after the block.
+
+For example, replace the single `serve` expression in `settle` with the
+following policy. The lambda captures `large_bps` from the entry.
 
 ```rust
 // Add 15 basis points for trades over 10% of the input reserve.
@@ -261,7 +269,7 @@ integers. A name is its byte length followed by its UTF-8 bytes.
 | `byte` | `03` | One raw byte |
 | `byte[N]` | `04` followed by `N` | Exactly `N` raw bytes, with positive `N` |
 | `p2sh` | Same as `byte[32]` | 32 bytes of the redeem script hash |
-| Fixed-layout state | `05` followed by the field count, then each field name and type | Fields encoded in declaration order, recursively |
+| Nonempty fixed-layout state | `05` followed by the field count, then each field name and type | Fields encoded in declaration order, recursively |
 
 The compiler enforces the source type `p2sh`. The v1 frame format encodes
 the value as fixed bytes, so a wire method ID alone cannot distinguish
@@ -700,13 +708,16 @@ should not accidentally become a closed dependency on one implementation.
 
 ## Language Surface
 
-Current and expected source-level ICC features:
+The main ICC constructs are listed below.
 
 - `cov_id`: covenant id value type
 - `id.co_spent()`: require the covenant id to be present in the transaction
-- `Interface::method(id, ...)` reads a typed statement from the co-spent ID.
-- `implements Interface` and `serve Interface::method as |...| => ...;`
-  declare and validate a serving path.
+- `Interface::method(target, ...)` reads a typed statement from a covenant
+  leader, a bound script input or a `consumes` handle.
+- `p2sh_input v = bind_input(expected, i);` authenticates input `i` against
+  a `p2sh` hash or a fixed actor.
+- `implements Interface` declares the methods of a provider. `serve` checks
+  an expression or a block ending in `return value;` against the statement.
 - `observes <name> by <cov_id_expr>`: declare an observed covenant view
 - `inputs { handle: Actor, }`: name observed inputs
 - `outputs { handle: Actor, }`: name observed outputs
