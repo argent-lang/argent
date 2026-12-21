@@ -1877,7 +1877,7 @@ fn self_member_prefixes_remain_state_field_refs() {
                 int value_note;
                 int cov_id_note;
             }
-            state PeerState {}
+            state PeerState { int marker; }
 
             actor Foo owns FooState {
                 entry step()
@@ -5996,7 +5996,7 @@ fn nonempty_input_range_can_authenticate_an_output_template() {
         r#"
             const int MAX_ACCOUNTS = 2;
             state BatchState {}
-            state AccountState {}
+            state AccountState { int balance; }
 
             actor Batch owns BatchState {
                 entry rebalance()
@@ -6008,7 +6008,7 @@ fn nonempty_input_range_can_authenticate_an_output_template() {
                 } {
                     AccountState[] next_states;
                     for (i, 0, accounts.length, MAX_ACCOUNTS) {
-                        next_states = next_states.append(AccountState {});
+                        next_states = next_states.append(AccountState { balance: accounts[i].balance });
                     }
                     unrestricted(next[0].value);
                     become next <- Account[](next_states);
@@ -6033,7 +6033,7 @@ fn singleton_input_can_authenticate_a_template_also_used_by_an_optional_range() 
         r#"
             const int MAX_ACCOUNTS = 2;
             state BatchState {}
-            state AccountState {}
+            state AccountState { int balance; }
 
             actor Batch owns BatchState {
                 entry rebalance()
@@ -10434,18 +10434,11 @@ fn actor_sil_for_model(model: &AppCompilationContext<'_>) -> BTreeMap<String, St
 }
 
 pub(super) fn emit_actor(actor: &ActorDecl, model: &AppCompilationContext<'_>) -> Result<String> {
-    let lowerer = ContractLowerer::new(model.types.names[&actor.name], model)?;
-    let contract = lowerer.annotate_actor(lowerer.lower_actor()?)?;
-    Ok(contract.format_source())
+    CompiledActors::from_model(model)?.format_actor(model.types.names[&actor.name])
 }
 
 pub(super) fn emit_artifact(program: &ResolvedModules, model: &AppCompilationContext<'_>) -> Result<Artifact> {
-    let mut contracts = BTreeMap::new();
-    for (id, _) in model.app_actors.iter_with_ids() {
-        let lowerer = ContractLowerer::new(id, model)?;
-        contracts.insert(id, lowerer.annotate_actor(lowerer.lower_actor()?)?);
-    }
-    let compiled_actors = CompiledActors::from_contracts(contracts, &model.types.display_names)?;
+    let compiled_actors = CompiledActors::from_model(model)?;
     project_compiled_artifact(program, model, &compiled_actors)
 }
 

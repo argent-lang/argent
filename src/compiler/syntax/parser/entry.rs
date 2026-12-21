@@ -230,9 +230,9 @@ impl<'src> Parser<'src> {
                 self.expect_symbol(']')?;
             }
             self.expect_symbol('(')?;
-            let state = self.parse_expression()?;
+            let state = if self.check_symbol(')') { None } else { Some(Box::new(self.parse_expression()?)) };
             self.expect_symbol(')')?;
-            AuthoredSuccessor::Constructed { actor: Box::new(actor), state: Box::new(state), many }
+            AuthoredSuccessor::Constructed { actor: Box::new(actor), state, many }
         };
         let id = RouteId(self.next_route_id);
         self.next_route_id += 1;

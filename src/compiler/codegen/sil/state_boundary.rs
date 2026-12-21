@@ -44,7 +44,7 @@ impl ContractLowerer<'_, '_> {
                 ("int", None) => Ok(sil::op::bin2num(slice)),
                 ("temporal", None) => Ok(sil::call("temporal", [sil::op::bin2num(slice)])),
                 ("byte", Some(ArrayDim::Fixed(len))) => Ok(sil::call(format!("byte[{len}]"), [slice])),
-                ("pubkey", None) | (word::COVENANT_ID, None) => Ok(sil::call("byte[32]", [slice])),
+                ("pubkey" | word::COVENANT_ID | word::P2SH, None) => Ok(sil::call("byte[32]", [slice])),
                 ("sig", None) => Ok(sil::call("byte[65]", [slice])),
                 ("datasig", None) => Ok(sil::call("byte[64]", [slice])),
                 ("bytes", None) | ("string", None) | (_, Some(_)) => {
@@ -140,13 +140,34 @@ impl OutputStateTarget {
         if self.is_unwrapped_authored_value() {
             return Some(authored);
         }
+        self.materialize_physical_ast(Some(authored), virtual_fields, lowering, model)
+    }
+
+    pub(in crate::compiler::codegen) fn materialize_empty_ast(
+        &self,
+        lowering: &ContractStateLowering,
+        model: &AppCompilationContext<'_>,
+    ) -> Option<sil::Expr<'static>> {
+        if !self.physical.source_to_storage().fields().is_empty() {
+            return None;
+        }
+        self.materialize_physical_ast(None, &BTreeMap::new(), lowering, model)
+    }
+
+    fn materialize_physical_ast<'ast>(
+        &self,
+        authored: Option<sil::Expr<'ast>>,
+        virtual_fields: &BTreeMap<String, sil::Expr<'static>>,
+        lowering: &ContractStateLowering,
+        model: &AppCompilationContext<'_>,
+    ) -> Option<sil::Expr<'ast>> {
         let mut physical_fields = BTreeMap::new();
         for field in self.physical.source_to_storage().fields() {
             let physical = self.physical.storage_to_physical().physical_field(field.storage())?.clone();
             let value = match field {
-                SourceFieldLowering::Identity { source, .. } => sil::field(authored.clone(), source.field()),
+                SourceFieldLowering::Identity { source, .. } => sil::field(authored.as_ref()?.clone(), source.field()),
                 SourceFieldLowering::Digest { source, expanded_state, .. } => {
-                    let source_value = sil::field(authored.clone(), source.field());
+                    let source_value = sil::field(authored.as_ref()?.clone(), source.field());
                     authored_state_payload_digest_ast(expanded_state, source_value, lowering, model)?
                 }
                 SourceFieldLowering::Virtual { storage } => match virtual_fields.get(storage.field()) {
@@ -286,6 +307,7 @@ fn plan_generated_fields(
 #[derive(Clone)]
 enum InputTemplateProof {
     CovenantDomain,
+    FixedScript(Box<sil::Expr<'static>>),
     Template { prefix_len: InputTemplateLength, suffix_len: InputTemplateLength, template_ast: Box<sil::Expr<'static>> },
 }
 
@@ -324,10 +346,17 @@ struct AuthenticatedPhysicalInput {
 }
 
 impl AuthenticatedPhysicalInput {
-    fn read_statement(&self) -> sil::Statement<'static> {
+    fn has_state_read(&self) -> bool {
+        !matches!(self.proof, InputTemplateProof::FixedScript(_))
+    }
+
+    fn authentication_statement(&self) -> sil::Statement<'static> {
         let mut args = vec![self.input_index.ast()];
         let builtin = match &self.proof {
             InputTemplateProof::CovenantDomain => "readInputState",
+            InputTemplateProof::FixedScript(expected) => {
+                return sil::require(sil::eq(sil::input_spk(self.input_index.ast()), expected.as_ref().clone()));
+            }
             InputTemplateProof::Template { prefix_len, suffix_len, template_ast, .. } => {
                 args.extend([prefix_len.expr(), suffix_len.expr(), template_ast.as_ref().clone()]);
                 "readInputStateWithTemplate"
@@ -346,7 +375,7 @@ fn packed_field_ast<'a>(ty: &TypeRef, value: sil::Expr<'a>) -> Option<sil::Expr<
         ("temporal", None) => Some(sil::call("__as_cast_byte[8]", [sil::call("int", [value])])),
         ("bool", None) => Some(sil::call("__as_cast_byte[1]", [sil::call("__as_cast_int", [value])])),
         ("byte", None | Some(crate::compiler::syntax::ArrayDim::Fixed(_)))
-        | ("pubkey" | "sig" | "datasig" | word::COVENANT_ID, None) => Some(sil::call("byte[]", [value])),
+        | ("pubkey" | "sig" | "datasig" | word::COVENANT_ID | word::P2SH, None) => Some(sil::call("byte[]", [value])),
         _ => None,
     }
 }
@@ -385,6 +414,7 @@ struct PlannedSourceField {
 #[derive(Clone)]
 struct SourceStateAccess {
     source: SourceStateId,
+    has_authored_state: bool,
     source_to_storage: SourceStorageRelation,
     authored_sil_type: String,
     complete: Option<String>,
@@ -623,12 +653,20 @@ impl PlannedEntryInputReference {
         &self.access.source
     }
 
-    pub(in crate::compiler::codegen) fn read_statement(&self) -> sil::Statement<'static> {
-        self.physical.as_ref().expect("only authenticated external references are emitted as reads").read_statement()
+    pub(in crate::compiler::codegen) fn has_authored_state(&self) -> bool {
+        self.access.has_authored_state
+    }
+
+    pub(in crate::compiler::codegen) fn authentication_statement(&self) -> sil::Statement<'static> {
+        self.physical.as_ref().expect("only external input references need authentication").authentication_statement()
     }
 
     pub(in crate::compiler::codegen) fn native_value_ast(&self) -> sil::Expr<'static> {
         sil::input_value(self.input_index.ast())
+    }
+
+    pub(in crate::compiler::codegen) fn input_index_ast(&self) -> sil::Expr<'static> {
+        self.input_index.ast()
     }
 
     pub(in crate::compiler::codegen) fn covenant_id_ast(&self) -> sil::Expr<'static> {
@@ -640,7 +678,9 @@ impl PlannedEntryInputReference {
     }
 
     pub(in crate::compiler::codegen) fn unavailable_authored_state(&self) -> ArgentError {
-        if let Some(field) = self.access.fields.iter().find(|field| field.ast_value.is_none()) {
+        if !self.has_authored_state() {
+            ArgentError::new(format!("input reference `{}` has no authored state", self.reference))
+        } else if let Some(field) = self.access.fields.iter().find(|field| field.ast_value.is_none()) {
             ArgentError::new(format!(
                 "expanded input state `{}` from target `{:?}` cannot be materialized without a validated preimage for field `{}`",
                 self.access.source.as_str(),
@@ -661,7 +701,9 @@ impl PlannedEntryInputReference {
     }
 
     pub(in crate::compiler::codegen) fn unavailable_field(&self, field_name: &str) -> ArgentError {
-        if self.access.fields.iter().any(|field| field.name == field_name) {
+        if !self.has_authored_state() {
+            ArgentError::new(format!("input reference `{}` has no authored field `{field_name}`", self.reference))
+        } else if self.access.fields.iter().any(|field| field.name == field_name) {
             ArgentError::new(format!(
                 "expanded input field `{field_name}` cannot be projected from authenticated physical state without its validated preimage"
             ))
@@ -701,6 +743,9 @@ impl PlannedEntryInputReference {
     }
 
     pub(in crate::compiler::codegen) fn complete_authored_ast(&self) -> Option<sil::Expr<'static>> {
+        if !self.has_authored_state() {
+            return None;
+        }
         if let Some(complete) = &self.access.complete {
             return crate::compiler::naming::is_identifier(complete).then(|| sil::ident(complete));
         }
@@ -741,7 +786,9 @@ impl PlannedEntryInputReference {
     }
 
     fn has_complete_range_cache(&self) -> bool {
-        self.access.fields.iter().all(|field| field.ast_value.is_some())
+        self.has_authored_state()
+            && self.physical.as_ref().is_some_and(AuthenticatedPhysicalInput::has_state_read)
+            && self.access.fields.iter().all(|field| field.ast_value.is_some())
     }
 
     pub(in crate::compiler::codegen) fn range_cache_declarations(&self, handle: &str) -> Vec<sil::Statement<'static>> {
@@ -867,22 +914,32 @@ pub(in crate::compiler::codegen) fn plan_entry_input_references(
         }
         let target =
             lowering.target(&requirement.target).ok_or_else(|| ArgentError::new("input requirement has no physical target"))?;
-        let proof = if requirement.authentication == InputAuthentication::CovenantDomain {
-            InputTemplateProof::CovenantDomain
-        } else {
-            let target_id = interaction
-                .target()
-                .single_static_actor()
-                .ok_or_else(|| ArgentError::new("consumed input has no bound actor identity"))?;
-            let witness = model.witness_plan_by_id(entry_id)?.template(target_id).ok_or_else(|| {
-                ArgentError::new(format!(
-                    "entry `{}::{}` has no template witness plan for consumed actor `{}`",
-                    actor.name, entry.name, consume.actor
-                ))
-            })?;
-            let (prefix_len, suffix_len) = InputTemplateLength::shared_witnesses(&witness.actor, witness.form);
-            let template = hidden_template_name(&witness.actor);
-            InputTemplateProof::Template { prefix_len, suffix_len, template_ast: Box::new(sil::ident(template)) }
+        let proof = match requirement.authentication {
+            InputAuthentication::CovenantDomain => InputTemplateProof::CovenantDomain,
+            InputAuthentication::FixedScript(id) => {
+                // A contract cannot embed its own hash. Its input supplies the exact script.
+                let expected = if id == actor_id {
+                    sil::input_spk(sil::active_input())
+                } else {
+                    sil::call("byte[]", [sil::ident(fixed_actor_spk_name(&model.types.display_names[&id]))])
+                };
+                InputTemplateProof::FixedScript(Box::new(expected))
+            }
+            InputAuthentication::Template => {
+                let target_id = interaction
+                    .target()
+                    .single_static_actor()
+                    .ok_or_else(|| ArgentError::new("consumed input has no bound actor identity"))?;
+                let witness = model.witness_plan_by_id(entry_id)?.template(target_id).ok_or_else(|| {
+                    ArgentError::new(format!(
+                        "entry `{}::{}` has no template witness plan for consumed actor `{}`",
+                        actor.name, entry.name, consume.actor
+                    ))
+                })?;
+                let (prefix_len, suffix_len) = InputTemplateLength::shared_witnesses(&witness.actor, witness.form);
+                let template = hidden_template_name(&witness.actor);
+                InputTemplateProof::Template { prefix_len, suffix_len, template_ast: Box::new(sil::ident(template)) }
+            }
         };
         if requirement.id.0 != references.len() {
             return Err(ArgentError::new("consumed input materialization differs from the planned reference order"));
@@ -1065,6 +1122,7 @@ fn active_input_reference(
         .collect::<Result<Vec<_>>>()?;
     let access = SourceStateAccess {
         source: target.source().clone(),
+        has_authored_state: !model.is_implicit_state(target.source()),
         source_to_storage: target.source_to_storage().clone(),
         authored_sil_type,
         complete: None,
@@ -1130,9 +1188,10 @@ fn input_reference(
         .collect::<Result<Vec<_>>>()?;
     let access = SourceStateAccess {
         source: target.source().clone(),
+        has_authored_state: !model.is_implicit_state(target.source()),
         source_to_storage: target.source_to_storage().clone(),
         authored_sil_type,
-        complete: direct_authored_state.then(|| physical_expr.clone()),
+        complete: (direct_authored_state && physical.has_state_read()).then(|| physical_expr.clone()),
         fields: planned_fields,
         target: target.id().clone(),
     };

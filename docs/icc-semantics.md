@@ -31,8 +31,8 @@ Argent provides three complementary forms of ICC.
 - `id.co_spent()` proves that a covenant id participates in the transaction.
 - `observes` lets one actor name the foreign covenant inputs and outputs it
   expects to inspect or constrain.
-- Typed dispatch lets a caller use a result computed by a co-spent service
-  under a trusted covenant ID.
+- Typed dispatch lets a caller use a result computed by a co-spent service.
+  The caller can identify it by covenant ID or authenticate a specific input.
 
 The important semantic point is that presence is not the same thing as
 authorization scope. If covenant A only checks that covenant C is present, then
@@ -100,13 +100,11 @@ actor Flat owns FeeState implements SwapFee {
 }
 ```
 
-The composer proposes one statement per serving input. At the point of the
-call, the reader requires a `cov[0]` input with the trusted ID and checks
-that its transaction input index differs from the reader's active input
-index. The reader authenticates the leading push on `cov[0]`, checks the
-method and arguments, then validates and returns the proposed result.
-The serving entry requires its own input to be `cov[0]` and checks the
-computed result against the same bytes. A serving leader can spend with
+The composer proposes one statement per serving input. The reader checks
+that the selected input differs from the active input, authenticates its
+leading push, checks the method and arguments, then validates and returns
+the proposed result. The serving entry checks the computed result against
+the same bytes. A covenant ID always selects `cov[0]`. A serving leader can spend with
 same-ID peers under the ordinary required, optional or ranged `consumes`
 rules. A delegate can call the method on its own group's leader.
 
@@ -130,7 +128,7 @@ order is immaterial. In a cycle, each participant reads a proposed statement
 and validates its own. The composer must supply answers that satisfy all of
 those constraints simultaneously for the transaction to pass the VM.
 
-Trust in a provider covers the entire lineage of the covenant ID, including
+Trust in a covenant ID covers its entire lineage, including
 genesis and every way outputs can enter or continue under that ID. Genesis,
 mixed spawns and migrations must preserve the dispatch contract across that
 lineage. Every path under the ID must enforce the advertised statement when
@@ -143,6 +141,64 @@ For action-specific authorization, include the relevant caller, action,
 amount, destination and freshness fields in the statement or check them in
 the transaction. A shared statement can be reused by other callers in its
 transaction.
+
+### Dispatch by script
+
+`p2sh` is the 32-byte BLAKE2b hash of a complete redeem script. Use explicit
+casts through `byte[32]` to convert between it and other 32-byte identities.
+A template hash describes the code around a state region and cannot replace
+a script hash.
+
+```ag
+// The policy stores a trusted p2sh and the spender supplies an int index.
+p2sh_input v = bind_input(self.verifier, i);
+require(Verification::verify(v, self.root, new_root));
+```
+
+`bind_input` takes an absolute input index in the spending transaction.
+It rejects the active input, an invalid index or a locking script that
+does not exactly match the expected versioned P2SH script. The check runs
+when the declaration executes, even if the entry never dispatches. This
+lets an entry require a raw validator that checks a shared payload without
+implementing the statement protocol.
+
+The entry-local handle identifies that authenticated input. Dispatch reads
+its statement directly. The index can come from an ordinary entry argument
+or a computation. There is no extra selection witness or input search.
+
+| First argument of the method call | Input selection | Interface assurance |
+| --- | --- | --- |
+| A `cov_id` | First input of that covenant | The application trusts the covenant's lineage |
+| A handle from `bind_input(self.verifier, i)` | Input `i` with the trusted script | The application trusts that script to enforce the method |
+| A handle from `bind_input(BigVerifier, i)` | Input `i` with the fixed actor's script | The compiler checks the actor's interface and serving method |
+| A handle from `consumes { v: BigVerifier }` | The already authenticated covenant input | The compiler checks the actor's interface and serving method |
+
+A dynamic hash must come from a source the caller trusts. An unchecked hash
+supplied by the spender lets that spender choose the validation policy.
+When dispatching to external code, check that every spend path enforces a
+valid statement or prevents the caller from reading one.
+
+An actor can omit `owns` and be constructed as `BigVerifier()`. A static
+script binding requires a fixed script. The compiler checks the physical
+layout, including any generated routing fields. For fixed actor targets
+in `become` and `consumes`, it checks the exact locking script without
+including the verifier's redeem script in the handoff witness. If this
+removes the last routing field of a predecessor, that predecessor can
+itself have a fixed script. A cycle of explicit script bindings cannot
+supply a final script for either actor and fails at compile time.
+
+Use `bind_input(BigVerifier, i)` to select a known actor by index, or pass
+an authenticated `consumes` handle directly, including a checked element
+such as `verifiers[i]`. The latter index selects a position within the
+declared range. A `bind_input` index is always absolute.
+
+A fixed, outputless validator can serve from a nonzero covenant slot or
+from an input without a covenant. All ordinary coordination and delegate
+guards still apply. Other providers retain the slot-zero requirement.
+
+A script hash identifies code. To identify a particular instance, the
+[paired verifier example](../examples/p2sh/README.md) checks the original
+transaction ID and output positions on both inputs.
 
 ### Statement codec, version 1
 
@@ -186,7 +242,12 @@ integers. A name is its byte length followed by its UTF-8 bytes.
 | `int` | `02` | Eight little-endian signed-magnitude bytes using Kaspa NUM2BIN. The high bit of the last byte is the sign. Negative zero is invalid. |
 | `byte` | `03` | One raw byte |
 | `byte[N]` | `04` followed by `N` | Exactly `N` raw bytes, with positive `N` |
+| `p2sh` | Same as `byte[32]` | 32 bytes of the redeem script hash |
 | Fixed-layout state | `05` followed by the field count, then each field name and type | Fields encoded in declaration order, recursively |
+
+The compiler enforces the source type `p2sh`. The v1 frame format encodes
+the value as fixed bytes, so a wire method ID alone cannot distinguish
+a script hash from a raw 32-byte field.
 
 The declared interface name supplies the public namespace. Use a distinct
 interface name for a distinct protocol with the same method signature.

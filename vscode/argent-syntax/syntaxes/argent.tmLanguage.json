@@ -48,7 +48,7 @@
       "patterns": [
         {
           "name": "support.function.argent",
-          "match": "\\b(state|digest)\\b(?=\\s*\\()"
+          "match": "\\b(state|digest|bind_input)\\b(?=\\s*\\()"
         },
         {
           "name": "support.function.argent",
@@ -56,7 +56,7 @@
         },
         {
           "name": "storage.type.argent",
-          "match": "\\b(actor_type|bool|byte|bytes|cov_id|datasig|int|pubkey|sig|string|temporal)\\b"
+          "match": "\\b(actor_type|bool|byte|bytes|cov_id|datasig|int|p2sh|p2sh_input|pubkey|sig|string|temporal)\\b"
         }
       ]
     },

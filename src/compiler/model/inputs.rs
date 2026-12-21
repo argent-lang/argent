@@ -6,7 +6,7 @@ use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut};
 use silverscript_lang::ast::{Expr, ExprKind, UnaryOp};
 
 use crate::compiler::resolve::{Binding, LocalId};
-use crate::compiler::syntax::node::{EntryId, RootSlot};
+use crate::compiler::syntax::node::{DeclId, EntryId, RootSlot};
 use crate::compiler::syntax::source::Origin;
 use crate::compiler::syntax::{ActorDecl, EntryDecl, EntryKind};
 use crate::error::{ArgentError, Result};
@@ -26,6 +26,7 @@ pub(crate) struct EntryInputReferenceId(pub(crate) usize);
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum InputAuthentication {
     CovenantDomain,
+    FixedScript(DeclId),
     Template,
 }
 
@@ -244,10 +245,12 @@ impl EntryInputPlan {
                         .ok_or_else(|| ArgentError::new("consumed input requirement has no bound handle"))?,
                 ),
                 target: target.id().clone(),
-                authentication: if matches!(target_id, StaticActorId::InApp(id) if model.app_actors.is_singleton_actor_self_target(entry_model.id.actor, *id)) {
-                    InputAuthentication::CovenantDomain
-                } else {
-                    InputAuthentication::Template
+                authentication: match target_id {
+                    StaticActorId::InApp(id) if model.fixed_actors.contains(id) => InputAuthentication::FixedScript(*id),
+                    StaticActorId::InApp(id) if model.app_actors.is_singleton_actor_self_target(entry_model.id.actor, *id) => {
+                        InputAuthentication::CovenantDomain
+                    }
+                    _ => InputAuthentication::Template,
                 },
                 location: Some(interaction.location()),
                 ranged_proof_input_position: match interaction.location() {
@@ -522,8 +525,12 @@ impl EntryInputPlan {
         &self.references[0]
     }
 
-    pub(crate) fn external_targets(&self) -> impl Iterator<Item = &PhysicalTargetId> {
-        self.references.iter().skip(1).map(|reference| &reference.target)
+    pub(crate) fn state_read_targets(&self) -> impl Iterator<Item = &PhysicalTargetId> {
+        self.references
+            .iter()
+            .skip(1)
+            .filter(|reference| !matches!(reference.authentication, InputAuthentication::FixedScript(_)))
+            .map(|reference| &reference.target)
     }
 
     pub(crate) fn consumed(&self, interaction: InteractionId) -> Result<&InputReferenceRequirement> {

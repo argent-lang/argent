@@ -285,7 +285,7 @@ fn observed_input_plan_uses_the_canonical_reference_identity() {
     assert_eq!(input.reference(), "asset.inputs.src");
     assert_eq!(input.access.source.as_str(), "ForeignState");
     assert!(input.access.complete.is_some());
-    let sil::Statement::VariableDefinition { type_ref, name, expr: Some(expr), .. } = input.read_statement() else {
+    let sil::Statement::VariableDefinition { type_ref, name, expr: Some(expr), .. } = input.authentication_statement() else {
         panic!("observed input must define an authenticated value")
     };
     assert_eq!(type_ref.type_name(), "ForeignState");
@@ -338,7 +338,7 @@ fn retained_observed_input_reference_uses_bound_root() {
                 .actor,
             &model,
         )?
-        .lower_actor()?;
+        .lower_actor(&Default::default())?;
         let emitted = silverscript_lang::ast::format_contract_ast(&contract);
         assert!(emitted.contains("gen__asset_src_state"), "{emitted}");
         Ok(())

@@ -20,6 +20,7 @@ pub(crate) struct LinkedActor {
     pub state: String,
     pub interface: ActorInterfaceArtifact,
     pub template: ActorTemplateArtifact,
+    pub fixed_spk: Option<Vec<u8>>,
 }
 
 /// Portable identity of an actor exported by a linked app.
@@ -50,7 +51,19 @@ pub(crate) struct LinkedActorEnum {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum DeclarationOrigin {
     Source { path: std::path::PathBuf, kind: SymbolKind, index: usize },
+    ImplicitState { path: std::path::PathBuf, index: usize },
     Dependency { app: String, name: String, kind: SymbolKind },
+}
+
+impl DeclarationOrigin {
+    pub(super) fn from_resolved(resolution: &ResolvedModules<'_>, id: DeclId) -> Self {
+        let path = resolution.declaration_path(id).to_path_buf();
+        if resolution.is_implicit_state(id) {
+            Self::ImplicitState { path, index: id.index }
+        } else {
+            Self::Source { path, kind: id.kind(), index: id.index }
+        }
+    }
 }
 
 pub(crate) struct LinkedDependency<'a> {
@@ -79,19 +92,8 @@ impl LinkedContext {
         resolution: &ResolvedModules<'_>,
         display_names: &BTreeMap<DeclId, String>,
     ) -> Result<Self> {
-        let origins = display_names
-            .iter()
-            .map(|(id, name)| {
-                (
-                    name.clone(),
-                    DeclarationOrigin::Source {
-                        path: resolution.declaration_path(*id).to_path_buf(),
-                        kind: id.kind(),
-                        index: id.index,
-                    },
-                )
-            })
-            .collect();
+        let origins =
+            display_names.iter().map(|(id, name)| (name.clone(), DeclarationOrigin::from_resolved(resolution, *id))).collect();
         let mut context = Self {
             states: BTreeMap::new(),
             state_field_sources: BTreeMap::new(),
@@ -171,6 +173,9 @@ impl LinkedContext {
 
                 let state = names[&actor.state].clone();
                 let id = LinkedActorId { app: app.clone(), actor: actor_name.clone() };
+                let contract = artifact.sil_abi.contract(&actor.abi.contract).expect("verified linked actor contract");
+                let fixed_spk = (contract.runtime_state.fields.is_empty() && contract.compiled.state_span.len == 0)
+                    .then(|| crate::compiler::versioned_p2sh_script(&contract.compiled.bytecode));
                 context.actor_names.insert(reference, id.clone());
                 context.actors.insert(
                     id,
@@ -180,6 +185,7 @@ impl LinkedContext {
                         state,
                         interface: interface.clone(),
                         template: template.actor_type_handle.template.clone(),
+                        fixed_spk,
                     },
                 );
             }

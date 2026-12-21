@@ -15,8 +15,8 @@ use silverscript_lang::ast::{
 };
 
 use super::{
-    AppCompilationContext, InteractionSource, ResolvedSuccessor, SourceFieldId, SourceStateId, observed_open_state_for_decl,
-    spawn_target_state,
+    AppCompilationContext, ConstResolver, InteractionSource, ResolvedSuccessor, SourceFieldId, SourceStateId,
+    observed_open_state_for_decl, spawn_target_state,
 };
 
 /// One authored state identity and its scalar or array shape.
@@ -261,6 +261,12 @@ pub(crate) enum ResolvedTypeBase {
     ActorHandle(DeclId),
 }
 
+impl ResolvedTypeBase {
+    pub(crate) fn is_p2sh(&self) -> bool {
+        matches!(self, Self::Builtin(name) if name == word::P2SH)
+    }
+}
+
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub(crate) struct ResolvedType {
     pub(crate) base: ResolvedTypeBase,
@@ -348,7 +354,7 @@ pub(crate) struct CallableSignature {
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) struct BoundRouteValue {
     pub(crate) actor_site: NodeId,
-    pub(crate) state_site: NodeId,
+    pub(crate) state_site: Option<NodeId>,
     pub(crate) actor_target: BoundRouteActor,
 }
 
@@ -379,6 +385,8 @@ pub(crate) struct TypeTable {
     pub(crate) type_use_operands: BTreeMap<NodeId, OperandType>,
     pub(crate) local_operands: BTreeMap<LocalId, OperandType>,
     pub(crate) co_spent_sites: BTreeSet<NodeId>,
+    /// Source sites whose `as` conversion preserves the fixed-byte representation.
+    pub(crate) p2sh_casts: BTreeSet<(DeclId, usize)>,
     pub(crate) digest_operands: BTreeMap<NodeId, PlannedStateValue>,
     pub(crate) actor_field_uses: BTreeMap<NodeId, SourceFieldId>,
     /// Actor-handle type sites, distinguished from actor-enum declarations.
@@ -401,6 +409,7 @@ type ExpressionSitePlans = (BTreeSet<NodeId>, BTreeMap<NodeId, PlannedStateValue
 struct BodyTypeAnalyzer<'a, 'm> {
     model: &'m AppCompilationContext<'a>,
     program: &'m ResolvedModules<'m>,
+    constants: &'m ConstResolver,
     values: &'m ActorValuePlan,
     entry: &'a EntryDecl,
     id: EntryId,
@@ -792,6 +801,7 @@ impl TypeTable {
         &self,
         model: &AppCompilationContext<'_>,
         program: &ResolvedModules<'_>,
+        constants: &ConstResolver,
     ) -> Result<BTreeMap<NodeId, PlannedStateValue>> {
         let mut planned_nodes = BTreeMap::new();
         for (actor_id, _) in model.app_actors.iter_with_ids() {
@@ -808,6 +818,7 @@ impl TypeTable {
                 let mut analyzer = BodyTypeAnalyzer {
                     model,
                     program,
+                    constants,
                     values,
                     entry,
                     id,
@@ -861,6 +872,7 @@ impl TypeTable {
             type_use_operands: BTreeMap::new(),
             local_operands: BTreeMap::new(),
             co_spent_sites: BTreeSet::new(),
+            p2sh_casts: BTreeSet::new(),
             digest_operands: BTreeMap::new(),
             actor_field_uses: BTreeMap::new(),
             actor_handle_type_uses: BTreeMap::new(),
@@ -925,7 +937,8 @@ impl TypeTable {
                     table.callables.insert(CallableId { owner: id, member: None }, CallableSignature { params, result });
                 }
                 ResolvedDeclaration::Actor(decl) => {
-                    table.actor_states.insert(id, Self::bound_decl(program, id, &decl.state, SymbolKind::State)?);
+                    let state = program.actor_state(id).ok_or_else(|| ArgentError::new("actor has no bound state"))?;
+                    table.actor_states.insert(id, state);
                     for (index, function) in decl.functions.iter().enumerate() {
                         let params: Vec<_> =
                             function.params.iter().map(|param| Self::resolve_type(program, id, &param.ty)).collect::<Result<_>>()?;
@@ -961,10 +974,8 @@ impl TypeTable {
                                 ));
                             };
                             let target = Self::bound_decl(program, id, &consume.actor, SymbolKind::Actor)?;
-                            let ResolvedDeclaration::Actor(target_actor) = program.declaration(target) else {
-                                return Err(ArgentError::at(program.declaration_path(id), "consumed input target is not an actor"));
-                            };
-                            let state = Self::bound_decl(program, target, &target_actor.state, SymbolKind::State)?;
+                            let state =
+                                program.actor_state(target).ok_or_else(|| ArgentError::new("consumed actor has no bound state"))?;
                             table.local_operands.insert(*local, OperandType::State(state));
                         }
                         for (spawn_index, _) in entry.spawns.iter().enumerate() {
@@ -1113,8 +1124,12 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
                             if *many { RouteArity::Many } else { RouteArity::One },
                             foreign,
                         ));
-                        self.authored_routes
-                            .insert(route.id, ((**state).clone(), cursor.child(ChildEdge::Route(index)).child(ChildEdge::RouteState)));
+                        if let Some(state) = state {
+                            self.authored_routes.insert(
+                                route.id,
+                                ((**state).clone(), cursor.child(ChildEdge::Route(index)).child(ChildEdge::RouteState)),
+                            );
+                        }
                     }
                 }
             }
@@ -1283,20 +1298,18 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
     fn validate_current_route(&self, route: RouteId, output: &str, arity: RouteArity) -> Result<()> {
         let actor = self.model.actor_by_decl(self.id.actor)?;
         let entry_model = self.model.entry_model_by_id(self.id)?;
-        let Some((expr, cursor)) = self.authored_routes.get(&route) else {
-            return Ok(());
-        };
         let resolved = entry_model
             .route(route)
             .ok_or_else(|| ArgentError::new(format!("entry `{}` has an unresolved route", self.entry.name)))?;
         let target_ids = self.model.route_target_ids_by_id(self.id, resolved)?;
         let expected = target_ids.iter().map(|id| self.model.static_actor_source_state(id)).collect::<Result<BTreeSet<_>>>()?;
-        if expected.len() != 1 {
-            return Err(ArgentError::new(format!(
+        let state = expected.first().filter(|_| expected.len() == 1).ok_or_else(|| {
+            ArgentError::new(format!(
                 "entry `{}::{}` route `{}` has no single authored state identity",
                 actor.name, self.entry.name, output
-            )));
-        }
+            ))
+        })?;
+        let Some((expr, cursor)) = self.route_state_argument(route, output, state)? else { return Ok(()) };
         let restates_active = matches!(&expr.kind,
                     SilExprKind::FieldAccess { source, field, .. }
                         if field == "state" && matches!(&source.kind, SilExprKind::Identifier(name) if name == "self"))
@@ -1318,7 +1331,6 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
             };
             correct_shape && expected.contains(value.source())
         }) {
-            let state = expected.iter().next().ok_or_else(|| ArgentError::new("route has no target state"))?;
             let rendered = expr.span.as_str().trim();
             if matches!(expr.kind, SilExprKind::Identifier(_)) {
                 return Err(ArgentError::new(format!(
@@ -1332,15 +1344,52 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
                 state.as_str()
             )));
         }
+        if let [super::StaticActorId::InApp(target)] = target_ids.as_slice()
+            && self.model.fixed_actors.contains(target)
+        {
+            let empty = |expr: &SilExpr<'m>, cursor: &SourceNodeCursor| {
+                let has_no_fields = match &expr.kind {
+                    SilExprKind::StructLiteral { fields, .. } => fields.is_empty(),
+                    SilExprKind::New { args, .. } => args.is_empty(),
+                    _ => false,
+                };
+                has_no_fields && self.infer_authored(expr, cursor).is_some_and(|value| value.source() == state)
+            };
+            let can_elide = match &expr.kind {
+                SilExprKind::Array { type_ref, values, .. } => {
+                    // Fixed-script lowering retains only the element count of this literal.
+                    if matches!(type_ref.array_dims.as_slice(), [SilArrayDim::Constant(_)])
+                        && let Some(site) = self.program.nodes().find(&cursor.child(ChildEdge::TypeUse).address)
+                        && let Some(constant) = self.program.bindings(self.id.actor).dimension_constants.get(&(site, 0))
+                        && let Some(name) = self.model.types.display_names.get(constant)
+                        && let Ok(expected) = self.constants.resolve_int(name)
+                        && usize::try_from(expected) != Ok(values.len())
+                    {
+                        return Err(ArgentError::at_source(
+                            self.program.declaration_path(self.id.actor),
+                            self.program.source_text(self.id.actor.module),
+                            expr.span.start(),
+                            format!("array literal size mismatch: expected {expected}, got {}", values.len()),
+                        ));
+                    }
+                    values.iter().enumerate().all(|(i, item)| empty(item, &cursor.child(ChildEdge::Element(i))))
+                }
+                SilExprKind::Identifier(_) if arity == RouteArity::Many => true,
+                _ => empty(expr, cursor),
+            };
+            if !can_elide {
+                return Err(ArgentError::new(format!(
+                    "route `{output}` to a fixed actor requires empty `{}` constructors",
+                    state.as_str()
+                )));
+            }
+        }
         Ok(())
     }
 
     fn validate_foreign_route(&self, route: RouteId, arity: RouteArity) -> Result<()> {
         let actor = self.model.actor_by_decl(self.id.actor)?;
         let entry_model = self.model.entry_model_by_id(self.id)?;
-        let Some((expr, cursor)) = self.authored_routes.get(&route) else {
-            return Err(ArgentError::new(format!("entry `{}` has an unbound foreign route state", self.entry.name)));
-        };
         let (group_id, output_id) = entry_model
             .route_output(route)
             .ok_or_else(|| ArgentError::new(format!("entry `{}` has an unresolved foreign route output", self.entry.name)))?;
@@ -1355,7 +1404,7 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
             if arity != RouteArity::Many {
                 return Ok(());
             }
-            if !matches!(expr.kind, SilExprKind::Identifier(_)) {
+            if self.authored_routes.get(&route).is_some_and(|(expr, _)| !matches!(expr.kind, SilExprKind::Identifier(_))) {
                 let clause = if group.spawn().is_some() { "spawn" } else { "observe" };
                 return Err(ArgentError::new(format!(
                     "{clause} range output `{}` requires a named authored state array; bind the state array before calling `Actor[](...)`",
@@ -1377,6 +1426,22 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
             }
         }
         .ok_or_else(|| ArgentError::new("foreign route has no authored state target"))?;
+        let Some((expr, cursor)) = self.route_state_argument(route, output.handle(), &expected)? else {
+            if let Some(target) = output.target().single_static_actor()
+                && self
+                    .model
+                    .state_lowering_by_id(self.id.actor)?
+                    .target_for_actor(target)
+                    .is_some_and(|plan| plan.physical().fields().is_empty())
+            {
+                let clause = if group.spawn().is_some() { "spawn" } else { "observe" };
+                return Err(ArgentError::new(format!(
+                    "{clause} output `{}` targets an actor with an empty physical layout, which the Silverscript template validator does not support",
+                    output.handle()
+                )));
+            }
+            return Ok(());
+        };
         let inferred = self.infer_authored(expr, cursor);
         if !inferred.as_ref().is_some_and(|value| {
             let correct_shape = match arity {
@@ -1392,6 +1457,24 @@ impl<'a, 'm> BodyTypeAnalyzer<'a, 'm> {
             )));
         }
         Ok(())
+    }
+
+    fn route_state_argument(
+        &self,
+        route: RouteId,
+        output: &str,
+        state: &SourceStateId,
+    ) -> Result<Option<&(SilExpr<'m>, SourceNodeCursor)>> {
+        let argument = self.authored_routes.get(&route);
+        match (self.model.is_implicit_state(state), argument) {
+            (true, Some(_)) => Err(ArgentError::new(format!(
+                "route `{output}` targets an actor with no authored state; call the actor with no arguments"
+            ))),
+            (false, None) => {
+                Err(ArgentError::new(format!("route `{output}` requires an authored `{}` state argument", state.as_str())))
+            }
+            _ => Ok(argument),
+        }
     }
 
     fn infer_authored(&self, expr: &SilExpr<'_>, cursor: &SourceNodeCursor) -> Option<PlannedStateValue> {

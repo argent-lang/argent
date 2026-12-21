@@ -3,10 +3,12 @@
 use argent_artifact::dispatch::{BUS_PARAMETER, DispatchType, METHOD_ID_WIDTH};
 use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut};
 
-use crate::compiler::model::dispatch::{MethodKey, MethodPlan};
-use crate::compiler::model::{AppCompilationContext, CurrentInputGroupPolicy, ResolvedType, ResolvedTypeBase};
+use crate::compiler::model::dispatch::{DispatchTarget, MethodKey, MethodPlan};
+use crate::compiler::model::{AppCompilationContext, ResolvedType, ResolvedTypeBase, StaticActorId};
+use crate::compiler::syntax::is_p2sh_input_binding;
 use crate::compiler::syntax::node::{DeclId, EntryId};
 
+use super::body::{P2SH_SCRIPT_LEN, SPK_VERSION_LEN};
 use super::{ContractLowerer, ast as sil, state_types::StateValueTypes};
 
 const SERVICE: &str = "gen__dispatch_peer";
@@ -14,9 +16,14 @@ const SERVER_ID: &str = "gen__dispatch_server_id";
 const INPUT: &str = "gen__dispatch_input";
 const FRAME: &str = "gen__dispatch_frame";
 const ANSWER: &str = "gen__dispatch_answer";
+const VERSIONED_P2SH_SPK_LEN: i64 = (SPK_VERSION_LEN + P2SH_SCRIPT_LEN) as i64;
 
-fn helper_name(key: MethodKey) -> String {
-    format!("gen__dispatch_read_{}_{}_{}", key.0.module.index(), key.0.index, key.1)
+fn helper_name(key: MethodKey, target: DispatchTarget) -> String {
+    let suffix = match target {
+        DispatchTarget::CovenantId => "",
+        DispatchTarget::P2shInput => "_p2sh",
+    };
+    format!("gen__dispatch_read_{}_{}_{}{suffix}", key.0.module.index(), key.0.index, key.1)
 }
 
 pub(super) fn lower_calls(model: &AppCompilationContext<'_>, owner: DeclId, statements: &mut [sil::Statement<'_>]) {
@@ -24,6 +31,57 @@ pub(super) fn lower_calls(model: &AppCompilationContext<'_>, owner: DeclId, stat
     for statement in statements {
         visitor.visit_statement(statement);
     }
+}
+
+pub(super) fn lower_input_bindings(model: &AppCompilationContext<'_>, owner: DeclId, statements: &mut Vec<sil::Statement<'_>>) {
+    let mut lowered = Vec::with_capacity(statements.len());
+    for mut statement in statements.drain(..) {
+        match &mut statement {
+            sil::Statement::Block { body, .. } | sil::Statement::For { body, .. } => lower_input_bindings(model, owner, body),
+            sil::Statement::If { then_branch, else_branch, .. } => {
+                lower_input_bindings(model, owner, then_branch);
+                if let Some(branch) = else_branch {
+                    lower_input_bindings(model, owner, branch);
+                }
+            }
+            _ => {}
+        }
+        let checks = lower_input_binding(model, owner, &mut statement);
+        lowered.push(statement);
+        lowered.extend(checks.into_iter().flatten());
+    }
+    *statements = lowered;
+}
+
+fn lower_input_binding<'ast>(
+    model: &AppCompilationContext<'_>,
+    owner: DeclId,
+    statement: &mut sil::Statement<'ast>,
+) -> Option<[sil::Statement<'ast>; 3]> {
+    let sil::Statement::VariableDefinition { type_ref, name, expr, .. } = statement else { return None };
+    if !is_p2sh_input_binding(type_ref) {
+        return None;
+    }
+    let Some(sil::Expr { kind: sil::ExprKind::Call { mut args, .. }, .. }) = expr.take() else {
+        unreachable!("parsed bind_input call");
+    };
+    *expr = args.pop();
+    *type_ref = sil::ty_int();
+    let input = sil::ident(name.as_str());
+    let span = sil::Span::default();
+    let expected_spk = match model.dispatch.fixed_input(owner, args[0].span) {
+        Some(StaticActorId::InApp(actor)) => sil::ident(super::names::fixed_actor_spk_name(&model.types.display_names[actor])),
+        Some(StaticActorId::Linked(actor)) => {
+            sil::bytes(model.linked_actors[actor].fixed_spk.as_ref().expect("validated fixed SPK").clone())
+        }
+        None => sil::Expr::new(sil::ExprKind::New { name: "ScriptPubKeyP2SH".into(), args, name_span: span }, span),
+    };
+    // The length opcode also validates the global input index. Compare the complete, versioned SPK.
+    Some([
+        sil::require(sil::bin(sil::BinaryOp::Ne, input.clone(), sil::active_input())),
+        sil::require(sil::eq(sil::call("OpTxInputSpkLen", [input.clone()]), sil::int(VERSIONED_P2SH_SPK_LEN))),
+        sil::require(bytes_equal(sil::input_spk(input), expected_spk)),
+    ])
 }
 
 struct CallLowerer<'a, 'src> {
@@ -60,11 +118,12 @@ impl<'ast> AstVisitorMut<'ast> for CallLowerer<'_, '_> {
 
 impl CallLowerer<'_, '_> {
     fn call(&mut self, name: &mut String, span: sil::Span<'_>, args: &mut [sil::Expr<'_>]) {
-        let Some((key, method)) = self.model.dispatch_call(self.owner, span) else { return };
+        let Some((key, target)) = self.model.dispatch.call(self.owner, span) else { return };
+        let method = &self.model.types.dispatch_methods[&key];
         for (value, schema) in args.iter_mut().skip(1).zip(&method.schema.params) {
             fixed_string(value, schema);
         }
-        *name = helper_name(key);
+        *name = helper_name(key, target);
         self.has_call = true;
     }
 }
@@ -217,9 +276,7 @@ pub(super) fn bus_prelude(model: &AppCompilationContext<'_>, entry: EntryId) -> 
         )),
     ];
     if let Some(method) = method {
-        let input_plan = model.input_plan_by_id(entry).expect("serving entry has an input plan");
-        // Coordinated leaders already occupy slot zero by their ordinary input checks.
-        if input_plan.current_group_policy() == CurrentInputGroupPolicy::Batchable && !input_plan.requires_optional_delegate_guard() {
+        if model.needs_dispatch_leader_guard(entry).expect("serving entry has an input plan and physical layout") {
             statements.extend([
                 sil::let_var(sil::ty_bytes32(), SERVER_ID, sil::op::input_covenant_id(sil::active_input())),
                 sil::require(sil::eq(sil::op::cov_input_idx(sil::ident(SERVER_ID), sil::int(0)), sil::active_input())),
@@ -276,18 +333,28 @@ impl ContractLowerer<'_, '_> {
             .dispatch
             .called_methods(self.actor_id)
             .into_iter()
-            .map(|key| reader(&codec, key, &self.model.types.dispatch_methods[&key]))
+            .map(|(key, target)| reader(&codec, key, target, &self.model.types.dispatch_methods[&key]))
             .collect()
     }
 }
 
-fn reader(codec: &Codec<'_, '_, '_>, key: MethodKey, method: &MethodPlan) -> sil::FunctionAst<'static> {
+fn reader(codec: &Codec<'_, '_, '_>, key: MethodKey, target: DispatchTarget, method: &MethodPlan) -> sil::FunctionAst<'static> {
     let layout = &method.layout;
     let header_len = layout.push_header.len();
     let end = header_len + layout.statement_len;
     let result_start = header_len + layout.result_offset;
     let names = (0..method.params.len()).map(|index| format!("gen__dispatch_arg_{index}")).collect::<Vec<_>>();
-    let mut params = vec![sil::param(sil::ty_bytes32(), SERVICE)];
+    let (target_param, mut body) = match target {
+        DispatchTarget::CovenantId => (
+            sil::param(sil::ty_bytes32(), SERVICE),
+            vec![
+                sil::let_var(sil::ty_int(), INPUT, sil::op::cov_input_idx(sil::ident(SERVICE), sil::int(0))),
+                sil::require(sil::bin(sil::BinaryOp::Ne, sil::ident(INPUT), sil::active_input())),
+            ],
+        ),
+        DispatchTarget::P2shInput => (sil::param(sil::ty_int(), INPUT), Vec::new()),
+    };
+    let mut params = vec![target_param];
     for ((name, schema), source) in names.iter().zip(&method.schema.params).zip(&method.params) {
         params.push(sil::param(codec.ty(source, schema), name));
     }
@@ -297,12 +364,7 @@ fn reader(codec: &Codec<'_, '_, '_>, key: MethodKey, method: &MethodPlan) -> sil
             .chain(names.iter().zip(&method.schema.params).map(|(name, schema)| encode(schema, sil::ident(name)))),
     );
     let result_type = codec.ty(&method.result, &method.schema.result);
-    let mut body = vec![
-        sil::let_var(sil::ty_int(), INPUT, sil::op::cov_input_idx(sil::ident(SERVICE), sil::int(0))),
-        sil::require(sil::bin(sil::BinaryOp::Ne, sil::ident(INPUT), sil::active_input())),
-        min_script_len(sil::ident(INPUT), end),
-        sil::let_var(sil::ty_bytes(), FRAME, read_script(sil::ident(INPUT), end)),
-    ];
+    body.extend([min_script_len(sil::ident(INPUT), end), sil::let_var(sil::ty_bytes(), FRAME, read_script(sil::ident(INPUT), end))]);
     for (name, schema) in names.iter().zip(&method.schema.params) {
         check_width(schema, sil::ident(name), &mut body);
     }
@@ -314,7 +376,7 @@ fn reader(codec: &Codec<'_, '_, '_>, key: MethodKey, method: &MethodPlan) -> sil
     offset = result_start;
     check_canonical(&method.schema.result, sil::ident(ANSWER), FRAME, &mut offset, &mut body);
     body.push(sil::ret([sil::ident(ANSWER)]));
-    let mut function = sil::entrypoint_fn(helper_name(key), params, body);
+    let mut function = sil::entrypoint_fn(helper_name(key, target), params, body);
     function.entrypoint = false;
     function.return_types = vec![result_type];
     function

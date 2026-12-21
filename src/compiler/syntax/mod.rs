@@ -96,7 +96,9 @@ impl<'src> AuthoredEntryStatement<'src> {
                 for route in routes {
                     if let AuthoredSuccessor::Constructed { actor, state, .. } = &route.successor {
                         visitor.visit_expr(&mut actor.as_ref().clone());
-                        visitor.visit_expr(&mut state.as_ref().clone());
+                        if let Some(state) = state {
+                            visitor.visit_expr(&mut state.as_ref().clone());
+                        }
                     }
                 }
             }
@@ -117,7 +119,7 @@ pub(crate) struct AuthoredEntryRoute<'src> {
 #[derive(Debug)]
 pub(crate) enum AuthoredSuccessor<'src> {
     SelfRef { origin: Origin },
-    Constructed { actor: Box<sil::Expr<'src>>, state: Box<sil::Expr<'src>>, many: bool },
+    Constructed { actor: Box<sil::Expr<'src>>, state: Option<Box<sil::Expr<'src>>>, many: bool },
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -130,6 +132,10 @@ pub(crate) struct NamePath {
 pub(crate) struct ArgentTypeUse {
     pub(crate) ty: sil::TypeRef,
     pub(crate) actor_state: Option<NamePath>,
+}
+
+pub(crate) fn is_p2sh_input_binding(ty: &sil::TypeRef) -> bool {
+    matches!(&ty.base, sil::TypeBase::Custom(name) if name == word::P2SH_INPUT) && ty.array_dims.is_empty()
 }
 
 #[derive(Debug, Clone)]
@@ -200,11 +206,18 @@ pub struct InterfaceDecl {
 #[derive(Debug, Clone)]
 pub struct ActorDecl {
     pub name: String,
+    /// The authored state path, empty when the actor omits `owns`.
     pub state: String,
     pub implements: Vec<String>,
     /// Contract-scoped functions available only to this actor.
     pub functions: Vec<FunctionDecl>,
     pub entries: Vec<EntryDecl>,
+}
+
+impl ActorDecl {
+    pub(crate) fn authored_state(&self) -> Option<&str> {
+        (!self.state.is_empty()).then_some(self.state.as_str())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -332,7 +345,18 @@ impl TypeRef {
     pub(crate) fn is_builtin(&self) -> bool {
         matches!(
             self.name.as_str(),
-            "int" | "temporal" | "bool" | "byte" | "bytes" | "string" | "pubkey" | "sig" | "datasig" | "State" | word::COVENANT_ID
+            "int"
+                | "temporal"
+                | "bool"
+                | "byte"
+                | "bytes"
+                | "string"
+                | "pubkey"
+                | "sig"
+                | "datasig"
+                | "State"
+                | word::COVENANT_ID
+                | word::P2SH
         ) || self.is_actor_type()
     }
 

@@ -1,4 +1,6 @@
-//! Checks source-level actor handle transfers before Sil erases their nominal types.
+//! Checks source-level value transfers before Sil erases nominal types.
+
+use std::collections::BTreeSet;
 
 use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut, walk_statement_mut};
 use silverscript_lang::ast::{ArrayDim, BinaryOp, Expr, ExprKind, Span, Statement, TypeBase, UnarySuffixKind};
@@ -6,6 +8,7 @@ use silverscript_lang::ast::{ArrayDim, BinaryOp, Expr, ExprKind, Span, Statement
 use crate::compiler::resolve::{Binding, ResolvedDeclaration, ResolvedModules, ResolvedName};
 use crate::compiler::syntax::node::{DeclId, EntryId, ReferenceRole, SymbolKind};
 use crate::compiler::syntax::source::Origin;
+use crate::compiler::syntax::word;
 use crate::error::{ArgentError, Result};
 
 use super::ConstResolver;
@@ -18,6 +21,7 @@ mod tests;
 struct ActorValuePolicy<'a, 'src> {
     values: SourceValueResolver<'a, 'src>,
     result: Option<SourceValueType>,
+    p2sh_casts: BTreeSet<usize>,
     error: Option<ArgentError>,
 }
 
@@ -41,7 +45,12 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
                 ));
             }
         }
-        Ok(Self { values: SourceValueResolver::new(program, types, owner, constants), result: None, error: None })
+        Ok(Self {
+            values: SourceValueResolver::new(program, types, owner, constants),
+            result: None,
+            p2sh_casts: BTreeSet::new(),
+            error: None,
+        })
     }
 
     fn reject(&mut self, span: Span<'_>, message: String) {
@@ -74,6 +83,7 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
             | (_, ResolvedTypeBase::ActorHandle(_))
             | (ResolvedTypeBase::ActorEnum(_), _)
             | (_, ResolvedTypeBase::ActorEnum(_)) => true,
+            (left, right) if left.is_p2sh() || right.is_p2sh() => left != right || expected.has_proven_shape_mismatch(actual),
             _ => false,
         };
         if incompatible {
@@ -154,9 +164,27 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
         }
     }
 
-    fn reject_scalar_handle_sequence_op(&mut self, source: &Expr<'_>, op: &str, span: Span<'_>) {
+    fn check_p2sh_cast(&mut self, target: &SourceValueType, argument: &Expr<'_>, as_cast: Option<Span<'_>>) -> bool {
+        let actual = self.values.expression(argument);
+        if !target.base.is_p2sh() && !actual.as_ref().is_some_and(|ty| ty.base.is_p2sh()) {
+            return false;
+        }
+        if actual.as_ref().is_some_and(|ty| {
+            (target.base.is_p2sh() && target.dimensions.is_empty() && ty.is_bytes32())
+                || (target.is_bytes32() && ty.base.is_p2sh() && ty.dimensions.is_empty())
+        }) {
+            if let Some(span) = as_cast {
+                self.p2sh_casts.insert(span.start());
+            }
+        } else {
+            self.reject(argument.span, "`p2sh` conversions require a scalar `p2sh` and `byte[32]`".to_string());
+        }
+        true
+    }
+
+    fn reject_scalar_nominal_sequence_op(&mut self, source: &Expr<'_>, op: &str, span: Span<'_>) {
         if let Some(actual) = self.values.expression(source)
-            && matches!(actual.base, ResolvedTypeBase::ActorHandle(_))
+            && (actual.base.is_p2sh() || matches!(actual.base, ResolvedTypeBase::ActorHandle(_)))
             && actual.dimensions.is_empty()
         {
             let display = self.values.display(&actual);
@@ -170,7 +198,10 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
     fn reject_unproven_nominal(&mut self, expected: &SourceValueType, span: Span<'_>, declaration: Option<&str>) {
         let expected_display = self.values.display(expected);
         let message = declaration.map_or_else(
-            || format!("cannot prove nominal actor type `{expected_display}` from expression"),
+            || {
+                let category = if expected.base.is_p2sh() { "type" } else { "actor type" };
+                format!("cannot prove nominal {category} `{expected_display}` from expression")
+            },
             |name| format!("declares `{name}` as `{expected_display}`, but its initializer does not prove `{expected_display}`"),
         );
         self.reject(span, message);
@@ -214,13 +245,46 @@ impl<'a, 'src> ActorValuePolicy<'a, 'src> {
         }
     }
 
-    fn check_arguments(&mut self, name: Span<'_>, args: &[Expr<'_>]) {
-        let expected =
-            self.values.callable(name).map(|signature| signature.params.iter().map(SourceValueType::declared).collect::<Vec<_>>());
+    fn check_call(&mut self, name: &str, name_span: Span<'_>, span: Span<'_>, args: &[Expr<'_>]) {
+        if let Some(target) = self.values.cast_target(name, name_span) {
+            if let [argument] = args {
+                let as_cast = name.starts_with("__as_cast_").then_some(name_span);
+                if !self.check_p2sh_cast(&target, argument, as_cast)
+                    && !self.values.expression(argument).is_some_and(|actual| Self::is_explicit_nominal_unwrap(name, &target, &actual))
+                {
+                    self.check_value(&target, argument, None);
+                }
+            } else if target.base.is_p2sh() {
+                self.reject(span, "`p2sh` conversion expects one `byte[32]` argument".to_string());
+            }
+            return;
+        }
+        let expected = self
+            .values
+            .callable(name_span)
+            .map(|signature| signature.params.iter().map(SourceValueType::declared).collect::<Vec<_>>());
         if let Some(expected) = expected {
             for (expected, actual) in expected.iter().zip(args) {
                 self.check_value(expected, actual, None);
             }
+        } else if matches!(self.values.binding(name_span), Some(Binding::Builtin))
+            && !matches!(name, word::BIND_INPUT | word::CO_SPENT)
+        {
+            for argument in args {
+                if self.values.expression(argument).is_some_and(|ty| ty.base.is_p2sh()) {
+                    self.reject(argument.span, format!("`{name}` requires an explicit conversion from `p2sh`"));
+                }
+            }
+        }
+    }
+
+    fn check_p2sh_operands(&mut self, left: &Expr<'_>, right: &Expr<'_>) {
+        let left_type = self.values.expression(left);
+        let right_type = self.values.expression(right);
+        if let Some(expected) = left_type.filter(|ty| ty.base.is_p2sh()) {
+            self.check_value(&expected, right, None);
+        } else if let Some(expected) = right_type.filter(|ty| ty.base.is_p2sh()) {
+            self.check_value(&expected, left, None);
         }
     }
 
@@ -278,9 +342,9 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                     }
                 }
             }
-            Statement::FunctionCall { name_span, args, .. } => self.check_arguments(*name_span, args),
+            Statement::FunctionCall { name, name_span, span, args } => self.check_call(name, *name_span, *span, args),
             Statement::FunctionCallAssign { bindings, name, name_span, args, span, .. } => {
-                self.check_arguments(*name_span, args);
+                self.check_call(name, *name_span, *span, args);
                 let result = (bindings.len() == 1).then(|| self.values.call_result(name, *name_span, args)).flatten();
                 for binding in bindings {
                     if let Some(expected) = self.values.type_at(binding.type_span) {
@@ -298,8 +362,8 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                 }
                 self.check_destructure(self.values.expression(expr), true, bindings);
             }
-            Statement::StateFunctionCallAssign { target_struct, bindings, name, name_span, args, target_struct_span, .. } => {
-                self.check_arguments(*name_span, args);
+            Statement::StateFunctionCallAssign { target_struct, bindings, name, name_span, args, target_struct_span, span } => {
+                self.check_call(name, *name_span, *span, args);
                 if !target_struct.is_empty() {
                     self.check_destructure(self.values.type_at(*target_struct_span), true, bindings);
                 }
@@ -330,14 +394,8 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
 
     fn visit_expr(&mut self, expression: &mut Expr<'src>) {
         match &expression.kind {
-            ExprKind::Call { name, name_span, args, .. } => {
-                self.check_arguments(*name_span, args);
-                if let Some(target) = self.values.cast_target(name, *name_span)
-                    && let [argument] = args.as_slice()
-                    && !self.values.expression(argument).is_some_and(|actual| Self::is_explicit_nominal_unwrap(name, &target, &actual))
-                {
-                    self.check_value(&target, argument, None);
-                }
+            ExprKind::Call { name, name_span, args } | ExprKind::New { name, name_span, args } => {
+                self.check_call(name, *name_span, expression.span, args);
             }
             ExprKind::Binary { op: BinaryOp::Add, left, right } => {
                 let left_ty = self.values.concat_operand(left);
@@ -355,30 +413,49 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
                     }
                 }
             }
+            ExprKind::Binary { op: BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor, left, right } => {
+                for operand in [left, right] {
+                    if self.values.expression(operand).is_some_and(|ty| ty.base.is_p2sh()) {
+                        self.reject(
+                            operand.span,
+                            "bitwise operations require an explicit conversion from `p2sh` to `byte[32]`".into(),
+                        );
+                    }
+                }
+            }
+            ExprKind::Binary {
+                op: BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge,
+                left,
+                right,
+            } => {
+                self.check_p2sh_operands(left, right);
+            }
+            ExprKind::Ternary { then_expr, else_expr, .. } => self.check_p2sh_operands(then_expr, else_expr),
             ExprKind::Append { source, args, .. } => {
-                self.reject_scalar_handle_sequence_op(source, "append", expression.span);
+                self.reject_scalar_nominal_sequence_op(source, "append", expression.span);
                 if let Some(expected) = self.values.expression(source).and_then(|ty| ty.element()) {
                     for argument in args {
                         self.check_value(&expected, argument, None);
                     }
                 }
             }
-            ExprKind::Split { source, .. } => self.reject_scalar_handle_sequence_op(source, "split", expression.span),
-            ExprKind::Slice { source, .. } => self.reject_scalar_handle_sequence_op(source, "slice", expression.span),
-            ExprKind::ArrayIndex { source, .. } => self.reject_scalar_handle_sequence_op(source, "index", expression.span),
+            ExprKind::Split { source, .. } => self.reject_scalar_nominal_sequence_op(source, "split", expression.span),
+            ExprKind::Slice { source, .. } => self.reject_scalar_nominal_sequence_op(source, "slice", expression.span),
+            ExprKind::ArrayIndex { source, .. } => self.reject_scalar_nominal_sequence_op(source, "index", expression.span),
             ExprKind::UnarySuffix { source, kind: UnarySuffixKind::Length, .. } => {
-                self.reject_scalar_handle_sequence_op(source, "length", expression.span);
+                self.reject_scalar_nominal_sequence_op(source, "length", expression.span);
             }
             ExprKind::Array { type_span, values, .. } => {
                 if let Some(expected) = self.values.type_at(*type_span)
-                    && matches!(
-                        expected.base,
-                        ResolvedTypeBase::ActorHandle(_) | ResolvedTypeBase::ActorEnum(_) | ResolvedTypeBase::State(_)
-                    )
                     && let Some(element) = expected.element()
                 {
                     for value in values {
-                        self.check_value(&element, value, None);
+                        if element.is_nominal()
+                            || matches!(element.base, ResolvedTypeBase::State(_))
+                            || self.values.expression(value).is_some_and(|ty| ty.base.is_p2sh())
+                        {
+                            self.check_value(&element, value, None);
+                        }
                     }
                 }
             }
@@ -393,8 +470,13 @@ impl<'src> AstVisitorMut<'src> for ActorValuePolicy<'_, '_> {
     }
 }
 
-pub(super) fn validate_actor_value_policy(program: &ResolvedModules<'_>, types: &TypeTable, actors: &[DeclId]) -> Result<()> {
+pub(super) fn validate_actor_value_policy(
+    program: &ResolvedModules<'_>,
+    types: &TypeTable,
+    actors: &[DeclId],
+) -> Result<BTreeSet<(DeclId, usize)>> {
     let constants = ConstResolver::from_resolved(program, &types.display_names);
+    let mut p2sh_casts = BTreeSet::new();
     for owner in types
         .display_names
         .keys()
@@ -438,6 +520,7 @@ pub(super) fn validate_actor_value_policy(program: &ResolvedModules<'_>, types: 
         if let Some(error) = policy.error {
             return Err(error);
         }
+        p2sh_casts.extend(policy.p2sh_casts.into_iter().map(|start| (owner, start)));
     }
-    Ok(())
+    Ok(p2sh_casts)
 }

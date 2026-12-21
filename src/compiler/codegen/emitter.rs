@@ -29,15 +29,12 @@ mod tests;
 pub(crate) fn emit_build_model(program: &ResolvedModules, model: &AppCompilationContext<'_>, out_dir: impl AsRef<Path>) -> Result<()> {
     let out_dir = out_dir.as_ref();
     let sil_dir = out_dir.join("sil");
-    let mut contracts = BTreeMap::new();
-    let mut formatted_sil = BTreeMap::new();
-    for (id, actor) in model.app_actors.iter_with_ids() {
-        let lowerer = ContractLowerer::new(id, model)?;
-        let contract = lowerer.annotate_actor(lowerer.lower_actor()?)?;
-        formatted_sil.insert(actor.to_string(), contract.format_source());
-        contracts.insert(id, contract);
-    }
-    let compiled_actors = CompiledActors::from_contracts(contracts, &model.types.display_names)?;
+    let compiled_actors = CompiledActors::from_model(model)?;
+    let formatted_sil = model
+        .app_actors
+        .iter_with_ids()
+        .map(|(id, actor)| Ok((actor, compiled_actors.format_actor(id)?)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
     let manifest = emit_manifest(program, model)?;
     let artifact = emit_artifact_json(program, model, &compiled_actors)?;
 
@@ -115,7 +112,7 @@ fn emit_manifest(program: &ResolvedModules, model: &AppCompilationContext<'_>) -
                         let mut value = json!({
                             "kind": "constructed",
                             "actor": actor.display(entry, entry_model.id, route.id, model)?,
-                            "state": compact_expr(state),
+                            "state": state.map(compact_expr),
                         });
                         if *arity == RouteArity::Many {
                             value["arity"] = json!("many");
@@ -138,7 +135,7 @@ fn emit_manifest(program: &ResolvedModules, model: &AppCompilationContext<'_>) -
         }
         actors.push(json!({
             "name": &actor.name,
-            "state": &actor.state,
+            "state": actor.authored_state(),
             "sil": format!("sil/{}.sil", actor.name),
             "entries": entries,
         }));

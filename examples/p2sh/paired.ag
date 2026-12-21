@@ -1,0 +1,60 @@
+interface Verification {
+    fn verify(byte[32] before, byte[32] after) -> bool;
+}
+
+state MachineState {
+    pubkey owner;
+    byte[32] root;
+}
+
+actor Ready owns MachineState {
+    entry prepare(sig owner_sig) emits { pending: Pending, verifier: BigVerifier } {
+        require(checkSig(owner_sig, self.owner));
+        require(pending.value == self.value);
+        require(verifier.value > 0);
+
+        // A sponsor funds the verifier immediately after the pending output.
+        int active = this.activeInputIndex;
+        require(OpAuthOutputIdx(active, 1) == OpAuthOutputIdx(active, 0) + 1);
+        become {
+            pending <- Pending(state(self)),
+            verifier <- BigVerifier(),
+        };
+    }
+}
+
+actor Pending owns MachineState {
+    entry advance(sig owner_sig, byte[32] new_root)
+    consumes { v: BigVerifier } emits next: Ready {
+        require(checkSig(owner_sig, self.owner));
+
+        int active = this.activeInputIndex;
+        int sibling = OpCovInputIdx(self.cov_id, 1);
+        require(OpOutpointTxId(sibling) == OpOutpointTxId(active));
+        require(OpOutpointIndex(sibling) == OpOutpointIndex(active) + 1);
+
+        // Read the statement on the exact input authenticated by consumes.
+        require(Verification::verify(v, self.root, new_root));
+        require(next.value == self.value);
+        become next <- Ready(MachineState { owner: self.owner, root: new_root });
+    }
+}
+
+actor BigVerifier implements Verification {
+    entry prove(byte[4] proof) emits none {
+        int active = this.activeInputIndex;
+        int leader = OpCovInputIdx(self.cov_id, 0);
+        require(OpOutpointTxId(leader) == OpOutpointTxId(active));
+        require(OpOutpointIndex(active) == OpOutpointIndex(leader) + 1);
+
+        // A toy transition relation for exercising statement verification.
+        serve Verification::verify as |before, after| =>
+            blake2b(byte[](before + proof)) == after;
+    }
+}
+
+app Paired {
+    actor Ready;
+    actor Pending;
+    actor BigVerifier;
+}

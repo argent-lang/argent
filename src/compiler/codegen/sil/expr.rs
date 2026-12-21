@@ -132,7 +132,7 @@ impl<'m, 'src> HelperExpressionLowerer<'m, 'src> {
             TypeBase::Custom(_) if self.names.type_target(span).is_some_and(|id| id.kind() == SymbolKind::ActorEnum) => {
                 ty.base = TypeBase::Int;
             }
-            TypeBase::Custom(name) if name == word::COVENANT_ID || name == word::ACTOR_TYPE => {
+            TypeBase::Custom(name) if matches!(name.as_str(), word::COVENANT_ID | word::P2SH | word::ACTOR_TYPE) => {
                 ty.base = TypeBase::Byte;
                 ty.array_dims.insert(0, ArrayDim::Fixed(32));
             }
@@ -197,7 +197,7 @@ impl<'ast> AstVisitorMut<'ast> for HelperExpressionLowerer<'_, '_> {
                     *name = lowered;
                 }
             }
-            ExprKind::Call { name, args, .. } if name == word::COVENANT_ID && args.len() == 1 => {
+            ExprKind::Call { name, args, name_span } if args.len() == 1 && self.names.is_nominal_byte_cast(name, *name_span) => {
                 *name = "byte[32]".to_string();
             }
             ExprKind::Array { type_ref, type_span, .. } => self.lower_type(type_ref, *type_span),
@@ -220,6 +220,7 @@ impl<'ast> AstVisitorMut<'ast> for HelperExpressionLowerer<'_, '_> {
             }
             return;
         }
+        self.names.lower_nominal_byte_cast_binding(statement);
         match statement {
             Statement::VariableDefinition { type_ref, type_span, .. } => {
                 self.lower_type(type_ref, *type_span);

@@ -60,8 +60,26 @@ emits {
 ```
 
 An emitted range uses one bulk `become` route. The `Actor[]` suffix marks the
-route as bulk, and its state expression is an array. The compiler validates one
-output for each array item.
+route as bulk. When the actor declares `owns`, supply one authored state per
+output. The array length must match the actual range length.
+
+For an actor that omits `owns`, the scalar constructor `Verifier()` becomes
+`Verifier[]()` for a range.
+
+```ag
+entry fund() emits vs: Verifier[1..=3] {
+    for (i, 0, vs.length, 3) {
+        require(vs[i].value > 0);
+    }
+    become vs <- Verifier[]();
+}
+```
+
+Here the transaction can fund one, two or three verifiers. The compiler
+derives `vs.length` from the authorized outputs after subtracting any
+singleton roles. No count argument or state array is needed. To constrain
+the count further, use an ordinary check such as `require(vs.length == 2);`
+before `become`.
 
 Observed inputs and outputs use the same range syntax:
 
@@ -122,11 +140,11 @@ The following rules apply to each range:
    order.
 4. Every input and every output in `emits` or `spawns` has an actor type
    permitted by its declaration.
-5. Every input state read uses the required template check.
-6. Every output in `emits` or `spawns` is checked against its successor state
-   and template.
+5. Each consumed input is authenticated according to its actor layout.
+6. Each output in `emits` or `spawns` is checked against its successor script,
+   including any required state and template checks.
 7. The upper bound is part of the actor template. State cannot change it.
-8. A bulk route state array has the same length as its output range.
+8. When a bulk route takes a state array, its length must match the output range.
 
 *Observed outputs.* A `require … outputs become` block checks the actor type
 and state of every declared output in its group. Observers typically include
@@ -151,8 +169,9 @@ the state boundary:
 - Expanded consumed states allow projections whose values exist in the
   authenticated physical state. A virtual field or complete `state(...)`
   reconstruction is rejected when no validated preimage is available.
-- Bulk output routes still consume ordinary authored state arrays. Each output
-  element is materialized independently through the target state boundary.
+- For an actor with authored state, each bulk output takes one array
+  element. For an actor without authored state, `Actor[]()` omits the array.
+  Both cases validate every output in the range.
 
 The first version must not use a consume range in a delegate. A delegate's
 covenant group can contain peer delegates that its clause does not name. The
@@ -288,8 +307,8 @@ loop item when its current security rule applies.
 
 ### Emits
 
-For a ranged output, the generated code checks the output count and the state
-array length. It then validates each output:
+For an actor with authored state, the generated code checks the output
+count and the state array length before validating each output.
 
 ```sil
 int next_count = OpAuthOutputCount(this.activeInputIndex);
@@ -308,6 +327,12 @@ for (i, 0, next_count, MAX_ACCOUNTS) {
     );
 }
 ```
+
+For `Verifier[]()`, the count checks and bounded loop stay in place.
+There is no array length to compare or element to read. Each iteration
+checks the locking script directly for a fixed verifier. If the actor
+carries generated routing fields, the compiler supplies those fields and
+uses the ordinary template check.
 
 The exact validation builtin still depends on the current route rules. A same
 template route can use `validateOutputState`. A route that can reuse an input

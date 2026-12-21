@@ -18,8 +18,11 @@ pub fn materialize_redeem_script(
     contract: &SilContractArtifact,
     runtime_state: &BTreeMap<String, ArtifactValue>,
 ) -> Result<Vec<u8>, CodecError> {
-    let state_script = encode_runtime_state_script(abi, &contract.runtime_state, runtime_state)?;
     let compiled = &contract.compiled;
+    if contract.runtime_state.fields.is_empty() && runtime_state.is_empty() && compiled.state_span.len == 0 {
+        return Ok(compiled.bytecode.clone());
+    }
+    let state_script = encode_runtime_state_script(abi, &contract.runtime_state, runtime_state)?;
     let (prefix, _, suffix) =
         compiled.script_parts(&compiled.bytecode).expect("Sil ABI state span was checked before runtime-state materialization");
     Ok(prefix.iter().chain(&state_script).chain(suffix).copied().collect())

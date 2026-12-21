@@ -34,7 +34,7 @@ fn entries_use_the_shared_parser_for_sil_and_transition_syntax() {
     let AuthoredEntryStatement::Become { routes, .. } = &statements[0] else {
         panic!("then branch must transition");
     };
-    let AuthoredSuccessor::Constructed { actor, state, many: false } = &routes[0].successor else {
+    let AuthoredSuccessor::Constructed { actor, state: Some(state), many: false } = &routes[0].successor else {
         panic!("constructed successor expected");
     };
     assert!(matches!(actor.kind, ExprKind::Identifier(_)));
@@ -52,10 +52,34 @@ fn entry_transition_inside_a_loop_fails_in_source_parsing() {
 }
 
 #[test]
-fn constructed_route_requires_a_state_expression_during_parsing() {
-    let source = "actor Agent owns State { entry step() emits next: Agent { become next <- Agent(); } }";
+fn stateless_actor_and_constructor_do_not_create_authored_state_sites() {
+    use crate::compiler::syntax::body::{EntrySuccessor, RouteArity};
+    use crate::compiler::syntax::node::{ChildEdge, DeclId, EntryId, ModuleId, RootSlot, SourceNodeCursor, SymbolKind};
+
+    let source = r#"
+        actor Agent implements api::Check {
+            entry step() emits next: Agent { become next <- Agent(); }
+            entry split() emits next: Agent[1..=3] { become next <- Agent[](); }
+        }
+    "#;
     let sources = SourceSet::discover_inline(PathBuf::from("empty-route-state.ag"), source.to_string()).expect("source discovery");
-    sources.parse_modules().expect_err("a constructed route cannot omit its state expression");
+    let program = sources.parse_modules().expect("source parser");
+    let module = &program.modules[0];
+    assert!(module.legacy.states.is_empty());
+    assert_eq!(module.legacy.actors[0].authored_state(), None);
+    assert_eq!(module.legacy.actors[0].implements, ["api::Check"]);
+    let actor = DeclId::new(ModuleId::new(0), SymbolKind::Actor, 0);
+    for (index, arity) in [RouteArity::One, RouteArity::Many].into_iter().enumerate() {
+        let entry = EntryId { actor, index };
+        let route = &module.legacy.actors[0].entries[index].routes[0];
+        assert!(matches!(route.successor, EntrySuccessor::Constructed { arity: actual } if actual == arity));
+        let (_, state_site) = program.nodes.route_sites(entry, route.id).expect("indexed actor target");
+        assert!(state_site.is_none());
+    }
+    let cursor = SourceNodeCursor::new(actor, RootSlot::ActorState);
+    assert!(program.nodes.find(&cursor.address).is_none());
+    let cursor = SourceNodeCursor::new(actor, RootSlot::Entry(0)).child(ChildEdge::Body);
+    assert!(program.nodes.find(&cursor.address).is_some());
 }
 
 #[test]

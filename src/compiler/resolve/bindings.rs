@@ -5,6 +5,14 @@ use crate::compiler::syntax::node::{ChildEdge, NodeId, ReferenceRole, RootSlot, 
 use crate::compiler::syntax::source::Origin;
 use silverscript_lang::ast::{self as sil, ExprKind, Statement};
 
+fn is_actor_name(target: ResolvedName) -> bool {
+    match target {
+        ResolvedName::Declaration(id) => id.kind() == SymbolKind::Actor,
+        ResolvedName::AppMember(member) => member.actor.kind() == SymbolKind::Actor,
+        ResolvedName::Module(_) => false,
+    }
+}
+
 impl DeclarationBinder<'_, '_> {
     fn node_id(&self, cursor: &SourceNodeCursor) -> Result<NodeId> {
         self.program
@@ -21,11 +29,17 @@ impl DeclarationBinder<'_, '_> {
         id
     }
 
-    fn local_at(&mut self, scope: &mut BTreeMap<String, Binding>, name: &str, cursor: &SourceNodeCursor) -> Result<()> {
-        let id = self.local(scope, name, cursor.address.root);
+    fn local_at(&mut self, scope: &mut BTreeMap<String, Binding>, name: &str, cursor: &SourceNodeCursor) -> Result<LocalId> {
         let site = self.node_id(cursor)?;
+        if matches!(scope.get(name), Some(Binding::Local(id)) if self.bindings.p2sh_inputs.contains(id)) {
+            return Err(self.program.error_at_origin(
+                self.program.nodes().node(site).origin,
+                format!("binding `{name}` collides with an in-scope p2sh_input binding"),
+            ));
+        }
+        let id = self.local(scope, name, cursor.address.root);
         self.bindings.sites.insert(site, Binding::Local(id));
-        Ok(())
+        Ok(id)
     }
 
     fn required_site(&mut self, cursor: &SourceNodeCursor, expected: &[SymbolKind]) -> Result<DeclId> {
@@ -99,6 +113,34 @@ impl DeclarationBinder<'_, '_> {
         Ok(())
     }
 
+    fn call_arguments(&mut self, cursor: &SourceNodeCursor, args: &[sil::Expr<'_>], scope: &BTreeMap<String, Binding>) -> Result<()> {
+        let call = self.node_id(&cursor.child(ChildEdge::CallTarget))?;
+        let is_dispatch = matches!(self.bindings.sites.get(&call), Some(Binding::InterfaceMethod { .. }));
+        for (index, arg) in args.iter().enumerate() {
+            let arg_cursor = cursor.child(ChildEdge::Argument(index));
+            if index == 0
+                && is_dispatch
+                && let ExprKind::Identifier(name) = &arg.kind
+                && let Some(Binding::Local(local)) = scope.get(name)
+                && self.bindings.p2sh_inputs.contains(local)
+            {
+                self.bindings.sites.insert(self.node_id(&arg_cursor)?, Binding::Local(*local));
+            } else {
+                self.expr(&arg_cursor, arg, scope)?;
+                if index == 0 && is_dispatch {
+                    let site = self.node_id(&arg_cursor)?;
+                    if matches!(self.bindings.sites.get(&site), Some(Binding::Source(target)) if is_actor_name(*target)) {
+                        return Err(self.program.error_at_origin(
+                            self.program.nodes().node(site).origin,
+                            "a static actor name requires a p2sh_input binding from `bind_input` before dispatch",
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn reference(&mut self, cursor: &SourceNodeCursor, name: &str, scope: &BTreeMap<String, Binding>) -> Result<()> {
         let id = self.node_id(cursor)?;
         let Origin::Authored { .. } = self.program.nodes().node(id).origin else {
@@ -113,6 +155,14 @@ impl DeclarationBinder<'_, '_> {
                 _ => scope.get(name).cloned(),
             };
             if let Some(binding) = binding {
+                if matches!(binding, Binding::Local(local) if self.bindings.p2sh_inputs.contains(&local)) {
+                    let message = if self.program.nodes().node(id).reference_role == Some(ReferenceRole::AssignmentTarget) {
+                        format!("p2sh_input binding `{name}` is immutable")
+                    } else {
+                        format!("p2sh_input binding `{name}` can only be used as a dispatch target")
+                    };
+                    return Err(self.program.error_at_origin(self.program.nodes().node(id).origin, message));
+                }
                 self.bindings.sites.insert(id, binding);
                 return Ok(());
             }
@@ -189,7 +239,8 @@ impl DeclarationBinder<'_, '_> {
                 | "co_spent"
                 | "state"
                 | "digest"
-                | "cov_id"
+                | word::COVENANT_ID
+                | word::P2SH
                 | "unrestricted"
                 | "State"
                 | "readInputState"
@@ -242,6 +293,12 @@ impl DeclarationBinder<'_, '_> {
             self.bindings.sites.insert(id, Binding::RuntimeRoot);
             return Ok(());
         }
+        if name == word::BIND_INPUT && self.program.nodes().node(id).reference_role == Some(ReferenceRole::Call) {
+            return Err(self.program.error_at_origin(
+                self.program.nodes().node(id).origin,
+                "`bind_input` must initialize an entry-local `p2sh_input` binding",
+            ));
+        }
         Err(if name.contains("::") {
             ArgentError::at(self.program.declaration_path(self.owner), format!("unresolved qualified reference `{name}`"))
         } else {
@@ -259,15 +316,19 @@ impl DeclarationBinder<'_, '_> {
                 }
             }
             ExprKind::Call { name, args, name_span } => {
+                if name == word::STATE
+                    && let [reference] = args.as_slice()
+                    && matches!(&reference.kind, ExprKind::Identifier(name) if name == word::SELF)
+                {
+                    self.reject_implicit_state_access(expr, "`state(self)`")?;
+                }
                 if name == crate::compiler::syntax::word::CO_SPENT && name_span.start() > expr.span.start() {
                     let target = self.node_id(&cursor.child(ChildEdge::CallTarget))?;
                     self.bindings.sites.insert(target, Binding::Builtin);
                 } else {
                     self.call_target(&cursor.child(ChildEdge::CallTarget), name, scope)?;
                 }
-                for (index, arg) in args.iter().enumerate() {
-                    self.expr(&cursor.child(ChildEdge::Argument(index)), arg, scope)?;
-                }
+                self.call_arguments(cursor, args, scope)?;
             }
             ExprKind::New { name, args, .. } => {
                 self.reference(&cursor.child(ChildEdge::TypeUse), name, scope)?;
@@ -311,7 +372,15 @@ impl DeclarationBinder<'_, '_> {
                     self.expr(&cursor.child(ChildEdge::Field(index)).child(ChildEdge::Expression), &field.expr, scope)?;
                 }
             }
-            ExprKind::FieldAccess { source, .. } | ExprKind::UnarySuffix { source, .. } => {
+            ExprKind::FieldAccess { source, field, .. } => {
+                if matches!(&source.kind, ExprKind::Identifier(name) if name == word::SELF)
+                    && !matches!(field.as_str(), word::VALUE | word::COVENANT_ID)
+                {
+                    self.reject_implicit_state_access(expr, &format!("`self.{field}`"))?;
+                }
+                self.expr(&cursor.child(ChildEdge::ExpressionSource), source, scope)?;
+            }
+            ExprKind::UnarySuffix { source, .. } => {
                 self.expr(&cursor.child(ChildEdge::ExpressionSource), source, scope)?;
             }
             ExprKind::Int(_)
@@ -322,6 +391,16 @@ impl DeclarationBinder<'_, '_> {
             | ExprKind::DateLiteral(_)
             | ExprKind::Introspection(_)
             | ExprKind::NumberWithUnit { .. } => {}
+        }
+        Ok(())
+    }
+
+    fn reject_implicit_state_access(&self, expr: &sil::Expr<'_>, access: &str) -> Result<()> {
+        if self.bindings.actor_state.is_some_and(|state| self.program.is_implicit_state(state)) {
+            return Err(self
+                .source
+                .source
+                .error_at(expr.span.start(), format!("{access} requires the actor to declare authored state with `owns`")));
         }
         Ok(())
     }
@@ -343,7 +422,7 @@ impl DeclarationBinder<'_, '_> {
             return Err(ArgentError::new("clause reference owner is not an actor"));
         };
         let entry = actor.entries.get(entry_index).ok_or_else(|| ArgentError::new("clause reference has no entry"))?;
-        let Some(ResolvedName::Declaration(mut state_id)) = self.bindings.names.get(&actor.state).copied() else {
+        let Some(mut state_id) = self.bindings.actor_state else {
             return Err(ArgentError::new("clause reference has no bound actor state"));
         };
         let mut visited = BTreeSet::new();
@@ -398,6 +477,7 @@ pub(crate) enum ActorSourceBinding {
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub(crate) enum Binding {
     Source(ResolvedName),
+    StaticP2shActor(ResolvedName),
     EnumVariant { enumeration: DeclId, actor: DeclId },
     Local(LocalId),
     ActorField,
@@ -412,9 +492,11 @@ pub(crate) enum Binding {
 pub(crate) struct DeclarationBindings {
     pub names: BTreeMap<String, ResolvedName>,
     pub sites: BTreeMap<NodeId, Binding>,
+    pub actor_state: Option<DeclId>,
     /// Named array dimensions bind independently of their type's base declaration.
     pub dimension_constants: BTreeMap<(NodeId, usize), DeclId>,
     pub local_names: BTreeMap<LocalId, String>,
+    pub p2sh_inputs: BTreeSet<LocalId>,
     pub parameter_ids: BTreeMap<(RootSlot, usize), LocalId>,
     pub entry_consumes: BTreeMap<(usize, usize), LocalId>,
     pub entry_emits: BTreeMap<(usize, usize), LocalId>,
@@ -488,7 +570,14 @@ impl DeclarationBindings {
                 for index in 0..item.implements.len() {
                     binder.required_site(&SourceNodeCursor::new(owner, RootSlot::Implements(index)), &[SymbolKind::Interface])?;
                 }
-                let state = binder.required_site(&SourceNodeCursor::new(owner, RootSlot::ActorState), &[SymbolKind::State])?;
+                let state = if item.authored_state().is_some() {
+                    binder.required_site(&SourceNodeCursor::new(owner, RootSlot::ActorState), &[SymbolKind::State])?
+                } else {
+                    let state = program.implicit_actor_state(owner);
+                    binder.bindings.declarations.insert(state);
+                    state
+                };
+                binder.bindings.actor_state = Some(state);
                 binder.actor_helpers.extend(item.functions.iter().enumerate().map(|(index, function)| (function.name.clone(), index)));
                 let mut scope = BTreeSet::new();
                 let mut pending = Some(state);
@@ -838,6 +927,35 @@ impl DeclarationBinder<'_, '_> {
         scope: &mut BTreeMap<String, Binding>,
     ) -> Result<()> {
         match statement {
+            Statement::VariableDefinition { type_ref, name, expr, name_span, .. } if is_p2sh_input_binding(type_ref) => {
+                if scope.contains_key(name) {
+                    return Err(self
+                        .source
+                        .source
+                        .error_at(name_span.start(), format!("p2sh_input binding `{name}` collides with an in-scope binding")));
+                }
+                let Some(sil::Expr { kind: ExprKind::Call { args, .. }, .. }) = expr else {
+                    unreachable!("parsed p2sh_input binding has a bind_input initializer");
+                };
+                let expr_cursor = cursor.child(ChildEdge::Expression);
+                let target = self.node_id(&expr_cursor.child(ChildEdge::CallTarget))?;
+                self.bindings.sites.insert(target, Binding::Builtin);
+                let [expected, index] = args.as_slice() else { unreachable!("parsed bind_input arguments") };
+                let expected_cursor = expr_cursor.child(ChildEdge::Argument(0));
+                if let ExprKind::Identifier(name) = &expected.kind
+                    && !scope.contains_key(name)
+                    && let Ok(actor) = self.program.resolve(self.owner.module, name)
+                    && is_actor_name(actor)
+                {
+                    self.record(actor);
+                    self.bindings.sites.insert(self.node_id(&expected_cursor)?, Binding::StaticP2shActor(actor));
+                } else {
+                    self.expr(&expected_cursor, expected, scope)?;
+                }
+                self.expr(&expr_cursor.child(ChildEdge::Argument(1)), index, scope)?;
+                let local = self.local_at(scope, name, &cursor.child(ChildEdge::BindingName))?;
+                self.bindings.p2sh_inputs.insert(local);
+            }
             Statement::VariableDefinition { name, expr, .. } => {
                 self.type_use(&cursor.child(ChildEdge::TypeUse))?;
                 if let Some(expr) = expr {
@@ -859,9 +977,7 @@ impl DeclarationBinder<'_, '_> {
                     self.type_use(&cursor.child(ChildEdge::TypeUse))?;
                 }
                 self.call_target(&cursor.child(ChildEdge::CallTarget), name, scope)?;
-                for (index, arg) in args.iter().enumerate() {
-                    self.expr(&cursor.child(ChildEdge::Argument(index)), arg, scope)?;
-                }
+                self.call_arguments(cursor, args, scope)?;
                 match statement {
                     Statement::FunctionCallAssign { bindings, .. } => {
                         for (index, binding) in bindings.iter().enumerate() {
@@ -1063,7 +1179,9 @@ impl DeclarationBinder<'_, '_> {
                         let actor_reference = self.clause_reference(actor, entry_index)?;
                         self.bindings.route_actor_references.insert(actor_site, actor_reference);
                         self.expr(&route_cursor.child(ChildEdge::RouteActor), actor, scope)?;
-                        self.expr(&route_cursor.child(ChildEdge::RouteState), state, scope)?;
+                        if let Some(state) = state {
+                            self.expr(&route_cursor.child(ChildEdge::RouteState), state, scope)?;
+                        }
                     }
                 }
             }

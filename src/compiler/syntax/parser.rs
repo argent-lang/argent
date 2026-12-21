@@ -418,16 +418,20 @@ impl<'src> Parser<'src> {
         let name_span = self.current().span;
         let name = self.expect_any_ident()?;
         self.record_site(RootSlot::Name, Vec::new(), name_span);
-        self.expect_ident(word::OWNS)?;
-        let state_start = self.current().span.start;
-        let state = self.expect_any_qualified_ident()?;
-        self.record_name_path(
-            RootSlot::ActorState,
-            Vec::new(),
-            Span { start: state_start, end: self.previous().span.end },
-            &state,
-            ReferenceRole::Type,
-        );
+        let state = if self.consume_ident(word::OWNS) {
+            let start = self.current().span.start;
+            let state = self.expect_any_qualified_ident()?;
+            self.record_name_path(
+                RootSlot::ActorState,
+                Vec::new(),
+                Span { start, end: self.previous().span.end },
+                &state,
+                ReferenceRole::Type,
+            );
+            state
+        } else {
+            String::new()
+        };
         let mut implements = Vec::new();
         if self.consume_ident("implements") {
             loop {

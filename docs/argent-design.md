@@ -17,7 +17,11 @@ those pieces usable from Argent.
   `State` may additionally contain compiler-generated fields.
 - [Compiler design](compiler-design.md) defines how authored values cross into
   physical contract state.
-- `actor` owns persistent covenant state.
+- An `actor` can own persistent covenant state. Omit `owns` for an actor
+  with no authored state and construct it with an empty argument list,
+  as in `verifier <- BigVerifier()`. For a [range of outputs](entry-clause-ranges.md),
+  use `verifiers <- BigVerifier[]()`. Routing may still add physical fields.
+  See [dispatch by script](icc-semantics.md#dispatch-by-script).
 - `entry` declares callable transition paths.
 - `emits` declares authorized output shape.
 - `become` is tail-dispatch into successor actor state.
@@ -195,6 +199,12 @@ observes remote by self.agent_cov_id {
 
 `agent` is the role name. `self.agent_type` selects the actor
 implementation at runtime.
+
+A `p2sh_input` is an entry-local reference to one authenticated spending
+input. Declare it with `p2sh_input v = bind_input(expected, i);` and pass
+`v` as an interface call target. Binding captures the transaction index and
+checks the locking script. It does not declare a state layout or imply
+covenant membership. See [dispatch by script](icc-semantics.md#dispatch-by-script).
 
 ### Route bindings
 

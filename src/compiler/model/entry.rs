@@ -51,7 +51,7 @@ pub(crate) enum ResolvedSuccessor {
     Constructed { actor: RouteActorSource, arity: RouteArity, bound: Option<BoundRouteValue> },
 }
 
-/// The authored actor site or one concrete selector expansion.
+/// The authored actor site or an already resolved actor reference.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum RouteActorSource {
     Authored,
@@ -301,9 +301,8 @@ impl<'a> EntryModel<'a> {
         }
         let state_name = &types.display_names[state];
         if types.actor_states.get(&self.id.actor) != Some(state) {
-            let owned = &types.display_names[&types.actor_states[&self.id.actor]];
             return Err(ArgentError::new(format!(
-                "entry `{actor}::{}` uses actor enum `{actor_enum}` for state `{state_name}`, but the entry actor owns `{owned}`; selector values currently require the same state",
+                "entry `{actor}::{}` uses actor enum `{actor_enum}` for state `{state_name}`; selector values currently require the same state on the entry actor",
                 self.source.name
             )));
         }
@@ -842,9 +841,14 @@ impl<'a> EntryModel<'a> {
 
     pub(super) fn attach_bound_route(&mut self, id: RouteId, value: BoundRouteValue) {
         let route = &mut self.routes[self.route_indexes[&id]];
-        let ResolvedSuccessor::Constructed { bound, .. } = &mut route.successor else {
+        let ResolvedSuccessor::Constructed { actor, bound, .. } = &mut route.successor else {
             unreachable!("only constructed routes have bound actor and state sites")
         };
+        if value.state_site.is_none()
+            && let BoundRouteActor::Fixed(target) = value.actor_target
+        {
+            *actor = RouteActorSource::Expanded(StaticActorId::InApp(target));
+        }
         *bound = Some(value);
     }
 
@@ -852,7 +856,12 @@ impl<'a> EntryModel<'a> {
     ///
     /// Current outputs follow the body-selected routes; existing and genesis
     /// outputs are exhaustive in their covenant groups.
-    pub(crate) fn actor_template_uses(&self, source_actor: DeclId, app_actors: &AppActors) -> ActorTemplateUses {
+    pub(crate) fn actor_template_uses(
+        &self,
+        source_actor: DeclId,
+        app_actors: &AppActors,
+        fixed_actors: &BTreeSet<DeclId>,
+    ) -> ActorTemplateUses {
         let mut uses = ActorTemplateUses::default();
 
         for group in self.groups() {
@@ -862,7 +871,11 @@ impl<'a> EntryModel<'a> {
                         && app_actors.name(*id).is_some()
                         && !(app_actors.iter().count() == 1 && *id == source_actor)
                     {
-                        uses.record(target.clone(), ActorTemplateUse::Input);
+                        if group.id() == CovenantGroupId::Current && *id != source_actor && fixed_actors.contains(id) {
+                            uses.fixed_scripts.insert(*id);
+                        } else {
+                            uses.record(target.clone(), ActorTemplateUse::Input);
+                        }
                     }
                 }
             }
@@ -878,7 +891,13 @@ impl<'a> EntryModel<'a> {
                 && app_actors.name(id).is_some()
                 && id != source_actor
             {
-                uses.record(StaticActorId::InApp(id), ActorTemplateUse::CurrentOutput);
+                if self.route_output(route.id).is_some_and(|(group, _)| group == CovenantGroupId::Current)
+                    && fixed_actors.contains(&id)
+                {
+                    uses.fixed_scripts.insert(id);
+                } else {
+                    uses.record(StaticActorId::InApp(id), ActorTemplateUse::CurrentOutput);
+                }
             }
         }
         for group in self.existing_groups().chain(self.genesis_groups()) {
@@ -904,6 +923,7 @@ pub(crate) struct ActorTemplateUses {
     reads: BTreeSet<StaticActorId>,
     writes: BTreeSet<StaticActorId>,
     general_uses: BTreeSet<StaticActorId>,
+    fixed_scripts: BTreeSet<DeclId>,
 }
 
 /// Context of a generated use of a shared static actor-template witness.
@@ -915,6 +935,10 @@ pub(crate) enum ActorTemplateUse {
 }
 
 impl ActorTemplateUses {
+    pub(crate) fn fixed_scripts(&self) -> &BTreeSet<DeclId> {
+        &self.fixed_scripts
+    }
+
     pub(crate) fn reads(&self) -> &BTreeSet<StaticActorId> {
         &self.reads
     }

@@ -381,7 +381,8 @@ mod tests {
             let model = AppCompilationContext::from_resolved(&program, None, &BTreeMap::new(), &default_route_planner)
                 .expect("fixture model validates");
             let lowerer = ContractLowerer::new(model.types.names[actor], &model).expect("actor lowerer exists");
-            let annotated = lowerer.annotate_actor(lowerer.lower_actor().expect("contract lowers")).expect("comments attach");
+            let annotated =
+                lowerer.annotate_actor(lowerer.lower_actor(&Default::default()).expect("contract lowers")).expect("comments attach");
             assert_eq!(
                 annotated
                     .comments
@@ -415,7 +416,8 @@ mod tests {
         let model = AppCompilationContext::from_resolved(&program, None, &BTreeMap::new(), &default_route_planner)
             .expect("example model validates");
         let lowerer = ContractLowerer::new(model.types.names["Lobby"], &model).expect("actor lowerer exists");
-        let annotated = lowerer.annotate_actor(lowerer.lower_actor().expect("contract lowers")).expect("comments attach");
+        let annotated =
+            lowerer.annotate_actor(lowerer.lower_actor(&Default::default()).expect("contract lowers")).expect("comments attach");
         let source = annotated.format_source();
         assert_eq!(source.matches("// :: become via next\n").count(), 2, "{source}");
     }
@@ -442,7 +444,8 @@ mod tests {
         let model = AppCompilationContext::from_resolved(&program, None, &BTreeMap::new(), &default_route_planner)
             .expect("example model validates");
         let lowerer = ContractLowerer::new(model.types.names["Counter"], &model).expect("actor lowerer exists");
-        let annotated = lowerer.annotate_actor(lowerer.lower_actor().expect("contract lowers")).expect("comments attach");
+        let annotated =
+            lowerer.annotate_actor(lowerer.lower_actor(&Default::default()).expect("contract lowers")).expect("comments attach");
         let source = annotated.format_source();
         assert!(source.contains("validateOutputState(OpAuthOutputIdx"), "{source}");
         assert!(!source.contains("// :: become"), "{source}");

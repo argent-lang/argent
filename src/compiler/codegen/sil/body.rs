@@ -334,7 +334,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                     hidden_observed_input_idx_name(&observe.name, &input.name),
                     sil::op::cov_input_idx(sil::ident(&cov_id), index),
                 ));
-                statements.push(reference.read_statement());
+                statements.push(reference.authentication_statement());
             }
             for interaction in group.outputs() {
                 let InteractionSource::ObserveOutput(output) = interaction.source() else {
@@ -399,7 +399,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                         hidden_input_idx_name(leader.handle()),
                         sil::op::cov_input_idx(sil::ident(&cov_id), sil::int(0)),
                     ));
-                    statements.push(input_references.consumed(leader.id())?.read_statement());
+                    statements.push(input_references.consumed(leader.id())?.authentication_statement());
                     debug_assert!(
                         !input_plan.requires_optional_delegate_guard(),
                         "optional delegate guard only applies to batchable leader entries"
@@ -427,10 +427,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
                     InteractionLocation::Range { .. } => unreachable!("singleton input has no range location"),
                 };
                 statements.push(sil::let_var(sil::ty_int(), name, sil::op::cov_input_idx(sil::ident(&cov_id), index)));
-                // A direct read is safe only when the input plan proves the
-                // singleton self-actor covenant domain. The reference owns the
-                // selected authenticated read builtin.
-                statements.push(input_references.consumed(interaction.id())?.read_statement());
+                statements.push(input_references.consumed(interaction.id())?.authentication_statement());
             }
         }
         // A zero-minimum leader entry cannot replace a delegate at a consumed
@@ -475,7 +472,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         };
         let mut body =
             vec![sil::let_var(sil::ty_int(), hidden_input_idx_name(&stem), sil::op::cov_input_idx(sil::ident(cov_id), cov_index))];
-        body.push(input_reference.read_statement());
+        body.push(input_reference.authentication_statement());
         body.extend(input_reference.range_cache_append(&stem)?);
         let read = sil::for_stmt(position, sil::int(0), sil::ident(count), sil::int(maximum), body);
         Ok((checks, read))
@@ -802,7 +799,7 @@ impl EntryInputStateAstLowerer<'_, '_, '_, '_> {
         }
         if let sil::TypeBase::Custom(name) = &mut type_ref.base {
             let bound = self.names.type_name(name, span);
-            if bound == word::COVENANT_ID {
+            if matches!(bound.as_str(), word::COVENANT_ID | word::P2SH) {
                 type_ref.base = sil::TypeBase::Byte;
                 type_ref.array_dims.insert(0, sil::ArrayDim::Fixed(32));
                 return;
@@ -881,6 +878,23 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
     }
 
     fn visit_expr(&mut self, expr: &mut sil::Expr<'ast>) {
+        if let sil::ExprKind::Call { name_span, args, .. } = &mut expr.kind
+            && matches!(
+                self.model.dispatch.call(self.entry_id.actor, *name_span),
+                Some((_, crate::compiler::model::dispatch::DispatchTarget::P2shInput))
+            )
+            && let Some(target) = args.first_mut()
+        {
+            if let sil::ExprKind::ArrayIndex { source, index } = &mut target.kind
+                && self.input_range(source).is_some()
+            {
+                self.visit_expr(index);
+                let (_, location) = self.input_range(source).expect("planned consumed input range");
+                *target = location.input_index(Self::checked_range_index((**index).clone(), &location.range));
+            } else if let Some(reference) = self.references.reference_ast(target) {
+                *target = reference.input_index_ast();
+            }
+        }
         if let sil::ExprKind::Call { name_span, args, .. } = &expr.kind {
             let callable = match self.names.binding(*name_span) {
                 Some(Binding::Source(ResolvedName::Declaration(id))) if id.kind() == SymbolKind::Function => {
@@ -1003,10 +1017,15 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             && let [reference] = state_args.as_slice()
             && let Some(planned) = self.references.reference_ast(reference)
             && self.input_range(reference).is_none()
-            && let Some(lowered) = planned.authored_payload_digest_ast(self.model)
         {
-            *expr = lowered;
-            return;
+            if !planned.has_authored_state() {
+                self.error = Some(planned.unavailable_authored_state());
+                return;
+            }
+            if let Some(lowered) = planned.authored_payload_digest_ast(self.model) {
+                *expr = lowered;
+                return;
+            }
         }
         if let sil::ExprKind::Call { name, args, .. } = &expr.kind
             && name == word::DIGEST
@@ -1037,12 +1056,16 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
                 && field == word::STATE
                 && let Some(reference) = self.references.reference_ast(source)
             {
-                self.error = Some(ArgentError::new(format!(
-                    "input reference `{}` has no `.state` member; use `{}({})` for complete authored state or project a field directly",
-                    reference.reference(),
-                    word::STATE,
-                    reference.reference()
-                )));
+                self.error = Some(if reference.has_authored_state() {
+                    ArgentError::new(format!(
+                        "input reference `{}` has no `.state` member; use `{}({})` for complete authored state or project a field directly",
+                        reference.reference(),
+                        word::STATE,
+                        reference.reference()
+                    ))
+                } else {
+                    reference.unavailable_authored_state()
+                });
                 return;
             }
             let Some(planned) = self.names.digest_operand(value.span).cloned() else {
@@ -1140,11 +1163,15 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
             && field == word::STATE
             && let Some(reference) = self.references.reference_ast(source)
         {
-            self.error = Some(ArgentError::new(format!(
-                "input reference `{}` has no `.state` member; use `state({})` for complete authored state",
-                reference.reference(),
-                reference.reference()
-            )));
+            self.error = Some(if reference.has_authored_state() {
+                ArgentError::new(format!(
+                    "input reference `{}` has no `.state` member; use `state({})` for complete authored state",
+                    reference.reference(),
+                    reference.reference()
+                ))
+            } else {
+                reference.unavailable_authored_state()
+            });
             return;
         }
         if let sil::ExprKind::FieldAccess { source, field, .. } = &expr.kind {
@@ -1205,16 +1232,13 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
         }
         if let sil::ExprKind::FieldAccess { source, field, .. } = &expr.kind
             && let sil::ExprKind::ArrayIndex { source: array, index } = &source.kind
-            && let Some((reference, InputRangeLocation { covenant_id, range, stem })) = self.input_range(array)
+            && let Some((reference, location)) = self.input_range(array)
         {
-            let checked = Self::checked_range_index((**index).clone(), range);
-            let index_value =
-                if range.first_index == 0 { checked.clone() } else { sil::add(sil::int(range.first_index as i64), checked.clone()) };
-            let input_index = sil::op::cov_input_idx(sil::ident(covenant_id), index_value);
+            let checked = Self::checked_range_index((**index).clone(), &location.range);
             let lowered = match field.as_str() {
-                word::VALUE => sil::input_value(input_index),
-                word::COVENANT_ID => sil::op::input_covenant_id(input_index),
-                field => match reference.range_field_ast(stem, checked, field) {
+                word::VALUE => sil::input_value(location.input_index(checked)),
+                word::COVENANT_ID => sil::op::input_covenant_id(location.input_index(checked)),
+                field => match reference.range_field_ast(&location.stem, checked, field) {
                     Some(value) => value,
                     None => {
                         self.error = Some(reference.unavailable_field(field));
@@ -1294,7 +1318,7 @@ impl<'ast> AstVisitorMut<'ast> for EntryInputStateAstLowerer<'_, '_, '_, '_> {
                 *expr = lowered;
                 return;
             }
-            if planned.is_virtual_field(field) {
+            if !planned.has_authored_state() || planned.is_virtual_field(field) {
                 self.error = Some(planned.unavailable_field(field));
                 return;
             }
@@ -1358,6 +1382,13 @@ struct InputRangeLocation {
     covenant_id: String,
     range: RangeValueLocation,
     stem: String,
+}
+
+impl InputRangeLocation {
+    fn input_index<'ast>(&self, checked: sil::Expr<'ast>) -> sil::Expr<'ast> {
+        let index = if self.range.first_index == 0 { checked } else { sil::add(sil::int(self.range.first_index as i64), checked) };
+        sil::op::cov_input_idx(sil::ident(&self.covenant_id), index)
+    }
 }
 
 /// Materialized transaction locations for one entry.
@@ -1540,6 +1571,7 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         let mut authored_statements = self
             .direct_authored_statements(retained_body, &body_cursor, true, &mut BTreeSet::new())
             .ok_or_else(|| self.error("retained entry body has no direct Sil AST lowering"))?;
+        super::dispatch::lower_input_bindings(self.model, owner, &mut authored_statements);
         {
             let statements = &mut authored_statements;
             let storage = self.model.storage_state_for_actor(owner)?;
@@ -1612,14 +1644,33 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                 for route in routes {
                     let resolved = entry_model.route(route.id)?;
                     if let ResolvedSuccessor::Constructed { arity: RouteArity::Many, .. } = &resolved.successor {
-                        let targets = self.model.route_target_ids_by_id(self.entry_id, resolved).ok()?;
-                        let [_] = targets.as_slice() else { return None };
                         let (group_id, output_id) = entry_model.route_output(resolved.id)?;
                         if group_id != crate::compiler::model::CovenantGroupId::Current {
                             return None;
                         }
                         let output = entry_model.current().outputs().iter().find(|output| output.id() == output_id)?;
                         let target_id = self.model.route_static_target_id(resolved).ok()?;
+                        let AuthoredSuccessor::Constructed { state, many: true, .. } = &route.successor else { return None };
+                        // An argumentless self route can reuse the active input's complete SPK when its physical layout is empty.
+                        let spk = if state.is_none()
+                            && target_id == StaticActorId::InApp(owner)
+                            && self.model.has_empty_physical_layout(owner).ok()?
+                        {
+                            Some(sil::input_spk(sil::active_input()))
+                        } else {
+                            self.fixed_output_spk(&target_id)
+                        };
+                        if let Some(spk) = spk {
+                            let length = state.as_deref().map(|states| match &states.kind {
+                                sil::ExprKind::Array { values, .. } => sil::int(values.len() as i64),
+                                _ => sil::len(states.clone()),
+                            });
+                            result.extend(self.ranged_output_checks(output, length, |_, index| {
+                                let index = sil::op::auth_output_idx(sil::active_input(), index);
+                                Some(vec![sil::require(sil::eq(sil::output_spk(index), spk))])
+                            })?);
+                            continue;
+                        }
                         let target = plan_actor_output_state(self.entry_id.actor, &target_id, self.model).ok()?;
                         let validation = plan_output_validation(
                             self.entry_id,
@@ -1647,32 +1698,28 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                             BoundRouteActor::Expression(_) => return None,
                         };
                         let target_id = selector.is_none().then(|| self.model.route_static_target_id(resolved)).transpose().ok()?;
+                        if target_id == Some(StaticActorId::InApp(owner)) && self.model.has_empty_physical_layout(owner).ok()? {
+                            result.push(Self::exact_self_output_ast(&resolved.output));
+                            continue;
+                        }
+                        if let Some(spk) = target_id.as_ref().and_then(|target| self.fixed_output_spk(target)) {
+                            result.push(sil::require(sil::eq(
+                                sil::output_spk(sil::ident(hidden_output_idx_name(&resolved.output))),
+                                spk,
+                            )));
+                            continue;
+                        }
                         let target = match selector {
                             Some(selector) => plan_selector_output_state(self.entry_id.actor, selector, self.model).ok()?,
                             None => plan_actor_output_state(self.entry_id.actor, target_id.as_ref()?, self.model).ok()?,
                         };
-                        let mut value = (**state).clone();
-                        if let sil::ExprKind::Identifier(field) = &value.kind
-                            && matches!(route_names.binding(value.span), Some(Binding::ActorField))
-                            && let Some(projected) = self.active_reference.project_field_ast(field)
-                        {
-                            value = projected;
-                        }
-                        // Retain authored identifier spans for the later bound-name lowering pass.
-                        let source = match &mut value.kind {
-                            sil::ExprKind::Identifier(_) => value,
-                            _ => {
-                                if let sil::ExprKind::StructLiteral { name, .. } = &mut value.kind {
-                                    *name = target.authored_sil_type().to_string();
-                                }
-                                let source_name =
-                                    hidden_output_temporary_name(route.id, &resolved.output, OutputTemporaryRole::Source);
-                                result.push(sil::let_var(sil::ty_custom(target.authored_sil_type()), &source_name, value));
-                                sil::ident(source_name)
-                            }
-                        };
-                        let lowering = self.model.state_lowering_by_id(self.entry_id.actor).ok()?;
-                        let physical_ast = target.materialize_authored_ast(source, &BTreeMap::new(), lowering, self.model)?;
+                        let physical_ast = self.scalar_output_state_ast(
+                            &target,
+                            state.as_deref(),
+                            hidden_output_temporary_name(route.id, &resolved.output, OutputTemporaryRole::Source),
+                            &BTreeMap::new(),
+                            &mut result,
+                        )?;
                         let context = match selector {
                             Some(selector) => OutputValidationContext::Selector {
                                 selector,
@@ -1711,10 +1758,7 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                     if !matches!(resolved.successor, ResolvedSuccessor::ExactSelf) {
                         return None;
                     }
-                    result.push(sil::require(sil::eq(
-                        sil::output_spk(sil::ident(hidden_output_idx_name(&resolved.output))),
-                        sil::input_spk(sil::active_input()),
-                    )));
+                    result.push(Self::exact_self_output_ast(&resolved.output));
                 }
                 continue;
             }
@@ -1814,7 +1858,7 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         ])
     }
 
-    /// Materialize each authored array item with the target's planned context and proof.
+    /// Materialize each output with the target's planned context and proof.
     fn ranged_output_route_ast(
         &self,
         output: &EntryInteraction<'a>,
@@ -1824,27 +1868,49 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         output_index: impl FnOnce(sil::Expr<'a>) -> sil::Expr<'a>,
     ) -> Option<Vec<sil::Statement<'a>>> {
         let AuthoredSuccessor::Constructed { state, many: true, .. } = &route.successor else { return None };
-        let sil::ExprKind::Identifier(_) = &state.kind else { return None };
+        let states = state.as_deref();
+        if states.is_some_and(|states| !matches!(states.kind, sil::ExprKind::Identifier(_))) {
+            return None;
+        }
+        self.ranged_output_checks(output, states.cloned().map(sil::len), |position, index| {
+            let item = states.map(|states| sil::index(states.clone(), position));
+            let mut body = Vec::new();
+            let physical_ast = self.scalar_output_state_ast(
+                target,
+                item.as_ref(),
+                hidden_output_temporary_name(route.id, output.handle(), OutputTemporaryRole::Source),
+                &BTreeMap::new(),
+                &mut body,
+            )?;
+            body.extend(validation.direct_ast_statements(target, output_index(index), physical_ast)?);
+            Some(body)
+        })
+    }
+
+    fn ranged_output_checks(
+        &self,
+        output: &EntryInteraction<'a>,
+        state_count: Option<sil::Expr<'a>>,
+        checks: impl FnOnce(sil::Expr<'a>, sil::Expr<'a>) -> Option<Vec<sil::Statement<'a>>>,
+    ) -> Option<Vec<sil::Statement<'a>>> {
         let InteractionLocation::Range { start, .. } = output.location() else { return None };
         let (_, maximum) = output.cardinality().range_bounds()?;
         let stem = range_output_stem(output.id(), output.handle());
         let count = hidden_output_count_name(&stem);
         let position = hidden_output_position_name(&stem);
-        let length_check = sil::require(sil::eq(sil::len((**state).clone()), sil::ident(&count)));
-        let source_name = hidden_output_temporary_name(route.id, output.handle(), OutputTemporaryRole::Source);
-        let item = sil::index((**state).clone(), sil::ident(&position));
-        let mut body = vec![sil::let_var(sil::ty_custom(target.authored_sil_type()), &source_name, item)];
-        let lowering = self.model.state_lowering_by_id(self.entry_id.actor).ok()?;
-        let physical_ast = target.materialize_authored_ast(sil::ident(source_name), &BTreeMap::new(), lowering, self.model)?;
+        let mut statements = Vec::new();
+        if let Some(state_count) = state_count {
+            statements.push(sil::require(sil::eq(state_count, sil::ident(&count))));
+        }
         // Spawn witnesses already contain only this range's global output indices.
         let index = if start == 0 || matches!(output.id(), InteractionId::SpawnedOutput { .. }) {
             sil::ident(&position)
         } else {
             sil::add(sil::int(start as i64), sil::ident(&position))
         };
-        body.extend(validation.direct_ast_statements(target, output_index(index), physical_ast)?);
-        let validate = sil::for_stmt(position, sil::int(0), sil::ident(count), sil::int(maximum), body);
-        Some(vec![length_check, validate])
+        let body = checks(sil::ident(&position), index)?;
+        statements.push(sil::for_stmt(position, sil::int(0), sil::ident(count), sil::int(maximum), body));
+        Some(statements)
     }
 
     fn covenant_output_route_ast(
@@ -1952,28 +2018,6 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
             return None;
         };
         let mut statements = Vec::new();
-        let mut value = (**state).clone();
-        let entry_model = self.model.entry_model_by_id(self.entry_id).ok()?;
-        let owner = entry_model.id.actor;
-        let route_names = SilNames::new(self.model, owner, RootSlot::Entry(entry_model.id.index));
-        if let sil::ExprKind::Identifier(field) = &value.kind
-            && matches!(route_names.binding(value.span), Some(Binding::ActorField))
-            && let Some(projected) = self.active_reference.project_field_ast(field)
-        {
-            value = projected;
-        }
-        let source = match &mut value.kind {
-            sil::ExprKind::Identifier(_) => value,
-            _ => {
-                if let sil::ExprKind::StructLiteral { name, .. } = &mut value.kind {
-                    *name = target.authored_sil_type().to_string();
-                }
-                let source_name = hidden_output_temporary_name(route.id, context.output_name(), OutputTemporaryRole::Source);
-                statements.push(sil::let_var(sil::ty_custom(target.authored_sil_type()), &source_name, value));
-                sil::ident(source_name)
-            }
-        };
-        let lowering = self.model.state_lowering_by_id(self.entry_id.actor).ok()?;
         let virtual_fields = match context {
             CovenantOutputContext::Existing { observe, output } => self
                 .observed_output_fields
@@ -1983,13 +2027,62 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
                 .collect(),
             CovenantOutputContext::Genesis { .. } => BTreeMap::new(),
         };
-        let physical_ast = target.materialize_authored_ast(source, &virtual_fields, lowering, self.model)?;
+        let physical_ast = self.scalar_output_state_ast(
+            &target,
+            state.as_deref(),
+            hidden_output_temporary_name(route.id, context.output_name(), OutputTemporaryRole::Source),
+            &virtual_fields,
+            &mut statements,
+        )?;
         let output_index = match context {
             CovenantOutputContext::Existing { .. } => hidden_observed_output_idx_name(context.group_name(), context.output_name()),
             CovenantOutputContext::Genesis { .. } => hidden_spawn_output_idx_name(context.group_name(), context.output_name()),
         };
         statements.extend(validation.direct_ast_statements(&target, sil::ident(output_index), physical_ast)?);
         Some(statements)
+    }
+
+    fn exact_self_output_ast(output: &str) -> sil::Statement<'static> {
+        sil::require(sil::eq(sil::output_spk(sil::ident(hidden_output_idx_name(output))), sil::input_spk(sil::active_input())))
+    }
+
+    fn fixed_output_spk(&self, target: &StaticActorId) -> Option<sil::Expr<'static>> {
+        self.model
+            .fixed_current_target(self.entry_id.actor, target)
+            .map(|id| sil::call("byte[]", [sil::ident(fixed_actor_spk_name(&self.model.types.display_names[&id]))]))
+    }
+
+    fn scalar_output_state_ast(
+        &self,
+        target: &OutputStateTarget,
+        state: Option<&sil::Expr<'a>>,
+        source_name: String,
+        virtual_fields: &BTreeMap<String, sil::Expr<'static>>,
+        statements: &mut Vec<sil::Statement<'a>>,
+    ) -> Option<sil::Expr<'a>> {
+        let lowering = self.model.state_lowering_by_id(self.entry_id.actor).ok()?;
+        let Some(mut value) = state.cloned() else {
+            return target.materialize_empty_ast(lowering, self.model);
+        };
+        let names = SilNames::new(self.model, self.entry_id.actor, RootSlot::Entry(self.entry_id.index));
+        if let sil::ExprKind::Identifier(field) = &value.kind
+            && matches!(names.binding(value.span), Some(Binding::ActorField))
+            && let Some(projected) = self.active_reference.project_field_ast(field)
+        {
+            value = projected;
+        }
+        // Retain authored identifier spans for the later bound-name lowering pass.
+        let source = match &mut value.kind {
+            sil::ExprKind::Identifier(_) => value,
+            _ => {
+                if let sil::ExprKind::StructLiteral { name, .. } = &mut value.kind {
+                    *name = target.authored_sil_type().to_string();
+                }
+                statements.push(sil::let_var(sil::ty_custom(target.authored_sil_type()), &source_name, value));
+                sil::ident(source_name)
+            }
+        };
+        target.materialize_authored_ast(source, virtual_fields, lowering, self.model)
     }
 
     fn actor_type_value_ast(&self, source: &ClauseActorTypeRef) -> Option<sil::Expr<'static>> {

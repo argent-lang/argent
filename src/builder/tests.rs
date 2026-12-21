@@ -57,6 +57,7 @@ fn fixture_ast(source: &str) -> serde_json::Value {
     ast
 }
 
+mod fixed_actor_scripts;
 mod genesis_proof;
 mod observed_ranges;
 mod open_lineage;

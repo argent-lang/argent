@@ -367,6 +367,16 @@ Each builtin receives a complete physical state value. The target layout plan
 selects its physical type. The proof plan selects the builtin and its template
 arguments. Neither decision implies the other.
 
+#### Fixed scripts
+
+When a static target has no physical state, its entire redeem script is
+known when compiling the application. The compiler can compile that actor
+first and compare the versioned P2SH script public key at each selected
+input or output. A fixed target needs no template or split-length argument.
+A route that still carries generated fields requires a state proof even
+if the source actor omitted `owns`. Exact self continuation retains the
+active input comparison described above.
+
 #### Current-actor template witnesses
 
 A static target that names the executing actor needs no prefix/suffix entry
