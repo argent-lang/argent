@@ -1183,6 +1183,7 @@ mod tests {
                             contract: actor.to_string(),
                             symbol: template_symbol,
                             sil_template_hash: template_hash,
+                            fixed_p2sh: None,
                             actor_type_handle: argent_artifact::ActorTypeHandleArtifact {
                                 state: state.clone(),
                                 context_fields: Vec::new(),

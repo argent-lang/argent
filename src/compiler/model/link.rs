@@ -174,8 +174,7 @@ impl LinkedContext {
                 let state = names[&actor.state].clone();
                 let id = LinkedActorId { app: app.clone(), actor: actor_name.clone() };
                 let contract = artifact.sil_abi.contract(&actor.abi.contract).expect("verified linked actor contract");
-                let fixed_spk = (contract.runtime_state.fields.is_empty() && contract.compiled.state_span.len == 0)
-                    .then(|| crate::compiler::versioned_p2sh_script(&contract.compiled.bytecode));
+                let fixed_spk = fixed_redeem_script(contract).map(crate::compiler::versioned_p2sh_script);
                 context.actor_names.insert(reference, id.clone());
                 context.actors.insert(
                     id,

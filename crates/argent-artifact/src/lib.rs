@@ -642,8 +642,26 @@ pub struct TemplateReceiptArtifact {
     /// Hash of the full physical Sil state cut used inside the defining app.
     #[serde(with = "serde_bytes")]
     pub sil_template_hash: [u8; 32],
+    /// P2SH hash of the complete redeem script when every instance has the same script.
+    /// Older artifacts may omit this even for fixed actors.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "serde_bytes")]
+    pub fixed_p2sh: Option<[u8; 32]>,
     /// Required source-state view used by static linking and `actor_type<State>`.
     pub actor_type_handle: ActorTypeHandleArtifact,
+}
+
+/// An actor has one redeem script only if its final layout has no state,
+/// including compiler-generated routing fields.
+pub fn fixed_redeem_script(contract: &SilContractArtifact) -> Option<&[u8]> {
+    (contract.runtime_state.fields.is_empty() && contract.compiled.state_span.len == 0)
+        .then_some(contract.compiled.bytecode.as_slice())
+}
+
+/// The 32-byte Argent `p2sh` value for a fixed actor.
+pub fn fixed_p2sh(contract: &SilContractArtifact) -> Option<[u8; 32]> {
+    let script = fixed_redeem_script(contract)?;
+    let hash = blake2b_simd::Params::new().hash_length(32).hash(script);
+    Some(hash.as_bytes().try_into().expect("BLAKE2b-256 produces 32 bytes"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1180,6 +1198,8 @@ pub enum TemplatePlanError {
     TemplateContractMismatch { id: String, actor: String, contract: String },
     #[error("template receipt `{id}` Sil template hash mismatch: expected `{expected}`, found `{found}`")]
     TemplateHashMismatch { id: String, expected: String, found: String },
+    #[error("template receipt `{id}` declares a fixed_p2sh that does not match a fixed redeem script")]
+    FixedP2shMismatch { id: String },
     #[error("template receipt `{id}` actor_type handle is invalid: {message}")]
     ActorTypeHandleMismatch { id: String, message: String },
     #[error("invalid hex in template receipt `{id}`: {message}")]
@@ -1314,6 +1334,9 @@ impl TemplatePlanArtifact {
                     expected: encode_hex(&expected_hash),
                     found: encode_hex(&template.sil_template_hash),
                 });
+            }
+            if template.fixed_p2sh.is_some() && template.fixed_p2sh != fixed_p2sh(contract) {
+                return Err(TemplatePlanError::FixedP2shMismatch { id: template_id.clone() });
             }
         }
 
@@ -2469,6 +2492,7 @@ mod tests {
                 contract: "Missing".to_string(),
                 symbol: "gen__missing_template".to_string(),
                 sil_template_hash: [0; 32],
+                fixed_p2sh: None,
                 actor_type_handle: ActorTypeHandleArtifact {
                     state: "MissingState".to_string(),
                     context_fields: Vec::new(),
@@ -2647,6 +2671,7 @@ mod tests {
                         contract: actor.to_string(),
                         symbol: format!("gen__{}_template", actor.to_ascii_lowercase()),
                         sil_template_hash: [0; 32],
+                        fixed_p2sh: None,
                         actor_type_handle: ActorTypeHandleArtifact {
                             state: "BoardState".to_string(),
                             context_fields: Vec::new(),
@@ -2858,6 +2883,7 @@ mod tests {
                     contract: actor.to_string(),
                     symbol: format!("gen__{}_template", actor.to_ascii_lowercase()),
                     sil_template_hash: hash,
+                    fixed_p2sh: None,
                     actor_type_handle: ActorTypeHandleArtifact {
                         state: state.to_string(),
                         context_fields: Vec::new(),

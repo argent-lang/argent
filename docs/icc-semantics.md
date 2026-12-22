@@ -674,6 +674,16 @@ For an actor with no compiler-owned context, the handle template equals the
 canonical sil template. The artifact still includes the handle. This rule gives
 linkers and runtimes one required field for all actors.
 
+When every instance of an actor has the same redeem script, the compiler
+also writes `fixed_p2sh` alongside `sil_template_hash`. An importer can use
+this 32-byte hash directly as an Argent `p2sh` value. It is the BLAKE2b-256
+hash of the complete redeem script. Even one generated routing field makes
+the script stateful, so the compiler omits the field in that case.
+
+Artifact verification checks any supplied `fixed_p2sh` against the compiled
+layout and bytecode. Older artifacts may omit it even for fixed actors.
+The actor type handle and interface fingerprint are unchanged.
+
 Route context is initialized from in-app canonical sil template hashes. External
 handles therefore do not feed back into the route graph and cannot create a
 recursive template definition. Artifact verification also requires the listed

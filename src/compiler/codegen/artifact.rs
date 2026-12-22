@@ -234,6 +234,7 @@ struct TemplateReceiptDraft {
     symbol: String,
     source_state: String,
     sil_template_hash: [u8; 32],
+    fixed_p2sh: Option<[u8; 32]>,
     compiled_template: ActorTemplateArtifact,
 }
 
@@ -308,6 +309,7 @@ impl TemplatePlanDraft {
                     symbol: hidden_template_name(actor_name),
                     source_state: source_state.to_string(),
                     sil_template_hash: contract.compiled.template_hash,
+                    fixed_p2sh: fixed_p2sh(contract),
                     compiled_template: extract_sil_template(&contract.compiled)?,
                 })
             })
@@ -388,6 +390,7 @@ fn template_plan_artifact(
                     contract: template.contract,
                     symbol: template.symbol,
                     sil_template_hash: template.sil_template_hash,
+                    fixed_p2sh: template.fixed_p2sh,
                     actor_type_handle,
                 },
             )

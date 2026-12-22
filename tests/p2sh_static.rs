@@ -259,9 +259,12 @@ fn static_binding_can_select_an_imported_unbound_actor() {
     let bundle = compiled.runtime_bundle().unwrap();
     let builder = TxBuilder::from_bundle(&bundle).unwrap();
     let utxo = |actor| builder.covenant_utxo(actor, Default::default(), 1_000, 0, false, None).unwrap();
+    let verifier = utxo("Service::Verifier");
+    let receipt = &compiled.app("Service").unwrap().argent.template_plan.templates["template/verifier"];
+    assert_eq!(receipt.fixed_p2sh.unwrap(), verifier.script_public_key.script()[2..34]);
     let context = TxContext::new()
         .unbound_actor_input("Caller", Default::default(), EntryCall::new("call").args(args![1]), point(1), utxo("Caller"), 0)
-        .unbound_actor_input("Service::Verifier", Default::default(), proof(), point(2), utxo("Service::Verifier"), 0);
+        .unbound_actor_input("Service::Verifier", Default::default(), proof(), point(2), verifier, 0);
     builder.build(&context).unwrap();
 
     let missing = PROVIDER.replace("serve Check::verify as |value| => value == 7;", "");

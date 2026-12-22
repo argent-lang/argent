@@ -77,6 +77,37 @@ fn fixed_actor_scripts_authenticate_singletons_and_ranges_through_the_builder() 
 }
 
 #[test]
+fn fixed_actor_receipts_round_trip_and_verify_the_script_hash() {
+    let artifact = crate::compile_inline("fixed-actor-scripts.ag", SOURCE).unwrap();
+    let mut json = serde_json::to_value(&artifact).unwrap();
+    let templates = &json["argent"]["template_plan"]["templates"];
+    let hash = artifact.argent.template_plan.templates["template/note"].fixed_p2sh.unwrap();
+    assert_eq!(templates["template/note"]["fixed_p2sh"], serde_json::json!(hash));
+    assert!(templates["template/controller"].get("fixed_p2sh").is_none());
+    let restored: crate::artifact::Artifact = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(restored, artifact);
+    restored.check_consistency().unwrap();
+
+    for id in ["template/other", "template/controller"] {
+        let mut invalid = artifact.clone();
+        invalid.argent.template_plan.templates.get_mut(id).unwrap().fixed_p2sh = Some(hash);
+        invalid.id = invalid.computed_id_hex().unwrap();
+        assert!(matches!(
+            invalid.check_consistency(),
+            Err(ArtifactVerificationError::TemplatePlan(TemplatePlanError::FixedP2shMismatch { id: bad })) if bad == id
+        ));
+    }
+
+    // Receipts written before fixed_p2sh still have the same actor interfaces.
+    for receipt in json["argent"]["template_plan"]["templates"].as_object_mut().unwrap().values_mut() {
+        receipt.as_object_mut().unwrap().remove("fixed_p2sh");
+    }
+    let mut legacy: crate::artifact::Artifact = serde_json::from_value(json).unwrap();
+    legacy.id = legacy.computed_id_hex().unwrap();
+    legacy.check_consistency().unwrap();
+}
+
+#[test]
 fn fixed_actor_scripts_require_valid_empty_state_constructors() {
     for (from, to) in [
         ("Note(Empty {})", "Note(Empty { unexpected: 1 })"),
@@ -151,6 +182,7 @@ fn fixed_actor_scripts_keep_template_proofs_for_generated_route_state() {
     .unwrap();
     let routed = artifact.sil_abi.contract("Routed").unwrap();
     assert_eq!(routed.runtime_state.fields.len(), 1);
+    assert!(artifact.argent.template_plan.templates["template/routed"].fixed_p2sh.is_none());
     assert!(routed.runtime_state.fields[0].name.starts_with("gen__"));
     let purposes =
         |entry| entry_artifact(&artifact, "Controller", entry).hidden_params.iter().map(|param| param.purpose).collect::<Vec<_>>();
