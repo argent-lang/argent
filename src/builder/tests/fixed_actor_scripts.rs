@@ -1,35 +1,6 @@
 use super::*;
 
-const SOURCE: &str = r#"
-    state Control { int marker; }
-    state Empty {}
-
-    actor Controller owns Control {
-        entry issue() emits note: Note {
-            require(note.value == self.value);
-            become note <- Note(Empty {});
-        }
-        entry batch()
-        consumes { notes: Note[1..=3] }
-        emits { next: Note[1..=3] } {
-            require(notes[0].value == next[0].value);
-            become next <- Note[](Empty[] { Empty {}, Empty {} });
-        }
-        entry receive() consumes { note: Note } emits none {
-            require(note.value > 0);
-        }
-    }
-
-    actor Note owns Empty {
-        entry close(int flag) emits none { require(flag == 7); }
-    }
-
-    actor Other owns Empty {
-        entry close(int flag) emits none { require(flag == 8); }
-    }
-
-    app Fixed { actor Controller; actor Note; actor Other; }
-"#;
+const SOURCE: &str = include_str!("../../../tests/fixtures/runtime/context_fixed_actor_scripts/app.ag");
 
 fn outpoint(byte: u8) -> TransactionOutpoint {
     TransactionOutpoint::new(TransactionId::from_bytes([byte; 32]), 0)
@@ -50,7 +21,8 @@ fn fixed_actor_scripts_authenticate_singletons_and_ranges_through_the_builder() 
     let spk = kaspa_txscript::pay_to_script_hash_script(&note.compiled.bytecode);
     assert_eq!(spk, builder.script_public_key_for_actor("Note", state! {}).unwrap());
     let sil = fs::read_to_string(dir.path().join("sil/Controller.sil")).unwrap();
-    assert!(sil.contains("scriptPubKey == byte[](gen__note_fixed_spk)"), "{sil}");
+    let pinned = include_str!("../../../tests/fixtures/runtime/context_fixed_actor_scripts/Controller.sil");
+    assert_eq!(fixture_ast(&sil), fixture_ast(pinned));
     let compiled = silverscript_lang::compiler::compile_contract(
         &sil,
         &[silverscript_lang::ast::Expr::int(0)],
@@ -58,6 +30,8 @@ fn fixed_actor_scripts_authenticate_singletons_and_ranges_through_the_builder() 
     )
     .unwrap();
     assert_eq!(compiled.bytecode, controller_contract.compiled.bytecode);
+    let versioned_spk = [spk.version().to_be_bytes().as_slice(), spk.script()].concat();
+    assert_eq!(byte_occurrences(&compiled.bytecode, &versioned_spk), 3);
     assert!(!sil.contains("readInputState") && !sil.contains("validateOutputState"), "{sil}");
     assert!(!sil.contains("struct Empty") && !sil.contains("gen__note_template"), "{sil}");
     assert!(["issue", "batch", "receive"].iter().all(|entry| entry_artifact(&artifact, "Controller", entry).hidden_params.is_empty()));
@@ -100,6 +74,37 @@ fn fixed_actor_scripts_authenticate_singletons_and_ranges_through_the_builder() 
             assert!(matches!(error, BuilderError::InputScript { input_index: 0, .. }), "{error}");
         }
     }
+}
+
+#[test]
+fn fixed_actor_receipts_round_trip_and_verify_the_script_hash() {
+    let artifact = crate::compile_inline("fixed-actor-scripts.ag", SOURCE).unwrap();
+    let mut json = serde_json::to_value(&artifact).unwrap();
+    let templates = &json["argent"]["template_plan"]["templates"];
+    let hash = artifact.argent.template_plan.templates["template/note"].fixed_p2sh.unwrap();
+    assert_eq!(templates["template/note"]["fixed_p2sh"], serde_json::json!(hash));
+    assert!(templates["template/controller"].get("fixed_p2sh").is_none());
+    let restored: crate::artifact::Artifact = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(restored, artifact);
+    restored.check_consistency().unwrap();
+
+    for id in ["template/other", "template/controller"] {
+        let mut invalid = artifact.clone();
+        invalid.argent.template_plan.templates.get_mut(id).unwrap().fixed_p2sh = Some(hash);
+        invalid.id = invalid.computed_id_hex().unwrap();
+        assert!(matches!(
+            invalid.check_consistency(),
+            Err(ArtifactVerificationError::TemplatePlan(TemplatePlanError::FixedP2shMismatch { id: bad })) if bad == id
+        ));
+    }
+
+    // Receipts written before fixed_p2sh still have the same actor interfaces.
+    for receipt in json["argent"]["template_plan"]["templates"].as_object_mut().unwrap().values_mut() {
+        receipt.as_object_mut().unwrap().remove("fixed_p2sh");
+    }
+    let mut legacy: crate::artifact::Artifact = serde_json::from_value(json).unwrap();
+    legacy.id = legacy.computed_id_hex().unwrap();
+    legacy.check_consistency().unwrap();
 }
 
 #[test]
@@ -177,6 +182,7 @@ fn fixed_actor_scripts_keep_template_proofs_for_generated_route_state() {
     .unwrap();
     let routed = artifact.sil_abi.contract("Routed").unwrap();
     assert_eq!(routed.runtime_state.fields.len(), 1);
+    assert!(artifact.argent.template_plan.templates["template/routed"].fixed_p2sh.is_none());
     assert!(routed.runtime_state.fields[0].name.starts_with("gen__"));
     let purposes =
         |entry| entry_artifact(&artifact, "Controller", entry).hidden_params.iter().map(|param| param.purpose).collect::<Vec<_>>();

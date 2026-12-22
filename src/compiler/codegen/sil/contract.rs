@@ -86,20 +86,22 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         let mut constants: Vec<sil::ConstantAst<'m>> =
             self.shared_constants()?.into_iter().chain(self.imported_template_constants(&imported_templates)?).collect();
         let mut embeds_current_lengths = false;
-        let mut fixed_targets = self.model.dispatch.local_fixed_targets(self.actor_id).collect::<BTreeSet<_>>();
+        let mut fixed_targets = BTreeSet::new();
         for index in 0..self.actor.entries.len() {
             let uses = self.model.entry_template_uses(EntryId { actor: self.actor_id, index })?;
             embeds_current_lengths |= uses.reads().contains(&StaticActorId::InApp(self.actor_id));
-            fixed_targets.extend(uses.fixed_scripts().iter().copied());
+            fixed_targets.extend(uses.fixed_scripts().iter().cloned());
         }
         for target in fixed_targets {
-            let actor = &self.model.types.display_names[&target];
-            let spk = fixed_scripts.get(&target).ok_or_else(|| {
-                ArgentError::new(format!("actor `{}` has no final script for fixed target `{actor}`", self.actor.name))
-            })?;
+            let actor = self.model.static_actor_reference(&target)?;
+            let spk = match &target {
+                StaticActorId::InApp(id) => fixed_scripts.get(id),
+                StaticActorId::Linked(id) => self.model.linked_actors[id].fixed_spk.as_ref(),
+            }
+            .ok_or_else(|| ArgentError::new(format!("actor `{}` has no final script for fixed target `{actor}`", self.actor.name)))?;
             constants.push(sil::constant(
                 sil::ty_fixed_bytes(spk.len()),
-                super::names::fixed_actor_spk_name(actor),
+                super::names::fixed_actor_spk_const_name(&actor),
                 sil::bytes(spk.clone()),
             ));
         }

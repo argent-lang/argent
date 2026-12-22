@@ -14,6 +14,12 @@ fn example(name: &str) -> Artifact {
     argent::build_file(format!("examples/dispatch/{name}.ag"), dir.path()).unwrap();
     let artifact: Artifact = serde_json::from_slice(&std::fs::read(dir.path().join("artifact.json")).unwrap()).unwrap();
     artifact.check_consistency().unwrap();
+    for actor in artifact.argent.actors.keys() {
+        let file = format!("sil/{actor}.sil");
+        let generated = std::fs::read_to_string(dir.path().join(&file)).unwrap();
+        let pinned = std::fs::read_to_string(std::path::Path::new("examples/dispatch").join(&file)).unwrap();
+        assert_eq!(generated, pinned, "stale dispatch example: {file}");
+    }
     artifact
 }
 
@@ -75,7 +81,7 @@ fn fee_policies_share_one_caller_and_bind_the_leading_push() {
     assert_eq!(layout.push_header, [65]);
     assert_eq!(
         layout.method_id.as_slice(),
-        argent::codec::decode_hex("6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204").unwrap()
+        argent::codec::decode_hex("819b8ebf9699407741452634de31f029cf7e1ed0d44812fa692f83087b89b3e3").unwrap()
     );
     assert_eq!(
         &bus[32..],
@@ -125,28 +131,24 @@ fn fee_policies_share_one_caller_and_bind_the_leading_push() {
         wrong_arg[32] ^= 1;
         let mut wrong_method = bus.clone();
         wrong_method[0] ^= 1;
-        let mut invalid_bool = bus.clone();
-        invalid_bool[48] = 2;
+        let mut true_alias = bus.clone();
+        true_alias[48] = 0x02;
         let mut negative_zero = bus.clone();
         negative_zero[layout.result_offset..].copy_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0x80]);
+        for (payload, reader) in [(&true_alias, index), (&negative_zero, 1 - index)] {
+            let aliased = replace_bus(&tx, index, frame.len(), &push(payload));
+            execute_input_with_covenants(&aliased, entries.clone(), reader).expect("reader accepts the native alias");
+            assert!(execute_input_with_covenants(&aliased, entries.clone(), 1 - reader).is_err());
+        }
         let mut second = bus.clone();
         second.extend(&bus);
         let mut noncanonical = vec![0x4c, bus.len() as u8];
         noncanonical.extend(&bus);
-        for framed in [
-            push(&wrong_arg),
-            push(&negative_zero),
-            push(&wrong_method),
-            push(&invalid_bool),
-            push(&second),
-            noncanonical,
-            push(&bus[..bus.len() - 1]),
-            vec![0],
-        ] {
+        for framed in [push(&wrong_arg), push(&wrong_method), push(&second), noncanonical, push(&bus[..bus.len() - 1]), vec![0]] {
             let malformed = replace_bus(&tx, index, frame.len(), &framed);
             assert!(execute_input_with_covenants(&malformed, entries.clone(), 1 - index).is_err());
         }
-        for framed in [push(&wrong_method), push(&invalid_bool), push(&second), push(&bus[..bus.len() - 1]), vec![0]] {
+        for framed in [push(&wrong_method), push(&second), push(&bus[..bus.len() - 1]), vec![0]] {
             let malformed = replace_bus(&tx, index, frame.len(), &framed);
             assert!(execute_input_with_covenants(&malformed, entries.clone(), index).is_err());
         }
@@ -261,7 +263,7 @@ fn service_abi_covers_leaders_and_delegates_with_hidden_suffixes() {
         .find(|entry| entry.name == "assist")
         .unwrap();
     assert_eq!(assist.arguments, ["check: int"]);
-    assert!(assist.generated_arguments[0].contains("empty dispatch bus, 1 serialized bytes"));
+    assert_eq!(assist.generated_arguments[0], "gen__dispatch_bus: byte[] (empty dispatch bus, 1 serialized bytes)");
 }
 
 fn portable_inline(name: &str, source: &str) -> Artifact {
@@ -432,6 +434,84 @@ fn dispatch_preserves_scalar_bytes_through_both_scripts() {
                     execute_input_with_covenants(&tx, entries.to_vec(), input_index).is_err(),
                     "byte {value:02x}, offset {offset}, input {input_index}"
                 );
+            }
+        }
+    }
+}
+
+#[test]
+fn dispatch_reads_native_bool_and_int_aliases() {
+    let artifact = portable_inline(
+        "dispatch-aliases.ag",
+        r#"
+        state Value { bool flag; int amount; }
+        interface Echo { fn echo(Value value) -> Value; }
+        state CallerState { cov_id peer; }
+        actor Provider owns Value implements Echo {
+            entry answer() emits none { serve Echo::echo as |value| => value; }
+        }
+        actor Caller owns CallerState {
+            entry check(bool expected) emits none {
+                Value result = Echo::echo(peer, Value { flag: expected, amount: 0 });
+                require(result.flag == expected);
+                require(result.amount == 0);
+            }
+        }
+        app Aliases { actor Caller; actor Provider; }
+        "#,
+    );
+    let builder = TxBuilder::new(&artifact).unwrap();
+    let caller = state! { peer: id(52) };
+    let provider = state! { flag: false, amount: 0 };
+    let entries = vec![
+        builder.covenant_utxo("Caller", caller.clone(), 1_000, 0, false, Some(id(51))).unwrap(),
+        builder.covenant_utxo("Provider", provider.clone(), 1_000, 0, false, Some(id(52))).unwrap(),
+    ];
+    let method = &artifact.argent.dispatch_methods[0];
+    let layout = method.layout().unwrap();
+    for expected in [false, true] {
+        let value = ArtifactValue::Object(state! { flag: expected, amount: 0 });
+        let statement = DispatchStatement::new(vec![value.clone()], value);
+        let payload = method.encode(&statement).unwrap();
+        let frame = push(&payload);
+        let tx = builder
+            .build(
+                &TxContext::new()
+                    .actor_input(
+                        "Caller",
+                        caller.clone(),
+                        EntryCall::new("check").args(args![expected]),
+                        point(51),
+                        entries[0].clone(),
+                        0,
+                    )
+                    .actor_input(
+                        "Provider",
+                        provider.clone(),
+                        EntryCall::new("answer").statement(statement),
+                        point(52),
+                        entries[1].clone(),
+                        0,
+                    ),
+            )
+            .unwrap();
+        assert!(tx.inputs[1].signature_script.starts_with(&frame));
+
+        for (start, reader) in [(layout.method_id.len(), 1), (layout.result_offset, 0)] {
+            // The final byte of the eight-byte amount carries its sign.
+            for (byte_offset, byte, accepted) in [(0, 0x02, expected), (0, 0x80, !expected), (8, 0x80, true)] {
+                let offset = start + byte_offset;
+                let mut changed = payload.clone();
+                changed[offset] = byte;
+                let tx = replace_bus(&tx, 1, frame.len(), &push(&changed));
+                for (input, succeeds) in [(reader, accepted), (1 - reader, false)] {
+                    let result = execute_input_with_covenants(&tx, entries.clone(), input);
+                    assert_eq!(
+                        result.is_ok(),
+                        succeeds,
+                        "flag {expected}, offset {offset}, byte {byte:#04x}, input {input}: {result:?}"
+                    );
+                }
             }
         }
     }
@@ -669,10 +749,10 @@ fn fixed_framing_thresholds_false_answers_and_leader_input_resolution() {
             assert_input_failure(build(false, vec![], untrusted_utxo.clone()), 0);
 
             *payload.last_mut().unwrap() = 0x80;
-            let noncanonical = replace_bus(&tx, 1, frame.len(), &push(&payload));
-            for index in 0..2 {
-                assert!(execute_input_with_covenants(&noncanonical, vec![caller_utxo.clone(), provider_utxo.clone()], index).is_err());
-            }
+            let aliased = replace_bus(&tx, 1, frame.len(), &push(&payload));
+            let entries = vec![caller_utxo.clone(), provider_utxo.clone()];
+            execute_input_with_covenants(&aliased, entries.clone(), 0).expect("caller reads 0x80 as false");
+            assert!(execute_input_with_covenants(&aliased, entries, 1).is_err());
 
             let mut two_services = tx.clone();
             let mut input = tx.inputs[1].clone();
@@ -909,8 +989,8 @@ fn independent_services_and_structural_result_in_one_transaction() {
     let consumer = portable_inline(
         "result-consumer.ag",
         r#"
-        state DifferentInner { bool ok; byte[2] data; }
-        state DifferentReply { int adjustment; DifferentInner nested; }
+        state DifferentInner { bool valid; byte[2] payload; }
+        state DifferentReply { int amount; DifferentInner details; }
         interface Oracle { fn adjustment() -> DifferentReply; }
         interface Gate { fn open() -> bool; }
         state ConsumerState { cov_id oracle; cov_id gate; }
@@ -920,14 +1000,16 @@ fn independent_services_and_structural_result_in_one_transaction() {
                 bool open = Gate::open(gate);
                 require(open);
                 DifferentReply reply = Oracle::adjustment(oracle);
-                require(reply.adjustment == -123 && reply.nested.ok);
-                require(reply.nested.data == byte[2](0xabcd));
+                require(reply.amount == -123 && reply.details.valid);
+                require(reply.details.payload == byte[2](0xabcd));
             }
         }
         app ConsumerApp { actor Consumer; }
     "#,
     );
-    assert_eq!(consumer.argent.dispatch_methods, provider.argent.dispatch_methods);
+    let layouts =
+        |artifact: &Artifact| artifact.argent.dispatch_methods.iter().map(|method| method.layout().unwrap()).collect::<Vec<_>>();
+    assert_eq!(layouts(&consumer), layouts(&provider));
     let bundle = ArtifactBundle::new(&consumer).unwrap().with_artifact(&provider).unwrap();
     let builder = TxBuilder::from_bundle(&bundle).unwrap();
     let caller = state! { oracle: id(34), gate: id(35) };
@@ -972,10 +1054,9 @@ fn independent_services_and_structural_result_in_one_transaction() {
     let oracle_frame = push(&method.encode(&DispatchStatement::new(vec![], result(-123))).unwrap());
     assert!(tx.inputs[0].signature_script.starts_with(&oracle_frame));
 
-    // Fixed-width signed magnitude has only one encoding for zero.
-    let zero = method.encode(&DispatchStatement::new(vec![], result(0))).unwrap();
-    let mut negative_zero = zero.clone();
-    negative_zero[39] = 0x80;
+    // Zero still fails the consumer's check for -123.
+    let mut negative_zero = method.encode(&DispatchStatement::new(vec![], result(0))).unwrap();
+    negative_zero[method.layout().unwrap().result_offset + 7] = 0x80;
     let forged = replace_bus(&tx, 0, oracle_frame.len(), &push(&negative_zero));
     assert!(execute_input_with_covenants(&forged, vec![oracle_utxo, caller_utxo, gate_utxo], 1).is_err());
 }
@@ -986,28 +1067,58 @@ fn portable_abi_binds_the_leading_bus_to_the_declared_method() {
         "dispatch-abi.ag",
         r#"
         state S { int flag; }
-        interface Gate { fn open() -> bool; fn closed() -> bool; }
-        actor Service owns S implements Gate {
+        interface Gate { fn open() -> bool; }
+        interface Latch { fn closed() -> bool; }
+        actor Service owns S implements Gate, Latch {
             entry accept() emits none { serve Gate::open as || => flag != 0; }
-            entry reject() emits none { serve Gate::closed as || => flag == 0; }
+            entry reject() emits none { serve Latch::closed as || => flag == 0; }
         }
         "#,
     );
     artifact.check_consistency().unwrap();
-    let entry = artifact.sil_abi.contract("Service").unwrap().entry("accept").unwrap();
-    let method = artifact.argent.dispatch_methods.iter().find(|method| method.method == "open").unwrap();
-    let expected = method.layout().unwrap().parameter_name();
-    assert_eq!(entry.params[0].name, expected);
+    let methods = &artifact.argent.dispatch_methods;
+    let [first, second] = methods.as_slice() else { panic!("expected two distinct dispatch methods") };
+    assert!(first.layout().unwrap().method_id < second.layout().unwrap().method_id);
+    let mut reordered = artifact.clone();
+    reordered.argent.dispatch_methods.reverse();
+    assert!(reordered.check_structure_consistency().unwrap_err().to_string().contains("unique and sorted"));
+    let contract = artifact.sil_abi.contract("Service").unwrap();
     let report = argent::inspect::inspect_artifact(&artifact).unwrap();
-    let accept = report.actors.iter().flat_map(|actor| &actor.entries).find(|entry| entry.name == "accept").unwrap();
-    assert!(accept.generated_arguments[0].starts_with(&expected));
+    for (ordinal, method) in methods.iter().enumerate() {
+        let entry = if method.method == "open" { "accept" } else { "reject" };
+        let name = format!("gen__dispatch_bus_{ordinal}");
+        assert_eq!(contract.entry(entry).unwrap().params[0].name, name);
+        let inspected = report.actors[0].entries.iter().find(|inspected| inspected.name == entry).unwrap();
+        assert_eq!(
+            inspected.generated_arguments[0],
+            format!("{name}: byte[] (serve {}::{}, 34 serialized bytes)", method.interface, method.method)
+        );
+    }
 
-    let other = artifact.argent.dispatch_methods.iter().find(|method| method.method == "closed").unwrap();
+    let other = methods.iter().find(|method| method.method == "closed").unwrap();
+    let check_rejected = |mutated: &Artifact| {
+        let error = mutated.check_structure_consistency().unwrap_err().to_string();
+        assert!(error.contains("Service::accept") && error.contains("declared dispatch bus name"), "{error}");
+    };
     for role in [DispatchBus::Empty, DispatchBus::Serve { method: other.clone() }] {
         let mut mutated = artifact.clone();
         mutated.argent.actors.get_mut("Service").unwrap().entries.get_mut("accept").unwrap().dispatch_bus = Some(role);
-        let error = mutated.check_structure_consistency().unwrap_err().to_string();
-        assert!(error.contains("Service::accept") && error.contains("declared dispatch bus name"), "{error}");
+        check_rejected(&mutated);
+    }
+
+    let with_accept_parameter = |name| {
+        let mut mutated = artifact.clone();
+        mutated.sil_abi.contracts.get_mut("Service").unwrap().entries.get_mut("accept").unwrap().params[0].name = name;
+        mutated
+    };
+    let open = methods.iter().find(|method| method.method == "open").unwrap();
+    let hex_id = blake3::Hash::from(open.layout().unwrap().method_id).to_hex();
+    for name in [
+        contract.entry("reject").unwrap().params[0].name.clone(),
+        "gen__dispatch_bus_2".to_string(),
+        format!("gen__dispatch_bus_{hex_id}"),
+    ] {
+        check_rejected(&with_accept_parameter(name));
     }
 }
 

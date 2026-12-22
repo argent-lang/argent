@@ -9,11 +9,15 @@ fn assert_source_error(error: ArgentError, message: &str) {
 
 #[test]
 fn aliased_methods_keep_distinct_source_types_with_one_wire_schema() {
+    use crate::artifact::dispatch::{DispatchBus, DispatchType};
+
     let directory = tempfile::tempdir().unwrap();
-    for module in ["left.ag", "right.ag"] {
+    for (module, field) in [("left.ag", "fee"), ("right.ag", "charge")] {
         fs::write(
             directory.path().join(module),
-            "state Reply { int fee; } interface Gate { fn quote(int x) -> Reply; } fn normalize(int x) -> int { return x + 1; }",
+            format!(
+                "state Reply {{ int {field}; }} interface Gate {{ fn quote(int x) -> Reply; }} fn normalize(int x) -> int {{ return x + 1; }}"
+            ),
         )
         .unwrap();
     }
@@ -23,9 +27,12 @@ fn aliased_methods_keep_distinct_source_types_with_one_wire_schema() {
         import "left.ag" as left;
         import "right.ag" as right;
         state Gate { cov_id peer; }
-        actor Provider owns Gate implements left::Gate {
+        actor Provider owns Gate implements left::Gate, right::Gate {
             entry answer() emits none {
                 serve left::Gate::quote as |x| => left::Reply { fee: x };
+            }
+            entry answer_right() emits none {
+                serve right::Gate::quote as |x| => right::Reply { charge: x };
             }
         }
         actor Caller owns Gate {
@@ -33,15 +40,31 @@ fn aliased_methods_keep_distinct_source_types_with_one_wire_schema() {
                 left::Reply a = left::Gate::quote(self.peer, left::normalize(0));
                 right::Reply b = right::Gate::quote(self.peer, 1);
                 a = left::Gate::quote(self.peer, 2);
-                if (run) { require(a.fee == b.fee); }
+                if (run) { require(a.fee == b.charge); }
             }
         }
     "#;
     fs::write(&root, source).unwrap();
     let artifact = build_file(&root, &out).expect("qualified calls compile against their own return types");
     assert!(artifact.argent.states.contains_key("Gate"));
-    let [method] = artifact.argent.dispatch_methods.as_slice() else { panic!("identical wire schemas should be shared") };
+    let [method] = artifact.argent.dispatch_methods.as_slice() else { panic!("expected one method table entry for both aliases") };
     assert_eq!(method.interface, "Gate");
+    let layout = method.layout().unwrap();
+    let provider = artifact.actor("Provider").unwrap();
+    for (entry, field) in [("answer", "fee"), ("answer_right", "charge")] {
+        let Some(DispatchBus::Serve { method }) = &provider.entries[entry].dispatch_bus else {
+            panic!("{entry} should have a serving schema");
+        };
+        let DispatchType::Struct { fields } = &method.result else { panic!("{entry} should return a record") };
+        let [result_field] = fields.as_slice() else { panic!("{entry} should return one field") };
+        assert_eq!(result_field.name, field);
+        assert_eq!(method.layout().unwrap(), layout);
+
+        let mut with_representative = artifact.clone();
+        with_representative.argent.dispatch_methods[0] = method.clone();
+        with_representative.id = with_representative.computed_id_hex().unwrap();
+        with_representative.check_consistency().unwrap();
+    }
 
     for (from, to, message) in [
         ("left::Reply a = left::Gate::quote", "right::Reply a = left::Gate::quote", "expects `right::Reply`, got `left::Reply`"),

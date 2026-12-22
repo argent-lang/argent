@@ -192,8 +192,15 @@ fn handoff_and_advance_keep_verifier_code_in_its_own_input() {
         // The caller needs only the service's locking script and leading statement.
         let mut statement_only = tx.clone();
         let layout = artifact.argent.dispatch_methods[0].layout().unwrap();
-        statement_only.inputs[3].signature_script.truncate(layout.push_header.len() + layout.statement_len);
-        execute_input_with_covenants(&statement_only, vec![sponsor_utxo(), pending.utxo, sponsor_utxo(), service.utxo], 1).unwrap();
+        let frame_len = layout.push_header.len() + layout.statement_len;
+        let entries = vec![sponsor_utxo(), pending.utxo, sponsor_utxo(), service.utxo];
+        statement_only.inputs[3].signature_script.truncate(frame_len);
+        execute_input_with_covenants(&statement_only, entries.clone(), 1).unwrap();
+        statement_only.inputs[3].signature_script.pop();
+        assert!(matches!(
+            execute_input_with_covenants(&statement_only, entries, 1),
+            Err(TxScriptError::OutOfBoundsSubstring(0, end, len)) if end == frame_len && len == frame_len - 1
+        ));
 
         (verifier_redeem.len(), transaction_estimated_serialized_size(&handoff), tx.inputs[1].signature_script.len())
     };

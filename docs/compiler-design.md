@@ -377,6 +377,15 @@ A route that still carries generated fields requires a state proof even
 if the source actor omitted `owns`. Exact self continuation retains the
 active input comparison described above.
 
+The route still names the successor in the artifact. During planning, a
+fixed peer or successor in the current covenant needs no route leaf. The
+planner repeats this step because removing a leaf can make the source
+actor fixed too. Each entry loads a known lock from a contract constant
+into one local per target. This keeps Sil from repeating the 37-byte
+literal when it unrolls input and output loops. See the two loops in
+[`Controller.batch`](../tests/fixtures/runtime/context_fixed_actor_scripts/Controller.sil)
+and its [Argent source](../tests/fixtures/runtime/context_fixed_actor_scripts/app.ag).
+
 This shortcut covers statically named peers and successors in the current
 covenant. An explicit `bind_input(hash, i)` checks a complete lock at runtime.
 An `actor_type<State>` handle still identifies a template. A script hash

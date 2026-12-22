@@ -284,14 +284,14 @@ impl Artifact {
             }
         }
 
-        let mut method_ids = BTreeSet::new();
-        let mut method_layouts = Vec::new();
+        let mut method_ids = Vec::with_capacity(self.argent.dispatch_methods.len());
         for method in &self.argent.dispatch_methods {
             let layout = method.layout().map_err(|error| StructureVerificationError::InvalidDispatch(error.to_string()))?;
-            if !method_ids.insert(layout.method_id) {
-                return Err(StructureVerificationError::InvalidDispatch("duplicate dispatch method identity".into()));
+            // A serving parameter's ordinal refers to this canonical order.
+            if method_ids.last().is_some_and(|id| *id >= layout.method_id) {
+                return Err(StructureVerificationError::InvalidDispatch("dispatch method IDs must be unique and sorted".into()));
             }
-            method_layouts.push((method, layout));
+            method_ids.push(layout.method_id);
         }
         let has_bus = self.argent.actors.values().any(|actor| actor.entries.values().any(|entry| entry.dispatch_bus.is_some()));
         let mut has_serving_entry = false;
@@ -336,21 +336,24 @@ impl Artifact {
                     return Err(dispatch_error("leading dispatch parameters must cover every entry in a service app"));
                 }
                 if let Some(bus) = &entry.dispatch_bus {
-                    let (name, bus_size) = match bus {
-                        dispatch::DispatchBus::Empty => (dispatch::BUS_PARAMETER.to_string(), 1),
+                    let parameter = sil_entry.params.first().filter(|param| param.ty == TypeArtifact::Bytes);
+                    let (name_matches, bus_size) = match bus {
+                        dispatch::DispatchBus::Empty => (parameter.is_some_and(|param| param.name == dispatch::BUS_PARAMETER), 1),
                         dispatch::DispatchBus::Serve { method } => {
                             if entry.kind != EntryKindArtifact::Leader {
                                 return Err(dispatch_error("serving entry must be a leader"));
                             }
-                            let layout = method_layouts
-                                .iter()
-                                .find_map(|(candidate, layout)| (*candidate == method).then_some(layout))
-                                .ok_or_else(|| dispatch_error("serving entry references an undeclared dispatch method"))?;
+                            // Two entries may use different local field names for the same wire method.
+                            let layout = method.layout().map_err(|error| dispatch_error(&error.to_string()))?;
+                            let ordinal = method_ids
+                                .binary_search(&layout.method_id)
+                                .map_err(|_| dispatch_error("serving entry references an undeclared dispatch method"))?;
                             has_serving_entry = true;
-                            (layout.parameter_name(), layout.push_header.len() + layout.statement_len)
+                            let name_matches = parameter.is_some_and(|param| param.name == dispatch::bus_parameter_name(ordinal));
+                            (name_matches, layout.push_header.len() + layout.statement_len)
                         }
                     };
-                    if !sil_entry.params.first().is_some_and(|param| param.name == name && param.ty == TypeArtifact::Bytes) {
+                    if !name_matches {
                         return Err(dispatch_error("first physical ABI parameter must be byte[] with the declared dispatch bus name"));
                     }
                     use kaspa_txscript::script_builder::ScriptBuilder;
@@ -639,8 +642,26 @@ pub struct TemplateReceiptArtifact {
     /// Hash of the full physical Sil state cut used inside the defining app.
     #[serde(with = "serde_bytes")]
     pub sil_template_hash: [u8; 32],
+    /// P2SH hash of the complete redeem script when every instance has the same script.
+    /// Older artifacts may omit this even for fixed actors.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "serde_bytes")]
+    pub fixed_p2sh: Option<[u8; 32]>,
     /// Required source-state view used by static linking and `actor_type<State>`.
     pub actor_type_handle: ActorTypeHandleArtifact,
+}
+
+/// An actor has one redeem script only if its final layout has no state,
+/// including compiler-generated routing fields.
+pub fn fixed_redeem_script(contract: &SilContractArtifact) -> Option<&[u8]> {
+    (contract.runtime_state.fields.is_empty() && contract.compiled.state_span.len == 0)
+        .then_some(contract.compiled.bytecode.as_slice())
+}
+
+/// The 32-byte Argent `p2sh` value for a fixed actor.
+pub fn fixed_p2sh(contract: &SilContractArtifact) -> Option<[u8; 32]> {
+    let script = fixed_redeem_script(contract)?;
+    let hash = blake2b_simd::Params::new().hash_length(32).hash(script);
+    Some(hash.as_bytes().try_into().expect("BLAKE2b-256 produces 32 bytes"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1177,6 +1198,8 @@ pub enum TemplatePlanError {
     TemplateContractMismatch { id: String, actor: String, contract: String },
     #[error("template receipt `{id}` Sil template hash mismatch: expected `{expected}`, found `{found}`")]
     TemplateHashMismatch { id: String, expected: String, found: String },
+    #[error("template receipt `{id}` declares a fixed_p2sh that does not match a fixed redeem script")]
+    FixedP2shMismatch { id: String },
     #[error("template receipt `{id}` actor_type handle is invalid: {message}")]
     ActorTypeHandleMismatch { id: String, message: String },
     #[error("invalid hex in template receipt `{id}`: {message}")]
@@ -1311,6 +1334,9 @@ impl TemplatePlanArtifact {
                     expected: encode_hex(&expected_hash),
                     found: encode_hex(&template.sil_template_hash),
                 });
+            }
+            if template.fixed_p2sh.is_some() && template.fixed_p2sh != fixed_p2sh(contract) {
+                return Err(TemplatePlanError::FixedP2shMismatch { id: template_id.clone() });
             }
         }
 
@@ -2466,6 +2492,7 @@ mod tests {
                 contract: "Missing".to_string(),
                 symbol: "gen__missing_template".to_string(),
                 sil_template_hash: [0; 32],
+                fixed_p2sh: None,
                 actor_type_handle: ActorTypeHandleArtifact {
                     state: "MissingState".to_string(),
                     context_fields: Vec::new(),
@@ -2644,6 +2671,7 @@ mod tests {
                         contract: actor.to_string(),
                         symbol: format!("gen__{}_template", actor.to_ascii_lowercase()),
                         sil_template_hash: [0; 32],
+                        fixed_p2sh: None,
                         actor_type_handle: ActorTypeHandleArtifact {
                             state: "BoardState".to_string(),
                             context_fields: Vec::new(),
@@ -2855,6 +2883,7 @@ mod tests {
                     contract: actor.to_string(),
                     symbol: format!("gen__{}_template", actor.to_ascii_lowercase()),
                     sil_template_hash: hash,
+                    fixed_p2sh: None,
                     actor_type_handle: ActorTypeHandleArtifact {
                         state: state.to_string(),
                         context_fields: Vec::new(),
@@ -2915,7 +2944,7 @@ mod tests {
 
     #[test]
     fn structure_consistency_checks_serving_entries_and_dispatch_prefix() {
-        use dispatch::{BUS_PARAMETER, DISPATCH_CODEC_VERSION, DispatchBus, DispatchMethod, DispatchType};
+        use dispatch::{BUS_PARAMETER, DISPATCH_CODEC_VERSION, DispatchBus, DispatchMethod, DispatchType, bus_parameter_name};
 
         let method = DispatchMethod {
             version: DISPATCH_CODEC_VERSION,
@@ -2924,7 +2953,7 @@ mod tests {
             params: Vec::new(),
             result: DispatchType::Int,
         };
-        let bus_name = method.layout().unwrap().parameter_name();
+        let bus_name = bus_parameter_name(0);
         let mut artifact = empty_artifact();
         artifact.argent.dispatch_methods.push(method.clone());
         let mut contract = test_contract("Foo", "State", Vec::new(), &"11".repeat(32));

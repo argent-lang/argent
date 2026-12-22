@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::compiler::model::AppCompilationContext;
+use crate::compiler::model::{AppCompilationContext, StaticActorId};
 use crate::compiler::syntax::node::{DeclId, SymbolKind};
 use crate::compiler::versioned_p2sh_script;
 use crate::error::{ArgentError, Result};
@@ -22,10 +22,12 @@ impl<'src> CompiledActors<'src> {
     pub(super) fn from_model(model: &'src AppCompilationContext<'_>) -> Result<Self> {
         let mut dependencies = BTreeMap::<DeclId, BTreeSet<DeclId>>::new();
         for (_, entry) in model.entries_in_app_order() {
-            dependencies.entry(entry.id.actor).or_default().extend(model.entry_template_uses(entry.id)?.fixed_scripts());
-        }
-        for (actor, _) in model.app_actors.iter_with_ids() {
-            dependencies.entry(actor).or_default().extend(model.dispatch.local_fixed_targets(actor));
+            let targets = dependencies.entry(entry.id.actor).or_default();
+            for target in model.entry_template_uses(entry.id)?.fixed_scripts() {
+                if let StaticActorId::InApp(actor) = target {
+                    targets.insert(*actor);
+                }
+            }
         }
         let mut targets = dependencies.values().flatten().copied().collect::<BTreeSet<_>>();
         let mut fixed_scripts = FixedActorScripts::new();
@@ -34,7 +36,7 @@ impl<'src> CompiledActors<'src> {
             let actor = targets
                 .iter()
                 .copied()
-                .find(|actor| dependencies[actor].iter().all(|target| fixed_scripts.contains_key(target)))
+                .find(|actor| dependencies.get(actor).into_iter().flatten().all(|target| fixed_scripts.contains_key(target)))
                 .ok_or_else(|| {
                     let actors = targets.iter().map(|actor| model.types.display_names[actor].as_str()).collect::<Vec<_>>();
                     ArgentError::new(format!("fixed actor script dependency cycle involving {}", actors.join(", ")))

@@ -399,6 +399,7 @@ impl AppCompilationContext<'_> {
     pub(crate) fn entry_template_uses(&self, id: EntryId) -> Result<ActorTemplateUses> {
         let entry_model = self.entry_model_by_id(id)?;
         let mut uses = entry_model.actor_template_uses(entry_model.id.actor, &self.app_actors, &self.fixed_actors);
+        uses.fixed_scripts.extend(self.dispatch.fixed_targets(id).cloned());
 
         // Current interactions are restricted to the selected app; only external
         // covenant groups can reference imported actors.

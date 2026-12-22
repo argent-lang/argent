@@ -174,13 +174,7 @@ pub(super) fn emit_artifact_compiled(
         root: manifest_path(program.root_path()),
         modules: program.module_paths().map(manifest_path).collect(),
         argent: ArgentArtifact {
-            dispatch_methods: {
-                let mut methods = BTreeMap::new();
-                for method in model.types.dispatch_methods.values() {
-                    methods.insert(method.layout.method_id, method.schema.clone());
-                }
-                methods.into_values().collect()
-            },
+            dispatch_methods: model.dispatch.method_table(&model.types),
             open_lineage: model.open_lineage,
             template_plan,
             interfaces: InterfaceSetArtifact { exports: BTreeMap::new(), imports },
@@ -240,6 +234,7 @@ struct TemplateReceiptDraft {
     symbol: String,
     source_state: String,
     sil_template_hash: [u8; 32],
+    fixed_p2sh: Option<[u8; 32]>,
     compiled_template: ActorTemplateArtifact,
 }
 
@@ -314,6 +309,7 @@ impl TemplatePlanDraft {
                     symbol: hidden_template_name(actor_name),
                     source_state: source_state.to_string(),
                     sil_template_hash: contract.compiled.template_hash,
+                    fixed_p2sh: fixed_p2sh(contract),
                     compiled_template: extract_sil_template(&contract.compiled)?,
                 })
             })
@@ -394,6 +390,7 @@ fn template_plan_artifact(
                     contract: template.contract,
                     symbol: template.symbol,
                     sil_template_hash: template.sil_template_hash,
+                    fixed_p2sh: template.fixed_p2sh,
                     actor_type_handle,
                 },
             )

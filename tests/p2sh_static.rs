@@ -1,3 +1,5 @@
+use std::fs;
+
 use argent::artifact::dispatch::DispatchStatement;
 use argent::builder::{BuilderError, EntryCall, TxBuilder, TxContext, args, state};
 use kaspa_consensus_core::{Hash, tx::TransactionOutpoint};
@@ -26,22 +28,32 @@ fn fixed_binding_authenticates_the_explicit_unbound_input() {
              entry prove() emits none {{ serve Check::verify as |value| => value >= 7; }}
          }}
          actor Caller owns Empty {{
-             entry call(int index) emits none {{
+             entry call(int index, int again) emits none {{
                  p2sh_input service = bind_input(Verifier, index);
+                 p2sh_input second = bind_input(Verifier, again);
                  require(Check::verify(service, 7));
+                 require(Check::verify(second, 7));
+             }}
+             entry dynamic(p2sh expected, int index) emits none {{
+                 p2sh_input service = bind_input(expected, index);
              }}
          }}"
     );
-    let artifact = argent::compile_inline("static-bind.ag", source).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let artifact = argent::build_inline("static-bind.ag", source, dir.path()).unwrap();
     assert!(artifact.argent.actors["Caller"].entries["call"].hidden_params.is_empty());
+    let sil = fs::read_to_string(dir.path().join("sil/Caller.sil")).unwrap();
+    let (call, dynamic) = sil.split_once("\n    entry call(").unwrap().1.split_once("\n    entry dynamic(").unwrap();
+    assert_eq!(call.matches("byte[37] gen__verifier_fixed_spk = gen__verifier_fixed_spk_const;").count(), 1, "{sil}");
+    assert!(!dynamic.contains("_fixed_spk") && dynamic.contains("new ScriptPubKeyP2SH("), "{dynamic}");
     let builder = TxBuilder::new(&artifact).unwrap();
     let utxo = |actor| builder.covenant_utxo(actor, Default::default(), 1_000, 0, false, None).unwrap();
-    let build = |index, verifier_first| {
+    let build = |index, again, verifier_first| {
         let caller = |tx: TxContext<'static>| {
             tx.unbound_actor_input(
                 "Caller",
                 Default::default(),
-                EntryCall::new("call").args(args![index]),
+                EntryCall::new("call").args(args![index, again]),
                 point(1),
                 utxo("Caller"),
                 0,
@@ -52,10 +64,10 @@ fn fixed_binding_authenticates_the_explicit_unbound_input() {
         let context = if verifier_first { caller(verifier(TxContext::new())) } else { verifier(caller(TxContext::new())) };
         builder.build(&context.unbound_actor_input("Other", Default::default(), proof(), point(3), utxo("Other"), 0))
     };
-    build(1, false).unwrap();
-    build(0, true).unwrap();
-    for index in [-1, 0, 2, 3] {
-        let result = build(index, false);
+    build(1, 1, false).unwrap();
+    build(0, 0, true).unwrap();
+    for (index, again) in [(-1, 1), (0, 1), (2, 1), (3, 1), (1, 2)] {
+        let result = build(index, again, false);
         assert!(matches!(result, Err(BuilderError::InputScript { input_index: 0, .. })), "{result:?}");
     }
 }
@@ -221,31 +233,42 @@ fn fixed_actor_script_dependencies_are_ordered_and_acyclic() {
 #[test]
 fn static_binding_can_select_an_imported_unbound_actor() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("service.ag"), format!("{PROVIDER} app Service {{ actor Verifier; }}")).unwrap();
+    fs::write(dir.path().join("service.ag"), format!("{PROVIDER} app Service {{ actor Verifier; }}")).unwrap();
     let input = dir.path().join("caller.ag");
     let caller = r#"
         import "./service.ag" as service;
         state Empty {}
+        // This local actor and Service::Verifier would collide if both names were flattened.
+        actor Service__Verifier { entry close() emits none { require(self.value > 0); } }
         actor Caller owns Empty {
             entry call(int index) emits none {
                 p2sh_input verifier = bind_input(service::Service::Verifier, index);
                 require(service::Check::verify(verifier, 7));
             }
+            entry local(int index) emits none {
+                p2sh_input verifier = bind_input(Service__Verifier, index);
+            }
         }
-        app Client { actor Caller; }
+        app Client { actor Caller; actor Service__Verifier; }
     "#;
-    std::fs::write(&input, caller).unwrap();
-    let compiled = argent::build_file_bundle(&input, dir.path().join("out")).unwrap();
+    fs::write(&input, caller).unwrap();
+    let out = dir.path().join("out");
+    let compiled = argent::build_file_bundle(&input, &out).unwrap();
+    let sil = fs::read_to_string(out.join("sil/Caller.sil")).unwrap();
+    assert_eq!(sil.matches("_fixed_spk_const;").count(), 2, "{sil}");
     let bundle = compiled.runtime_bundle().unwrap();
     let builder = TxBuilder::from_bundle(&bundle).unwrap();
     let utxo = |actor| builder.covenant_utxo(actor, Default::default(), 1_000, 0, false, None).unwrap();
+    let verifier = utxo("Service::Verifier");
+    let receipt = &compiled.app("Service").unwrap().argent.template_plan.templates["template/verifier"];
+    assert_eq!(receipt.fixed_p2sh.unwrap(), verifier.script_public_key.script()[2..34]);
     let context = TxContext::new()
         .unbound_actor_input("Caller", Default::default(), EntryCall::new("call").args(args![1]), point(1), utxo("Caller"), 0)
-        .unbound_actor_input("Service::Verifier", Default::default(), proof(), point(2), utxo("Service::Verifier"), 0);
+        .unbound_actor_input("Service::Verifier", Default::default(), proof(), point(2), verifier, 0);
     builder.build(&context).unwrap();
 
     let missing = PROVIDER.replace("serve Check::verify as |value| => value == 7;", "");
-    std::fs::write(dir.path().join("service.ag"), format!("{missing} app Service {{ actor Verifier; }}")).unwrap();
+    fs::write(dir.path().join("service.ag"), format!("{missing} app Service {{ actor Verifier; }}")).unwrap();
     let Err(error) = argent::build_file_bundle(&input, dir.path().join("missing")) else {
         panic!("an imported implementation must actually serve the method");
     };
