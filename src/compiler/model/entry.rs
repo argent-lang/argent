@@ -872,7 +872,7 @@ impl<'a> EntryModel<'a> {
                         && !(app_actors.iter().count() == 1 && *id == source_actor)
                     {
                         if group.id() == CovenantGroupId::Current && *id != source_actor && fixed_actors.contains(id) {
-                            uses.fixed_scripts.insert(*id);
+                            uses.fixed_scripts.insert(target.clone());
                         } else {
                             uses.record(target.clone(), ActorTemplateUse::Input);
                         }
@@ -894,7 +894,7 @@ impl<'a> EntryModel<'a> {
                 if self.route_output(route.id).is_some_and(|(group, _)| group == CovenantGroupId::Current)
                     && fixed_actors.contains(&id)
                 {
-                    uses.fixed_scripts.insert(id);
+                    uses.fixed_scripts.insert(StaticActorId::InApp(id));
                 } else {
                     uses.record(StaticActorId::InApp(id), ActorTemplateUse::CurrentOutput);
                 }
@@ -923,7 +923,7 @@ pub(crate) struct ActorTemplateUses {
     reads: BTreeSet<StaticActorId>,
     writes: BTreeSet<StaticActorId>,
     general_uses: BTreeSet<StaticActorId>,
-    fixed_scripts: BTreeSet<DeclId>,
+    pub(super) fixed_scripts: BTreeSet<StaticActorId>,
 }
 
 /// Context of a generated use of a shared static actor-template witness.
@@ -935,7 +935,7 @@ pub(crate) enum ActorTemplateUse {
 }
 
 impl ActorTemplateUses {
-    pub(crate) fn fixed_scripts(&self) -> &BTreeSet<DeclId> {
+    pub(crate) fn fixed_scripts(&self) -> &BTreeSet<StaticActorId> {
         &self.fixed_scripts
     }
 

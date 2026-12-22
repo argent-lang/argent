@@ -12,6 +12,7 @@ contract Pair(byte[32] init_fees_id, int init_max_fee_bps) {
     byte[32] fees_id = init_fees_id;
     int max_fee_bps = init_max_fee_bps;
 
+    // :: call SwapFee::quote (cov[0])
     function gen__dispatch_read_1_0_0(
         byte[32] gen__dispatch_peer,
         Reserves gen__dispatch_arg_0,
@@ -20,21 +21,18 @@ contract Pair(byte[32] init_fees_id, int init_max_fee_bps) {
     ): int {
         int gen__dispatch_input = OpCovInputIdx(gen__dispatch_peer, 0);
         require(gen__dispatch_input != this.activeInputIndex);
-        require(OpTxInputScriptSigLen(gen__dispatch_input) >= 66);
         byte[] gen__dispatch_frame = OpTxInputScriptSigSubstr(gen__dispatch_input, 0, 66);
+        // :: first SigScript push (OpData65, 1-byte header + 65-byte payload)
         require(
             byte[](gen__dispatch_frame.slice(0, 58))
                 == byte[](
-                    byte[33](0x416e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204)
+                    byte[33](0x41819b8ebf9699407741452634de31f029cf7e1ed0d44812fa692f83087b89b3e3)
                         + (gen__dispatch_arg_0.a as byte[8] + gen__dispatch_arg_0.b as byte[8])
                         + gen__dispatch_arg_1 as int as byte[1]
                         + gen__dispatch_arg_2 as byte[8]
                 )
         );
         int gen__dispatch_answer = OpBin2Num(gen__dispatch_frame.slice(58, 66));
-        require(
-            byte[](gen__dispatch_answer as byte[8]) == byte[](gen__dispatch_frame.slice(58, 66))
-        );
         return(gen__dispatch_answer);
     }
 

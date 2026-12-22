@@ -5,6 +5,7 @@ contract OutputLog(byte[32] init_zk_service) {
     // :: state fields: OutputLog
     byte[32] zk_service = init_zk_service;
 
+    // :: call CairoOutput::verify (cov[0])
     function gen__dispatch_read_1_0_0(
         byte[32] gen__dispatch_peer,
         byte[5] gen__dispatch_arg_0,
@@ -12,24 +13,19 @@ contract OutputLog(byte[32] init_zk_service) {
     ): bool {
         int gen__dispatch_input = OpCovInputIdx(gen__dispatch_peer, 0);
         require(gen__dispatch_input != this.activeInputIndex);
-        require(OpTxInputScriptSigLen(gen__dispatch_input) >= 71);
         byte[] gen__dispatch_frame = OpTxInputScriptSigSubstr(gen__dispatch_input, 0, 71);
         require(byte[](gen__dispatch_arg_0).length == 5);
         require(byte[](gen__dispatch_arg_1).length == 32);
+        // :: first SigScript push (OpData70, 1-byte header + 70-byte payload)
         require(
             byte[](gen__dispatch_frame.slice(0, 70))
                 == byte[](
-                    byte[33](0x4660bbcb01df054c2c3c987777d40550c0d594c077eac1d3c2dd68871b902c007a)
+                    byte[33](0x46fa53866d953186a84f95ef0a7af66c07693398d61995a3eab28297eb082cc626)
                         + byte[](gen__dispatch_arg_0)
                         + byte[](gen__dispatch_arg_1)
                 )
         );
-        bool gen__dispatch_answer = byte[](gen__dispatch_frame.slice(70, 71))
-            == byte[](byte[1](0x01));
-        require(
-            byte[](gen__dispatch_answer as int as byte[1])
-                == byte[](gen__dispatch_frame.slice(70, 71))
-        );
+        bool gen__dispatch_answer = bool(gen__dispatch_frame[70]);
         return(gen__dispatch_answer);
     }
 

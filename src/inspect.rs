@@ -241,16 +241,13 @@ fn inspect_entry(
 
     let mut signature_script_bytes = SizeEstimate::exact(ScriptBuilder::canonical_data_size(script));
     if let Some(bus) = &entry.dispatch_bus {
-        use argent_artifact::dispatch::{BUS_PARAMETER, DispatchBus};
-        let (name, size, role) = match bus {
-            DispatchBus::Empty => (BUS_PARAMETER.to_string(), 1, "empty dispatch bus".to_string()),
+        use argent_artifact::dispatch::DispatchBus;
+        let name = &sil_entry.params[0].name;
+        let (size, role) = match bus {
+            DispatchBus::Empty => (1, "empty dispatch bus".to_string()),
             DispatchBus::Serve { method } => {
                 let layout = method.layout().map_err(|err| ArgentError::new(err.to_string()))?;
-                (
-                    layout.parameter_name(),
-                    layout.push_header.len() + layout.statement_len,
-                    format!("serve {}::{}", method.interface, method.method),
-                )
+                (layout.push_header.len() + layout.statement_len, format!("serve {}::{}", method.interface, method.method))
             }
         };
         generated_arguments.insert(0, format!("{name}: byte[] ({role}, {size} serialized bytes)"));

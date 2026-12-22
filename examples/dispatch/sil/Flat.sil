@@ -17,33 +17,20 @@ contract Flat(int init_bps) {
 
     // :: entrypoints
     // :: leader entry (1:N)
-    entry settle(
-        byte[] gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204,
-        int check
-    ) {
-        require(
-            gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.length
-                == 65
-        );
-        require(OpTxInputScriptSigLen(this.activeInputIndex) >= 66);
+    entry settle(byte[] gen__dispatch_bus_0, int check) {
+        // :: serve SwapFee::quote (frame)
+        require(gen__dispatch_bus_0.length == 65);
+        // :: first SigScript push (OpData65, 1-byte header + 65-byte payload)
         require(
             byte[](OpTxInputScriptSigSubstr(this.activeInputIndex, 0, 66))
-                == byte[](
-                    byte[1](0x41)
-                        + gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204
-                )
+                == byte[](byte[1](0x41) + gen__dispatch_bus_0)
         );
         byte[32] gen__dispatch_server_id = OpInputCovenantId(this.activeInputIndex);
         require(OpCovInputIdx(gen__dispatch_server_id, 0) == this.activeInputIndex);
         require(
-            byte[](
-                gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                    0,
-                    32
-                )
-            )
+            byte[](gen__dispatch_bus_0.slice(0, 32))
                 == byte[](
-                    byte[32](0x6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204)
+                    byte[32](0x819b8ebf9699407741452634de31f029cf7e1ed0d44812fa692f83087b89b3e3)
                 )
         );
         // :: auth outputs
@@ -51,79 +38,20 @@ contract Flat(int init_bps) {
         // :: output next: Flat
         int gen__next_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);
         require(check == 7);
+        // :: serve SwapFee::quote
         {
+            // :: arguments
             Reserves reserves = Reserves {
-                a: OpBin2Num(
-                    gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                        32,
-                        40
-                    )
-                ),
-                b: OpBin2Num(
-                    gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                        40,
-                        48
-                    )
-                )
+                a: OpBin2Num(gen__dispatch_bus_0.slice(32, 40)),
+                b: OpBin2Num(gen__dispatch_bus_0.slice(40, 48))
             };
-            require(
-                byte[](reserves.a as byte[8])
-                    == byte[](
-                        gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                            32,
-                            40
-                        )
-                    )
-            );
-            require(
-                byte[](reserves.b as byte[8])
-                    == byte[](
-                        gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                            40,
-                            48
-                        )
-                    )
-            );
-            bool a_to_b = byte[](
-                gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                    48,
-                    49
-                )
-            )
-                == byte[](byte[1](0x01));
-            require(
-                byte[](a_to_b as int as byte[1])
-                    == byte[](
-                        gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                            48,
-                            49
-                        )
-                    )
-            );
-            int amount = OpBin2Num(
-                gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                    49,
-                    57
-                )
-            );
-            require(
-                byte[](amount as byte[8])
-                    == byte[](
-                        gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                            49,
-                            57
-                        )
-                    )
-            );
+            bool a_to_b = bool(gen__dispatch_bus_0[48]);
+            int amount = OpBin2Num(gen__dispatch_bus_0.slice(49, 57));
+            // :: return
             int gen__dispatch_answer = bps;
+            // :: verify result
             require(
-                byte[](gen__dispatch_answer as byte[8])
-                    == byte[](
-                        gen__dispatch_bus_6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204.slice(
-                            57,
-                            65
-                        )
-                    )
+                byte[](gen__dispatch_answer as byte[8]) == byte[](gen__dispatch_bus_0.slice(57, 65))
             );
         }
         require(tx.outputs[gen__next_output_idx].value == tx.inputs[this.activeInputIndex].value);
@@ -135,8 +63,9 @@ contract Flat(int init_bps) {
 
     // :: leader entry (1:N)
     entry admin(byte[] gen__dispatch_bus, int check) {
+        // :: empty dispatch bus
         require(gen__dispatch_bus.length == 0);
-        require(OpTxInputScriptSigLen(this.activeInputIndex) >= 1);
+        // :: first SigScript push (Op0, 1-byte header + 0-byte payload)
         require(
             byte[](OpTxInputScriptSigSubstr(this.activeInputIndex, 0, 1))
                 == byte[](byte[1](0x00) + gen__dispatch_bus)

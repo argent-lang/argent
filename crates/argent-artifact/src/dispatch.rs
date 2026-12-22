@@ -15,7 +15,11 @@ use silverscript_abi::{ArtifactValue, MAX_SIGNATURE_SCRIPT_LEN};
 pub const BUS_PARAMETER: &str = "gen__dispatch_bus";
 pub const METHOD_ID_WIDTH: usize = 32;
 pub const DISPATCH_CODEC_VERSION: u32 = 1;
-const METHOD_DOMAIN: &[u8] = b"Argent/dispatch/method/v1\0";
+
+/// The generated serving parameter name for an index in the artifact method table.
+pub fn bus_parameter_name(ordinal: usize) -> String {
+    format!("{BUS_PARAMETER}_{ordinal}")
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -57,12 +61,6 @@ pub struct DispatchLayout {
     pub statement_len: usize,
 }
 
-impl DispatchLayout {
-    pub fn parameter_name(&self) -> String {
-        format!("{BUS_PARAMETER}_{}", super::encode_hex(&self.method_id))
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct DispatchStatement {
     pub arguments: Vec<ArtifactValue>,
@@ -97,53 +95,46 @@ fn u32_bytes(value: usize) -> Result<[u8; 4], DispatchError> {
     Ok(u32::try_from(value).map_err(|_| DispatchError::InvalidSchema)?.to_le_bytes())
 }
 
-fn append_name(out: &mut Vec<u8>, name: &str) -> Result<(), DispatchError> {
-    if name.is_empty() {
-        return Err(DispatchError::InvalidSchema);
-    }
-    out.extend(u32_bytes(name.len())?);
-    out.extend(name.as_bytes());
-    Ok(())
-}
-
 impl DispatchType {
-    fn describe(&self, out: &mut Vec<u8>) -> Result<usize, DispatchError> {
+    // KCC-1 §3.5.1 groups fields by their ordered types. Keep their names local to the value encoder.
+    fn describe(&self, out: &mut String) -> Result<usize, DispatchError> {
         let width = match self {
             Self::Bool => {
-                out.push(1);
+                out.push_str("bool");
                 1
             }
             Self::Int => {
-                out.push(2);
+                out.push_str("int");
                 8
             }
             Self::Byte => {
-                out.push(3);
+                out.push_str("byte");
                 1
             }
             Self::Bytes { len } => {
                 if *len == 0 {
                     return Err(DispatchError::InvalidSchema);
                 }
-                out.push(4);
-                out.extend(u32_bytes(*len)?);
+                out.push_str(&format!("byte[{len}]"));
                 *len
             }
             Self::Struct { fields } => {
                 if fields.is_empty() {
                     return Err(DispatchError::InvalidSchema);
                 }
-                out.push(5);
-                out.extend(u32_bytes(fields.len())?);
+                out.push('{');
                 let mut names = std::collections::BTreeSet::new();
                 let mut width = 0usize;
-                for field in fields {
-                    if !names.insert(&field.name) {
+                for (index, field) in fields.iter().enumerate() {
+                    if field.name.is_empty() || !names.insert(&field.name) {
                         return Err(DispatchError::InvalidSchema);
                     }
-                    append_name(out, &field.name)?;
+                    if index > 0 {
+                        out.push(',');
+                    }
                     width = width.checked_add(field.ty.describe(out)?).ok_or(DispatchError::InvalidSchema)?;
                 }
+                out.push('}');
                 width
             }
         };
@@ -154,7 +145,7 @@ impl DispatchType {
     }
 
     pub fn width(&self) -> Result<usize, DispatchError> {
-        self.describe(&mut Vec::new())
+        self.describe(&mut String::new())
     }
 
     fn encode(&self, value: &ArtifactValue, out: &mut Vec<u8>) -> Result<(), DispatchError> {
@@ -183,15 +174,23 @@ impl DispatchMethod {
         if self.version != DISPATCH_CODEC_VERSION {
             return Err(DispatchError::UnsupportedVersion(self.version));
         }
-        let mut descriptor = METHOD_DOMAIN.to_vec();
-        append_name(&mut descriptor, &self.interface)?;
-        append_name(&mut descriptor, &self.method)?;
-        descriptor.extend(u32_bytes(self.params.len())?);
-        let mut result_offset = METHOD_ID_WIDTH;
-        for param in &self.params {
-            result_offset = result_offset.checked_add(param.describe(&mut descriptor)?).ok_or(DispatchError::InvalidSchema)?;
+        // Artifact names must not introduce signature delimiters.
+        for name in [&self.interface, &self.method] {
+            let mut chars = name.chars();
+            if !matches!(chars.next(), Some('a'..='z' | 'A'..='Z' | '_')) || !chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+                return Err(DispatchError::InvalidSchema);
+            }
         }
-        let statement_len = result_offset.checked_add(self.result.describe(&mut descriptor)?).ok_or(DispatchError::InvalidSchema)?;
+        let mut signature = format!("{}::{}(", self.interface, self.method);
+        let mut result_offset = METHOD_ID_WIDTH;
+        for (index, param) in self.params.iter().enumerate() {
+            if index > 0 {
+                signature.push(',');
+            }
+            result_offset = result_offset.checked_add(param.describe(&mut signature)?).ok_or(DispatchError::InvalidSchema)?;
+        }
+        signature.push_str(")->");
+        let statement_len = result_offset.checked_add(self.result.describe(&mut signature)?).ok_or(DispatchError::InvalidSchema)?;
         // Leave room for the redeem-script push, whose actual size is checked during composition.
         if statement_len >= MAX_SIGNATURE_SCRIPT_LEN || statement_len > MAX_SCRIPT_ELEMENT_SIZE {
             return Err(DispatchError::InvalidSchema);
@@ -212,7 +211,7 @@ impl DispatchMethod {
         if push_size > MAX_SCRIPTS_SIZE || push_size + ScriptBuilder::canonical_data_size(&[0; 4]) + 1 > MAX_SIGNATURE_SCRIPT_LEN {
             return Err(DispatchError::InvalidSchema);
         }
-        let method_id = *blake3::hash(&descriptor).as_bytes();
+        let method_id = *blake3::hash(signature.as_bytes()).as_bytes();
         Ok(DispatchLayout { method_id, push_header, result_offset, statement_len })
     }
 
@@ -245,6 +244,36 @@ impl DispatchBus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn method_id_groups_ordered_record_types_in_arguments_and_results() {
+        use DispatchType::{Bool, Byte, Bytes, Int, Struct};
+        let field = |name: &str, ty| DispatchField { name: name.into(), ty };
+        let nested = Struct { fields: vec![field("ok", Bool), field("data", Bytes { len: 12 })] };
+        let mut method = DispatchMethod {
+            version: DISPATCH_CODEC_VERSION,
+            interface: "Oracle".into(),
+            method: "read".into(),
+            params: vec![Struct { fields: vec![field("n", Int), field("nested", nested.clone())] }, Byte],
+            result: nested.clone(),
+        };
+        let id = method.layout().unwrap().method_id;
+        assert_eq!(id, *blake3::hash(b"Oracle::read({int,{bool,byte[12]}},byte)->{bool,byte[12]}").as_bytes());
+        method.params = vec![Int, nested, Byte];
+        assert_ne!(method.layout().unwrap().method_id, id);
+        method.params.clear();
+        assert_eq!(method.layout().unwrap().method_id, *blake3::hash(b"Oracle::read()->{bool,byte[12]}").as_bytes());
+        for (interface, name) in [("A::B", "read"), ("A", "B::read")] {
+            let invalid = DispatchMethod { interface: interface.into(), method: name.into(), ..method.clone() };
+            assert!(matches!(invalid.layout(), Err(DispatchError::InvalidSchema)));
+        }
+
+        // Local object keys still need to be usable even though the signature omits them.
+        for name in ["", "n"] {
+            method.result = Struct { fields: vec![field("n", Int), field(name, Bool)] };
+            assert!(matches!(method.layout(), Err(DispatchError::InvalidSchema)));
+        }
+    }
 
     #[test]
     fn statement_push_header_matches_script_builder_at_boundaries() {

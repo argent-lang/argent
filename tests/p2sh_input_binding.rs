@@ -34,6 +34,9 @@ fn authenticates_each_binding_and_reads_the_captured_index() {
     assert!(entry.hidden_params.is_empty());
 
     let sil = fs::read_to_string(dir.path().join("sil/Caller.sil")).unwrap();
+    assert_eq!(sil.matches("// :: call Quote::check (bound input)").count(), 1, "{sil}");
+    assert_eq!(sil.matches("// :: call Quote::check (cov[0])").count(), 1, "{sil}");
+    assert_eq!(sil.matches("// :: first SigScript push (OpData41, 1-byte header + 41-byte payload)").count(), 2, "{sil}");
     assert!(sil.contains("int service = selected + 1;"), "{sil}");
     assert_eq!(sil.matches("selected + 1").count(), 1, "{sil}");
     assert!(sil.contains("require(service != this.activeInputIndex);"), "{sil}");

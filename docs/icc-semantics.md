@@ -128,7 +128,7 @@ serve SwapFee::quote as |r, a_to_b, amount| => {
 
 The composer proposes one statement per serving input. The reader checks
 that the selected input differs from the active input, authenticates its
-leading push, checks the method and arguments, then validates and returns
+leading push, checks the method and arguments, then decodes and returns
 the proposed result. The serving entry checks the computed result against
 the same bytes. A covenant ID always selects `cov[0]`. A serving leader can spend with
 same-ID peers under the ordinary required, optional or ranged `consumes`
@@ -228,6 +228,14 @@ transaction ID and output positions on both inputs.
 
 ### Statement codec, version 1
 
+The [KCC-1 entrypoint tag](https://github.com/kaspanet/kccs/blob/main/kcc-0001.md#351-dispatch-tag)
+selects the spending entry within its program. The dispatch statement is a
+separate convention inside the first `byte[]` argument. Its 32-byte method ID
+identifies the public method across programs. For example, the entry tag can
+select `settle` while the statement identifies `SwapFee::quote`. The method
+signature uses KCC-1 dispatch type names and also includes the declared
+interface name and the return type.
+
 The first push starts at byte zero of the serving input's `signature_script`.
 Any app with an implementing actor reserves the first physical `byte[]`
 parameter on every entry of every selected actor, including siblings,
@@ -241,56 +249,72 @@ statement = method_id[32] || encode(arg0) || ... || encode(argN) || encode(resul
 frame     = canonical_kaspa_push_header(statement.length) || statement
 ```
 
-Both scripts know the exact frame width. The reader bounds-checks the signed
-script length, then compares the header, method ID and canonical encoding of
-the supplied arguments. It decodes the final field and requires a canonical
-round trip. The provider checks that the decoded ABI argument is byte-for-byte
-equal to the canonical frame at the start of its own SigScript, checks and
-decodes each argument, and compares the encoded answer. The push header comes
-from the Kaspa Script encoder, including its width transitions after 75, 255 and
+Both scripts read the exact frame width with `OpTxInputScriptSigSubstr`,
+which rejects a truncated SigScript. The caller checks the push header, method
+ID and exact encoding of its arguments, then decodes the result. The provider
+checks the first push against its ABI parameter, verifies the method ID,
+decodes the arguments and compares the result bytes with its encoded answer.
+
+The Kaspa Script push header changes width after 75, 255 and
 65,535 payload bytes. Composition includes the entry tag and final redeem
 push in the signature-script length limit. A second record or extra bytes in
 the push invalidate the frame.
 
-The method ID is the 32-byte BLAKE3 digest of the following descriptor. All
-lengths and counts in the descriptor are unsigned 32-bit little-endian
-integers. A name is its byte length followed by its UTF-8 bytes.
+The method ID is the full 32-byte BLAKE3 digest of the UTF-8 signature.
+Interface and method names are case-sensitive identifiers matching
+`[A-Za-z_][A-Za-z0-9_]*`. Use `()` for an empty parameter list. There is
+no whitespace, length prefix or terminator.
 
 ```text
-"Argent/dispatch/method/v1" || 00
-|| name(declared interface) || name(method)
-|| parameter_count || type(arg0) || ... || type(argN) || type(result)
+Interface::method(T1,...,Tn)->Result
+SwapFee::quote({int,int},bool,int)->int
 ```
 
-| Type | Descriptor | Statement encoding |
+KCC-1 groups the ordered field types of each record in literal braces,
+recursively. For example, `{int,{bool,byte[2]}}` is one argument, while
+`int,{bool,byte[2]}` denotes two. Parameter, record and field names,
+import aliases and implementation names are local. Both sides must agree
+on field order, including the meaning of positions that have the same type.
+Adding another method to an interface leaves existing IDs unchanged.
+
+| Type | Signature spelling | Canonical statement encoding |
 | --- | --- | --- |
-| `bool` | `01` | Exactly one byte, `00` or `01` |
-| `int` | `02` | Eight little-endian signed-magnitude bytes using Kaspa NUM2BIN. The high bit of the last byte is the sign. Negative zero is invalid. |
-| `byte` | `03` | One raw byte |
-| `byte[N]` | `04` followed by `N` | Exactly `N` raw bytes, with positive `N` |
-| `p2sh` | Same as `byte[32]` | 32 bytes of the redeem script hash |
-| Nonempty fixed-layout state | `05` followed by the field count, then each field name and type | Fields encoded in declaration order, recursively |
+| Boolean | `bool` | Exactly one byte, `00` or `01` |
+| Integer | `int` | Eight little-endian signed-magnitude bytes using Kaspa NUM2BIN. The high bit of the last byte is the sign. Writers encode zero with all bits clear. |
+| Byte | `byte` | One raw byte |
+| Fixed bytes | `byte[N]` | Exactly `N` raw bytes, with positive `N` written in decimal without leading zeros |
+| `p2sh` | `byte[32]` | 32 bytes of the redeem script hash |
+| Nonempty fixed-layout state | `{T1,...,Tn}` | Fields encoded in declaration order, recursively |
+
+The caller enforces canonical argument bytes. The provider enforces
+canonical result bytes. Neither re-encodes the fields it reads.
+As with virtual fields, readers use native Sil conversions. In a Boolean
+context `00` and `80` are false and all other single bytes are true.
+The `bool` cast preserves the underlying byte, so even a canonical false
+occupies one byte when inspected as `byte[]`. `OpBin2Num` reads negative
+zero as zero. These rules also apply to fields inside records.
+
+A provider can run without a caller. It can then accept noncanonical
+argument bytes. Likewise, a caller relies on the provider to enforce
+canonical result bytes. An independently written service must enforce
+the same result encoding, especially if a consumer uses the raw bytes.
 
 The compiler enforces the source type `p2sh`. The v1 frame format encodes
 the value as fixed bytes, so a wire method ID alone cannot distinguish
 a script hash from a raw 32-byte field.
 
-The declared interface name supplies the public namespace. Use a distinct
-interface name for a distinct protocol with the same method signature.
-Parameter names, aggregate type names, import aliases and implementation
-names are absent from the descriptor. Aggregate field names and order are
-part of the schema. Each method has its own identity, so adding a method
-doesn't change other IDs.
+Use a distinct interface name for a distinct protocol with the same method
+signature.
 
 For `SwapFee::quote` above, the method ID is
-`6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204`.
+`819b8ebf9699407741452634de31f029cf7e1ed0d44812fa692f83087b89b3e3`.
 With reserves `{a: 1000, b: -500}`, direction `true`, amount `100` and
 result `30`, the 66-byte SigScript prefix is the concatenation of these
 hex rows.
 
 ```text
 41
-6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204
+819b8ebf9699407741452634de31f029cf7e1ed0d44812fa692f83087b89b3e3
 e803000000000000
 f401000000000080
 01
@@ -300,10 +324,12 @@ f401000000000080
 
 The ABI records the declared methods and whether each entry has an empty or
 serving leading bus. The first physical parameter is named `gen__dispatch_bus`
-for an empty bus and `gen__dispatch_bus_<method ID in lowercase hex>` for a
-serving bus. Structural verification checks that this name and the `byte[]`
-type agree with the declared role and schema. This check establishes
-consistency between the artifact's metadata and Sil ABI.
+for an empty bus and `gen__dispatch_bus_<ordinal>` for a serving bus. The
+ordinal is the zero-based position in the artifact-wide method table, which
+is deduplicated and sorted by the full method ID. Each serving statement still
+starts with the full 32-byte method ID. Structural verification checks that the
+parameter name and `byte[]` type agree with the declared role and method ID.
+Each serving entry keeps its own field names for constructing the statement.
 
 Use `EntryCall::new("entry").args(args![...])` to supply authored arguments.
 On a serving input, append `.statement(statement)` for a known
@@ -647,6 +673,16 @@ both identities:
 For an actor with no compiler-owned context, the handle template equals the
 canonical sil template. The artifact still includes the handle. This rule gives
 linkers and runtimes one required field for all actors.
+
+When every instance of an actor has the same redeem script, the compiler
+also writes `fixed_p2sh` alongside `sil_template_hash`. An importer can use
+this 32-byte hash directly as an Argent `p2sh` value. It is the BLAKE2b-256
+hash of the complete redeem script. Even one generated routing field makes
+the script stateful, so the compiler omits the field in that case.
+
+Artifact verification checks any supplied `fixed_p2sh` against the compiled
+layout and bytecode. Older artifacts may omit it even for fixed actors.
+The actor type handle and interface fingerprint are unchanged.
 
 Route context is initialized from in-app canonical sil template hashes. External
 handles therefore do not feed back into the route graph and cannot create a

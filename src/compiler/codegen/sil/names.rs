@@ -554,7 +554,15 @@ pub(in crate::compiler::codegen) fn hidden_template_name(actor: &str) -> String 
 }
 
 pub(super) fn fixed_actor_spk_name(actor: &str) -> String {
+    if let Some((app, name)) = actor.split_once("::") {
+        // A leading length separates imported names from local ones and preserves the app boundary.
+        return format!("{RESERVED_GENERATED_PREFIX}{}_{app}_{name}_fixed_spk", app.len());
+    }
     format!("{RESERVED_GENERATED_PREFIX}{}_fixed_spk", hidden_actor_suffix(actor))
+}
+
+pub(super) fn fixed_actor_spk_const_name(actor: &str) -> String {
+    format!("{}_const", fixed_actor_spk_name(actor))
 }
 
 pub(in crate::compiler::codegen) fn route_family_suffix_by_id(family_id: &str) -> String {

@@ -1,0 +1,29 @@
+state Control { int marker; }
+state Empty {}
+
+actor Controller owns Control {
+    entry issue() emits note: Note {
+        require(note.value == self.value);
+        become note <- Note(Empty {});
+    }
+    entry batch()
+    consumes { notes: Note[1..=3] }
+    emits { next: Note[1..=3] } {
+        require(notes[0].value == next[0].value);
+        become next <- Note[](Empty[] { Empty {}, Empty {} });
+    }
+    entry receive() consumes { note: Note } emits none {
+        require(note.value > 0);
+    }
+    entry unrelated() emits none { require(self.value > 0); }
+}
+
+actor Note owns Empty {
+    entry close(int flag) emits none { require(flag == 7); }
+}
+
+actor Other owns Empty {
+    entry close(int flag) emits none { require(flag == 8); }
+}
+
+app Fixed { actor Controller; actor Note; actor Other; }
