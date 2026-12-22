@@ -19,7 +19,6 @@ contract Flat(int init_bps) {
     // :: leader entry (1:N)
     entry settle(byte[] gen__dispatch_bus_0, int check) {
         // :: serve SwapFee::quote (frame)
-        require(gen__dispatch_bus_0.length == 65);
         // :: first SigScript push (OpData65, 1-byte header + 65-byte payload)
         require(
             byte[](OpTxInputScriptSigSubstr(this.activeInputIndex, 0, 66))
@@ -64,7 +63,6 @@ contract Flat(int init_bps) {
     // :: leader entry (1:N)
     entry admin(byte[] gen__dispatch_bus, int check) {
         // :: empty dispatch bus
-        require(gen__dispatch_bus.length == 0);
         // :: first SigScript push (Op0, 1-byte header + 0-byte payload)
         require(
             byte[](OpTxInputScriptSigSubstr(this.activeInputIndex, 0, 1))

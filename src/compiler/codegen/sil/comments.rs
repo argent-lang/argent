@@ -144,18 +144,16 @@ impl ContractLowerer<'_, '_> {
             let plan = self.model.dispatch.serves.get(&entry_id).map(|key| &self.model.types.dispatch_methods[key]);
             let serving = plan.map(|plan| &plan.schema);
             if self.model.dispatch.has_bus {
-                let text = match serving {
+                let label = match serving {
                     Some(method) => format!(":: serve {}::{} (frame)", method.interface, method.method),
                     None => ":: empty dispatch bus".to_string(),
                 };
-                function_comments.push(AstComment {
-                    anchor: CommentAnchor::Statement { function: function_index, path: vec![StatementStep::Body(0)] },
-                    text,
-                });
-                function_comments.push(AstComment {
-                    anchor: CommentAnchor::Statement { function: function_index, path: vec![StatementStep::Body(1)] },
-                    text: dispatch_push(plan.map(|plan| &plan.layout)),
-                });
+                for text in [label, dispatch_push(plan.map(|plan| &plan.layout))] {
+                    function_comments.push(AstComment {
+                        anchor: CommentAnchor::Statement { function: function_index, path: vec![StatementStep::Body(0)] },
+                        text,
+                    });
+                }
             }
 
             let policy = self.model.input_plan_by_id(entry_id)?.current_group_policy();
@@ -548,6 +546,7 @@ mod tests {
         let sil = lowerer.annotate_actor(lowerer.lower_actor(&Default::default()).unwrap()).unwrap().format_source();
         let markers = sil.lines().map(str::trim).collect::<Vec<_>>();
         for (marker, next) in [
+            ("// :: serve Fee::quote (frame)", "// :: first SigScript push"),
             ("// :: first SigScript push (OpData48, 1-byte header + 48-byte payload)", "require("),
             ("// :: arguments", "int amount ="),
             ("// :: body", "int fee ="),

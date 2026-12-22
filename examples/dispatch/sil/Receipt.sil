@@ -20,7 +20,6 @@ contract Receipt(byte[32] init_target, byte[32] init_output_digest) {
     // :: leader entry (1:N)
     entry redeem(byte[] gen__dispatch_bus_0) {
         // :: serve CairoOutput::verify (frame)
-        require(gen__dispatch_bus_0.length == 70);
         // :: first SigScript push (OpData70, 1-byte header + 70-byte payload)
         require(
             byte[](OpTxInputScriptSigSubstr(this.activeInputIndex, 0, 71))
