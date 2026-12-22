@@ -30,7 +30,7 @@ contract Receipt(byte[32] init_target, byte[32] init_output_digest) {
         require(
             byte[](gen__dispatch_bus_0.slice(0, 32))
                 == byte[](
-                    byte[32](0x60bbcb01df054c2c3c987777d40550c0d594c077eac1d3c2dd68871b902c007a)
+                    byte[32](0xfa53866d953186a84f95ef0a7af66c07693398d61995a3eab28297eb082cc626)
                 )
         );
         // :: auth outputs

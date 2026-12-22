@@ -43,7 +43,7 @@ contract Imbalance(int init_volatility_bps, int init_minimum_amount) {
         require(
             byte[](gen__dispatch_bus_0.slice(0, 32))
                 == byte[](
-                    byte[32](0x6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204)
+                    byte[32](0x819b8ebf9699407741452634de31f029cf7e1ed0d44812fa692f83087b89b3e3)
                 )
         );
         // :: auth outputs

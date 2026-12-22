@@ -284,16 +284,14 @@ impl Artifact {
             }
         }
 
-        let mut previous_id = None;
-        let mut method_layouts = Vec::new();
+        let mut method_ids = Vec::with_capacity(self.argent.dispatch_methods.len());
         for method in &self.argent.dispatch_methods {
             let layout = method.layout().map_err(|error| StructureVerificationError::InvalidDispatch(error.to_string()))?;
             // A serving parameter's ordinal refers to this canonical order.
-            if previous_id.is_some_and(|id| id >= layout.method_id) {
+            if method_ids.last().is_some_and(|id| *id >= layout.method_id) {
                 return Err(StructureVerificationError::InvalidDispatch("dispatch method IDs must be unique and sorted".into()));
             }
-            previous_id = Some(layout.method_id);
-            method_layouts.push((method, layout));
+            method_ids.push(layout.method_id);
         }
         let has_bus = self.argent.actors.values().any(|actor| actor.entries.values().any(|entry| entry.dispatch_bus.is_some()));
         let mut has_serving_entry = false;
@@ -345,15 +343,13 @@ impl Artifact {
                             if entry.kind != EntryKindArtifact::Leader {
                                 return Err(dispatch_error("serving entry must be a leader"));
                             }
-                            let (ordinal, layout) = method_layouts
-                                .iter()
-                                .enumerate()
-                                .find_map(|(ordinal, (candidate, layout))| (*candidate == method).then_some((ordinal, layout)))
-                                .ok_or_else(|| dispatch_error("serving entry references an undeclared dispatch method"))?;
+                            // Two entries may use different local field names for the same wire method.
+                            let layout = method.layout().map_err(|error| dispatch_error(&error.to_string()))?;
+                            let ordinal = method_ids
+                                .binary_search(&layout.method_id)
+                                .map_err(|_| dispatch_error("serving entry references an undeclared dispatch method"))?;
                             has_serving_entry = true;
-                            let name_matches = parameter.is_some_and(|param| {
-                                param.name == dispatch::bus_parameter_name(ordinal) || param.name == layout.parameter_name()
-                            });
+                            let name_matches = parameter.is_some_and(|param| param.name == dispatch::bus_parameter_name(ordinal));
                             (name_matches, layout.push_header.len() + layout.statement_len)
                         }
                     };

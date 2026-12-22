@@ -81,7 +81,7 @@ fn fee_policies_share_one_caller_and_bind_the_leading_push() {
     assert_eq!(layout.push_header, [65]);
     assert_eq!(
         layout.method_id.as_slice(),
-        argent::codec::decode_hex("6e900c5025b2fad689ab464128c41e45c0b6cb19ee1aee34b68c59bf0d18e204").unwrap()
+        argent::codec::decode_hex("819b8ebf9699407741452634de31f029cf7e1ed0d44812fa692f83087b89b3e3").unwrap()
     );
     assert_eq!(
         &bus[32..],
@@ -989,8 +989,8 @@ fn independent_services_and_structural_result_in_one_transaction() {
     let consumer = portable_inline(
         "result-consumer.ag",
         r#"
-        state DifferentInner { bool ok; byte[2] data; }
-        state DifferentReply { int adjustment; DifferentInner nested; }
+        state DifferentInner { bool valid; byte[2] payload; }
+        state DifferentReply { int amount; DifferentInner details; }
         interface Oracle { fn adjustment() -> DifferentReply; }
         interface Gate { fn open() -> bool; }
         state ConsumerState { cov_id oracle; cov_id gate; }
@@ -1000,14 +1000,16 @@ fn independent_services_and_structural_result_in_one_transaction() {
                 bool open = Gate::open(gate);
                 require(open);
                 DifferentReply reply = Oracle::adjustment(oracle);
-                require(reply.adjustment == -123 && reply.nested.ok);
-                require(reply.nested.data == byte[2](0xabcd));
+                require(reply.amount == -123 && reply.details.valid);
+                require(reply.details.payload == byte[2](0xabcd));
             }
         }
         app ConsumerApp { actor Consumer; }
     "#,
     );
-    assert_eq!(consumer.argent.dispatch_methods, provider.argent.dispatch_methods);
+    let layouts =
+        |artifact: &Artifact| artifact.argent.dispatch_methods.iter().map(|method| method.layout().unwrap()).collect::<Vec<_>>();
+    assert_eq!(layouts(&consumer), layouts(&provider));
     let bundle = ArtifactBundle::new(&consumer).unwrap().with_artifact(&provider).unwrap();
     let builder = TxBuilder::from_bundle(&bundle).unwrap();
     let caller = state! { oracle: id(34), gate: id(35) };
@@ -1093,7 +1095,6 @@ fn portable_abi_binds_the_leading_bus_to_the_declared_method() {
         );
     }
 
-    let method = methods.iter().find(|method| method.method == "open").unwrap();
     let other = methods.iter().find(|method| method.method == "closed").unwrap();
     let check_rejected = |mutated: &Artifact| {
         let error = mutated.check_structure_consistency().unwrap_err().to_string();
@@ -1110,20 +1111,15 @@ fn portable_abi_binds_the_leading_bus_to_the_declared_method() {
         mutated.sil_abi.contracts.get_mut("Service").unwrap().entries.get_mut("accept").unwrap().params[0].name = name;
         mutated
     };
+    let open = methods.iter().find(|method| method.method == "open").unwrap();
+    let hex_id = blake3::Hash::from(open.layout().unwrap().method_id).to_hex();
     for name in [
         contract.entry("reject").unwrap().params[0].name.clone(),
         "gen__dispatch_bus_2".to_string(),
-        other.layout().unwrap().parameter_name(),
+        format!("gen__dispatch_bus_{hex_id}"),
     ] {
         check_rejected(&with_accept_parameter(name));
     }
-
-    let legacy_name = method.layout().unwrap().parameter_name();
-    let mut legacy = with_accept_parameter(legacy_name.clone());
-    legacy.id = legacy.computed_id_hex().unwrap();
-    let report = argent::inspect::inspect_artifact(&legacy).unwrap();
-    let accept = report.actors[0].entries.iter().find(|entry| entry.name == "accept").unwrap();
-    assert_eq!(accept.generated_arguments[0], format!("{legacy_name}: byte[] (serve Gate::open, 34 serialized bytes)"));
 }
 
 #[test]

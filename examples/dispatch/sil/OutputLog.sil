@@ -19,7 +19,7 @@ contract OutputLog(byte[32] init_zk_service) {
         require(
             byte[](gen__dispatch_frame.slice(0, 70))
                 == byte[](
-                    byte[33](0x4660bbcb01df054c2c3c987777d40550c0d594c077eac1d3c2dd68871b902c007a)
+                    byte[33](0x46fa53866d953186a84f95ef0a7af66c07693398d61995a3eab28297eb082cc626)
                         + byte[](gen__dispatch_arg_0)
                         + byte[](gen__dispatch_arg_1)
                 )
