@@ -1,36 +1,6 @@
 use super::*;
 
-const SOURCE: &str = r#"
-    state Control { int marker; }
-    state Empty {}
-
-    actor Controller owns Control {
-        entry issue() emits note: Note {
-            require(note.value == self.value);
-            become note <- Note(Empty {});
-        }
-        entry batch()
-        consumes { notes: Note[1..=3] }
-        emits { next: Note[1..=3] } {
-            require(notes[0].value == next[0].value);
-            become next <- Note[](Empty[] { Empty {}, Empty {} });
-        }
-        entry receive() consumes { note: Note } emits none {
-            require(note.value > 0);
-        }
-        entry unrelated() emits none { require(self.value > 0); }
-    }
-
-    actor Note owns Empty {
-        entry close(int flag) emits none { require(flag == 7); }
-    }
-
-    actor Other owns Empty {
-        entry close(int flag) emits none { require(flag == 8); }
-    }
-
-    app Fixed { actor Controller; actor Note; actor Other; }
-"#;
+const SOURCE: &str = include_str!("../../../tests/fixtures/runtime/context_fixed_actor_scripts/app.ag");
 
 fn outpoint(byte: u8) -> TransactionOutpoint {
     TransactionOutpoint::new(TransactionId::from_bytes([byte; 32]), 0)
@@ -51,13 +21,8 @@ fn fixed_actor_scripts_authenticate_singletons_and_ranges_through_the_builder() 
     let spk = kaspa_txscript::pay_to_script_hash_script(&note.compiled.bytecode);
     assert_eq!(spk, builder.script_public_key_for_actor("Note", state! {}).unwrap());
     let sil = fs::read_to_string(dir.path().join("sil/Controller.sil")).unwrap();
-    assert!(sil.contains("scriptPubKey == byte[](gen__note_fixed_spk)"), "{sil}");
-    assert_eq!(sil.matches("byte[37] constant gen__note_fixed_spk_const =").count(), 1, "{sil}");
-    let assignment = "byte[37] gen__note_fixed_spk = gen__note_fixed_spk_const;";
-    for (entry, expected) in [("issue", 1), ("batch", 1), ("receive", 1), ("unrelated", 0)] {
-        let body = sil.split_once(&format!("\n    entry {entry}(")).unwrap().1.split("\n    entry ").next().unwrap();
-        assert_eq!(body.matches(assignment).count(), expected, "{entry}: {body}");
-    }
+    let pinned = include_str!("../../../tests/fixtures/runtime/context_fixed_actor_scripts/Controller.sil");
+    assert_eq!(fixture_ast(&sil), fixture_ast(pinned));
     let compiled = silverscript_lang::compiler::compile_contract(
         &sil,
         &[silverscript_lang::ast::Expr::int(0)],

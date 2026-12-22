@@ -382,7 +382,9 @@ fixed peer or successor in the current covenant needs no route leaf. The
 planner repeats this step because removing a leaf can make the source
 actor fixed too. Each entry loads a known lock from a contract constant
 into one local per target. This keeps Sil from repeating the 37-byte
-literal when it unrolls input and output loops.
+literal when it unrolls input and output loops. See the two loops in
+[`Controller.batch`](../tests/fixtures/runtime/context_fixed_actor_scripts/Controller.sil)
+and its [Argent source](../tests/fixtures/runtime/context_fixed_actor_scripts/app.ag).
 
 This shortcut covers statically named peers and successors in the current
 covenant. An explicit `bind_input(hash, i)` checks a complete lock at runtime.
