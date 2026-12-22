@@ -34,6 +34,7 @@ contract Coordinator(byte[32] gen__init_sibling_template, int init_marker) {
         int gen__sibling_prefix_len,
         int gen__sibling_suffix_len
     ) {
+        // :: empty dispatch bus
         require(gen__dispatch_bus.length == 0);
         require(OpTxInputScriptSigLen(this.activeInputIndex) >= 1);
         require(

@@ -300,10 +300,14 @@ f401000000000080
 
 The ABI records the declared methods and whether each entry has an empty or
 serving leading bus. The first physical parameter is named `gen__dispatch_bus`
-for an empty bus and `gen__dispatch_bus_<method ID in lowercase hex>` for a
-serving bus. Structural verification checks that this name and the `byte[]`
-type agree with the declared role and schema. This check establishes
-consistency between the artifact's metadata and Sil ABI.
+for an empty bus and `gen__dispatch_bus_<ordinal>` for a serving bus. The
+ordinal is the zero-based position in the artifact-wide method table, which
+is deduplicated and sorted by the full method ID. Each serving statement still
+starts with the full 32-byte method ID. Structural verification checks that the
+parameter name and `byte[]` type agree with the declared role and schema. For
+legacy artifacts, verification also accepts the exact
+`gen__dispatch_bus_<method ID in lowercase hex>` name for the declared serving
+method.
 
 Use `EntryCall::new("entry").args(args![...])` to supply authored arguments.
 On a serving input, append `.statement(statement)` for a known

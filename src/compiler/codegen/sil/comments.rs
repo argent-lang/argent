@@ -3,6 +3,7 @@
 //! Lowering preserves authored statement spans. Label checks by their Sil shape
 //! only on synthetic statements, since authored checks can look the same.
 
+use crate::compiler::model::dispatch::DispatchTarget;
 use crate::compiler::model::{
     CurrentInputGroupPolicy, EntryModel, GeneratedFieldId, InteractionLocation, InteractionSource, PhysicalFieldId, ResolvedSuccessor,
 };
@@ -82,6 +83,19 @@ impl ContractLowerer<'_, '_> {
             annotated.comment(CommentAnchor::Constant(0), ":: constants");
         }
 
+        for (key, target) in self.model.dispatch.called_methods(self.actor_id) {
+            let name = super::dispatch::helper_name(key, target);
+            let method = &self.model.types.dispatch_methods[&key].schema;
+            let source = match target {
+                DispatchTarget::CovenantId => "cov[0]",
+                DispatchTarget::P2shInput => "bound input",
+            };
+            if let Some(index) = annotated.contract.functions.iter().position(|f| f.name == name) {
+                annotated
+                    .comment(CommentAnchor::Function(index), format!(":: call {}::{} ({source})", method.interface, method.method));
+            }
+        }
+
         let mut first_entry = true;
         for (function_index, function) in annotated.contract.functions.iter().enumerate() {
             if !function.entrypoint {
@@ -106,12 +120,55 @@ impl ContractLowerer<'_, '_> {
             };
             function_comments.push(AstComment { anchor: CommentAnchor::Function(function_index), text: kind });
 
+            let serving = self.model.dispatch.serves.get(&entry_id).map(|key| &self.model.types.dispatch_methods[key].schema);
+            if self.model.dispatch.has_bus {
+                let text = match serving {
+                    Some(method) => format!(":: serve {}::{} (frame)", method.interface, method.method),
+                    None => ":: empty dispatch bus".to_string(),
+                };
+                function_comments.push(AstComment {
+                    anchor: CommentAnchor::Statement { function: function_index, path: vec![StatementStep::Body(0)] },
+                    text,
+                });
+            }
+
             let policy = self.model.input_plan_by_id(entry_id)?.current_group_policy();
             let mut auth_outputs = false;
             let cov_id = hidden_cov_id_name();
             for (statement_index, statement) in function.body.iter().enumerate() {
                 let anchor = CommentAnchor::Statement { function: function_index, path: vec![StatementStep::Body(statement_index)] };
                 match statement {
+                    Statement::Block { body, .. } => {
+                        let Some(method) = serving else { continue };
+                        // Only a lowered serve block defines the reserved answer variable.
+                        let Some(answer) = body.iter().position(|s| {
+                            matches!(s,
+                                Statement::VariableDefinition { name, span, .. }
+                                    if name == super::dispatch::ANSWER && *span == Span::default()
+                            )
+                        }) else {
+                            continue;
+                        };
+                        function_comments
+                            .push(AstComment { anchor, text: format!(":: serve {}::{}", method.interface, method.method) });
+                        let mut mark = |index, text: &str| {
+                            function_comments.push(AstComment {
+                                anchor: CommentAnchor::Statement {
+                                    function: function_index,
+                                    path: vec![StatementStep::Body(statement_index), StatementStep::Body(index)],
+                                },
+                                text: text.to_string(),
+                            })
+                        };
+                        if !method.params.is_empty() {
+                            mark(0, ":: arguments");
+                        }
+                        if let Some(start) = body[..answer].iter().position(|s| s.span() != Span::default()) {
+                            mark(start, ":: body");
+                        }
+                        mark(answer, ":: return");
+                        mark(answer + 1, ":: verify result");
+                    }
                     Statement::VariableDefinition { name, .. } if name == &cov_id => {
                         function_comments.push(AstComment { anchor, text: ":: cov inputs".to_string() });
                     }
@@ -420,6 +477,37 @@ mod tests {
             lowerer.annotate_actor(lowerer.lower_actor(&Default::default()).expect("contract lowers")).expect("comments attach");
         let source = annotated.format_source();
         assert_eq!(source.matches("// :: become via next\n").count(), 2, "{source}");
+    }
+
+    #[test]
+    fn serve_markers_separate_authored_statements_from_argument_and_result_checks() {
+        let source = r#"
+            interface Fee { fn quote(int amount) -> int; }
+            actor Provider implements Fee {
+                entry settle() emits none {
+                    { require(true); }
+                    serve Fee::quote as |amount| => {
+                        int fee = amount / 100;
+                        return fee;
+                    };
+                }
+            }
+            app Test { actor Provider; }
+        "#;
+        let program = load_inline_program(PathBuf::from("serve.ag"), source.to_string()).unwrap();
+        let model = AppCompilationContext::from_resolved(&program, None, &BTreeMap::new(), &default_route_planner).unwrap();
+        let lowerer = ContractLowerer::new(model.types.names["Provider"], &model).unwrap();
+        let sil = lowerer.annotate_actor(lowerer.lower_actor(&Default::default()).unwrap()).unwrap().format_source();
+        let markers = sil.lines().map(str::trim).collect::<Vec<_>>();
+        for (marker, next) in [
+            ("// :: arguments", "int amount ="),
+            ("// :: body", "int fee ="),
+            ("// :: return", "int gen__dispatch_answer ="),
+            ("// :: verify result", "require("),
+        ] {
+            assert!(markers.windows(2).any(|pair| pair[0] == marker && pair[1].starts_with(next)), "{sil}");
+        }
+        assert_eq!(sil.matches("// :: serve Fee::quote\n").count(), 1, "{sil}");
     }
 
     #[test]

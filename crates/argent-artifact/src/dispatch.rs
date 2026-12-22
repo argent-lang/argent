@@ -17,6 +17,11 @@ pub const METHOD_ID_WIDTH: usize = 32;
 pub const DISPATCH_CODEC_VERSION: u32 = 1;
 const METHOD_DOMAIN: &[u8] = b"Argent/dispatch/method/v1\0";
 
+/// The generated serving parameter name for an index in the artifact method table.
+pub fn bus_parameter_name(ordinal: usize) -> String {
+    format!("{BUS_PARAMETER}_{ordinal}")
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DispatchType {
@@ -58,6 +63,7 @@ pub struct DispatchLayout {
 }
 
 impl DispatchLayout {
+    /// The serving parameter name used by legacy artifacts.
     pub fn parameter_name(&self) -> String {
         format!("{BUS_PARAMETER}_{}", super::encode_hex(&self.method_id))
     }

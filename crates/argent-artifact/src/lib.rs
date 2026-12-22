@@ -284,13 +284,15 @@ impl Artifact {
             }
         }
 
-        let mut method_ids = BTreeSet::new();
+        let mut previous_id = None;
         let mut method_layouts = Vec::new();
         for method in &self.argent.dispatch_methods {
             let layout = method.layout().map_err(|error| StructureVerificationError::InvalidDispatch(error.to_string()))?;
-            if !method_ids.insert(layout.method_id) {
-                return Err(StructureVerificationError::InvalidDispatch("duplicate dispatch method identity".into()));
+            // A serving parameter's ordinal refers to this canonical order.
+            if previous_id.is_some_and(|id| id >= layout.method_id) {
+                return Err(StructureVerificationError::InvalidDispatch("dispatch method IDs must be unique and sorted".into()));
             }
+            previous_id = Some(layout.method_id);
             method_layouts.push((method, layout));
         }
         let has_bus = self.argent.actors.values().any(|actor| actor.entries.values().any(|entry| entry.dispatch_bus.is_some()));
@@ -336,21 +338,26 @@ impl Artifact {
                     return Err(dispatch_error("leading dispatch parameters must cover every entry in a service app"));
                 }
                 if let Some(bus) = &entry.dispatch_bus {
-                    let (name, bus_size) = match bus {
-                        dispatch::DispatchBus::Empty => (dispatch::BUS_PARAMETER.to_string(), 1),
+                    let parameter = sil_entry.params.first().filter(|param| param.ty == TypeArtifact::Bytes);
+                    let (name_matches, bus_size) = match bus {
+                        dispatch::DispatchBus::Empty => (parameter.is_some_and(|param| param.name == dispatch::BUS_PARAMETER), 1),
                         dispatch::DispatchBus::Serve { method } => {
                             if entry.kind != EntryKindArtifact::Leader {
                                 return Err(dispatch_error("serving entry must be a leader"));
                             }
-                            let layout = method_layouts
+                            let (ordinal, layout) = method_layouts
                                 .iter()
-                                .find_map(|(candidate, layout)| (*candidate == method).then_some(layout))
+                                .enumerate()
+                                .find_map(|(ordinal, (candidate, layout))| (*candidate == method).then_some((ordinal, layout)))
                                 .ok_or_else(|| dispatch_error("serving entry references an undeclared dispatch method"))?;
                             has_serving_entry = true;
-                            (layout.parameter_name(), layout.push_header.len() + layout.statement_len)
+                            let name_matches = parameter.is_some_and(|param| {
+                                param.name == dispatch::bus_parameter_name(ordinal) || param.name == layout.parameter_name()
+                            });
+                            (name_matches, layout.push_header.len() + layout.statement_len)
                         }
                     };
-                    if !sil_entry.params.first().is_some_and(|param| param.name == name && param.ty == TypeArtifact::Bytes) {
+                    if !name_matches {
                         return Err(dispatch_error("first physical ABI parameter must be byte[] with the declared dispatch bus name"));
                     }
                     use kaspa_txscript::script_builder::ScriptBuilder;
@@ -2915,7 +2922,7 @@ mod tests {
 
     #[test]
     fn structure_consistency_checks_serving_entries_and_dispatch_prefix() {
-        use dispatch::{BUS_PARAMETER, DISPATCH_CODEC_VERSION, DispatchBus, DispatchMethod, DispatchType};
+        use dispatch::{BUS_PARAMETER, DISPATCH_CODEC_VERSION, DispatchBus, DispatchMethod, DispatchType, bus_parameter_name};
 
         let method = DispatchMethod {
             version: DISPATCH_CODEC_VERSION,
@@ -2924,7 +2931,7 @@ mod tests {
             params: Vec::new(),
             result: DispatchType::Int,
         };
-        let bus_name = method.layout().unwrap().parameter_name();
+        let bus_name = bus_parameter_name(0);
         let mut artifact = empty_artifact();
         artifact.argent.dispatch_methods.push(method.clone());
         let mut contract = test_contract("Foo", "State", Vec::new(), &"11".repeat(32));

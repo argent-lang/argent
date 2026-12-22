@@ -14,6 +14,12 @@ fn example(name: &str) -> Artifact {
     argent::build_file(format!("examples/dispatch/{name}.ag"), dir.path()).unwrap();
     let artifact: Artifact = serde_json::from_slice(&std::fs::read(dir.path().join("artifact.json")).unwrap()).unwrap();
     artifact.check_consistency().unwrap();
+    for actor in artifact.argent.actors.keys() {
+        let file = format!("sil/{actor}.sil");
+        let generated = std::fs::read_to_string(dir.path().join(&file)).unwrap();
+        let pinned = std::fs::read_to_string(std::path::Path::new("examples/dispatch").join(&file)).unwrap();
+        assert_eq!(generated, pinned, "stale dispatch example: {file}");
+    }
     artifact
 }
 
@@ -261,7 +267,7 @@ fn service_abi_covers_leaders_and_delegates_with_hidden_suffixes() {
         .find(|entry| entry.name == "assist")
         .unwrap();
     assert_eq!(assist.arguments, ["check: int"]);
-    assert!(assist.generated_arguments[0].contains("empty dispatch bus, 1 serialized bytes"));
+    assert_eq!(assist.generated_arguments[0], "gen__dispatch_bus: byte[] (empty dispatch bus, 1 serialized bytes)");
 }
 
 fn portable_inline(name: &str, source: &str) -> Artifact {
@@ -986,29 +992,65 @@ fn portable_abi_binds_the_leading_bus_to_the_declared_method() {
         "dispatch-abi.ag",
         r#"
         state S { int flag; }
-        interface Gate { fn open() -> bool; fn closed() -> bool; }
-        actor Service owns S implements Gate {
+        interface Gate { fn open() -> bool; }
+        interface Latch { fn closed() -> bool; }
+        actor Service owns S implements Gate, Latch {
             entry accept() emits none { serve Gate::open as || => flag != 0; }
-            entry reject() emits none { serve Gate::closed as || => flag == 0; }
+            entry reject() emits none { serve Latch::closed as || => flag == 0; }
         }
         "#,
     );
     artifact.check_consistency().unwrap();
-    let entry = artifact.sil_abi.contract("Service").unwrap().entry("accept").unwrap();
-    let method = artifact.argent.dispatch_methods.iter().find(|method| method.method == "open").unwrap();
-    let expected = method.layout().unwrap().parameter_name();
-    assert_eq!(entry.params[0].name, expected);
+    let methods = &artifact.argent.dispatch_methods;
+    let [first, second] = methods.as_slice() else { panic!("expected two distinct dispatch methods") };
+    assert!(first.layout().unwrap().method_id < second.layout().unwrap().method_id);
+    let mut reordered = artifact.clone();
+    reordered.argent.dispatch_methods.reverse();
+    assert!(reordered.check_structure_consistency().unwrap_err().to_string().contains("unique and sorted"));
+    let contract = artifact.sil_abi.contract("Service").unwrap();
     let report = argent::inspect::inspect_artifact(&artifact).unwrap();
-    let accept = report.actors.iter().flat_map(|actor| &actor.entries).find(|entry| entry.name == "accept").unwrap();
-    assert!(accept.generated_arguments[0].starts_with(&expected));
+    for (ordinal, method) in methods.iter().enumerate() {
+        let entry = if method.method == "open" { "accept" } else { "reject" };
+        let name = format!("gen__dispatch_bus_{ordinal}");
+        assert_eq!(contract.entry(entry).unwrap().params[0].name, name);
+        let inspected = report.actors[0].entries.iter().find(|inspected| inspected.name == entry).unwrap();
+        assert_eq!(
+            inspected.generated_arguments[0],
+            format!("{name}: byte[] (serve {}::{}, 34 serialized bytes)", method.interface, method.method)
+        );
+    }
 
-    let other = artifact.argent.dispatch_methods.iter().find(|method| method.method == "closed").unwrap();
+    let method = methods.iter().find(|method| method.method == "open").unwrap();
+    let other = methods.iter().find(|method| method.method == "closed").unwrap();
+    let check_rejected = |mutated: &Artifact| {
+        let error = mutated.check_structure_consistency().unwrap_err().to_string();
+        assert!(error.contains("Service::accept") && error.contains("declared dispatch bus name"), "{error}");
+    };
     for role in [DispatchBus::Empty, DispatchBus::Serve { method: other.clone() }] {
         let mut mutated = artifact.clone();
         mutated.argent.actors.get_mut("Service").unwrap().entries.get_mut("accept").unwrap().dispatch_bus = Some(role);
-        let error = mutated.check_structure_consistency().unwrap_err().to_string();
-        assert!(error.contains("Service::accept") && error.contains("declared dispatch bus name"), "{error}");
+        check_rejected(&mutated);
     }
+
+    let with_accept_parameter = |name| {
+        let mut mutated = artifact.clone();
+        mutated.sil_abi.contracts.get_mut("Service").unwrap().entries.get_mut("accept").unwrap().params[0].name = name;
+        mutated
+    };
+    for name in [
+        contract.entry("reject").unwrap().params[0].name.clone(),
+        "gen__dispatch_bus_2".to_string(),
+        other.layout().unwrap().parameter_name(),
+    ] {
+        check_rejected(&with_accept_parameter(name));
+    }
+
+    let legacy_name = method.layout().unwrap().parameter_name();
+    let mut legacy = with_accept_parameter(legacy_name.clone());
+    legacy.id = legacy.computed_id_hex().unwrap();
+    let report = argent::inspect::inspect_artifact(&legacy).unwrap();
+    let accept = report.actors[0].entries.iter().find(|entry| entry.name == "accept").unwrap();
+    assert_eq!(accept.generated_arguments[0], format!("{legacy_name}: byte[] (serve Gate::open, 34 serialized bytes)"));
 }
 
 #[test]

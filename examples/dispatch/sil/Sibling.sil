@@ -30,6 +30,7 @@ contract Sibling(byte[32] gen__init_coordinator_template, int init_marker) {
     // :: entrypoints
     // :: leader entry (1:N)
     entry retire(byte[] gen__dispatch_bus, int check) {
+        // :: empty dispatch bus
         require(gen__dispatch_bus.length == 0);
         require(OpTxInputScriptSigLen(this.activeInputIndex) >= 1);
         require(
@@ -51,6 +52,7 @@ contract Sibling(byte[32] gen__init_coordinator_template, int init_marker) {
         int gen__coordinator_prefix_len,
         int gen__coordinator_suffix_len
     ) {
+        // :: empty dispatch bus
         require(gen__dispatch_bus.length == 0);
         require(OpTxInputScriptSigLen(this.activeInputIndex) >= 1);
         require(

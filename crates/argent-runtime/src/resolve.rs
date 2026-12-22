@@ -1122,7 +1122,7 @@ mod tests {
         ConsumeArtifact, DispatchTag, EmitArtifact, EntryAbiRefArtifact, EntryArtifact, EntryKindArtifact, EntryRefArtifact,
         GeneratorArtifact, InterfaceSetArtifact, RuntimeFieldArtifact, RuntimeStateArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact,
         SilContractArtifact, SilEntryArtifact, StateSpanArtifact, TemplatePlanArtifact, TemplateSelectorArtifact, TypeArtifact,
-        dispatch::{BUS_PARAMETER, DISPATCH_CODEC_VERSION, DispatchMethod, DispatchStatement, DispatchType},
+        dispatch::{BUS_PARAMETER, DISPATCH_CODEC_VERSION, DispatchMethod, DispatchStatement, DispatchType, bus_parameter_name},
     };
     use kaspa_consensus_core::{
         Hash,
@@ -1276,7 +1276,7 @@ mod tests {
             "Counter",
             "serve",
             vec![
-                argent_artifact::ParamArtifact { name: method.layout().unwrap().parameter_name(), ty: TypeArtifact::Bytes },
+                argent_artifact::ParamArtifact { name: bus_parameter_name(0), ty: TypeArtifact::Bytes },
                 argent_artifact::ParamArtifact { name: "delta".to_string(), ty: TypeArtifact::Int },
             ],
             Vec::new(),

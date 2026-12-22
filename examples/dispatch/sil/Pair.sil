@@ -12,6 +12,7 @@ contract Pair(byte[32] init_fees_id, int init_max_fee_bps) {
     byte[32] fees_id = init_fees_id;
     int max_fee_bps = init_max_fee_bps;
 
+    // :: call SwapFee::quote (cov[0])
     function gen__dispatch_read_1_0_0(
         byte[32] gen__dispatch_peer,
         Reserves gen__dispatch_arg_0,

@@ -42,11 +42,24 @@ pub(crate) struct MethodPlan {
 pub(crate) struct DispatchPlan {
     pub(crate) has_bus: bool,
     pub(crate) serves: BTreeMap<EntryId, MethodKey>,
+    // One representative per method ID, sorted by the full ID.
+    method_order: Vec<MethodKey>,
     calls: CallSites,
     fixed_inputs: BTreeMap<CallSite, StaticActorId>,
 }
 
 impl DispatchPlan {
+    pub(crate) fn method_table(&self, types: &TypeTable) -> Vec<DispatchMethod> {
+        self.method_order.iter().map(|key| types.dispatch_methods[key].schema.clone()).collect()
+    }
+
+    pub(crate) fn method_ordinal(&self, types: &TypeTable, key: MethodKey) -> usize {
+        let id = types.dispatch_methods[&key].layout.method_id;
+        self.method_order
+            .binary_search_by_key(&id, |key| types.dispatch_methods[key].layout.method_id)
+            .expect("dispatch method is in the artifact method table")
+    }
+
     pub(crate) fn bus(&self, entry: EntryId, types: &TypeTable) -> Option<DispatchBus> {
         self.has_bus.then(|| match self.serves.get(&entry) {
             Some(key) => DispatchBus::Serve { method: types.dispatch_methods[key].schema.clone() },
@@ -88,7 +101,9 @@ impl DispatchPlan {
     }
 
     pub(crate) fn build(model: &AppCompilationContext<'_>, constants: &super::ConstResolver) -> Result<Self> {
-        let mut plan = Self::default();
+        let methods: BTreeMap<_, _> =
+            model.types.dispatch_methods.iter().map(|(&key, method)| (method.layout.method_id, key)).collect();
+        let mut plan = Self { method_order: methods.into_values().collect(), ..Self::default() };
         for (owner, _) in model.app_actors.iter_with_ids() {
             let actor = model.actor_by_decl(owner)?;
             let bound = &model.resolution.bindings(owner).names;

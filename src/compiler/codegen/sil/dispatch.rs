@@ -1,6 +1,6 @@
 //! Lower dispatch to ordinary Sil helpers, argument decoding and frame checks.
 
-use argent_artifact::dispatch::{BUS_PARAMETER, DispatchType, METHOD_ID_WIDTH};
+use argent_artifact::dispatch::{BUS_PARAMETER, DispatchType, METHOD_ID_WIDTH, bus_parameter_name};
 use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut};
 
 use crate::compiler::model::dispatch::{DispatchTarget, MethodKey, MethodPlan};
@@ -15,10 +15,10 @@ const SERVICE: &str = "gen__dispatch_peer";
 const SERVER_ID: &str = "gen__dispatch_server_id";
 const INPUT: &str = "gen__dispatch_input";
 const FRAME: &str = "gen__dispatch_frame";
-const ANSWER: &str = "gen__dispatch_answer";
+pub(super) const ANSWER: &str = "gen__dispatch_answer";
 const VERSIONED_P2SH_SPK_LEN: i64 = (SPK_VERSION_LEN + P2SH_SCRIPT_LEN) as i64;
 
-fn helper_name(key: MethodKey, target: DispatchTarget) -> String {
+pub(super) fn helper_name(key: MethodKey, target: DispatchTarget) -> String {
     let suffix = match target {
         DispatchTarget::CovenantId => "",
         DispatchTarget::P2shInput => "_p2sh",
@@ -253,12 +253,9 @@ fn min_script_len<'ast>(input: sil::Expr<'ast>, end: usize) -> sil::Statement<'a
 }
 
 pub(super) fn bus_parameter(model: &AppCompilationContext<'_>, entry: EntryId) -> Option<String> {
-    model.dispatch.has_bus.then(|| {
-        model
-            .dispatch
-            .serves
-            .get(&entry)
-            .map_or_else(|| BUS_PARAMETER.to_string(), |key| model.types.dispatch_methods[key].layout.parameter_name())
+    model.dispatch.has_bus.then(|| match model.dispatch.serves.get(&entry) {
+        Some(&key) => bus_parameter_name(model.dispatch.method_ordinal(&model.types, key)),
+        None => BUS_PARAMETER.to_string(),
     })
 }
 
@@ -298,7 +295,7 @@ pub(super) fn serve<'ast>(
 ) -> sil::Statement<'ast> {
     let codec = Codec { model, state_values };
     let method = &model.types.dispatch_methods[&model.dispatch.serves[&entry]];
-    let parameter = method.layout.parameter_name();
+    let parameter = bus_parameter(model, entry).expect("serving entry has a dispatch bus parameter");
     let mut offset = METHOD_ID_WIDTH;
     let mut body = Vec::new();
     for (((name, name_span), schema), source) in binders.iter().zip(&method.schema.params).zip(&method.params) {

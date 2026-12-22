@@ -5,6 +5,7 @@ contract OutputLog(byte[32] init_zk_service) {
     // :: state fields: OutputLog
     byte[32] zk_service = init_zk_service;
 
+    // :: call CairoOutput::verify (cov[0])
     function gen__dispatch_read_1_0_0(
         byte[32] gen__dispatch_peer,
         byte[5] gen__dispatch_arg_0,

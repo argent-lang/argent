@@ -174,13 +174,7 @@ pub(super) fn emit_artifact_compiled(
         root: manifest_path(program.root_path()),
         modules: program.module_paths().map(manifest_path).collect(),
         argent: ArgentArtifact {
-            dispatch_methods: {
-                let mut methods = BTreeMap::new();
-                for method in model.types.dispatch_methods.values() {
-                    methods.insert(method.layout.method_id, method.schema.clone());
-                }
-                methods.into_values().collect()
-            },
+            dispatch_methods: model.dispatch.method_table(&model.types),
             open_lineage: model.open_lineage,
             template_plan,
             interfaces: InterfaceSetArtifact { exports: BTreeMap::new(), imports },
