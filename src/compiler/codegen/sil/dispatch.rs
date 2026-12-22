@@ -165,7 +165,7 @@ impl Codec<'_, '_, '_> {
         *offset += schema.width().expect("validated fixed width");
         let bytes = || slice(frame, start, *offset);
         match schema {
-            DispatchType::Bool => bytes_equal(bytes(), sil::bytes([1])),
+            DispatchType::Bool => sil::call("bool", [sil::index(sil::ident(frame), sil::int(start as i64))]),
             DispatchType::Int => sil::op::bin2num(bytes()),
             DispatchType::Byte => sil::index(sil::ident(frame), sil::int(start as i64)),
             DispatchType::Bytes { len } => sil::call(format!("byte[{len}]"), [bytes()]),
@@ -209,30 +209,6 @@ fn check_width<'ast>(schema: &DispatchType, value: sil::Expr<'ast>, body: &mut V
             }
         }
         DispatchType::Int | DispatchType::Bool => {}
-    }
-}
-
-fn check_canonical<'ast>(
-    schema: &DispatchType,
-    value: sil::Expr<'ast>,
-    frame: &str,
-    offset: &mut usize,
-    body: &mut Vec<sil::Statement<'ast>>,
-) {
-    match schema {
-        DispatchType::Struct { fields } => {
-            for field in fields {
-                check_canonical(&field.ty, sil::field(value.clone(), &field.name), frame, offset, body);
-            }
-        }
-        DispatchType::Int | DispatchType::Bool => {
-            let start = *offset;
-            *offset += schema.width().expect("validated fixed width");
-            body.push(sil::require(bytes_equal(encode(schema, value), slice(frame, start, *offset))));
-        }
-        DispatchType::Byte | DispatchType::Bytes { .. } => {
-            *offset += schema.width().expect("validated fixed width");
-        }
     }
 }
 
@@ -294,20 +270,12 @@ pub(super) fn serve<'ast>(
     let mut offset = METHOD_ID_WIDTH;
     let mut body = Vec::new();
     for (((name, name_span), schema), source) in binders.iter().zip(&method.schema.params).zip(&method.params) {
-        let mut canonical_offset = offset;
         let decoded = codec.decode(schema, source, &parameter, &mut offset);
         let mut binding = sil::let_var(codec.ty(source, schema), name, decoded);
         if let sil::Statement::VariableDefinition { name_span: target, .. } = &mut binding {
             *target = *name_span;
         }
         body.push(binding);
-        check_canonical(
-            schema,
-            sil::Expr::new(sil::ExprKind::Identifier(name.clone()), *name_span),
-            &parameter,
-            &mut canonical_offset,
-            &mut body,
-        );
     }
     body.extend_from_slice(prefix);
     fixed_string(&mut answer, &method.schema.result);
@@ -367,8 +335,6 @@ fn reader(codec: &Codec<'_, '_, '_>, key: MethodKey, target: DispatchTarget, met
         sil::require(bytes_equal(slice(FRAME, 0, result_start), prefix)),
         sil::let_var(result_type.clone(), ANSWER, codec.decode(&method.schema.result, &method.result, FRAME, &mut offset)),
     ]);
-    offset = result_start;
-    check_canonical(&method.schema.result, sil::ident(ANSWER), FRAME, &mut offset, &mut body);
     body.push(sil::ret([sil::ident(ANSWER)]));
     let mut function = sil::entrypoint_fn(helper_name(key, target), params, body);
     function.entrypoint = false;

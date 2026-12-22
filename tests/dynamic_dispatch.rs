@@ -131,28 +131,24 @@ fn fee_policies_share_one_caller_and_bind_the_leading_push() {
         wrong_arg[32] ^= 1;
         let mut wrong_method = bus.clone();
         wrong_method[0] ^= 1;
-        let mut invalid_bool = bus.clone();
-        invalid_bool[48] = 2;
+        let mut true_alias = bus.clone();
+        true_alias[48] = 0x02;
         let mut negative_zero = bus.clone();
         negative_zero[layout.result_offset..].copy_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0x80]);
+        for (payload, reader) in [(&true_alias, index), (&negative_zero, 1 - index)] {
+            let aliased = replace_bus(&tx, index, frame.len(), &push(payload));
+            execute_input_with_covenants(&aliased, entries.clone(), reader).expect("reader accepts the native alias");
+            assert!(execute_input_with_covenants(&aliased, entries.clone(), 1 - reader).is_err());
+        }
         let mut second = bus.clone();
         second.extend(&bus);
         let mut noncanonical = vec![0x4c, bus.len() as u8];
         noncanonical.extend(&bus);
-        for framed in [
-            push(&wrong_arg),
-            push(&negative_zero),
-            push(&wrong_method),
-            push(&invalid_bool),
-            push(&second),
-            noncanonical,
-            push(&bus[..bus.len() - 1]),
-            vec![0],
-        ] {
+        for framed in [push(&wrong_arg), push(&wrong_method), push(&second), noncanonical, push(&bus[..bus.len() - 1]), vec![0]] {
             let malformed = replace_bus(&tx, index, frame.len(), &framed);
             assert!(execute_input_with_covenants(&malformed, entries.clone(), 1 - index).is_err());
         }
-        for framed in [push(&wrong_method), push(&invalid_bool), push(&second), push(&bus[..bus.len() - 1]), vec![0]] {
+        for framed in [push(&wrong_method), push(&second), push(&bus[..bus.len() - 1]), vec![0]] {
             let malformed = replace_bus(&tx, index, frame.len(), &framed);
             assert!(execute_input_with_covenants(&malformed, entries.clone(), index).is_err());
         }
@@ -444,6 +440,84 @@ fn dispatch_preserves_scalar_bytes_through_both_scripts() {
 }
 
 #[test]
+fn dispatch_reads_native_bool_and_int_aliases() {
+    let artifact = portable_inline(
+        "dispatch-aliases.ag",
+        r#"
+        state Value { bool flag; int amount; }
+        interface Echo { fn echo(Value value) -> Value; }
+        state CallerState { cov_id peer; }
+        actor Provider owns Value implements Echo {
+            entry answer() emits none { serve Echo::echo as |value| => value; }
+        }
+        actor Caller owns CallerState {
+            entry check(bool expected) emits none {
+                Value result = Echo::echo(peer, Value { flag: expected, amount: 0 });
+                require(result.flag == expected);
+                require(result.amount == 0);
+            }
+        }
+        app Aliases { actor Caller; actor Provider; }
+        "#,
+    );
+    let builder = TxBuilder::new(&artifact).unwrap();
+    let caller = state! { peer: id(52) };
+    let provider = state! { flag: false, amount: 0 };
+    let entries = vec![
+        builder.covenant_utxo("Caller", caller.clone(), 1_000, 0, false, Some(id(51))).unwrap(),
+        builder.covenant_utxo("Provider", provider.clone(), 1_000, 0, false, Some(id(52))).unwrap(),
+    ];
+    let method = &artifact.argent.dispatch_methods[0];
+    let layout = method.layout().unwrap();
+    for expected in [false, true] {
+        let value = ArtifactValue::Object(state! { flag: expected, amount: 0 });
+        let statement = DispatchStatement::new(vec![value.clone()], value);
+        let payload = method.encode(&statement).unwrap();
+        let frame = push(&payload);
+        let tx = builder
+            .build(
+                &TxContext::new()
+                    .actor_input(
+                        "Caller",
+                        caller.clone(),
+                        EntryCall::new("check").args(args![expected]),
+                        point(51),
+                        entries[0].clone(),
+                        0,
+                    )
+                    .actor_input(
+                        "Provider",
+                        provider.clone(),
+                        EntryCall::new("answer").statement(statement),
+                        point(52),
+                        entries[1].clone(),
+                        0,
+                    ),
+            )
+            .unwrap();
+        assert!(tx.inputs[1].signature_script.starts_with(&frame));
+
+        for (start, reader) in [(layout.method_id.len(), 1), (layout.result_offset, 0)] {
+            // The final byte of the eight-byte amount carries its sign.
+            for (byte_offset, byte, accepted) in [(0, 0x02, expected), (0, 0x80, !expected), (8, 0x80, true)] {
+                let offset = start + byte_offset;
+                let mut changed = payload.clone();
+                changed[offset] = byte;
+                let tx = replace_bus(&tx, 1, frame.len(), &push(&changed));
+                for (input, succeeds) in [(reader, accepted), (1 - reader, false)] {
+                    let result = execute_input_with_covenants(&tx, entries.clone(), input);
+                    assert_eq!(
+                        result.is_ok(),
+                        succeeds,
+                        "flag {expected}, offset {offset}, byte {byte:#04x}, input {input}: {result:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn synthetic_receipt_is_shared_by_independent_callers() {
     let receipt = example("receipt");
     let log = example("output_log");
@@ -675,10 +749,10 @@ fn fixed_framing_thresholds_false_answers_and_leader_input_resolution() {
             assert_input_failure(build(false, vec![], untrusted_utxo.clone()), 0);
 
             *payload.last_mut().unwrap() = 0x80;
-            let noncanonical = replace_bus(&tx, 1, frame.len(), &push(&payload));
-            for index in 0..2 {
-                assert!(execute_input_with_covenants(&noncanonical, vec![caller_utxo.clone(), provider_utxo.clone()], index).is_err());
-            }
+            let aliased = replace_bus(&tx, 1, frame.len(), &push(&payload));
+            let entries = vec![caller_utxo.clone(), provider_utxo.clone()];
+            execute_input_with_covenants(&aliased, entries.clone(), 0).expect("caller reads 0x80 as false");
+            assert!(execute_input_with_covenants(&aliased, entries, 1).is_err());
 
             let mut two_services = tx.clone();
             let mut input = tx.inputs[1].clone();
@@ -978,10 +1052,9 @@ fn independent_services_and_structural_result_in_one_transaction() {
     let oracle_frame = push(&method.encode(&DispatchStatement::new(vec![], result(-123))).unwrap());
     assert!(tx.inputs[0].signature_script.starts_with(&oracle_frame));
 
-    // Fixed-width signed magnitude has only one encoding for zero.
-    let zero = method.encode(&DispatchStatement::new(vec![], result(0))).unwrap();
-    let mut negative_zero = zero.clone();
-    negative_zero[39] = 0x80;
+    // Zero still fails the consumer's check for -123.
+    let mut negative_zero = method.encode(&DispatchStatement::new(vec![], result(0))).unwrap();
+    negative_zero[method.layout().unwrap().result_offset + 7] = 0x80;
     let forged = replace_bus(&tx, 0, oracle_frame.len(), &push(&negative_zero));
     assert!(execute_input_with_covenants(&forged, vec![oracle_utxo, caller_utxo, gate_utxo], 1).is_err());
 }

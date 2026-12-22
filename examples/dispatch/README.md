@@ -56,9 +56,9 @@ cargo run -- inspect /tmp/argent-flat
 cargo test --test dynamic_dispatch -- --nocapture
 ```
 
-The two-input synthetic receipt co-spend uses 733 estimated serialized bytes
-and 2,546 Script units with Silverscript 1.0.3 and Kaspa 2.3.0. The reader uses
-1,090 units and the receipt uses 1,456 units. The integration test reports
+The two-input synthetic receipt co-spend uses 720 estimated serialized bytes
+and 2,446 Script units with Silverscript 1.0.3 and Kaspa 2.3.0. The reader uses
+990 units and the receipt uses 1,456 units. The integration test reports
 these measurements and also runs a three-input spend with a second caller.
 
 See the generated [caller](sil/Pair.sil), [provider](sil/Flat.sil) and

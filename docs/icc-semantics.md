@@ -128,7 +128,7 @@ serve SwapFee::quote as |r, a_to_b, amount| => {
 
 The composer proposes one statement per serving input. The reader checks
 that the selected input differs from the active input, authenticates its
-leading push, checks the method and arguments, then validates and returns
+leading push, checks the method and arguments, then decodes and returns
 the proposed result. The serving entry checks the computed result against
 the same bytes. A covenant ID always selects `cov[0]`. A serving leader can spend with
 same-ID peers under the ordinary required, optional or ranged `consumes`
@@ -228,6 +228,14 @@ transaction ID and output positions on both inputs.
 
 ### Statement codec, version 1
 
+The [KCC-1 entrypoint tag](https://github.com/kaspanet/kccs/blob/main/kcc-0001.md#351-dispatch-tag)
+selects the spending entry within its program. The dispatch statement is a
+separate convention inside the first `byte[]` argument. Its 32-byte method ID
+identifies the public method across programs. For example, the entry tag can
+select `settle` while the statement identifies `SwapFee::quote`. Unlike the
+four-byte entrypoint tag, the method ID covers the interface name, record
+field names and return type.
+
 The first push starts at byte zero of the serving input's `signature_script`.
 Any app with an implementing actor reserves the first physical `byte[]`
 parameter on every entry of every selected actor, including siblings,
@@ -242,12 +250,12 @@ frame     = canonical_kaspa_push_header(statement.length) || statement
 ```
 
 Both scripts read the exact frame width with `OpTxInputScriptSigSubstr`,
-which rejects a truncated SigScript. The reader compares the header, method
-ID and canonical encoding of the supplied arguments. It decodes the final field and requires a canonical
-round trip. The provider checks that the decoded ABI argument is byte-for-byte
-equal to the canonical frame at the start of its own SigScript, checks and
-decodes each argument, and compares the encoded answer. The push header comes
-from the Kaspa Script encoder, including its width transitions after 75, 255 and
+which rejects a truncated SigScript. The caller checks the push header, method
+ID and exact encoding of its arguments, then decodes the result. The provider
+checks the first push against its ABI parameter, verifies the method ID,
+decodes the arguments and compares the result bytes with its encoded answer.
+
+The Kaspa Script push header changes width after 75, 255 and
 65,535 payload bytes. Composition includes the entry tag and final redeem
 push in the signature-script length limit. A second record or extra bytes in
 the push invalidate the frame.
@@ -262,14 +270,27 @@ integers. A name is its byte length followed by its UTF-8 bytes.
 || parameter_count || type(arg0) || ... || type(argN) || type(result)
 ```
 
-| Type | Descriptor | Statement encoding |
+| Type | Descriptor | Canonical statement encoding |
 | --- | --- | --- |
 | `bool` | `01` | Exactly one byte, `00` or `01` |
-| `int` | `02` | Eight little-endian signed-magnitude bytes using Kaspa NUM2BIN. The high bit of the last byte is the sign. Negative zero is invalid. |
+| `int` | `02` | Eight little-endian signed-magnitude bytes using Kaspa NUM2BIN. The high bit of the last byte is the sign. Writers encode zero with all bits clear. |
 | `byte` | `03` | One raw byte |
 | `byte[N]` | `04` followed by `N` | Exactly `N` raw bytes, with positive `N` |
 | `p2sh` | Same as `byte[32]` | 32 bytes of the redeem script hash |
 | Nonempty fixed-layout state | `05` followed by the field count, then each field name and type | Fields encoded in declaration order, recursively |
+
+The caller enforces canonical argument bytes. The provider enforces
+canonical result bytes. Neither re-encodes the fields it reads.
+As with virtual fields, readers use native Sil conversions. In a Boolean
+context `00` and `80` are false and all other single bytes are true.
+The `bool` cast preserves the underlying byte, so even a canonical false
+occupies one byte when inspected as `byte[]`. `OpBin2Num` reads negative
+zero as zero. These rules also apply to fields inside records.
+
+A provider can run without a caller. It can then accept noncanonical
+argument bytes. Likewise, a caller relies on the provider to enforce
+canonical result bytes. An independently written service must enforce
+the same result encoding, especially if a consumer uses the raw bytes.
 
 The compiler enforces the source type `p2sh`. The v1 frame format encodes
 the value as fixed bytes, so a wire method ID alone cannot distinguish

@@ -57,12 +57,8 @@ contract Imbalance(int init_volatility_bps, int init_minimum_amount) {
                 a: OpBin2Num(gen__dispatch_bus_0.slice(32, 40)),
                 b: OpBin2Num(gen__dispatch_bus_0.slice(40, 48))
             };
-            require(byte[](reserves.a as byte[8]) == byte[](gen__dispatch_bus_0.slice(32, 40)));
-            require(byte[](reserves.b as byte[8]) == byte[](gen__dispatch_bus_0.slice(40, 48)));
-            bool a_to_b = byte[](gen__dispatch_bus_0.slice(48, 49)) == byte[](byte[1](0x01));
-            require(byte[](a_to_b as int as byte[1]) == byte[](gen__dispatch_bus_0.slice(48, 49)));
+            bool a_to_b = bool(gen__dispatch_bus_0[48]);
             int amount = OpBin2Num(gen__dispatch_bus_0.slice(49, 57));
-            require(byte[](amount as byte[8]) == byte[](gen__dispatch_bus_0.slice(49, 57)));
             // :: return
             int gen__dispatch_answer = compute_fee(
                 reserves,

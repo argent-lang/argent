@@ -24,12 +24,7 @@ contract OutputLog(byte[32] init_zk_service) {
                         + byte[](gen__dispatch_arg_1)
                 )
         );
-        bool gen__dispatch_answer = byte[](gen__dispatch_frame.slice(70, 71))
-            == byte[](byte[1](0x01));
-        require(
-            byte[](gen__dispatch_answer as int as byte[1])
-                == byte[](gen__dispatch_frame.slice(70, 71))
-        );
+        bool gen__dispatch_answer = bool(gen__dispatch_frame[70]);
         return(gen__dispatch_answer);
     }
 

@@ -32,9 +32,6 @@ contract Pair(byte[32] init_fees_id, int init_max_fee_bps) {
                 )
         );
         int gen__dispatch_answer = OpBin2Num(gen__dispatch_frame.slice(58, 66));
-        require(
-            byte[](gen__dispatch_answer as byte[8]) == byte[](gen__dispatch_frame.slice(58, 66))
-        );
         return(gen__dispatch_answer);
     }
 
