@@ -16,6 +16,7 @@ contract OutputLog(byte[32] init_zk_service) {
         byte[] gen__dispatch_frame = OpTxInputScriptSigSubstr(gen__dispatch_input, 0, 71);
         require(byte[](gen__dispatch_arg_0).length == 5);
         require(byte[](gen__dispatch_arg_1).length == 32);
+        // :: first SigScript push (OpData70, 1-byte header + 70-byte payload)
         require(
             byte[](gen__dispatch_frame.slice(0, 70))
                 == byte[](

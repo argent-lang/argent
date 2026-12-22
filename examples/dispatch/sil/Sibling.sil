@@ -32,6 +32,7 @@ contract Sibling(byte[32] gen__init_coordinator_template, int init_marker) {
     entry retire(byte[] gen__dispatch_bus, int check) {
         // :: empty dispatch bus
         require(gen__dispatch_bus.length == 0);
+        // :: first SigScript push (Op0, 1-byte header + 0-byte payload)
         require(
             byte[](OpTxInputScriptSigSubstr(this.activeInputIndex, 0, 1))
                 == byte[](byte[1](0x00) + gen__dispatch_bus)
@@ -53,6 +54,7 @@ contract Sibling(byte[32] gen__init_coordinator_template, int init_marker) {
     ) {
         // :: empty dispatch bus
         require(gen__dispatch_bus.length == 0);
+        // :: first SigScript push (Op0, 1-byte header + 0-byte payload)
         require(
             byte[](OpTxInputScriptSigSubstr(this.activeInputIndex, 0, 1))
                 == byte[](byte[1](0x00) + gen__dispatch_bus)

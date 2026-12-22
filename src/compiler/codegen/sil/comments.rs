@@ -10,6 +10,7 @@ use crate::compiler::model::{
 use crate::compiler::syntax::node::EntryId;
 use crate::compiler::syntax::{EntryDecl, EntryKind};
 use crate::error::{ArgentError, Result};
+use argent_artifact::dispatch::DispatchLayout;
 use silverscript_lang::ast::{
     AstComment, BinaryOp, CommentAnchor, ContractAst, Expr, ExprKind, Span, Statement, StatementStep,
     format_contract_ast_with_comments,
@@ -36,6 +37,16 @@ impl AnnotatedContractAst<'_> {
     fn comment(&mut self, anchor: CommentAnchor, text: impl Into<String>) {
         self.comments.push(AstComment { anchor, text: text.into() });
     }
+}
+
+fn dispatch_push(layout: Option<&DispatchLayout>) -> String {
+    let (header, payload) = layout.map_or((1, 0), |layout| (layout.push_header.len(), layout.statement_len));
+    let opcode = match (header, payload) {
+        (_, 0) => "Op0".to_string(),
+        (1, _) => format!("OpData{payload}"),
+        _ => format!("OpPushData{}", header - 1),
+    };
+    format!(":: first SigScript push ({opcode}, {header}-byte header + {payload}-byte payload)")
 }
 
 impl ContractLowerer<'_, '_> {
@@ -85,7 +96,8 @@ impl ContractLowerer<'_, '_> {
 
         for (key, target) in self.model.dispatch.called_methods(self.actor_id) {
             let name = super::dispatch::helper_name(key, target);
-            let method = &self.model.types.dispatch_methods[&key].schema;
+            let plan = &self.model.types.dispatch_methods[&key];
+            let method = &plan.schema;
             let source = match target {
                 DispatchTarget::CovenantId => "cov[0]",
                 DispatchTarget::P2shInput => "bound input",
@@ -93,6 +105,15 @@ impl ContractLowerer<'_, '_> {
             if let Some(index) = annotated.contract.functions.iter().position(|f| f.name == name) {
                 annotated
                     .comment(CommentAnchor::Function(index), format!(":: call {}::{} ({source})", method.interface, method.method));
+                // The reader checks the prefix after any argument width checks.
+                if let Some(check) =
+                    annotated.contract.functions[index].body.iter().rposition(|s| matches!(s, Statement::Require { .. }))
+                {
+                    annotated.comment(
+                        CommentAnchor::Statement { function: index, path: vec![StatementStep::Body(check)] },
+                        dispatch_push(Some(&plan.layout)),
+                    );
+                }
             }
         }
 
@@ -120,7 +141,8 @@ impl ContractLowerer<'_, '_> {
             };
             function_comments.push(AstComment { anchor: CommentAnchor::Function(function_index), text: kind });
 
-            let serving = self.model.dispatch.serves.get(&entry_id).map(|key| &self.model.types.dispatch_methods[key].schema);
+            let plan = self.model.dispatch.serves.get(&entry_id).map(|key| &self.model.types.dispatch_methods[key]);
+            let serving = plan.map(|plan| &plan.schema);
             if self.model.dispatch.has_bus {
                 let text = match serving {
                     Some(method) => format!(":: serve {}::{} (frame)", method.interface, method.method),
@@ -129,6 +151,10 @@ impl ContractLowerer<'_, '_> {
                 function_comments.push(AstComment {
                     anchor: CommentAnchor::Statement { function: function_index, path: vec![StatementStep::Body(0)] },
                     text,
+                });
+                function_comments.push(AstComment {
+                    anchor: CommentAnchor::Statement { function: function_index, path: vec![StatementStep::Body(1)] },
+                    text: dispatch_push(plan.map(|plan| &plan.layout)),
                 });
             }
 
@@ -480,6 +506,28 @@ mod tests {
     }
 
     #[test]
+    fn dispatch_markers_count_the_opcode_and_length_bytes() {
+        use argent_artifact::dispatch::{DISPATCH_CODEC_VERSION, DispatchMethod, DispatchType, METHOD_ID_WIDTH};
+
+        assert_eq!(super::dispatch_push(None), ":: first SigScript push (Op0, 1-byte header + 0-byte payload)");
+        for (width, opcode, header) in
+            [(75, "OpData75", 1), (76, "OpPushData1", 2), (256, "OpPushData2", 3), (65536, "OpPushData4", 5)]
+        {
+            let method = DispatchMethod {
+                version: DISPATCH_CODEC_VERSION,
+                interface: "Probe".into(),
+                method: "read".into(),
+                params: Vec::new(),
+                result: DispatchType::Bytes { len: width - METHOD_ID_WIDTH },
+            };
+            assert_eq!(
+                super::dispatch_push(Some(&method.layout().unwrap())),
+                format!(":: first SigScript push ({opcode}, {header}-byte header + {width}-byte payload)")
+            );
+        }
+    }
+
+    #[test]
     fn serve_markers_separate_authored_statements_from_argument_and_result_checks() {
         let source = r#"
             interface Fee { fn quote(int amount) -> int; }
@@ -500,6 +548,7 @@ mod tests {
         let sil = lowerer.annotate_actor(lowerer.lower_actor(&Default::default()).unwrap()).unwrap().format_source();
         let markers = sil.lines().map(str::trim).collect::<Vec<_>>();
         for (marker, next) in [
+            ("// :: first SigScript push (OpData48, 1-byte header + 48-byte payload)", "require("),
             ("// :: arguments", "int amount ="),
             ("// :: body", "int fee ="),
             ("// :: return", "int gen__dispatch_answer ="),

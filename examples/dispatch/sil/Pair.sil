@@ -22,6 +22,7 @@ contract Pair(byte[32] init_fees_id, int init_max_fee_bps) {
         int gen__dispatch_input = OpCovInputIdx(gen__dispatch_peer, 0);
         require(gen__dispatch_input != this.activeInputIndex);
         byte[] gen__dispatch_frame = OpTxInputScriptSigSubstr(gen__dispatch_input, 0, 66);
+        // :: first SigScript push (OpData65, 1-byte header + 65-byte payload)
         require(
             byte[](gen__dispatch_frame.slice(0, 58))
                 == byte[](
