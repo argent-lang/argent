@@ -248,10 +248,6 @@ fn read_script<'ast>(input: sil::Expr<'ast>, end: usize) -> sil::Expr<'ast> {
     sil::call("OpTxInputScriptSigSubstr", [input, sil::int(0), sil::int(end as i64)])
 }
 
-fn min_script_len<'ast>(input: sil::Expr<'ast>, end: usize) -> sil::Statement<'ast> {
-    sil::require(sil::ge(sil::call("OpTxInputScriptSigLen", [input]), sil::int(end as i64)))
-}
-
 pub(super) fn bus_parameter(model: &AppCompilationContext<'_>, entry: EntryId) -> Option<String> {
     model.dispatch.has_bus.then(|| match model.dispatch.serves.get(&entry) {
         Some(&key) => bus_parameter_name(model.dispatch.method_ordinal(&model.types, key)),
@@ -266,7 +262,6 @@ pub(super) fn bus_prelude(model: &AppCompilationContext<'_>, entry: EntryId) -> 
     let end = header.len() + width;
     let mut statements = vec![
         sil::require(sil::eq(sil::len(sil::ident(&parameter)), sil::int(width as i64))),
-        min_script_len(sil::active_input(), end),
         sil::require(bytes_equal(
             read_script(sil::active_input(), end),
             sil::concat_bytes([sil::bytes(header), sil::ident(&parameter)]),
@@ -363,7 +358,7 @@ fn reader(codec: &Codec<'_, '_, '_>, key: MethodKey, target: DispatchTarget, met
             .chain(names.iter().zip(&method.schema.params).map(|(name, schema)| encode(schema, sil::ident(name)))),
     );
     let result_type = codec.ty(&method.result, &method.schema.result);
-    body.extend([min_script_len(sil::ident(INPUT), end), sil::let_var(sil::ty_bytes(), FRAME, read_script(sil::ident(INPUT), end))]);
+    body.push(sil::let_var(sil::ty_bytes(), FRAME, read_script(sil::ident(INPUT), end)));
     for (name, schema) in names.iter().zip(&method.schema.params) {
         check_width(schema, sil::ident(name), &mut body);
     }

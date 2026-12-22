@@ -241,9 +241,9 @@ statement = method_id[32] || encode(arg0) || ... || encode(argN) || encode(resul
 frame     = canonical_kaspa_push_header(statement.length) || statement
 ```
 
-Both scripts know the exact frame width. The reader bounds-checks the signed
-script length, then compares the header, method ID and canonical encoding of
-the supplied arguments. It decodes the final field and requires a canonical
+Both scripts read the exact frame width with `OpTxInputScriptSigSubstr`,
+which rejects a truncated SigScript. The reader compares the header, method
+ID and canonical encoding of the supplied arguments. It decodes the final field and requires a canonical
 round trip. The provider checks that the decoded ABI argument is byte-for-byte
 equal to the canonical frame at the start of its own SigScript, checks and
 decodes each argument, and compares the encoded answer. The push header comes

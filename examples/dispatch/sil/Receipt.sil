@@ -21,7 +21,6 @@ contract Receipt(byte[32] init_target, byte[32] init_output_digest) {
     entry redeem(byte[] gen__dispatch_bus_0) {
         // :: serve CairoOutput::verify (frame)
         require(gen__dispatch_bus_0.length == 70);
-        require(OpTxInputScriptSigLen(this.activeInputIndex) >= 71);
         require(
             byte[](OpTxInputScriptSigSubstr(this.activeInputIndex, 0, 71))
                 == byte[](byte[1](0x46) + gen__dispatch_bus_0)

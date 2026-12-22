@@ -21,7 +21,6 @@ contract Pair(byte[32] init_fees_id, int init_max_fee_bps) {
     ): int {
         int gen__dispatch_input = OpCovInputIdx(gen__dispatch_peer, 0);
         require(gen__dispatch_input != this.activeInputIndex);
-        require(OpTxInputScriptSigLen(gen__dispatch_input) >= 66);
         byte[] gen__dispatch_frame = OpTxInputScriptSigSubstr(gen__dispatch_input, 0, 66);
         require(
             byte[](gen__dispatch_frame.slice(0, 58))

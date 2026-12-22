@@ -13,7 +13,6 @@ contract OutputLog(byte[32] init_zk_service) {
     ): bool {
         int gen__dispatch_input = OpCovInputIdx(gen__dispatch_peer, 0);
         require(gen__dispatch_input != this.activeInputIndex);
-        require(OpTxInputScriptSigLen(gen__dispatch_input) >= 71);
         byte[] gen__dispatch_frame = OpTxInputScriptSigSubstr(gen__dispatch_input, 0, 71);
         require(byte[](gen__dispatch_arg_0).length == 5);
         require(byte[](gen__dispatch_arg_1).length == 32);
