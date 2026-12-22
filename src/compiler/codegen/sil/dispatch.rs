@@ -4,7 +4,7 @@ use argent_artifact::dispatch::{BUS_PARAMETER, DispatchType, METHOD_ID_WIDTH, bu
 use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut};
 
 use crate::compiler::model::dispatch::{DispatchTarget, MethodKey, MethodPlan};
-use crate::compiler::model::{AppCompilationContext, ResolvedType, ResolvedTypeBase, StaticActorId};
+use crate::compiler::model::{AppCompilationContext, ResolvedType, ResolvedTypeBase};
 use crate::compiler::syntax::is_p2sh_input_binding;
 use crate::compiler::syntax::node::{DeclId, EntryId};
 
@@ -33,20 +33,20 @@ pub(super) fn lower_calls(model: &AppCompilationContext<'_>, owner: DeclId, stat
     }
 }
 
-pub(super) fn lower_input_bindings(model: &AppCompilationContext<'_>, owner: DeclId, statements: &mut Vec<sil::Statement<'_>>) {
+pub(super) fn lower_input_bindings(model: &AppCompilationContext<'_>, entry: EntryId, statements: &mut Vec<sil::Statement<'_>>) {
     let mut lowered = Vec::with_capacity(statements.len());
     for mut statement in statements.drain(..) {
         match &mut statement {
-            sil::Statement::Block { body, .. } | sil::Statement::For { body, .. } => lower_input_bindings(model, owner, body),
+            sil::Statement::Block { body, .. } | sil::Statement::For { body, .. } => lower_input_bindings(model, entry, body),
             sil::Statement::If { then_branch, else_branch, .. } => {
-                lower_input_bindings(model, owner, then_branch);
+                lower_input_bindings(model, entry, then_branch);
                 if let Some(branch) = else_branch {
-                    lower_input_bindings(model, owner, branch);
+                    lower_input_bindings(model, entry, branch);
                 }
             }
             _ => {}
         }
-        let checks = lower_input_binding(model, owner, &mut statement);
+        let checks = lower_input_binding(model, entry, &mut statement);
         lowered.push(statement);
         lowered.extend(checks.into_iter().flatten());
     }
@@ -55,7 +55,7 @@ pub(super) fn lower_input_bindings(model: &AppCompilationContext<'_>, owner: Dec
 
 fn lower_input_binding<'ast>(
     model: &AppCompilationContext<'_>,
-    owner: DeclId,
+    entry: EntryId,
     statement: &mut sil::Statement<'ast>,
 ) -> Option<[sil::Statement<'ast>; 3]> {
     let sil::Statement::VariableDefinition { type_ref, name, expr, .. } = statement else { return None };
@@ -69,10 +69,10 @@ fn lower_input_binding<'ast>(
     *type_ref = sil::ty_int();
     let input = sil::ident(name.as_str());
     let span = sil::Span::default();
-    let expected_spk = match model.dispatch.fixed_input(owner, args[0].span) {
-        Some(StaticActorId::InApp(actor)) => sil::ident(super::names::fixed_actor_spk_name(&model.types.display_names[actor])),
-        Some(StaticActorId::Linked(actor)) => {
-            sil::bytes(model.linked_actors[actor].fixed_spk.as_ref().expect("validated fixed SPK").clone())
+    let expected_spk = match model.dispatch.fixed_input(entry, args[0].span) {
+        Some(target) => {
+            let actor = model.static_actor_reference(target).expect("validated static bind_input actor");
+            sil::ident(super::names::fixed_actor_spk_name(&actor))
         }
         None => sil::Expr::new(sil::ExprKind::New { name: "ScriptPubKeyP2SH".into(), args, name_span: span }, span),
     };

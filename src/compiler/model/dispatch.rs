@@ -45,7 +45,7 @@ pub(crate) struct DispatchPlan {
     // One representative per method ID, sorted by the full ID.
     method_order: Vec<MethodKey>,
     calls: CallSites,
-    fixed_inputs: BTreeMap<CallSite, StaticActorId>,
+    fixed_inputs: FixedInputs,
 }
 
 impl DispatchPlan {
@@ -75,24 +75,21 @@ impl DispatchPlan {
         self.calls.iter().filter_map(|((owner, _, _), call)| (*owner == actor).then_some(*call)).collect()
     }
 
-    pub(crate) fn fixed_input(&self, owner: DeclId, span: Span<'_>) -> Option<&StaticActorId> {
-        self.fixed_inputs.get(&(owner, span.start(), span.end()))
+    pub(crate) fn fixed_input(&self, entry: EntryId, span: Span<'_>) -> Option<&StaticActorId> {
+        self.fixed_inputs.get(&(entry, span.start(), span.end()))
     }
 
-    pub(crate) fn local_fixed_targets(&self, owner: DeclId) -> impl Iterator<Item = DeclId> {
-        self.fixed_inputs.iter().filter_map(move |((caller, _, _), target)| match target {
-            StaticActorId::InApp(actor) if *caller == owner => Some(*actor),
-            _ => None,
-        })
+    pub(crate) fn fixed_targets(&self, entry: EntryId) -> impl Iterator<Item = &StaticActorId> {
+        self.fixed_inputs.range((entry, 0, 0)..=(entry, usize::MAX, usize::MAX)).map(|(_, target)| target)
     }
 
     pub(crate) fn validate_fixed_layouts(&self, model: &AppCompilationContext<'_>) -> Result<()> {
-        for (&(owner, start, end), target) in &self.fixed_inputs {
+        for (&(entry, start, end), target) in &self.fixed_inputs {
             if let StaticActorId::InApp(actor) = target
                 && (!model.fixed_actors.contains(actor) || !model.has_empty_physical_layout(*actor)?)
             {
                 return Err(model.resolution.error_at_origin(
-                    Origin::Authored { source: model.resolution.nodes().source(owner), start, end },
+                    Origin::Authored { source: model.resolution.nodes().source(entry.actor), start, end },
                     fixed_script_error(&model.types.display_names[actor]),
                 ));
             }
@@ -312,6 +309,7 @@ fn schema_type(
     }
 }
 
+type FixedInputs = BTreeMap<(EntryId, usize, usize), StaticActorId>;
 type CallSite = (DeclId, usize, usize);
 type CallSites = BTreeMap<CallSite, (MethodKey, DispatchTarget)>;
 
@@ -322,7 +320,7 @@ struct CallPlanner<'a, 'src> {
     entry: EntryId,
     serves: &'a BTreeMap<EntryId, MethodKey>,
     calls: CallSites,
-    fixed_inputs: BTreeMap<CallSite, StaticActorId>,
+    fixed_inputs: FixedInputs,
     fixed_locals: BTreeMap<LocalId, DeclId>,
     serving_entry: bool,
     error: Option<ArgentError>,
@@ -444,7 +442,7 @@ impl CallPlanner<'_, '_> {
         let Some(Binding::Local(local)) = self.source.binding(name_span) else { unreachable!("bound p2sh_input declaration") };
         self.fixed_locals.insert(*local, id);
         let span = expected.span;
-        self.fixed_inputs.insert((self.owner, span.start(), span.end()), target);
+        self.fixed_inputs.insert((self.entry, span.start(), span.end()), target);
     }
 
     fn check_static_method(&mut self, actor: DeclId, key: MethodKey, name: &str, span: Span<'_>) {

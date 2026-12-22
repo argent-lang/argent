@@ -18,6 +18,7 @@ const SOURCE: &str = r#"
         entry receive() consumes { note: Note } emits none {
             require(note.value > 0);
         }
+        entry unrelated() emits none { require(self.value > 0); }
     }
 
     actor Note owns Empty {
@@ -51,6 +52,12 @@ fn fixed_actor_scripts_authenticate_singletons_and_ranges_through_the_builder() 
     assert_eq!(spk, builder.script_public_key_for_actor("Note", state! {}).unwrap());
     let sil = fs::read_to_string(dir.path().join("sil/Controller.sil")).unwrap();
     assert!(sil.contains("scriptPubKey == byte[](gen__note_fixed_spk)"), "{sil}");
+    assert_eq!(sil.matches("byte[37] constant gen__note_fixed_spk_const =").count(), 1, "{sil}");
+    let assignment = "byte[37] gen__note_fixed_spk = gen__note_fixed_spk_const;";
+    for (entry, expected) in [("issue", 1), ("batch", 1), ("receive", 1), ("unrelated", 0)] {
+        let body = sil.split_once(&format!("\n    entry {entry}(")).unwrap().1.split("\n    entry ").next().unwrap();
+        assert_eq!(body.matches(assignment).count(), expected, "{entry}: {body}");
+    }
     let compiled = silverscript_lang::compiler::compile_contract(
         &sil,
         &[silverscript_lang::ast::Expr::int(0)],
@@ -58,6 +65,8 @@ fn fixed_actor_scripts_authenticate_singletons_and_ranges_through_the_builder() 
     )
     .unwrap();
     assert_eq!(compiled.bytecode, controller_contract.compiled.bytecode);
+    let versioned_spk = [spk.version().to_be_bytes().as_slice(), spk.script()].concat();
+    assert_eq!(byte_occurrences(&compiled.bytecode, &versioned_spk), 3);
     assert!(!sil.contains("readInputState") && !sil.contains("validateOutputState"), "{sil}");
     assert!(!sil.contains("struct Empty") && !sil.contains("gen__note_template"), "{sil}");
     assert!(["issue", "batch", "receive"].iter().all(|entry| entry_artifact(&artifact, "Controller", entry).hidden_params.is_empty()));

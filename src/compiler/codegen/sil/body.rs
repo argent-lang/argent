@@ -73,7 +73,17 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         let imported = ImportedTemplateSpec::from_witness_plan(witnesses, self.model)?;
         let mut prefix = super::dispatch::bus_prelude(self.model, entry_id);
         prefix.extend(self.entry_template_prelude(witnesses, &imported));
-        if self.model.entry_template_uses(entry_id)?.reads().contains(&StaticActorId::InApp(self.actor_id)) {
+        let uses = self.model.entry_template_uses(entry_id)?;
+        // Sil inlines constants at every use, including every unrolled loop iteration.
+        for target in uses.fixed_scripts() {
+            let actor = self.model.static_actor_reference(target)?;
+            prefix.push(sil::let_var(
+                sil::ty_fixed_bytes(SPK_VERSION_LEN + P2SH_SCRIPT_LEN),
+                fixed_actor_spk_name(&actor),
+                sil::ident(fixed_actor_spk_const_name(&actor)),
+            ));
+        }
+        if uses.reads().contains(&StaticActorId::InApp(self.actor_id)) {
             for (part, name) in [
                 ("prefix", hidden_witness_prefix_len_name(&self.actor.name)),
                 ("suffix", hidden_witness_suffix_len_name(&self.actor.name)),
@@ -1571,7 +1581,7 @@ impl<'a, 'm, 'p> BodyLowerer<'a, 'm, 'p> {
         let mut authored_statements = self
             .direct_authored_statements(retained_body, &body_cursor, true, &mut BTreeSet::new())
             .ok_or_else(|| self.error("retained entry body has no direct Sil AST lowering"))?;
-        super::dispatch::lower_input_bindings(self.model, owner, &mut authored_statements);
+        super::dispatch::lower_input_bindings(self.model, entry_id, &mut authored_statements);
         {
             let statements = &mut authored_statements;
             let storage = self.model.storage_state_for_actor(owner)?;
