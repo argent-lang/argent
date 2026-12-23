@@ -33,7 +33,6 @@ contract Imbalance(int init_volatility_bps, int init_minimum_amount) {
     // :: leader entry (1:N)
     entry apply(byte[] gen__dispatch_bus_0, int adjustment) {
         // :: serve SwapFee::quote (frame)
-        require(gen__dispatch_bus_0.length == 65);
         // :: first SigScript push (OpData65, 1-byte header + 65-byte payload)
         require(
             byte[](OpTxInputScriptSigSubstr(this.activeInputIndex, 0, 66))

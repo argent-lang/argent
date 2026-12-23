@@ -1,6 +1,6 @@
 use argent::artifact::{
     Artifact, ArtifactValue,
-    dispatch::{DispatchBus, DispatchStatement},
+    dispatch::{DispatchBus, DispatchError, DispatchStatement},
 };
 use argent::builder::{ArtifactBundle, BuilderError, EntryCall, TxBuilder, TxContext, args, execute_input_with_covenants, state};
 use kaspa_consensus_core::{
@@ -742,7 +742,27 @@ fn fixed_framing_thresholds_false_answers_and_leader_input_resolution() {
         let mut payload = method.encode(&DispatchStatement::new(vec![raw.clone().into()], false)).unwrap();
         let frame = push(&payload);
         assert_eq!(&tx.inputs[1].signature_script[..frame.len()], &frame);
-        all_inputs(&tx, &[caller_utxo.clone(), provider_utxo.clone()]);
+        let entries = vec![caller_utxo.clone(), provider_utxo.clone()];
+        all_inputs(&tx, &entries);
+
+        for arg_len in [raw.len() - 1, raw.len() + 1] {
+            let arg = vec![0xef; arg_len];
+            let statement = DispatchStatement::new(vec![arg.clone().into()], false);
+            assert!(matches!(method.encode(&statement), Err(DispatchError::Value(_))), "width {width}, argument length {arg_len}");
+
+            // Bypass the encoder and use a canonical push for the wrong-sized argument.
+            let mut malformed = layout.method_id.to_vec();
+            malformed.extend(arg);
+            malformed.push(0); // false
+            let invalid = replace_bus(&tx, 1, frame.len(), &push(&malformed));
+            for index in 0..entries.len() {
+                assert!(
+                    execute_input_with_covenants(&invalid, entries.clone(), index).is_err(),
+                    "input {index} accepted {} bytes, expected {width}",
+                    malformed.len()
+                );
+            }
+        }
 
         if slot == 0 {
             assert_input_failure(build(true, vec![], provider_utxo.clone()), 0);
@@ -750,7 +770,6 @@ fn fixed_framing_thresholds_false_answers_and_leader_input_resolution() {
 
             *payload.last_mut().unwrap() = 0x80;
             let aliased = replace_bus(&tx, 1, frame.len(), &push(&payload));
-            let entries = vec![caller_utxo.clone(), provider_utxo.clone()];
             execute_input_with_covenants(&aliased, entries.clone(), 0).expect("caller reads 0x80 as false");
             assert!(execute_input_with_covenants(&aliased, entries, 1).is_err());
 

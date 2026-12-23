@@ -236,13 +236,11 @@ pub(super) fn bus_prelude(model: &AppCompilationContext<'_>, entry: EntryId) -> 
     let method = model.dispatch.serves.get(&entry).map(|key| &model.types.dispatch_methods[key]);
     let (header, width) = method.map_or((&[0][..], 0), |method| (&method.layout.push_header, method.layout.statement_len));
     let end = header.len() + width;
-    let mut statements = vec![
-        sil::require(sil::eq(sil::len(sil::ident(&parameter)), sil::int(width as i64))),
-        sil::require(bytes_equal(
-            read_script(sil::active_input(), end),
-            sil::concat_bytes([sil::bytes(header), sil::ident(&parameter)]),
-        )),
-    ];
+    // Matching the entire fixed-width prefix also enforces the bus length, including an empty bus.
+    let mut statements = vec![sil::require(bytes_equal(
+        read_script(sil::active_input(), end),
+        sil::concat_bytes([sil::bytes(header), sil::ident(&parameter)]),
+    ))];
     if let Some(method) = method {
         if model.needs_dispatch_leader_guard(entry).expect("serving entry has an input plan and physical layout") {
             statements.extend([
