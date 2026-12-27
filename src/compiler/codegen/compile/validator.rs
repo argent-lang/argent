@@ -21,6 +21,7 @@ mod delegate;
 mod expression;
 mod groups;
 mod outputs;
+mod peers;
 
 const COV: &str = "gen__cov_id";
 
@@ -116,6 +117,9 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
         let resolved = model.entry_model_by_id(EntryId { actor: id, index })?;
         if !expression::check(entry, model.resolution.entry_body(resolved.id)?, target, model.dispatch.has_bus) {
             return Err(error("could not preserve parameter slots or leading requirements"));
+        }
+        if !peers::check(resolved, target) {
+            return Err(error("could not establish peer input slots (Rule 3)"));
         }
         if !groups::check(model, actor, resolved, target) {
             return Err(error("could not establish covenant input position or fixed group size (Rules 3 and 6)"));

@@ -21,6 +21,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::frames::first_conflict \
     --start-from crate::delegate::validate \
     --start-from crate::groups::enforces \
+    --start-from crate::peers::ordered \
     --dest-file "$out/validator.llbc" -- \
     "$crate/src/lib.rs" --crate-name validator --crate-type lib --edition 2024 \
     --target x86_64-unknown-linux-gnu -C overflow-checks=yes --out-dir "$out"
@@ -32,4 +33,5 @@ aeneas -backend lean -namespace Validator -dest "$out" -no-progress-bar \
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Delegate.olean "$crate/verification/Delegate.lean"
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Frames.olean "$crate/verification/Frames.lean"
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Outputs.olean "$crate/verification/Outputs.lean"
+"$lean" -DwarningAsError=true --root="$crate/verification" -o Peers.olean "$crate/verification/Peers.lean"
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

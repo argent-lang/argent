@@ -8,6 +8,7 @@ pub mod expression;
 pub mod frames;
 pub mod groups;
 pub mod outputs;
+pub mod peers;
 
 pub enum Entry {
     Ordinary { consumes: bool },

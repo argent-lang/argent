@@ -34,7 +34,9 @@ pub fn enforces(source: &Emits, guard: &Guard) -> bool {
     }
 }
 
-/// The OpAuthOutputIdx binding for one handle, projected in source order.
+/// One indexed lookup in source order. For outputs, active means the index
+/// is this.activeInputIndex. For peers, it means the lookup uses the checked
+/// covenant local, whose binding is verified separately.
 pub struct Slot {
     pub active: bool,
     pub ordinal: usize,
@@ -43,16 +45,24 @@ pub struct Slot {
 /// Every singleton handle must select its own position in the active
 /// input's authorization list. The declaration does not supply ordinals.
 pub fn ordered(expected: usize, slots: &[Slot]) -> bool {
+    ordered_at(expected, slots, false)
+}
+
+// The first peer follows the leader. Output authorization lists have no
+// reserved slot. In both cases i + 1 is in bounds for usize because i < len.
+pub(crate) fn ordered_at(expected: usize, slots: &[Slot], reserve_leader: bool) -> bool {
     if slots.len() != expected {
         return false;
     }
     let mut i = 0;
     while i < slots.len() {
         let slot = &slots[i];
-        if !slot.active || slot.ordinal != i {
+        let next = i + 1;
+        let ordinal = if reserve_leader { next } else { i };
+        if !slot.active || slot.ordinal != ordinal {
             return false;
         }
-        i += 1;
+        i = next;
     }
     true
 }

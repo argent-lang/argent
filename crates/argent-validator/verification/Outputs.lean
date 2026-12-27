@@ -71,55 +71,68 @@ def covers (expected : Nat) (xs : List Slot) : Prop :=
   ∀ (j : Nat) (_ : j < xs.length), xs[j].active = true ∧ xs[j].ordinal.val = j
 
 -- Starting at i, a successful scan validates each remaining position j.
-private theorem scan (slots : Slice Slot) (i : Usize) :
-    ordered_loop slots i ⦃ yes => yes = true →
+private theorem scan (leader : Bool) (slots : Slice Slot) (i : Usize) :
+    ordered_at_loop slots leader i ⦃ yes => yes = true →
       ∀ (j : Nat), i.val ≤ j → ∀ (_ : j < slots.val.length),
-        slots.val[j].active = true ∧ slots.val[j].ordinal.val = j ⦄ := by
+        slots.val[j].active = true ∧ slots.val[j].ordinal.val = j + (if leader then 1 else 0) ⦄ := by
   generalize hp : slots.val.length - i.val = k
   induction k generalizing i with
   | zero =>
     have done : ¬ i < slots.len := by
       change ¬i.val < slots.val.length
       omega
-    rw [ordered_loop.eq_1, ite_eq_right done]
+    rw [ordered_at_loop.eq_1, ite_eq_right done]
     simp only [spec_ok]
     intro _ j lower upper
     omega
   | succ k ih =>
     have hi : i.val < slots.val.length := by omega
-    rw [ordered_loop.eq_1, ite_eq_left (show i < slots.len from hi)]
+    rw [ordered_at_loop.eq_1, ite_eq_left (show i < slots.len from hi)]
     apply spec_bind (Slice.index_usize_spec slots i hi)
     intro s hs
+    have inc : i.val + (1#usize).val ≤ Usize.max := by
+      have max : slots.val.length ≤ Usize.max := by scalar_tac
+      simp
+      omega
+    apply spec_bind (Usize.add_spec inc)
+    intro next hnext
+    have choose : (if leader then Result.ok next else Result.ok i)
+        ⦃ chosen => chosen.val = i.val + (if leader then 1 else 0) ⦄ := by
+      cases leader <;> simp [spec_ok, hnext]
+    apply spec_bind choose
+    intro chosen hchosen
     split
     · split
       · simp [spec_ok]
       · rename_i active neq
-        have ord : s.ordinal.val = i.val := by simpa using neq
-        have inc : i.val + (1#usize).val ≤ Usize.max := by
-          have max : slots.val.length ≤ Usize.max := by scalar_tac
-          simp
-          omega
-        apply spec_bind (Usize.add_spec inc)
-        intro next hnext
+        have ord : s.ordinal.val = chosen.val := by simpa using neq
         apply spec_mono (ih next (by simp at hnext; omega))
         intro _ tail accepted j lower upper
         by_cases h : j = i.val
         · subst j
-          rw [← hs, active, ord]
+          rw [← hs, active, ord, hchosen]
           simp
         · exact tail accepted j (by simp at hnext; omega) upper
     · simp [spec_ok]
 
-/-- An accepted list covers the complete set of declared output slots. -/
-theorem orderedSound (expected : Usize) (slots : Slice Slot) :
-    ordered expected slots ⦃ yes => yes = true → covers expected.val slots.val ⦄ := by
-  simp only [ordered]
+-- Inputs reserve slot zero for the leader. Output slots start at zero.
+theorem orderedAtSound (expected : Usize) (slots : Slice Slot) (leader : Bool) :
+    ordered_at expected slots leader ⦃ yes => yes = true →
+      slots.val.length = expected.val ∧
+      ∀ (j : Nat) (_ : j < slots.val.length), slots.val[j].active = true ∧
+        slots.val[j].ordinal.val = j + (if leader then 1 else 0) ⦄ := by
+  simp only [ordered_at]
   split
   · simp [spec_ok]
   · rename_i h
     have same : slots.val.length = expected.val := by simpa using h
-    apply spec_mono (scan slots (0#usize))
+    apply spec_mono (scan leader slots (0#usize))
     intro _ remaining accepted
     exact ⟨same, fun j hj => remaining accepted j (Nat.zero_le j) hj⟩
+
+/-- An accepted list covers the complete set of declared output slots. -/
+theorem orderedSound (expected : Usize) (slots : Slice Slot) :
+    ordered expected slots ⦃ yes => yes = true → covers expected.val slots.val ⦄ := by
+  simpa [ordered, covers] using orderedAtSound expected slots false
 
 end Outputs
