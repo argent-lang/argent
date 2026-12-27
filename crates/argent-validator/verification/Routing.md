@@ -9,7 +9,7 @@ resolve to that app's template for the named actor.
 | Two different actors must never match the same complete script, even allowing arbitrary bytes in each state span. Every span fits in its script. | `frameReader`, `frameSpan`, `frameIdentity` |
 | A selector value `i` picks variant `i` of its declared enum. Require a valid index and the declared order in the corresponding table prefix. Extra family slots are outside the selector's domain. | `routeActor`, `routeProgram`, `routeOrder`, `routeSelection` |
 | A different actor with no physical fields has a fixed script. Authenticate it by the P2SH of the completed script. An actor carrying routing fields is stateful for this purpose. | `fixedProgram`, `fixedPeer`, `fixedLocal` |
-| A constructed successor must use the declared actor. Reuse its template only from a guaranteed, authenticated input with the same identity. For a runtime observation the group and binding must both match. | `proofSource`, `readerSuccessor` |
+| A constructed successor must use the declared actor. Reuse its template only from a guaranteed, authenticated input with the same identity. For a runtime observation the group and binding must both match. | `proofSource`, `transition`, `readerSuccessor` |
 | Every closed continuation must carry the target actor's routing fields. Copy a matching field, open a commitment against its digest, select a slot, or rebuild a table or digest from the correct templates in order. | **Open** for preservation across every transition. |
 
 ## Induction boundary

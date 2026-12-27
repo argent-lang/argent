@@ -1,3 +1,8 @@
+import Constants
+import Transitions
+import Access
+import Current
+import Prefix
 import Evidence
 import Wire
 import Schema
@@ -61,6 +66,13 @@ theorem Argent.verified : Argent.Guarantees where
   dispatchServe := Wire.serveSound
   dispatchBytes := Wire.frameAgreement
   proofSource := ProofSource.sound
+  prologue := Prefix.sound
+  currentLocals := Current.localsSound
+  currentInputs := Current.inputsSound
+  currentOutputs := Current.outputsSound
+  rangedDispatch := Access.sound
+  transition := Transitions.sound
+  constants := Constants.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -200,6 +212,11 @@ run_cmd do
       `Schema.sound,
       `Wire.sound, `Wire.serveSound, `Wire.frameAgreement,
       `ProofSource.sound,
+      `Prefix.sound,
+      `Current.sound, `Current.localsSound, `Current.inputsSound, `Current.outputsSound,
+      `Access.sound,
+      `Transitions.sound,
+      `Constants.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

@@ -1,3 +1,8 @@
+import ConstantsSpec
+import TransitionsSpec
+import AccessSpec
+import CurrentSpec
+import PrefixSpec
 import EvidenceSpec
 import WireSpec
 import SchemaSpec
@@ -234,6 +239,68 @@ structure Guarantees : Prop where
       (proof : check.evidence.Evidence) :
     check.evidence.check owner destination proof = .ok true →
     ProofSource.Permitted owner destination proof
+
+  /-- Each section starts at the previous section's end. The resulting
+  position is the first statement available to the authored body. -/
+  prologue {A C O S M F Contract Entry Input Output Auth Route Stmt Expr
+      Spawn SpawnOutput SpawnF SpawnContract SpawnInput SpawnDeclaredOutput
+      SpawnAuth SpawnRoute Id Err Resolved : Type*}
+    (prelude : check.prelude.Syntax A F Contract Entry Input Output Auth Route Stmt Expr)
+    (foreignOutputs : check.leader.ForeignOutputs A Entry)
+    (current : check.current.Syntax C Stmt Expr)
+    (observe : check.observe.Syntax O Stmt Expr)
+    (spawn : check.spawn.Syntax S Spawn SpawnOutput SpawnF SpawnContract Entry SpawnInput
+      SpawnDeclaredOutput SpawnAuth SpawnRoute Stmt Expr)
+    (dispatch : check.bus.Dispatch M Auth Id Err Entry Resolved)
+    (bounds : ast.Bounds Resolved) (spawnBounds : check.spawn.Bounds Resolved)
+    (a : A) (c : C) (o : O) (s : S) (model : M) (entry : Resolved)
+    (target : F) (contract : Contract) (plan : check.prefix.Plan) (start : Usize) :
+    check.prefix.check prelude foreignOutputs current observe spawn dispatch bounds
+      spawnBounds a c o s model entry target contract plan = .ok (.Ok start) →
+    Prefix.Accepted prelude foreignOutputs current observe spawn dispatch bounds spawnBounds
+      a c o s model entry target contract plan start
+
+  /-- The entry checks every local template, input and output in the current
+  group. Positions count statements. Each interval excludes its upper end. -/
+  currentLocals {A S E : Type*} (sil : ast.Sil A S E) (a : A) (locals : check.current.Locals)
+    (body : Slice S) (start stop : Usize) :
+    check.current.check_locals sil a locals body start = .ok (some stop) →
+    Current.Locals sil a locals body start.val stop.val
+  currentInputs {A S E : Type*} (api : check.current.Syntax A S E) (a : A)
+    (current : check.current.Current) (body : Slice S) (start stop : Usize) :
+    check.current.check_inputs api a current body start = .ok (some stop) →
+    Current.Inputs api a current body start.val stop.val
+  currentOutputs {A S E : Type*} (sil : ast.Sil A S E) (a : A)
+    (current : check.current.Current) (body : Slice S) (start stop : Usize) :
+    check.current.check_outputs sil a current body start = .ok (some stop) →
+    Current.Outputs sil a current body start.val stop.val
+
+  /-- A call through an indexed consume uses the declared range and
+  selects the corresponding input, including its checked index operand. -/
+  rangedDispatch {A T S E : Type} {a : A} {api : check.access.Syntax A T S E}
+    {env : check.access.Environment} {source target : E} {hit : check.access.Matched E} :
+    check.access.range.check_dispatch_input api a env source target = .ok (.Ok (some hit)) →
+    AccessSpec.Shape api.termsTreeInst a source .Index 2#usize →
+    AccessSpec.RangedDispatch api a env source target hit
+
+  /-- Each checked route occupies an exact interval. Its retained
+  script and state checks refer to the specified destination. The body
+  checker must still compare any returned source operand. -/
+  transition {A T S E : Type*} {api : check.transition.Syntax A T S E} {a : A}
+    {route : check.transition.Route} {target : Slice S} {i : Usize} {inScope : Bool}
+    {result : check.transition.Matched E} :
+    check.transition.check api a route target i inScope = .ok (some result) →
+    TransitionsSpec.Matches api a route target i.val inScope result
+
+  /-- Required constants have unique declarations with the expected
+  initializers, including linked scripts and template lengths. -/
+  constants {A C T S E R Id : Type*}
+    (api : check.constants.Syntax A C T S E) (copy : core.marker.Copy Id)
+    (resolve : check.constants.expression.Resolution R E Id) (a : A) (r : R) (contract : C)
+    (source : check.constants.Source Id E) (layout : check.constants.Layout) :
+    check.constants.check api copy resolve a r source contract layout = .ok (.Ok ()) →
+    ∃ needs, ConstantsSpec.Requirements source needs ∧
+      ConstantsSpec.Verified api resolve a r source contract layout needs
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

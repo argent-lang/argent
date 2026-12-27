@@ -6,6 +6,7 @@ leader. Positions below are relative to a single covenant.
 
 | Rule | Review.lean |
 | --- | --- |
+| Each section starts where the previous one ended. Generated locals, input checks and output checks consume their assigned statements in order. | `prologue`, `currentLocals`, `currentInputs`, `currentOutputs` |
 | A coordinated leader occupies position zero. An actor that leads delegates must be alone when it runs an ordinary entry without peers. Apply the declared count bounds to its group. | `readerGroup`, `inputGroup`, `soloLeader` |
 | Each consumed handle identifies the declared actor at the declared position. Visit every member of a range. Slots before and after a range retain their order. | `readerPeers`, `peerSlots`, `peerRange`, `peerTraversal`, `aroundRange` |
 | A delegate authenticates its leader, occupies a different position and authorizes zero continuations. A solo entry cannot stand in for the required coordinated leader. | `readerDelegate`, `delegatePosition`, `leaderIntegrity`, `noOrdinarySubstitute` |

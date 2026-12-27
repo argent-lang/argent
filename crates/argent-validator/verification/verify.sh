@@ -80,8 +80,13 @@ check_module BindSpec
 check_module SchemaSpec
 check_module WireSpec
 check_module EvidenceSpec
+check_module PrefixSpec
+check_module CurrentSpec
+check_module AccessSpec
+check_module TransitionsSpec
+check_module ConstantsSpec
 check_module Review
-for module in ReaderProof Evidence Wire Schema ReaderBind Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
+for module in ReaderProof Constants Transitions Access Current Prefix Evidence Wire Schema ReaderBind Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \
