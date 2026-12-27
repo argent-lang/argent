@@ -1,6 +1,6 @@
 import Semantics
 
-open Aeneas Aeneas.Std Aeneas.Std.WP Validator
+open Aeneas Aeneas.Std Aeneas.Std.WP Validator.rule5
 
 namespace Rule5
 

@@ -1,4 +1,4 @@
-use argent_validator::{Count, Entry, Statement::*, validate};
+use argent_validator::rule5::{Count, Entry, Statement::*, validate};
 
 #[test]
 fn only_ordinary_entries_with_consumes_need_the_guard() {

@@ -261,7 +261,7 @@ def covers (expected : Nat) (xs : List Slot) : Prop :=
 end Outputs
 
 namespace Rule5
-open Validator
+open Validator.rule5
 
 /-! ## Continuation closure
 
@@ -458,7 +458,7 @@ case, a size of `none` allows a range and `some n` gives a fixed group size.
 inductive Choice where
   | delegate (reads : Nat) (code : Slice delegate.Guard)
   | solo (guards : groups.Guards)
-  | coordinated (size : Option I64) (guards : groups.Guards) (code : Slice Statement)
+  | coordinated (size : Option I64) (guards : groups.Guards) (code : Slice rule5.Statement)
 
 /-- Use the same ordered covenant inputs and authorizers for both scripts.
 The first input index is a transaction index. It need not be zero. -/
@@ -482,7 +482,7 @@ def atZero (g : Group) : Choice → Prop
   | .coordinated size guards code =>
       groups.enforces (.Coordinated size) guards = .ok true ∧
       Groups.passes 0 (g.rest.length + 1) guards ∧
-      validate (.Ordinary true) code = .ok true ∧
+      rule5.validate (.Ordinary true) code = .ok true ∧
       Rule5.runs g.owners.length (g.owners.count g.first) false code.val
 
 end Transition

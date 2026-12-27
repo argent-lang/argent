@@ -38,7 +38,7 @@ run_cmd do
   let env ← getEnv
   let some id := env.getModuleIdx? `Validator | throwError "missing extraction"
   for fn in #[
-      `Validator.validate, `Validator.validate_loop, `Validator.expression.equivalent,
+      `Validator.rule5.validate, `Validator.rule5.validate_loop, `Validator.expression.equivalent,
       `Validator.bus.frame, `Validator.bus.selector, `Validator.routes.slot_access,
       `Validator.routes.selector_fits, `Validator.routes.selector_fits_loop,
       `Validator.peers.ordered, `Validator.peers.ranged, `Validator.peers.traverses, `Validator.groups.enforces,

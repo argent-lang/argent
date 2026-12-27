@@ -50,7 +50,7 @@ private def approvalCode : Slice delegate.Guard :=
   Slice.from [.BindActiveCovenant, .MinInputs 2#i64, .ActiveDiffersFromSlot 0#i64,
     .BindLeaderSlot 0#i64, .UseLeader, .AuthorizedCount 0#i64] (by scalar_tac)
 
-private def closureCode : Slice Statement :=
+private def closureCode : Slice rule5.Statement :=
   Slice.from [.BindCovenant true, .RequireEq .Covenant .Authorized] (by scalar_tac)
 
 private theorem inc (x y : Usize) (step : x.val + 1 = y.val) :
@@ -104,12 +104,12 @@ theorem examplePasses :
     · simp
     · rename_i h; exact False.elim (h rfl)
   · simp [Groups.passes, Groups.agrees]
-  · unfold validate
+  · unfold rule5.validate
     simp
-    rw [validate_loop.eq_def]
+    rw [rule5.validate_loop.eq_def]
     have next : 0#usize + 1#usize = Result.ok 1#usize := inc _ _ (by simp)
     simp [closureCode, Slice.index_usize, next]
-    rw [validate_loop.eq_def]
+    rw [rule5.validate_loop.eq_def]
     simp [Slice.index_usize]
   · simp [closureCode, Rule5.runs, Rule5.value]
 

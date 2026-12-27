@@ -17,7 +17,7 @@ cd "$out"
 export LEAN_PATH="$out:$(<"$home/leanpath")"
 
 charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
-    --start-from crate::validate --start-from crate::expression::equivalent --start-from crate::outputs::enforces --start-from crate::outputs::ordered \
+    --start-from crate::rule5::validate --start-from crate::expression::equivalent --start-from crate::outputs::enforces --start-from crate::outputs::ordered \
     --start-from crate::mixed::ordered --start-from crate::frames::first_conflict \
     --start-from crate::delegate::validate \
     --start-from crate::groups::enforces --start-from crate::groups::batchable \

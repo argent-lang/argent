@@ -55,12 +55,12 @@ requires a separate input authentication proof.
 assumptions `different` and `later` describe the same two distinct slots.
 `False` means these two executions cannot both succeed. -/
 theorem noOrdinarySubstitute
-    (leaderBody : Slice Statement) (owners : List Nat) (leader peer : Nat)
+    (leaderBody : Slice rule5.Statement) (owners : List Nat) (leader peer : Nat)
     (src : groups.Inputs) (emits : outputs.Emits)
     (inputs : groups.Guards) (outputsSeen : outputs.Guard) (position size : Nat)
     (different : peer ≠ leader) (later : 0 < position) (member : position < size)
     (origin : onDelegateActor src emits)
-    (leaderOK : validate (.Ordinary true) leaderBody = Result.ok true)
+    (leaderOK : rule5.validate (.Ordinary true) leaderBody = Result.ok true)
     (inputOK : groups.enforces src inputs = Result.ok true)
     (outputOK : outputs.enforces emits outputsSeen = Result.ok true)
     (leaderRun : Rule5.runs owners.length (owners.count leader) false leaderBody.val)

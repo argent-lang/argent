@@ -95,8 +95,8 @@ structure Guarantees : Prop where
 
   /-- A coordinated leader owns every continuation of this covenant.
   The list has one authorizing input per continuation, including repeats. -/
-  ownership (body : Slice Statement) (owners : List Nat) (leader : Nat) :
-    validate (.Ordinary true) body ⦃ yes => yes = true →
+  ownership (body : Slice rule5.Statement) (owners : List Nat) (leader : Nat) :
+    rule5.validate (.Ordinary true) body ⦃ yes => yes = true →
       Rule5.runs owners.length (owners.count leader) false body.val →
       ∀ i, i ≠ leader → owners.count i = 0 ⦄
 
@@ -118,12 +118,12 @@ structure Guarantees : Prop where
   entry. `False` means the listed conditions cannot all hold at once.
   This relies on the actor having been correctly identified. -/
   noOrdinarySubstitute
-      (body : Slice Statement) (owners : List Nat) (leader peer : Nat)
+      (body : Slice rule5.Statement) (owners : List Nat) (leader peer : Nat)
       (src : groups.Inputs) (emits : outputs.Emits)
       (inputs : groups.Guards) (g : outputs.Guard) (position size : Nat)
       (different : peer ≠ leader) (later : 0 < position) (member : position < size)
       (origin : Delegation.onDelegateActor src emits)
-      (leaderOK : validate (.Ordinary true) body = Result.ok true)
+      (leaderOK : rule5.validate (.Ordinary true) body = Result.ok true)
       (inputOK : groups.enforces src inputs = Result.ok true)
       (outputOK : outputs.enforces emits g = Result.ok true)
       (leaderRun : Rule5.runs owners.length (owners.count leader) false body.val)

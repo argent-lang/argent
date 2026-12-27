@@ -37,7 +37,15 @@ modules in a fresh directory, then checks
 [`Argent.verified`](verification/Soundness.lean). The proof applies to all
 inputs of those extracted functions. Building an Argent app does not require Lean.
 
-## One example
+## Follow Rule 5 through the code
+
+Start at `check_actor` in the [compiler adapter](../../src/compiler/codegen/compile/validator.rs).
+It pairs each Argent entry with exactly one Sil entry and runs the checks.
+For Rule 5, follow [`rule5::check`](../../src/compiler/codegen/compile/validator/rule5.rs)
+to see which facts the compiler extracts, then [`rule5::validate`](src/rule5.rs)
+to see what the Rust core accepts. The [`ownership` claim](verification/Review.lean)
+states what that acceptance implies. [`Rule5.onlyLeader`](verification/Rule5.lean)
+proves it.
 
 [Rule 5](../../docs/security-invariants/leader-delegate-input-groups.md)
 applies whenever an ordinary entry declares `consumes`, including a range
