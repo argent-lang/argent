@@ -21,6 +21,9 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     spawn::check(model, actors)?;
     helpers::check(model, actors)?;
     signature::check(model, actors)?;
+    for (id, _) in model.app_actors.iter_with_ids() {
+        shell::check(model, id, actors.contract(id)?)?;
+    }
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -47,6 +50,7 @@ mod functions;
 mod helpers;
 mod model;
 pub(crate) mod reader;
+mod shell;
 mod signature;
 mod spawn;
 mod successor;
@@ -54,3 +58,12 @@ mod terms;
 
 #[cfg(test)]
 mod tests;
+
+impl CompiledActors<'_> {
+    pub(in crate::compiler::codegen) fn check_artifact_layout(
+        model: &AppCompilationContext<'_>,
+        artifact: &crate::artifact::Artifact,
+    ) -> Result<()> {
+        shell::check_artifact(model, artifact)
+    }
+}

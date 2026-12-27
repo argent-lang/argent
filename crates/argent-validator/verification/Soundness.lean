@@ -119,6 +119,8 @@ run_cmd do
       `Validator.check.helpers.check_digests,
       `Validator.check.signature.check,
       `Validator.check.signature.check_artifact,
+      `Validator.check.shell.check,
+      `Validator.check.shell.artifact.check_artifact,
       `Validator.check.program,
       `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
       `Validator.check.fixed.needs_fixed_script,
