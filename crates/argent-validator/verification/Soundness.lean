@@ -1,3 +1,5 @@
+import ReaderSuccessor
+import ReaderDelegate
 import Gate
 import Roles
 import Fixed
@@ -34,6 +36,8 @@ theorem Argent.verified : Argent.Guarantees where
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
   readerOutputs := ReaderOutputs.allowedOfExecution
+  readerDelegate := ReaderDelegate.verified
+  readerSuccessor := ReaderSuccessor.verified
   readerDispatch := ReaderBus.verified
   readerRequirements := ReaderExpression.verified
   binding := Binding.sound
@@ -127,6 +131,8 @@ run_cmd do
       `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,
+      `ReaderDelegate.verified,
+      `ReaderSuccessor.verified,
       `ReaderBus.verified,
       `ReaderExpression.verified,
       `ReaderFrames.sound, `Coverage.sound,

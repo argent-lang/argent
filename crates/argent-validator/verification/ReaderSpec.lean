@@ -589,3 +589,228 @@ def Sound : Prop :=
       ∀ pair ∈ reqs, sourceValue pair.1 = .flag true
 
 end ReaderExpression
+
+namespace ReaderDelegate
+
+open ReaderRule5 (opcode Unary)
+
+variable {A Func Contract Entry Input Output Auth Route S E M Id Err ModelEntry EntryModel : Type}
+variable (api : ast.Program A Func Contract Entry Input Output Auth Route S E)
+variable (view : check.Model M Id Err ModelEntry EntryModel)
+
+def Generated (stem : Slice U8) (suffix : String) (localName : Slice U8) : Prop :=
+  localName.val = opcode "gen__" ++ stem.val ++ opcode suffix
+
+/-- The names and identity used for this particular delegate and retained body. -/
+def Context (a : A) (model : M) (source : Entry) (entry : EntryModel) (target : Func)
+    (body : Slice S) (index state : Slice U8) (actor : check.identity.Identity) : Prop :=
+  api.body a target = .ok body ∧ check.identity.Identity.expected view model entry 0#usize = .ok (some actor) ∧
+    (∃ inputs input handle info, api.SourceInst.inputs a source = .ok inputs ∧
+      inputs.val = [input] ∧ api.SourceInst.input a input = .ok (handle, info) ∧
+      Generated handle "_input_idx" index ∧ Generated handle "_state" state) ∧
+    ∃ position init, Binding.Matches api.SourceInst.SilInst a body index .Int position init
+
+variable (sil : ast.Sil A S E) (a : A)
+
+def ActiveCall (e : E) (op : String) : Prop :=
+  ∃ input, Unary a sil e (opcode op) input ∧ sil.expr a input = .ok .ActiveInputIndex
+
+def CovenantCall (e : E) (op : String) : Prop :=
+  ∃ id, Unary a sil e (opcode op) id ∧ sil.expr a id = .ok (.Ident ast.COV)
+
+def SlotCall (e : E) (n : I64) : Prop :=
+  ∃ fn args cov slot, sil.expr a e = .ok (.Call fn args) ∧
+    fn.val = opcode "OpCovInputIdx" ∧ args.val = [cov, slot] ∧
+    sil.expr a cov = .ok (.Ident ast.COV) ∧ sil.expr a slot = .ok (.Int n)
+
+def Requirement (e : E) (op : expression.Op) (left right : E → Prop) : Prop :=
+  ∃ l r, sil.expr a e = .ok (.Binary op l r) ∧ left l ∧ right r
+
+def ScriptAt (e : E) (operand : E → Prop) : Prop :=
+  ∃ input, sil.expr a e = .ok (.Indexed .InputScriptPubKey input) ∧ operand input
+
+def GeneratedIdent (e : E) (stem : alloc.vec.Vec U8) (suffix : String) : Prop :=
+  ∃ localName, Generated (alloc.vec.Vec.deref stem) suffix localName ∧
+    sil.expr a e = .ok (.Ident localName)
+
+/-- The four identity forms recognized for mandatory delegate inputs. -/
+def LeaderUse (index state : Slice U8) (s : S) : check.identity.Identity → Prop
+  | .FixedSelf => ∃ e, sil.stmt a s = .ok (.Require e) ∧
+      Requirement sil a e .Eq (fun l => ScriptAt sil a l (fun i => sil.expr a i = .ok (.Ident index)))
+        (fun r => ScriptAt sil a r (fun i => sil.expr a i = .ok .ActiveInputIndex))
+  | .Fixed bytes => ∃ e, sil.stmt a s = .ok (.Require e) ∧
+      Requirement sil a e .Eq (fun l => ScriptAt sil a l (fun i => sil.expr a i = .ok (.Ident index)))
+        (fun r => ∃ arg, Unary a sil r (opcode "byte[]") arg ∧
+          sil.expr a arg = .ok (.Ident (alloc.vec.Vec.deref bytes)))
+  | .Singleton => ∃ ty init arg, sil.stmt a s = .ok (.Let state ty (some init)) ∧
+      Unary a sil init (opcode "readInputState") arg ∧ sil.expr a arg = .ok (.Ident index)
+  | .Template stem => ∃ ty init fn args arg prefixArg suffix template,
+      sil.stmt a s = .ok (.Let state ty (some init)) ∧
+      sil.expr a init = .ok (.Call fn args) ∧ fn.val = opcode "readInputStateWithTemplate" ∧
+      args.val = [arg, prefixArg, suffix, template] ∧ sil.expr a arg = .ok (.Ident index) ∧
+      GeneratedIdent sil a prefixArg stem "_prefix_len" ∧ GeneratedIdent sil a suffix stem "_suffix_len" ∧
+      GeneratedIdent sil a template stem "_template"
+
+def GuardShape (index state : Slice U8) (actor : check.identity.Identity)
+    (s : S) : delegate.Guard → Prop
+  | .BindActiveCovenant =>
+    ∃ width init, sil.stmt a s = .ok (.Let ast.COV (.FixedBytes width) (some init)) ∧
+      width.val = 32 ∧ ActiveCall sil a init "OpInputCovenantId"
+  | .BindLeaderSlot n =>
+    ∃ init, sil.stmt a s = .ok (.Let index .Int (some init)) ∧ SlotCall sil a init n
+  | .UseLeader => LeaderUse sil a index state s actor
+  | .MinInputs n =>
+    ∃ e, sil.stmt a s = .ok (.Require e) ∧
+      Requirement sil a e .Ge (fun l => CovenantCall sil a l "OpCovInputCount")
+        (fun r => sil.expr a r = .ok (.Int n))
+  | .ActiveDiffersFromSlot n =>
+    ∃ e, sil.stmt a s = .ok (.Require e) ∧
+      Requirement sil a e .Ne (fun l => SlotCall sil a l n)
+        (fun r => sil.expr a r = .ok .ActiveInputIndex)
+  | .AuthorizedCount n =>
+    ∃ e, sil.stmt a s = .ok (.Require e) ∧
+      Requirement sil a e .Eq (fun l => ActiveCall sil a l "OpAuthOutputCount")
+        (fun r => sil.expr a r = .ok (.Int n))
+  | .Unrelated =>
+    (∃ e, sil.stmt a s = .ok (.Require e)) ∨
+      ast.preserves sil a s ast.COV = .ok true ∧ ast.preserves sil a s index = .ok true ∧
+        ast.preserves sil a s state = .ok true
+  | .Unsupported => True
+
+/-- The local execution contract for the retained body. Successful Sil
+execution must reach the guards in order, preserve the tracked locals on
+fallthrough, and give the observed introspection calls their transaction meanings. -/
+def Execution (model : M) (source : Entry) (entry : EntryModel) (target : Func)
+    (tx : Delegate.Tx) : Prop :=
+  ∀ body index state actor obs, Context api view a model source entry target body index state actor →
+    List.Forall₂ (GuardShape api.SourceInst.SilInst a index state actor) body.val obs →
+    Delegate.runs tx false none obs
+
+/-- Acceptance of the production delegate check implies the delegate
+transaction conditions, conditional on faithful reader views and execution. -/
+def Sound : Prop :=
+  ∀ {A Func Contract Entry Input Output Auth Route S E M Id Err ModelEntry EntryModel : Type}
+    (api : ast.Program A Func Contract Entry Input Output Auth Route S E)
+    (view : check.Model M Id Err ModelEntry EntryModel)
+    (a : A) (model : M) (source : Entry) (entry : EntryModel) (target : Func) (tx : Delegate.Tx),
+    api.SourceInst.kind a source = .ok .Delegate →
+    check.delegate.check api view a model source entry target = .ok true →
+    Execution api view a model source entry target tx →
+    Delegate.safe tx
+
+end ReaderDelegate
+
+namespace ReaderSuccessor
+
+open Validator.check.successor
+
+variable {A Segment Func Contract Decl Input Output Auth Route S E M Id Err EntryModel R B : Type}
+
+def indexSuffix : Slice U8 :=
+  Array.to_slice (Array.make 11#usize
+    [95#u8, 111#u8, 117#u8, 116#u8, 112#u8, 117#u8, 116#u8, 95#u8, 105#u8, 100#u8, 120#u8])
+
+def fixedKeySuffix : Slice U8 :=
+  Array.to_slice (Array.make 16#usize
+    [95#u8, 102#u8, 105#u8, 120#u8, 101#u8, 100#u8, 95#u8, 115#u8,
+      112#u8, 107#u8, 95#u8, 99#u8, 111#u8, 110#u8, 115#u8, 116#u8])
+
+def fixedLocalSuffix : Slice U8 :=
+  Array.to_slice (Array.make 10#usize
+    [95#u8, 102#u8, 105#u8, 120#u8, 101#u8, 100#u8, 95#u8, 115#u8, 112#u8, 107#u8])
+
+/-- The fixed-script local is initialized before the output index. All
+statements preserve the constant name, and the rest preserve the local. -/
+def FixedBinding (api : Syntax A Segment Func Contract Decl Input Output Auth Route S E)
+    (a : A) (sil : Contract) (body : Slice S) (stem : Slice U8) (bound : Usize) : Prop :=
+  let reader := api.astProgramInst.SourceInst.SilInst
+  ∃ key localName constant position stmt,
+    ast.generated stem fixedKeySuffix = .ok key ∧
+    ast.generated stem fixedLocalSuffix = .ok localName ∧
+    fixed_script_constant api.astProgramInst a sil (alloc.vec.Vec.deref key) = .ok (some constant) ∧
+    position.val < bound.val ∧ Slice.index_usize body position = .ok stmt ∧
+    fixed_script_local api a sil stmt constant (alloc.vec.Vec.deref localName)
+      (alloc.vec.Vec.deref key) = .ok true ∧
+    ∀ i s, Slice.index_usize body i = .ok s →
+      ast.preserves reader a s (alloc.vec.Vec.deref key) = .ok true ∧
+      (i ≠ position → ast.preserves reader a s (alloc.vec.Vec.deref localName) = .ok true)
+
+/-- The generated output index has a preserved integer binding, and a later
+top-level statement passes the selected successor proof matcher. -/
+def OrderedProof (api : Syntax A Segment Func Contract Decl Input Output Auth Route S E)
+    (a : A) (sil : Contract) (body : Slice S) (output : Slice U8) (proof : Proof) : Prop :=
+  let reader := api.astProgramInst.SourceInst.SilInst
+  ∃ index bound init position stmt,
+    ast.generated output indexSuffix = .ok index ∧
+    Binding.Matches reader a body (alloc.vec.Vec.deref index) .Int bound init ∧
+    bound.val < position.val ∧ Slice.index_usize body position = .ok stmt ∧
+    matches_proof reader a stmt (alloc.vec.Vec.deref index) proof = .ok true ∧
+    match (generalizing := false) proof with
+    | .Fixed stem => FixedBinding api a sil body (alloc.vec.Vec.deref stem) bound
+    | _ => True
+
+/-- Selection uses the model's reported fields and actor comparison. -/
+def FixedProof (model : check.Model M Id Err Decl EntryModel) (actors : M)
+    (id owner : Id) (guard : Proof → Prop) : Prop :=
+  ∃ actor fields same,
+    model.actor_name actors id = .ok (some actor) ∧
+    model.physical_fields actors id = .ok (.Ok fields) ∧
+    model.corecmpOrdInst.eqInst.partialEqInst.eq id owner = .ok same ∧
+    if same then
+      if fields = 0#usize then guard .SameScript else guard .CurrentState
+    else
+      if fields = 0#usize then
+        ∃ stem, check.fixed_stem model actors actor = .ok stem ∧ guard (.Fixed stem)
+      else
+        ∃ stem, model.actor_suffix actors actor = .ok stem ∧ guard (.Template stem)
+
+/-- Direct self routes come from exact-self syntax. Constructed single
+routes are direct precisely when resolution supplies a fixed actor. -/
+def TargetView (api : Syntax A Segment Func Contract Decl Input Output Auth Route S E)
+    (resolved : ResolvedRoutes R Route Id B) (a : A) (entry : R) (route : Route)
+    (target : DirectTarget Id) : Prop :=
+  match target with
+  | .SelfRef => api.successor a route = .ok .SelfRef
+  | .Fixed id => api.successor a route = .ok (.Constructed false) ∧
+      ∃ rr, resolved.resolved entry route = .ok (some rr) ∧ rr.target = some (.Fixed id)
+  | .Indirect => api.successor a route = .ok (.Constructed true) ∨
+      api.successor a route = .ok (.Constructed false) ∧
+      ∃ rr, resolved.resolved entry route = .ok (some rr) ∧
+        (rr.target = some .Other ∨ ∃ localId, rr.target = some (.Local localId))
+
+/-- Every enumerated route has a single output path segment. Direct routes
+carry the proof selected for that route and its output. -/
+def RouteGuard (api : Syntax A Segment Func Contract Decl Input Output Auth Route S E)
+    (model : check.Model M Id Err Decl EntryModel) (resolved : ResolvedRoutes R Route Id B)
+    (a : A) (actors : M) (entry : R) (sil : Contract) (body : Slice S) (route : Route) : Prop :=
+  ∃ outputs target,
+    api.output_path a route = .ok outputs ∧ outputs.val.length = 1 ∧
+    TargetView api resolved a entry route target ∧
+    match target with
+    | .Indirect => True
+    | .SelfRef =>
+      ∃ segment output, Slice.index_usize outputs 0#usize = .ok segment ∧
+        api.coreconvertAsRefSelf_SegmentSliceU8Inst.as_ref segment = .ok output ∧
+        OrderedProof api a sil body output .SameScript
+    | .Fixed id =>
+      ∃ owner segment output, resolved.owner entry = .ok owner ∧
+        Slice.index_usize outputs 0#usize = .ok segment ∧
+        api.coreconvertAsRefSelf_SegmentSliceU8Inst.as_ref segment = .ok output ∧
+        FixedProof model actors id owner (OrderedProof api a sil body output)
+
+/-- Acceptance covers all routes returned for top-level authored becomes.
+The claim concerns the retained bodies and the successor proof matcher. -/
+def Sound : Prop :=
+  ∀ {A Segment Func Contract Decl Input Output Auth Route S E M Id Err EntryModel R B : Type}
+    (api : Syntax A Segment Func Contract Decl Input Output Auth Route S E)
+    (model : check.Model M Id Err Decl EntryModel) (resolved : ResolvedRoutes R Route Id B)
+    (a : A) (actors : M) (entry : R) (authored : Slice Auth) (sil : Contract) (target : Func),
+    check.successor.check api model resolved a actors entry authored sil target = .ok (some ()) →
+    ∃ body, api.astProgramInst.body a target = .ok body ∧
+      ∀ i node routes j route,
+        Slice.index_usize authored i = .ok node →
+        api.astProgramInst.SourceInst.authored a node = .ok (.Become routes) →
+        Slice.index_usize routes j = .ok route →
+        RouteGuard api model resolved a actors entry sil body route
+
+end ReaderSuccessor

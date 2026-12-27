@@ -122,6 +122,14 @@ structure Guarantees : Prop where
     ∃ source, check.outputs.declared api boundsApi a entry bounds = .ok (some source) ∧
       Outputs.allowed mine source
 
+  /-- The accepted delegate checks a leader identity and position, differs
+  from that leader and authorizes no continuations on a successful run. -/
+  readerDelegate : ReaderDelegate.Sound
+
+  /-- Every top-level direct successor has its proof after the stable
+  output index binding. This is about the guard, not the new state. -/
+  readerSuccessor : ReaderSuccessor.Sound
+
   /-- With the bus enabled, the actual entry enforces an empty bus or the
   unique serve with its declared frame length and complete method ID. -/
   readerDispatch : ReaderBus.Sound
