@@ -7,7 +7,7 @@ use crate::compiler::syntax::node::{DeclId, SymbolKind};
 use crate::compiler::versioned_p2sh_script;
 use crate::error::{ArgentError, Result};
 use silverscript_lang::ast::{ContractAst, Expr};
-use silverscript_lang::compiler::{CompileOptions, CompiledContract, compile_contract_ast};
+use silverscript_lang::compiler::{CompileOptions, CompiledContract, CompiledStateLayout, compile_contract_ast};
 
 use super::sil::{AnnotatedContractAst, ContractLowerer};
 
@@ -16,6 +16,17 @@ pub(super) mod fixed;
 pub(super) mod interactions;
 pub(super) mod routes;
 mod validator;
+
+pub(super) use validator::backend::check as check_backend;
+
+pub(super) type BaseScripts = BTreeMap<DeclId, BaseScript>;
+
+/// Preserve the backend's base script while projecting the portable ABI.
+pub(super) struct BaseScript {
+    pub(super) name: String,
+    pub(super) bytecode: Vec<u8>,
+    pub(super) layout: CompiledStateLayout,
+}
 
 /// Complete versioned P2SH scripts for already lowered and compiled actors.
 pub(super) type FixedActorScripts = BTreeMap<DeclId, Vec<u8>>;

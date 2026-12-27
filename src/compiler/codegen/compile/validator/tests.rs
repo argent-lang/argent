@@ -11,6 +11,7 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
 }
 
 mod access;
+mod backend;
 mod bind;
 mod body;
 mod bus;

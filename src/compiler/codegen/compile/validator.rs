@@ -49,6 +49,7 @@ fn diagnostic(model: &AppCompilationContext<'_>, error: Error<DeclId, ArgentErro
 }
 
 mod access;
+pub(in crate::compiler::codegen) mod backend;
 mod bind;
 mod body;
 mod bus;

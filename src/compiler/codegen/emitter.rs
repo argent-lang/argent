@@ -170,7 +170,7 @@ fn project_compiled_artifact(
     model: &AppCompilationContext<'_>,
     compiled_actors: &CompiledActors<'_>,
 ) -> Result<Artifact> {
-    let sil_abi = sil_abi_artifact(model, compiled_actors)?;
+    let (sil_abi, bases) = sil_abi_artifact(model, compiled_actors)?;
     let draft = artifact::TemplatePlanDraft::new(model, &sil_abi.contracts)?;
     let requests = draft.context_requests(model)?;
     let contexts = requests
@@ -178,6 +178,7 @@ fn project_compiled_artifact(
         .map(|(actor, request)| Ok((*actor, compiled_actors.compile_context(*actor, &request.args)?)))
         .collect::<Result<BTreeMap<_, _>>>()?;
     let artifact = artifact::emit_artifact_compiled(program, model, sil_abi, draft, &requests, &contexts)?;
+    super::compile::check_backend(model, &bases, &requests, &contexts, &artifact)?;
     super::compile::coverage::check(model, &artifact)?;
     super::compile::interactions::check(model, &artifact)?;
     CompiledActors::check_artifact_signatures(model, &artifact)?;
