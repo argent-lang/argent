@@ -31,7 +31,7 @@ of the extracted checks. The call sites are still trusted.
 | Each selected actor has a contract under its own name. Each source entry has one matching entrypoint. The counts agree. The validator applies the entry checks to that same function. | `program`, `complete`, `entryCount`, `entryMatch` |
 | Retain the declared constants and the template sizes and linked script identities the contract needs. | `constants` |
 | Justify every retained function. Each entry digest call takes one operand and resolves to a unique helper. | `inventory` |
-| Keep each helper's parameters, results, nested statement order and values. Renaming a local must preserve which declaration each use refers to. | `helpers` covers structure. **Open** for full value preservation. |
+| Keep each helper's parameters, results, nested statement order and values. Renaming a local must preserve which declaration each use refers to. | `helpers`, `helperValues` cover structure, types and initial scope. **Open** for full value preservation. |
 | Keep constructor, generated fields and storage fields in their declared order. Include physical structs when their field layouts differ from source. | `shell`, `schema` |
 | In Sil and the artifact, pass the optional bus first, then authored parameters, then the hidden witnesses in order. | `signatures` |
 | The artifact must describe the selected actors, entries, delegate roles, inputs, outputs, observations and launches, with the same names, targets and bounds. | `artifactCoverage`, `interactions`, `delegateRoles` |

@@ -1,3 +1,4 @@
+import ValueGateSpec
 import CompleteSpec
 import LeaderSpec
 import AssignSpec
@@ -416,6 +417,10 @@ structure Guarantees : Prop where
   prologue and its authored body meet at exactly the same position.
   This requires faithful actor equality and coherent statement readers. -/
   complete : Complete.Sound
+
+  /-- Every authored helper is checked with the source parameter identities,
+  types and result types, starting in the corresponding local scope. -/
+  helperValues : ValueGate.Sound
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

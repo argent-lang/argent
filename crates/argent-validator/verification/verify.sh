@@ -105,8 +105,9 @@ check_module PathsSpec
 check_module AssignSpec
 check_module LeaderSpec
 check_module CompleteSpec
+check_module ValueGateSpec
 check_module Review
-for module in ReaderProof Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute Observed Constants Transitions Access Current Prefix Evidence Wire Schema ReaderBind Operand Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
+for module in ReaderProof ValueGate Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute Observed Constants Transitions Access Current Prefix Evidence Wire Schema ReaderBind Operand Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \
