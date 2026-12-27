@@ -46,6 +46,7 @@ pub mod successor;
 pub mod terms;
 pub mod transition;
 pub mod values;
+pub mod witness;
 
 #[derive(PartialEq, Eq)]
 pub struct App<'a> {

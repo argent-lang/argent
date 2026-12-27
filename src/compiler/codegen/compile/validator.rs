@@ -77,6 +77,7 @@ mod successor;
 mod terms;
 mod transition;
 mod values;
+mod witness;
 
 #[cfg(test)]
 mod tests;
