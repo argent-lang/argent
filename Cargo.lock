@@ -133,6 +133,7 @@ dependencies = [
 name = "argent-artifact"
 version = "0.1.0"
 dependencies = [
+ "argent-validator",
  "blake2b_simd",
  "blake3",
  "faster-hex 0.10.0",

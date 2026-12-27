@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use argent_validator::frames::{Frame, separated};
 use thiserror::Error;
 
 use crate::{ActorArtifact, Artifact, SilContractArtifact};
@@ -40,21 +41,18 @@ pub enum TemplateFrameVerificationError {
 
 struct ActorFrame<'a> {
     actor: &'a str,
-    prefix: &'a [u8],
-    state_len: usize,
-    suffix: &'a [u8],
-    total_len: usize,
+    frame: Frame<'a>,
 }
 
 impl ActorFrame<'_> {
     fn lengths(&self) -> TemplateFrameLengths {
-        TemplateFrameLengths { prefix: self.prefix.len(), state: self.state_len, suffix: self.suffix.len(), total: self.total_len }
-    }
-
-    fn conflicts_with(&self, other: &Self) -> bool {
-        self.total_len == other.total_len
-            && (self.prefix.starts_with(other.prefix) || other.prefix.starts_with(self.prefix))
-            && (self.suffix.ends_with(other.suffix) || other.suffix.ends_with(self.suffix))
+        let frame = &self.frame;
+        TemplateFrameLengths {
+            prefix: frame.state_start,
+            state: frame.state_end - frame.state_start,
+            suffix: frame.bytecode.len() - frame.state_end,
+            total: frame.bytecode.len(),
+        }
     }
 }
 
@@ -73,7 +71,7 @@ pub(crate) fn verify(artifact: &Artifact) -> Result<(), TemplateFrameVerificatio
 
     for (index, first) in frames.iter().enumerate() {
         for second in &frames[index + 1..] {
-            if first.conflicts_with(second) {
+            if !separated(&first.frame, &second.frame) {
                 return Err(TemplateFrameVerificationError::Ambiguous {
                     first_actor: first.actor.to_string(),
                     first_frame: first.lengths(),
@@ -106,13 +104,7 @@ fn extract_frame<'a>(
         });
     };
 
-    Ok(ActorFrame {
-        actor: actor_name,
-        prefix: &compiled.bytecode[..offset],
-        state_len,
-        suffix: &compiled.bytecode[state_end..],
-        total_len,
-    })
+    Ok(ActorFrame { actor: actor_name, frame: Frame { bytecode: &compiled.bytecode, state_start: offset, state_end } })
 }
 
 #[cfg(test)]
@@ -154,6 +146,26 @@ mod tests {
             }
         );
         assert!(error.to_string().contains("conservative frame rule found an ambiguity"));
+    }
+
+    #[test]
+    fn mutating_the_last_fixed_byte_of_a_later_pair_invalidates_the_app() {
+        let mut artifact = artifact_with_frames(&[
+            TestFrame { actor: "A", prefix: &[1], state_len: 2, suffix: &[9] },
+            TestFrame { actor: "B", prefix: &[2, 3], state_len: 0, suffix: &[4, 9] },
+            TestFrame { actor: "C", prefix: &[2], state_len: 2, suffix: &[8] },
+        ]);
+        artifact.verify_template_frames().unwrap();
+
+        // B has no state. Its complete script will also fit C after changing
+        // just the last byte. Neither script can be confused with A.
+        let c = artifact.sil_abi.contracts.get_mut("contract_C").unwrap();
+        c.compiled.bytecode[3] = 9;
+        assert!(matches!(
+            artifact.verify_template_frames(),
+            Err(TemplateFrameVerificationError::Ambiguous { first_actor, second_actor, .. })
+                if first_actor == "B" && second_actor == "C"
+        ));
     }
 
     #[test]

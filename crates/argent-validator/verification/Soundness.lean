@@ -1,5 +1,6 @@
 import Validator
 import Expressions
+import Frames
 import Outputs
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
@@ -93,10 +94,11 @@ open Lean in
 run_cmd do
   let env ← getEnv
   let some id := env.getModuleIdx? `Validator | throwError "missing extraction"
-  for fn in #[`Validator.validate, `Validator.validate_loop, `Validator.expression.equivalent, `Validator.outputs.enforces] do
+  for fn in #[`Validator.validate, `Validator.validate_loop, `Validator.expression.equivalent,
+      `Validator.frames.separated, `Validator.frames.different, `Validator.frames.different_loop, `Validator.outputs.enforces] do
     unless env.getModuleIdxFor? fn == some id && env.hasExposedBody fn do
       throwError m!"Missing generated body for {fn}"
-  for decl in #[`Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Outputs.sound] do
+  for decl in #[`Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Frames.sound, `Outputs.sound] do
     let axioms ← collectAxioms decl
     for ax in axioms do
       unless #[`propext, `Classical.choice, `Quot.sound].contains ax do
