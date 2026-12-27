@@ -4,9 +4,9 @@ use argent_validator::{
     outputs::Slot,
     peers::{ordered, ranged},
 };
-use silverscript_lang::ast::{Expr, ExprKind, FunctionAst, Statement};
+use silverscript_lang::ast::{Expr, FunctionAst, Statement};
 
-use super::{COV, active, covenant, outputs::bounded, preserves, unary_call};
+use super::{COV, active, covenant, mixed, outputs::bounded, preserves, unary_call};
 use crate::compiler::codegen::sil::{hidden_input_count_name, hidden_input_idx_name};
 use crate::compiler::model::EntryModel;
 use crate::compiler::syntax::{Cardinality, EntryKind};
@@ -19,12 +19,12 @@ fn binding<'a, 'i>(body: &'a [Statement<'i>], local: &str, ty: &str) -> Option<(
     (name == local && type_ref.type_name() == ty && writes.next().is_none()).then_some((position, expr))
 }
 
-fn slot(body: &[Statement<'_>], handle: &str, bound_at: usize) -> Option<Slot> {
+fn slot(body: &[Statement<'_>], handle: &str, bound_at: usize, from_end: bool) -> Option<Slot> {
     let (position, expr) = binding(body, &hidden_input_idx_name(handle), "int")?;
-    let ExprKind::Call { name, args, .. } = &expr.kind else { return None };
-    let [id, ordinal] = args.as_slice() else { return None };
-    let ExprKind::Int(n) = ordinal.kind else { return None };
-    (position > bound_at && name == "OpCovInputIdx").then_some(Slot { active: covenant(id), ordinal: n.try_into().ok()? })
+    if position <= bound_at {
+        return None;
+    }
+    mixed::lookup(expr, from_end, "OpCovInputIdx", "OpCovInputCount", covenant)
 }
 
 // Source cardinality comes from the resolved clause (including constants),
@@ -42,7 +42,10 @@ fn ranged_group(entry: &EntryModel<'_>, target: &FunctionAst<'_>, index: usize, 
         return None;
     }
     let guard = bounded(target.body[position..].get(..3)?, "OpCovInputCount", covenant)?;
-    Some(ranged(bound, handles.len().try_into().ok()?, minimum, maximum, &guard))
+    Some(
+        ranged(bound, handles.len().try_into().ok()?, minimum, maximum, &guard)
+            && mixed::check(handles, index, true, |h, from_end| slot(&target.body, &h.name, bound_at, from_end)),
+    )
 }
 
 pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
@@ -56,7 +59,7 @@ pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
     if let Some((index, _)) = ranges.next() {
         return ranges.next().is_none() && ranged_group(entry, target, index, bound_at, bound).unwrap_or(false);
     }
-    let slots = source.consumes.iter().map(|peer| slot(&target.body, &peer.name, bound_at));
+    let slots = source.consumes.iter().map(|peer| slot(&target.body, &peer.name, bound_at, false));
     let Some(slots) = slots.collect::<Option<Vec<_>>>() else { return false };
     ordered(source.consumes.len(), bound, &slots)
 }
@@ -154,6 +157,22 @@ mod tests {
             "accounts: Account[0..=MAX_INPUT_ACCOUNTS],",
             "left: Account, accounts: Account[0..=MAX_INPUT_ACCOUNTS], right: Account,",
         );
-        verify(&mixed, "rebalance", &[("OpCovInputCount(gen__cov_id) - 3", "OpCovInputCount(gen__cov_id) - 2")]);
+        let left = "int gen__left_input_idx = OpCovInputIdx(gen__cov_id, 1);";
+        let right = "OpCovInputCount(gen__cov_id) - 1";
+        verify(
+            &mixed,
+            "rebalance",
+            &[
+                ("OpCovInputCount(gen__cov_id) - 3", "OpCovInputCount(gen__cov_id) - 2"),
+                (left, ""),
+                (left, "int gen__left_input_idx = OpCovInputIdx(gen__cov_id, 0);"),
+                (left, "int gen__left_input_idx = OpCovInputIdx(other, 1);"),
+                (right, "2"),
+                (right, "OpCovInputCount(other) - 1"),
+                (right, "OpCovInputCount(gen__cov_id) - 2"),
+                (right, "OpAuthOutputCount(this.activeInputIndex) - 1"),
+                ("int gen__right_input_idx", "gen__left_input_idx = 0; int gen__right_input_idx"),
+            ],
+        );
     }
 }
