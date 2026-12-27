@@ -1,3 +1,4 @@
+import Destinations
 import Body
 import Witness
 import Backend
@@ -90,6 +91,7 @@ theorem Argent.verified : Argent.Guarantees where
   backend := Backend.sound
   witnesses := Witness.sound
   bodyPartition := @Body.sound
+  destinations := Destinations.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -245,6 +247,7 @@ run_cmd do
       `Backend.sound, `Backend.receipt_reassembles,
       `Witness.sound,
       `Body.sound, `Body.authoredStepSound, `Body.silStepSound, `Body.visitRetained, `Body.visitSource,
+      `Destinations.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

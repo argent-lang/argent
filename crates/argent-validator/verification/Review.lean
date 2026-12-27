@@ -1,3 +1,4 @@
+import DestinationsSpec
 import BodySpec
 import WitnessSpec
 import BackendSpec
@@ -355,6 +356,10 @@ structure Guarantees : Prop where
   /-- Walk every authored statement in order, starting immediately after
   the prologue. Its spans partition the entire remaining entry body. -/
   bodyPartition : BodySpec.Sound
+
+  /-- Read the destination at each source site. Both branches must retain
+  the declared group, output position, state site and selector order. -/
+  destinations : DestinationsSpec.Sound
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

@@ -96,8 +96,9 @@ check_module LineageSpec
 check_module BackendSpec
 check_module WitnessSpec
 check_module BodySpec
+check_module DestinationsSpec
 check_module Review
-for module in ReaderProof BodyRange Body Witness Backend Lineage Links BodyRoute Observed Constants Transitions Access Current Prefix Evidence Wire Schema ReaderBind Operand Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
+for module in ReaderProof Destinations BodyRange Body Witness Backend Lineage Links BodyRoute Observed Constants Transitions Access Current Prefix Evidence Wire Schema ReaderBind Operand Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \
