@@ -71,11 +71,11 @@ pub(super) fn diagnostic(model: &AppCompilationContext<'_>, issue: Issue<ArgentE
     match issue {
         Issue::Lookup(error) => error,
         Issue::MissingActor => ArgentError::new("translation validation failed: missing selected actor"),
-        Issue::Outside => ArgentError::new("delegate leader outside selected app"),
+        Issue::Outside => ArgentError::new("translation validation failed: delegate leader outside selected app"),
         Issue::Bus => ArgentError::new("translation validation failed: dispatch bus disagrees with implements clauses"),
         Issue::References(i) => {
             let name = model.app_actors.iter().nth(i).map(String::as_str).unwrap_or("?");
-            ArgentError::new(format!("translation validation failed for `{name}`: leader role disagrees with delegate bindings"))
+            ArgentError::new(format!("translation validation failed for actor `{name}`: leader role disagrees with delegate bindings"))
         }
         Issue::Leader(i, index) => {
             let Some((id, name)) = model.app_actors.iter_with_ids().nth(i) else {
@@ -106,8 +106,39 @@ fn planner_roles_must_match_the_selected_declarations() {
             model.dispatch.has_bus = true;
             assert!(super::check(&model, &compiled).unwrap_err().to_string().contains("dispatch bus disagrees"));
             model.dispatch.has_bus = false;
+            let leader = model.types.names["Launcher"];
+            let refs = model.leader_for.get_mut(&leader).unwrap();
+            refs.push(refs[0].clone());
+            assert!(super::check(&model, &compiled).unwrap_err().to_string().contains("leader role disagrees"));
             model.leader_for.clear();
             assert!(super::check(&model, &compiled).unwrap_err().to_string().contains("leader role disagrees"));
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_source_entry_must_have_one_matching_entrypoint() {
+    let source = include_str!("../../../../../tests/fixtures/runtime/context_static_actor_spawn/app.ag");
+    let sources = SourceSet::discover_inline("matching.ag".into(), source.to_owned()).unwrap();
+    sources
+        .with_resolved(|program| {
+            let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+            let mut compiled = CompiledActors::from_model(&model)?;
+            let id = model.types.names["Child"];
+            let functions = &mut compiled.contracts.get_mut(&id).unwrap().contract.functions;
+            let discard = functions.iter().position(|f| f.entrypoint && f.name == "discard").unwrap();
+            let other = functions.iter().position(|f| f.entrypoint && f.name == "return_to_launcher").unwrap();
+            let mut helper = functions[discard].clone();
+            helper.entrypoint = false;
+            functions.push(helper);
+            super::check(&model, &compiled)?;
+
+            // Same number of entrypoints. The first match alone would be ambiguous.
+            let functions = &mut compiled.contracts.get_mut(&id).unwrap().contract.functions;
+            functions[other] = functions[discard].clone();
+            let failure = super::check(&model, &compiled).unwrap_err().to_string();
+            assert!(failure.contains("Child::discard") && failure.contains("exactly one matching"), "{failure}");
             Ok(())
         })
         .unwrap();

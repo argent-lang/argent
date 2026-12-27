@@ -220,3 +220,15 @@ pub fn check<A: Program, M: Dispatch<Auth = A::Auth>>(
         None => check_frame(a, target, None, base).is_some(),
     }
 }
+
+#[test]
+fn dispatch_ordinal_validates_the_sorted_table_and_counts_aliases_once() {
+    let low = [0; 32];
+    let mut high = low;
+    high[31] = 1;
+    let ids = [Some(low), Some(low), Some(high), Some(high)];
+    assert_eq!(ordinal(&ids, &low), Some(0));
+    assert_eq!(ordinal(&ids, &high), Some(1));
+    assert_eq!(ordinal(&[Some(high), Some(low)], &high), None);
+    assert_eq!(ordinal(&[Some(low), Some(high), None], &high), None);
+}

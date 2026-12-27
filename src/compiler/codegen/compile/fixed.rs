@@ -96,6 +96,11 @@ fn fixed_script_and_local_match_the_completed_peer() {
             }
             let contract = &mut compiled.contracts.get_mut(&owner).unwrap().contract;
             *contract = original;
+            let duplicate = contract.constants.iter().find(|c| c.name == "gen__note_fixed_spk_const").unwrap().clone();
+            contract.constants.push(duplicate);
+            assert!(check(&model, &compiled, &artifact).unwrap_err().message.contains("invalid constant"));
+
+            let contract = &mut compiled.contracts.get_mut(&owner).unwrap().contract;
             contract.constants.clear();
             assert!(check(&model, &compiled, &artifact).unwrap_err().message.contains("invalid binding"));
             Ok(())
