@@ -10,6 +10,7 @@ private theorem coSpent (e : Env) (v : Value) :
   | id c => simp [present, inputCount, gt]; cases e.inputs c <;> simp
   | _ => rfl
 
+set_option maxHeartbeats 1200000 in
 private theorem sameOp (a b : Op) :
     Op.Insts.CoreCmpPartialEqOp.eq a b ⦃ yes => yes = true → a = b ⦄ := by
   cases a <;> cases b <;> simp [Op.Insts.CoreCmpPartialEqOp.eq, Op.read_discriminant, spec_ok]

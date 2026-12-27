@@ -4,12 +4,22 @@ use alloc::boxed::Box;
 
 #[derive(PartialEq, Eq)]
 pub enum Op {
-    And,
     Or,
+    And,
+    BitOr,
+    BitXor,
+    BitAnd,
     Eq,
     Ne,
+    Lt,
+    Le,
     Gt,
+    Ge,
     Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
 }
 
 pub enum Expr {

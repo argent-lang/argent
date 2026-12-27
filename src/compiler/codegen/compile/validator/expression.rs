@@ -29,13 +29,22 @@ fn project(expr: &Expr<'_>, params: &[ParamDecl], source: bool) -> Option<Tree> 
         ExprKind::Unary { op: UnaryOp::Not, expr } => Tree::Not(child(expr)?),
         ExprKind::Binary { op, left, right } => {
             let op = match op {
-                BinaryOp::And => Op::And,
                 BinaryOp::Or => Op::Or,
+                BinaryOp::And => Op::And,
+                BinaryOp::BitOr => Op::BitOr,
+                BinaryOp::BitXor => Op::BitXor,
+                BinaryOp::BitAnd => Op::BitAnd,
                 BinaryOp::Eq => Op::Eq,
                 BinaryOp::Ne => Op::Ne,
+                BinaryOp::Lt => Op::Lt,
+                BinaryOp::Le => Op::Le,
                 BinaryOp::Gt => Op::Gt,
+                BinaryOp::Ge => Op::Ge,
                 BinaryOp::Add => Op::Add,
-                _ => return None,
+                BinaryOp::Sub => Op::Sub,
+                BinaryOp::Mul => Op::Mul,
+                BinaryOp::Div => Op::Div,
+                BinaryOp::Mod => Op::Mod,
             };
             Tree::Binary(op, child(left)?, child(right)?)
         }
@@ -91,6 +100,8 @@ fn co_spent_translation() {
         actor Gate {
             entry check(int amount, bool flag, cov_id guard, cov_id other) emits none {
                 require(amount > 10 && (flag || guard.co_spent()));
+                require(amount - 3 <= 5 * (amount / 2));
+                require(amount % 7 >= 0);
             }
         }
         app Test { actor Gate; }
@@ -116,6 +127,10 @@ fn co_spent_translation() {
                 ("require(amount", "if (false) require(amount"),
                 ("require(amount", "require(unknown(amount) && amount"),
                 ("amount > 10", "amount > 11"),
+                ("amount - 3", "amount + 3"),
+                ("<= 5", "< 5"),
+                ("amount / 2", "amount * 2"),
+                ("amount % 7", "amount / 7"),
                 ("amount > 10", "amount < 10"),
                 ("flag ||", "!flag ||"),
                 ("byte[32] guard, byte[32] other", "byte[32] other, byte[32] guard"),
