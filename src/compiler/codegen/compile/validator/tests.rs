@@ -23,6 +23,7 @@ mod model;
 mod observe;
 mod outputs;
 mod peers;
+mod prelude;
 mod rule5;
 mod schema;
 mod signature;

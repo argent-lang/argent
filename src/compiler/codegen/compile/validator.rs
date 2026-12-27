@@ -30,6 +30,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     current::check(model, actors)?;
     observe::validate(model, actors)?;
     check::values::check(&Reader::default(), &Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
+    prelude::check(model, actors)?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -59,6 +60,7 @@ mod helpers;
 mod leader;
 mod model;
 mod observe;
+mod prelude;
 pub(crate) mod reader;
 mod schema;
 mod shell;
