@@ -15,6 +15,7 @@ mod delegate;
 mod expression;
 mod functions;
 mod groups;
+mod helpers;
 mod model;
 mod outputs;
 mod peers;

@@ -19,6 +19,7 @@ impl<'i> check::Contracts<ContractAst<'i>, DeclId, ArgentError> for CompiledActo
 pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
     check::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     spawn::check(model, actors)?;
+    helpers::check(model, actors)?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -42,6 +43,7 @@ fn diagnostic(model: &AppCompilationContext<'_>, error: Error<DeclId, ArgentErro
 
 mod bus;
 mod functions;
+mod helpers;
 mod model;
 pub(crate) mod reader;
 mod spawn;

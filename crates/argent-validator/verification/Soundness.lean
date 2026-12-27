@@ -1,3 +1,4 @@
+import Helpers
 import RouteProgram
 import Functions
 import ReaderPeers
@@ -114,6 +115,8 @@ run_cmd do
       `Validator.check.actor,
       `Validator.check.functions.check,
       `Validator.check.spawn.check,
+      `Validator.check.helpers.check,
+      `Validator.check.helpers.check_digests,
       `Validator.check.program,
       `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
       `Validator.check.fixed.needs_fixed_script,
@@ -146,6 +149,7 @@ run_cmd do
       `Argent.verified, `Gate.programVerification, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
       `Roles.busSound,
       `Roles.delegateSound,
+      `Helpers.required_range_checked, `Helpers.range_function_sound, `Helpers.range_body_sound,
       `Functions.programCoverage, `Functions.blockCoverage,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,

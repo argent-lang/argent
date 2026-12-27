@@ -13,6 +13,7 @@ pub mod fixed;
 pub mod frames;
 pub mod functions;
 pub mod groups;
+pub mod helpers;
 mod identity;
 pub mod matching;
 pub mod mixed;
