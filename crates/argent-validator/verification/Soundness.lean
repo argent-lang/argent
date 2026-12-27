@@ -1,5 +1,6 @@
 import Validator
 import Expressions
+import Delegate
 import Frames
 import Outputs
 
@@ -95,10 +96,11 @@ run_cmd do
   let env ← getEnv
   let some id := env.getModuleIdx? `Validator | throwError "missing extraction"
   for fn in #[`Validator.validate, `Validator.validate_loop, `Validator.expression.equivalent,
+      `Validator.delegate.validate, `Validator.delegate.validate_loop,
       `Validator.frames.separated, `Validator.frames.different, `Validator.frames.different_loop, `Validator.outputs.enforces] do
     unless env.getModuleIdxFor? fn == some id && env.hasExposedBody fn do
       throwError m!"Missing generated body for {fn}"
-  for decl in #[`Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Frames.sound, `Outputs.sound] do
+  for decl in #[`Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Delegate.sound, `Frames.sound, `Outputs.sound] do
     let axioms ← collectAxioms decl
     for ax in axioms do
       unless #[`propext, `Classical.choice, `Quot.sound].contains ax do

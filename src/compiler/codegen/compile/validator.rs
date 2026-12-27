@@ -17,6 +17,7 @@ use {
     std::path::PathBuf,
 };
 
+mod delegate;
 #[cfg(test)]
 mod expression;
 mod outputs;
@@ -108,6 +109,9 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
             return Err(error("expected exactly one matching Sil entry"));
         };
         let resolved = model.entry_model_by_id(EntryId { actor: id, index })?;
+        if !delegate::check(resolved, target) {
+            return Err(error("could not establish delegate position and output exclusion (Rule 2)"));
+        }
         if !outputs::check(resolved, target) {
             return Err(error("could not establish authorized output count (Rule 4)"));
         }

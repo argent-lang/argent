@@ -3,6 +3,7 @@
 
 extern crate alloc;
 
+pub mod delegate;
 pub mod expression;
 pub mod frames;
 pub mod outputs;
