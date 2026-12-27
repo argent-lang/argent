@@ -8,6 +8,10 @@ pub enum Guard {
     BindActiveCovenant,
     MinInputs(i64),
     ActiveDiffersFromSlot(i64),
+    /// The generated input index for the declared leader handle.
+    BindLeaderSlot(i64),
+    /// A state read or script check takes that index as input.
+    UseLeader,
     AuthorizedCount(i64),
     /// Cannot bypass the next guard or change the covenant binding.
     Unrelated,
@@ -20,6 +24,8 @@ enum Seen {
     Covenant,
     Count,
     Position,
+    LeaderBound,
+    LeaderUsed,
 }
 
 /// Recognize the unconditional delegate prelude. Checking the slot against zero
@@ -34,7 +40,9 @@ pub fn validate(body: &[Guard]) -> bool {
             (Seen::Start, Guard::BindActiveCovenant) => seen = Seen::Covenant,
             (Seen::Covenant, Guard::MinInputs(2)) => seen = Seen::Count,
             (Seen::Count, Guard::ActiveDiffersFromSlot(0)) => seen = Seen::Position,
-            (Seen::Position, Guard::AuthorizedCount(0)) => return true,
+            (Seen::Position, Guard::BindLeaderSlot(0)) => seen = Seen::LeaderBound,
+            (Seen::LeaderBound, Guard::UseLeader) => seen = Seen::LeaderUsed,
+            (Seen::LeaderUsed, Guard::AuthorizedCount(0)) => return true,
             _ => return false,
         }
         i += 1;
