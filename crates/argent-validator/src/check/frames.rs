@@ -12,13 +12,14 @@ pub struct CompiledFrame<'a> {
     pub len: usize,
 }
 
-pub trait FrameReader {
-    /// Yield every local actor and its referenced contract name in artifact
-    /// order.
-    fn actors(&self) -> impl Iterator<Item = (&str, &str)>;
+/// Read the raw embedded contracts of all local actors in artifact order.
+pub trait FrameReader<'a> {
+    /// Number of local actors.
+    fn actor_count(&self) -> usize;
 
-    /// Look up a contract by its embedded name, even if its span is invalid.
-    fn compiled_frame(&self, contract: &str) -> Option<CompiledFrame<'_>>;
+    /// Look up an actor at an index below `actor_count()`. Return `None` if
+    /// its embedded contract is missing. Return invalid spans as supplied.
+    fn compiled_frame(&self, actor: usize) -> Option<CompiledFrame<'a>>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,10 +51,11 @@ impl From<&Frame<'_>> for TemplateFrameLengths {
     }
 }
 
-pub enum FrameError<'a> {
-    MissingContract { actor: &'a str, contract: &'a str },
-    InvalidStateSpan { actor: &'a str, contract: &'a str, offset: usize, state_len: usize, total_len: usize },
-    Ambiguous { first_actor: &'a str, first_frame: TemplateFrameLengths, second_actor: &'a str, second_frame: TemplateFrameLengths },
+/// Actor indices refer to the reader's artifact order.
+pub enum FrameError {
+    MissingContract { actor: usize },
+    InvalidStateSpan { actor: usize, offset: usize, state_len: usize, total_len: usize },
+    Ambiguous { first_actor: usize, first_frame: TemplateFrameLengths, second_actor: usize, second_frame: TemplateFrameLengths },
 }
 
 /// Return the exclusive state end if the entire span fits in the bytecode.
@@ -65,26 +67,38 @@ pub fn checked_span_end(bytecode_len: usize, offset: usize, len: usize) -> Optio
     Some(offset + len)
 }
 
-pub fn verify(reader: &impl FrameReader) -> Result<(), FrameError<'_>> {
-    let mut frames = Vec::new();
-    let mut names = Vec::new();
-    for (actor, contract) in reader.actors() {
-        let CompiledFrame { bytecode, offset, len } =
-            reader.compiled_frame(contract).ok_or(FrameError::MissingContract { actor, contract })?;
-        let Some(state_end) = checked_span_end(bytecode.len(), offset, len) else {
-            return Err(FrameError::InvalidStateSpan { actor, contract, offset, state_len: len, total_len: bytecode.len() });
+fn read_frames<'a>(reader: &impl FrameReader<'a>) -> Result<Vec<Frame<'a>>, FrameError> {
+    let mut collected = Vec::new();
+    let count = reader.actor_count();
+    let mut actor = 0;
+    while actor < count {
+        let Some(CompiledFrame { bytecode, offset, len }) = reader.compiled_frame(actor) else {
+            return Err(FrameError::MissingContract { actor });
         };
-        names.push(actor);
-        frames.push(Frame { bytecode, state_start: offset, state_end });
+        let total_len = bytecode.len();
+        let Some(state_end) = checked_span_end(total_len, offset, len) else {
+            return Err(FrameError::InvalidStateSpan { actor, offset, state_len: len, total_len });
+        };
+        collected.push(Frame { bytecode, state_start: offset, state_end });
+        actor += 1;
     }
 
+    Ok(collected)
+}
+
+#[expect(clippy::question_mark, reason = "The pinned Aeneas model cannot translate Result::branch")]
+pub fn verify<'a>(reader: &impl FrameReader<'a>) -> Result<(), FrameError> {
     // Check for conflicts only after all contracts and spans have been read.
-    if let Some((i, j)) = first_conflict(&frames) {
+    let collected = match read_frames(reader) {
+        Ok(collected) => collected,
+        Err(error) => return Err(error),
+    };
+    if let Some((i, j)) = first_conflict(&collected) {
         return Err(FrameError::Ambiguous {
-            first_actor: names[i],
-            first_frame: (&frames[i]).into(),
-            second_actor: names[j],
-            second_frame: (&frames[j]).into(),
+            first_actor: i,
+            first_frame: (&collected[i]).into(),
+            second_actor: j,
+            second_frame: (&collected[j]).into(),
         });
     }
     Ok(())

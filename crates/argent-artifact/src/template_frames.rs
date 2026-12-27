@@ -20,23 +20,33 @@ pub enum TemplateFrameVerificationError {
     Ambiguous { first_actor: String, first_frame: TemplateFrameLengths, second_actor: String, second_frame: TemplateFrameLengths },
 }
 
-impl FrameReader for Artifact {
-    fn actors(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.argent.actors.iter().map(|(name, actor)| (name.as_str(), actor.abi.contract.as_str()))
+struct ArtifactFrameReader<'a> {
+    artifact: &'a Artifact,
+    actors: Vec<(&'a str, &'a str)>,
+}
+
+impl<'a> FrameReader<'a> for ArtifactFrameReader<'a> {
+    fn actor_count(&self) -> usize {
+        self.actors.len()
     }
 
-    fn compiled_frame(&self, contract: &str) -> Option<CompiledFrame<'_>> {
-        let compiled = &self.sil_abi.contract(contract)?.compiled;
+    fn compiled_frame(&self, actor: usize) -> Option<CompiledFrame<'a>> {
+        let (_, contract) = self.actors[actor];
+        let compiled = &self.artifact.sil_abi.contract(contract)?.compiled;
         Some(CompiledFrame { bytecode: &compiled.bytecode, offset: compiled.state_span.offset, len: compiled.state_span.len })
     }
 }
 
 pub(crate) fn verify(artifact: &Artifact) -> Result<(), TemplateFrameVerificationError> {
-    frames::verify(artifact).map_err(|error| match error {
-        FrameError::MissingContract { actor, contract } => {
+    let actors = artifact.argent.actors.iter().map(|(name, actor)| (name.as_str(), actor.abi.contract.as_str())).collect();
+    let reader = ArtifactFrameReader { artifact, actors };
+    frames::verify(&reader).map_err(|error| match error {
+        FrameError::MissingContract { actor } => {
+            let (actor, contract) = reader.actors[actor];
             TemplateFrameVerificationError::MissingContract { actor: actor.to_owned(), contract: contract.to_owned() }
         }
-        FrameError::InvalidStateSpan { actor, contract, offset, state_len, total_len } => {
+        FrameError::InvalidStateSpan { actor, offset, state_len, total_len } => {
+            let (actor, contract) = reader.actors[actor];
             TemplateFrameVerificationError::InvalidStateSpan {
                 actor: actor.to_owned(),
                 contract: contract.to_owned(),
@@ -46,9 +56,9 @@ pub(crate) fn verify(artifact: &Artifact) -> Result<(), TemplateFrameVerificatio
             }
         }
         FrameError::Ambiguous { first_actor, first_frame, second_actor, second_frame } => TemplateFrameVerificationError::Ambiguous {
-            first_actor: first_actor.to_owned(),
+            first_actor: reader.actors[first_actor].0.to_owned(),
             first_frame,
-            second_actor: second_actor.to_owned(),
+            second_actor: reader.actors[second_actor].0.to_owned(),
             second_frame,
         },
     })
