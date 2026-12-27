@@ -1,9 +1,10 @@
 //! Compare authorized output counts independently of the output planner.
 
-use argent_validator::outputs::{Emits, Guard, enforces};
+use argent_validator::outputs::{Emits, Guard, Slot, enforces, ordered};
 use silverscript_lang::ast::{BinaryOp, ExprKind, FunctionAst, Statement};
 
-use super::{active, unary_call};
+use super::{active, preserves, unary_call};
+use crate::compiler::codegen::sil::hidden_output_idx_name;
 use crate::compiler::model::EntryModel;
 use crate::compiler::syntax::{Cardinality, EmitSpec, EntryKind};
 
@@ -65,6 +66,29 @@ fn bounded(statements: &[Statement<'_>]) -> Option<Guard> {
     })
 }
 
+// Recover the single, stable binding for this declared handle. Reject writes
+// even inside loops and branches, and never use a nested definition as evidence.
+fn slot(target: &FunctionAst<'_>, handle: &str) -> Option<Slot> {
+    let local = hidden_output_idx_name(handle);
+    let mut writes = target.body.iter().filter(|stmt| !preserves(stmt, &local));
+    let Statement::VariableDefinition { name, type_ref, expr: Some(expr), .. } = writes.next()? else { return None };
+    if name != &local || type_ref.type_name() != "int" || writes.next().is_some() {
+        return None;
+    }
+    let ExprKind::Call { name, args, .. } = &expr.kind else { return None };
+    let [index, ordinal] = args.as_slice() else { return None };
+    let ExprKind::Int(n) = ordinal.kind else { return None };
+    (name == "OpAuthOutputIdx").then_some(Slot { active: active(index), ordinal: n.try_into().ok()? })
+}
+
+fn slots(emits: &EmitSpec, target: &FunctionAst<'_>) -> Option<Vec<Slot>> {
+    match emits {
+        EmitSpec::None => Some(Vec::new()),
+        EmitSpec::DynamicScript { name } => Some(vec![slot(target, name)?]),
+        EmitSpec::Outputs(handles) => handles.iter().map(|h| slot(target, &h.name)).collect(),
+    }
+}
+
 pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
     if entry.source().kind == EntryKind::Delegate {
         return true; // Rule 2 governs delegates.
@@ -74,7 +98,11 @@ pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
     // successful entry executes each top-level require. This need not hold
     // for a require nested in a branch or loop.
     match source {
-        Emits::Exact(_) => target.body.iter().filter_map(exact).any(|guard| enforces(&source, &guard)),
+        Emits::Exact(count) => {
+            let Ok(count) = usize::try_from(count) else { return false };
+            let Some(bindings) = slots(&entry.source().emits, target) else { return false };
+            ordered(count, &bindings) && target.body.iter().filter_map(exact).any(|guard| enforces(&source, &guard))
+        }
         Emits::Range { .. } => target.body.windows(3).filter_map(bounded).any(|guard| enforces(&source, &guard)),
     }
 }
@@ -164,5 +192,28 @@ mod tests {
                 ("distribute", "OpAuthOutputCount(this.activeInputIndex) - 2", "OpAuthOutputCount(this.activeInputIndex) - 1"),
             ],
         );
+    }
+
+    #[test]
+    fn exact_slots() {
+        let second = "int gen__part_b_output_idx = OpAuthOutputIdx(this.activeInputIndex, 1);";
+        verify_fixture(
+            include_str!("../../../../../tests/fixtures/runtime/context_observed_self_merge/asset.ag"),
+            &[
+                ("split", second, ""),
+                ("split", second, "int gen__part_b_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);"),
+                ("split", second, "int gen__part_b_output_idx = OpAuthOutputIdx(0, 1);"),
+                ("split", second, "int gen__part_b_output_idx = OpAuthOutputIdx(this.activeInputIndex, 2);"),
+                ("split", second, "int gen__part_b_output_idx = OpCovOutputIdx(owner, 1);"),
+                ("split", second, "if (false) { int gen__part_b_output_idx = OpAuthOutputIdx(this.activeInputIndex, 1); }"),
+                (
+                    "split",
+                    second,
+                    "int gen__part_b_output_idx = OpAuthOutputIdx(this.activeInputIndex, 1); if (true) { gen__part_b_output_idx = 0; }",
+                ),
+            ],
+        );
+        // A dynamic script is a single authorized output, too.
+        verify_fixture(include_str!("../../../../../examples/open_lineage/vault_v1.ag"), &[]);
     }
 }

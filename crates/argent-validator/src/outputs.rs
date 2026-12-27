@@ -33,3 +33,26 @@ pub fn enforces(source: &Emits, guard: &Guard) -> bool {
         _ => false,
     }
 }
+
+/// The OpAuthOutputIdx binding for one handle, projected in source order.
+pub struct Slot {
+    pub active: bool,
+    pub ordinal: usize,
+}
+
+/// Every singleton handle must select its own position in the active
+/// input's authorization list. The declaration does not supply ordinals.
+pub fn ordered(expected: usize, slots: &[Slot]) -> bool {
+    if slots.len() != expected {
+        return false;
+    }
+    let mut i = 0;
+    while i < slots.len() {
+        let slot = &slots[i];
+        if !slot.active || slot.ordinal != i {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}

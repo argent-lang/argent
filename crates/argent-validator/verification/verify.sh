@@ -17,7 +17,7 @@ cd "$out"
 export LEAN_PATH="$out:$(<"$home/leanpath")"
 
 charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
-    --start-from crate::validate --start-from crate::expression::equivalent --start-from crate::outputs::enforces \
+    --start-from crate::validate --start-from crate::expression::equivalent --start-from crate::outputs::enforces --start-from crate::outputs::ordered \
     --start-from crate::frames::first_conflict \
     --start-from crate::delegate::validate \
     --dest-file "$out/validator.llbc" -- \

@@ -53,4 +53,73 @@ theorem sound (source : Emits) (guard : Guard) (mine : Nat) :
     refine ⟨((mine : Int) - fixed.val).toNat, ?_⟩
     omega
 
+/-!
+## Exact output slots
+
+For fixed-size entries the adapter supplies one binding per emitted handle,
+in declaration order. The ordinal is local to this input's authorization list,
+not an index in the transaction's global output array.
+
+`xs[j]` reads a slot at position j. The preceding hypothesis `j < xs.length`
+makes that read well defined. This requires every ordinal exactly once, in
+order, and every lookup to use the active input. It does not yet prove that
+the entry passes these locals to the right successor checks.
+-/
+
+def covers (expected : Nat) (xs : List Slot) : Prop :=
+  xs.length = expected ∧
+  ∀ (j : Nat) (_ : j < xs.length), xs[j].active = true ∧ xs[j].ordinal.val = j
+
+-- Starting at i, a successful scan validates each remaining position j.
+private theorem scan (slots : Slice Slot) (i : Usize) :
+    ordered_loop slots i ⦃ yes => yes = true →
+      ∀ (j : Nat), i.val ≤ j → ∀ (_ : j < slots.val.length),
+        slots.val[j].active = true ∧ slots.val[j].ordinal.val = j ⦄ := by
+  generalize hp : slots.val.length - i.val = k
+  induction k generalizing i with
+  | zero =>
+    have done : ¬ i < slots.len := by
+      change ¬i.val < slots.val.length
+      omega
+    rw [ordered_loop.eq_1, ite_eq_right done]
+    simp only [spec_ok]
+    intro _ j lower upper
+    omega
+  | succ k ih =>
+    have hi : i.val < slots.val.length := by omega
+    rw [ordered_loop.eq_1, ite_eq_left (show i < slots.len from hi)]
+    apply spec_bind (Slice.index_usize_spec slots i hi)
+    intro s hs
+    split
+    · split
+      · simp [spec_ok]
+      · rename_i active neq
+        have ord : s.ordinal.val = i.val := by simpa using neq
+        have inc : i.val + (1#usize).val ≤ Usize.max := by
+          have max : slots.val.length ≤ Usize.max := by scalar_tac
+          simp
+          omega
+        apply spec_bind (Usize.add_spec inc)
+        intro next hnext
+        apply spec_mono (ih next (by simp at hnext; omega))
+        intro _ tail accepted j lower upper
+        by_cases h : j = i.val
+        · subst j
+          rw [← hs, active, ord]
+          simp
+        · exact tail accepted j (by simp at hnext; omega) upper
+    · simp [spec_ok]
+
+/-- An accepted list covers the complete set of declared output slots. -/
+theorem orderedSound (expected : Usize) (slots : Slice Slot) :
+    ordered expected slots ⦃ yes => yes = true → covers expected.val slots.val ⦄ := by
+  simp only [ordered]
+  split
+  · simp [spec_ok]
+  · rename_i h
+    have same : slots.val.length = expected.val := by simpa using h
+    apply spec_mono (scan slots (0#usize))
+    intro _ remaining accepted
+    exact ⟨same, fun j hj => remaining accepted j (Nat.zero_le j) hj⟩
+
 end Outputs
