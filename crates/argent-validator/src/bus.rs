@@ -7,3 +7,9 @@
 pub fn frame(header: &[u8], width: u32, literal: &[u8], active: bool, first: bool, start: i64, end: i64) -> bool {
     active && first && start == 0 && header.len() <= 5 && end == header.len() as i64 + width as i64 && header == literal
 }
+
+/// Serving entries also compare exactly the first 32 bus bytes with the
+/// declared method ID. A prefix of that ID is insufficient.
+pub fn selector(method: &[u8], literal: &[u8], first: bool, start: i64, end: i64) -> bool {
+    first && start == 0 && end == 32 && method.len() == 32 && method == literal
+}

@@ -80,10 +80,26 @@ fn frame(source: &Source, target: &FunctionAst<'_>) -> Option<bool> {
     Some(name == "OpTxInputScriptSigSubstr" && bus::frame(header, width, &literal, active(input), bound, *start, *end))
 }
 
+// The selector immediately follows the prefix check or the service's two
+// leader-guard statements. Neither may write the bus before its slice is read.
+fn selector(source: &Source, target: &FunctionAst<'_>) -> Option<bool> {
+    let Some(layout) = &source.layout else { return Some(true) };
+    let guard = match target.body.as_slice() {
+        [_, stmt @ Sil::Require { .. }, ..] => stmt,
+        [_, Sil::VariableDefinition { name, .. }, Sil::Require { .. }, stmt, ..] if name != &source.parameter => stmt,
+        _ => return None,
+    };
+    let (slice, expected) = equality(guard)?;
+    let ExprKind::Slice { source: bus, start, end, .. } = &slice.kind else { return None };
+    let (ExprKind::Int(start), ExprKind::Int(end)) = (&start.kind, &end.kind) else { return None };
+    let first = matches!(&bus.kind, ExprKind::Identifier(id) if id == &source.parameter);
+    Some(bus::selector(&layout.method_id, &bytes(expected)?, first, *start, *end))
+}
+
 pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
     let disabled =
         model.app_actors.iter_with_ids().all(|(actor, _)| model.actor_by_decl(actor).is_ok_and(|a| a.implements.is_empty()));
-    disabled || source(model, entry).is_some_and(|s| frame(&s, target) == Some(true))
+    disabled || source(model, entry).is_some_and(|s| frame(&s, target) == Some(true) && selector(&s, target) == Some(true))
 }
 
 #[cfg(test)]
@@ -150,6 +166,12 @@ fn bus_translation() {
             ("OpTxInputScriptSigSubstr(", "otherReader("),
             ("byte[1](0x30)", "byte[2](0x4c30)"),
             ("+ gen__dispatch_bus_0)", "+ other)"),
+            ("gen__dispatch_bus_0.slice(0, 32)", "other.slice(0, 32)"),
+            ("gen__dispatch_bus_0.slice(0, 32)", "gen__dispatch_bus_0.slice(1, 32)"),
+            ("gen__dispatch_bus_0.slice(0, 32)", "gen__dispatch_bus_0.slice(0, 31)"),
+            ("gen__dispatch_bus_0.slice(0, 32)", "gen__dispatch_bus_0.slice(0, 33)"),
+            // Flip the final bit of Fee::quote to catch a truncated ID check.
+            ("c861a5bf)", "c861a5be)"),
             ("byte[1](0x00)", "byte[1](0x01)"),
             ("this.activeInputIndex, 0, 1", "this.activeInputIndex, 0, 0"),
             ("byte[] gen__dispatch_bus, int check", "int check, byte[] gen__dispatch_bus"),

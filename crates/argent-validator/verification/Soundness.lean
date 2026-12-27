@@ -16,7 +16,7 @@ run_cmd do
   let env ← getEnv
   let some id := env.getModuleIdx? `Validator | throwError "missing extraction"
   for fn in #[`Validator.validate, `Validator.validate_loop, `Validator.expression.equivalent,
-      `Validator.bus.frame,
+      `Validator.bus.frame, `Validator.bus.selector,
       `Validator.routes.selector_fits, `Validator.routes.selector_fits_loop,
       `Validator.peers.ordered, `Validator.peers.ranged,
       `Validator.groups.enforces, `Validator.groups.batchable,
@@ -25,7 +25,7 @@ run_cmd do
       `Validator.frames.first_conflict, `Validator.frames.pairwise_loop, `Validator.frames.conflict_after_loop, `Validator.outputs.enforces, `Validator.outputs.ordered, `Validator.outputs.ordered_at, `Validator.outputs.ordered_at_loop] do
     unless env.getModuleIdxFor? fn == some id && env.hasExposedBody fn do
       throwError m!"Missing generated body for {fn}"
-  for decl in #[`Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound, `Routes.sound, `Peers.orderedSound, `Peers.rangedSound, `Groups.sound,
+  for decl in #[`Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound, `Bus.selectorSound, `Routes.sound, `Peers.orderedSound, `Peers.rangedSound, `Groups.sound,
       `Delegation.zeroMustLead, `Delegation.noOrdinarySubstitute, `Delegate.sound, `Frames.sound, `Frames.app, `Outputs.sound, `Outputs.orderedAtSound, `Outputs.orderedSound] do
     let axioms ← collectAxioms decl
     for ax in axioms do
