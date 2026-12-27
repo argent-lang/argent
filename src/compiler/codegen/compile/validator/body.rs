@@ -68,6 +68,9 @@ pub(super) fn entry_at<'i>(
     target: &FunctionAst<'i>,
     start: usize,
 ) -> Result<bool> {
+    if !super::destinations::entry(model, entry)? {
+        return Ok(false);
+    }
     let mut scope = Scope::entry(super::access::environment(model, entry.id)?);
     let readers = body::Readers {
         syntax: Reader::default(),
