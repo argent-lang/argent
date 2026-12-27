@@ -38,6 +38,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::check::groups::check \
     --start-from crate::check::bus::check \
     --start-from crate::ast::binding \
+    --start-from crate::check::fixed::check \
     --start-from crate::check::outputs::exact \
     --start-from crate::check::frames::checked_span_end \
     --start-from crate::check::rule5::check \
@@ -62,8 +63,9 @@ check_module() {
 # Keep review definitions independent from proof files. Always start in
 # a fresh directory so old .olean files cannot provide missing definitions.
 check_module Semantics
+check_module ReaderSpec
 check_module Review
-for module in Binding Matching Coverage Frames FrameSpan ReaderFrames Routes Groups ReaderGroups Delegate Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation Expressions Bus; do
+for module in Gate Binding Matching Coverage Frames FrameSpan ReaderFrames Routes Groups ReaderGroups Delegate Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation Expressions Bus Roles Fixed ReaderOutputs ReaderBus ReaderExpression; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

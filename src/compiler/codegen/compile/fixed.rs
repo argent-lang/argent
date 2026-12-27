@@ -1,29 +1,26 @@
 //! Borrow resolver, layout, and bytecode facts for fixed script validation.
 
-use argent_validator::check::fixed::{self, ArtifactContract, Products};
-use silverscript_lang::ast::ContractAst;
+use argent_validator::check::{
+    Model,
+    fixed::{self, ArtifactContract, Products},
+};
 
 use super::CompiledActors;
 use super::validator::reader::Reader;
 use crate::artifact::Artifact;
-
 use crate::compiler::model::AppCompilationContext;
-use crate::compiler::syntax::node::DeclId;
 use crate::compiler::versioned_p2sh_script;
 use crate::error::{ArgentError, Result};
 
-struct Emitted<'a, 'i> {
-    compiled: &'a CompiledActors<'i>,
-    artifact: &'a Artifact,
-}
+struct Emitted<'a>(&'a Artifact);
 
-impl<'i> Products<Reader<'i>, DeclId, ArgentError> for Emitted<'_, 'i> {
-    fn contract(&self, actor: DeclId) -> Result<&ContractAst<'i>> {
-        self.compiled.contract(actor)
+impl Products for Emitted<'_> {
+    fn name_bytes<'a>(&self, name: &'a str) -> &'a [u8] {
+        name.as_bytes()
     }
 
     fn artifact_contract(&self, name: &str) -> Option<ArtifactContract<'_>> {
-        let contract = self.artifact.sil_abi.contract(name)?;
+        let contract = self.0.sil_abi.contract(name)?;
         Some(ArtifactContract {
             bytecode: &contract.compiled.bytecode,
             runtime_fields: contract.runtime_state.fields.len(),
@@ -41,16 +38,24 @@ pub(in crate::compiler::codegen) fn check(
     compiled: &CompiledActors<'_>,
     artifact: &Artifact,
 ) -> Result<()> {
-    fixed::check(&Reader::default(), model, &Emitted { compiled, artifact }).map_err(|error| match error {
+    let name = |index| model.actor(index).map(|(_, name)| name).unwrap_or("?");
+    fixed::check(&Reader::default(), model, compiled, &Emitted(artifact)).map_err(|error| match error {
         fixed::Error::Lookup(error) => error,
         fixed::Error::MissingDeclaration => ArgentError::new("fixed script validation failed: missing declaration"),
         fixed::Error::Constant { owner, target } => {
-            ArgentError::new(format!("fixed script validation failed for `{owner}`: invalid constant for `{target}`"))
+            ArgentError::new(format!("fixed script validation failed for `{}`: invalid constant for `{}`", name(owner), name(target)))
         }
-        fixed::Error::Binding { owner, entry, consume } => ArgentError::new(format!(
-            "fixed script validation failed for `{owner}::{}`: invalid binding for consume {consume}",
-            String::from_utf8_lossy(entry)
-        )),
+        fixed::Error::Binding { owner, entry, consume } => {
+            let entry = model
+                .actor(owner)
+                .and_then(|(id, _)| model.entries(id).ok()?.get(entry))
+                .map(|entry| entry.name.as_str())
+                .unwrap_or("?");
+            ArgentError::new(format!(
+                "fixed script validation failed for `{}::{entry}`: invalid binding for consume {consume}",
+                name(owner)
+            ))
+        }
     })
 }
 
