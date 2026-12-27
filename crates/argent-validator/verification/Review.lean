@@ -1,3 +1,6 @@
+import WireSpec
+import SchemaSpec
+import BindSpec
 import SpawnSpec
 import ShellSpec
 import InteractionsSpec
@@ -182,6 +185,46 @@ structure Guarantees : Prop where
     {entry : Entry} {body : Slice S} {startPos stopPos : Usize} :
     check.spawn.match_at api boundsApi a entry bounds body startPos = .ok (some stopPos) →
     SpawnSpec.Span api a boundsApi bounds entry body startPos.val stopPos.val
+
+  /-- Input binding consumes exactly four statements. The index declaration,
+  exclusion of the active input, P2SH length and script check refer to the
+  same local. The body comparison must also check the returned operands. -/
+  bindInput {A S E : Type*} (a : A) (api : check.bind.Syntax A S E)
+    (source : S) (target : Slice S) (offset : Usize) (checked : check.bind.Checked E) :
+    check.bind.check api a source target offset = .ok (some checked) →
+    ReaderBind.Accepted a api source target offset checked
+
+  /-- Every retained struct has its required name and ordered field layout.
+  The source and physical layouts determine when a separate struct is needed. -/
+  schema {A S F D M : Type*} (sil : check.schema.Syntax A S F D)
+    (api : check.schema.Model M) (a : A) (model : M) (structs : Slice S) :
+    check.schema.check sil api a model structs = .ok true →
+    Schema.Verified sil api a model structs
+
+  /-- Each expected reader occurs exactly once. Check its input selection,
+  method and argument bytes, and how it reads the reply. -/
+  dispatchReaders {A Field F C D I O U R S E : Type*}
+    (api : check.codec.Syntax A Field F C D I O U R S E)
+    (a : A) (contract : C) (helpers : Slice check.codec.Helper) :
+    check.codec.check api a contract helpers = .ok true →
+    Wire.ReaderCoverage api a contract helpers
+
+  /-- A serve has one unconditional block at its source site. The block
+  binds the decoded arguments and compares the result after the user code. -/
+  dispatchServe {A Field F C D I O U R S E : Type*}
+    (api : check.codec.Syntax A Field F C D I O U R S E) (a : A)
+    {M SE SI SO SA SR SS SX Id Err EM : Type*}
+    (src : ast.Source A SE SI SO SA SR SS SX) (view : check.codec.ServeSource M SA Id Err SE EM)
+    (model : M) (source : SE) (resolved : EM) (authored : Slice SA) (contract : C) :
+    check.codec.check_serve api src view a model source resolved authored contract = .ok true →
+    Wire.ServeCoverage api a src view model source resolved authored contract
+
+  /-- The caller includes the push header in its offsets. The server
+  starts at the first payload byte. Both select exactly the same result. -/
+  dispatchBytes (method : check.codec.Method) (resultAt : Usize) (script bus arguments answer : List U8) :
+    Wire.PayloadBoundary method resultAt →
+    Wire.FrameObservations method resultAt script bus arguments answer →
+    Wire.FrameAgreement method resultAt script bus arguments answer
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

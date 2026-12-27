@@ -70,8 +70,11 @@ check_module SignatureSpec
 check_module InteractionsSpec
 check_module ShellSpec
 check_module SpawnSpec
+check_module BindSpec
+check_module SchemaSpec
+check_module WireSpec
 check_module Review
-for module in ReaderProof Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
+for module in ReaderProof Wire Schema ReaderBind Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \

@@ -1,3 +1,6 @@
+import Wire
+import Schema
+import ReaderBind
 import Spawn
 import Shell
 import Interactions
@@ -51,6 +54,11 @@ theorem Argent.verified : Argent.Guarantees where
   interactions := Interactions.sound
   shell := Shell.sound
   spawn := Spawn.matchAt_sound
+  bindInput := ReaderBind.accepted
+  schema := Schema.sound
+  dispatchReaders := Wire.sound
+  dispatchServe := Wire.serveSound
+  dispatchBytes := Wire.frameAgreement
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -180,6 +188,9 @@ run_cmd do
       `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,
       `Functions.programCoverage, `Functions.blockCoverage,
       `Signature.sound, `Interactions.sound, `Shell.sound, `Spawn.matchAt_sound,
+      `ReaderBind.accepted,
+      `Schema.sound,
+      `Wire.sound, `Wire.serveSound, `Wire.frameAgreement,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,
