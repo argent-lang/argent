@@ -6,13 +6,17 @@ use crate::ast::{Bounds, Kind};
 use alloc::{collections::BTreeMap, string::ToString, vec::Vec};
 
 pub mod bus;
+pub mod coverage;
 pub mod delegate;
 pub mod expression;
+pub mod fixed;
+pub mod frames;
 pub mod groups;
 mod identity;
 pub mod mixed;
 pub mod outputs;
 pub mod peers;
+pub mod routes;
 pub mod rule5;
 pub mod successor;
 

@@ -1,29 +1,10 @@
 //! Verification of app-local actor identity from compiled Sil template frames.
 
-use std::fmt;
-
-use argent_validator::frames::{Frame, first_conflict};
+pub use argent_validator::check::frames::TemplateFrameLengths;
+use argent_validator::check::frames::{self, CompiledFrame, FrameError, FrameReader};
 use thiserror::Error;
 
-use crate::{ActorArtifact, Artifact, SilContractArtifact};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TemplateFrameLengths {
-    pub prefix: usize,
-    pub state: usize,
-    pub suffix: usize,
-    pub total: usize,
-}
-
-impl fmt::Display for TemplateFrameLengths {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "prefix length {}, state length {}, suffix length {}, total length {}",
-            self.prefix, self.state, self.suffix, self.total
-        )
-    }
-}
+use crate::Artifact;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum TemplateFrameVerificationError {
@@ -39,63 +20,38 @@ pub enum TemplateFrameVerificationError {
     Ambiguous { first_actor: String, first_frame: TemplateFrameLengths, second_actor: String, second_frame: TemplateFrameLengths },
 }
 
-impl From<&Frame<'_>> for TemplateFrameLengths {
-    fn from(frame: &Frame<'_>) -> Self {
-        TemplateFrameLengths {
-            prefix: frame.state_start,
-            state: frame.state_end - frame.state_start,
-            suffix: frame.bytecode.len() - frame.state_end,
-            total: frame.bytecode.len(),
-        }
+impl FrameReader for Artifact {
+    fn actors(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.argent.actors.iter().map(|(name, actor)| (name.as_str(), actor.abi.contract.as_str()))
+    }
+
+    fn compiled_frame(&self, contract: &str) -> Option<CompiledFrame<'_>> {
+        let compiled = &self.sil_abi.contract(contract)?.compiled;
+        Some(CompiledFrame { bytecode: &compiled.bytecode, offset: compiled.state_span.offset, len: compiled.state_span.len })
     }
 }
 
 pub(crate) fn verify(artifact: &Artifact) -> Result<(), TemplateFrameVerificationError> {
-    let frames = artifact
-        .argent
-        .actors
-        .iter()
-        .map(|(actor_name, actor)| {
-            let contract = artifact.sil_abi.contract(&actor.abi.contract).ok_or_else(|| {
-                TemplateFrameVerificationError::MissingContract { actor: actor_name.clone(), contract: actor.abi.contract.clone() }
-            })?;
-            extract_frame(actor_name, actor, contract)
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-
-    if let Some((i, j)) = first_conflict(&frames) {
-        // The same ordered actor map supplied one frame per key.
-        let names = artifact.argent.actors.keys().collect::<Vec<_>>();
-        return Err(TemplateFrameVerificationError::Ambiguous {
-            first_actor: names[i].clone(),
-            first_frame: (&frames[i]).into(),
-            second_actor: names[j].clone(),
-            second_frame: (&frames[j]).into(),
-        });
-    }
-    Ok(())
-}
-
-fn extract_frame<'a>(
-    actor_name: &str,
-    actor: &ActorArtifact,
-    contract: &'a SilContractArtifact,
-) -> Result<Frame<'a>, TemplateFrameVerificationError> {
-    let compiled = &contract.compiled;
-    let offset = compiled.state_span.offset;
-    let state_len = compiled.state_span.len;
-    let total_len = compiled.bytecode.len();
-    let Some(state_end) = offset.checked_add(state_len).filter(|state_end| *state_end <= total_len) else {
-        return Err(TemplateFrameVerificationError::InvalidStateSpan {
-            actor: actor_name.to_string(),
-            contract: actor.abi.contract.clone(),
-            offset,
-            state_len,
-            total_len,
-        });
-    };
-
-    Ok(Frame { bytecode: &compiled.bytecode, state_start: offset, state_end })
+    frames::verify(artifact).map_err(|error| match error {
+        FrameError::MissingContract { actor, contract } => {
+            TemplateFrameVerificationError::MissingContract { actor: actor.to_owned(), contract: contract.to_owned() }
+        }
+        FrameError::InvalidStateSpan { actor, contract, offset, state_len, total_len } => {
+            TemplateFrameVerificationError::InvalidStateSpan {
+                actor: actor.to_owned(),
+                contract: contract.to_owned(),
+                offset,
+                state_len,
+                total_len,
+            }
+        }
+        FrameError::Ambiguous { first_actor, first_frame, second_actor, second_frame } => TemplateFrameVerificationError::Ambiguous {
+            first_actor: first_actor.to_owned(),
+            first_frame,
+            second_actor: second_actor.to_owned(),
+            second_frame,
+        },
+    })
 }
 
 #[cfg(test)]
@@ -104,8 +60,9 @@ mod tests {
 
     use super::*;
     use crate::{
-        ARTIFACT_SCHEMA_VERSION, ActorAbiRefArtifact, ArgentArtifact, CompiledContractArtifact, GeneratorArtifact,
-        InterfaceSetArtifact, RuntimeStateArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact, StateSpanArtifact, TemplatePlanArtifact,
+        ARTIFACT_SCHEMA_VERSION, ActorAbiRefArtifact, ActorArtifact, ArgentArtifact, CompiledContractArtifact, GeneratorArtifact,
+        InterfaceSetArtifact, RuntimeStateArtifact, SIL_ABI_SCHEMA_VERSION, SilAbiArtifact, SilContractArtifact, StateSpanArtifact,
+        TemplatePlanArtifact,
     };
 
     struct TestFrame<'a> {
