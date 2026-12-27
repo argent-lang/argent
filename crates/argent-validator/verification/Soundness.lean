@@ -1,3 +1,4 @@
+import ReaderPeers
 import ReaderSuccessor
 import ReaderDelegate
 import Gate
@@ -38,6 +39,7 @@ theorem Argent.verified : Argent.Guarantees where
   readerOutputs := ReaderOutputs.allowedOfExecution
   readerDelegate := ReaderDelegate.verified
   readerSuccessor := ReaderSuccessor.verified
+  readerPeers := ReaderPeers.verified
   readerDispatch := ReaderBus.verified
   readerRequirements := ReaderExpression.verified
   binding := Binding.sound
@@ -133,6 +135,7 @@ run_cmd do
       `ReaderOutputs.allowedOfExecution,
       `ReaderDelegate.verified,
       `ReaderSuccessor.verified,
+      `ReaderPeers.verified,
       `ReaderBus.verified,
       `ReaderExpression.verified,
       `ReaderFrames.sound, `Coverage.sound,

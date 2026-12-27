@@ -814,3 +814,109 @@ def Sound : Prop :=
         RouteGuard api model resolved a actors entry sil body route
 
 end ReaderSuccessor
+
+namespace ReaderPeers
+
+/-- An operator or generated-local suffix represented as a byte slice. -/
+def covenantOp : Slice U8 := Slice.from (ReaderRule5.opcode "OpInputCovenantId") (by
+  have size : "OpInputCovenantId".utf8ByteSize = 17 := by decide
+  simp [ReaderRule5.opcode, size]
+  scalar_tac)
+def indexSuffix : Slice U8 := Slice.from (ReaderRule5.opcode "_input_idx") (by
+  have size : "_input_idx".utf8ByteSize = 10 := by decide
+  simp [ReaderRule5.opcode, size]
+  scalar_tac)
+def stateSuffix : Slice U8 := Slice.from (ReaderRule5.opcode "_state") (by
+  have size : "_state".utf8ByteSize = 6 := by decide
+  simp [ReaderRule5.opcode, size]
+  scalar_tac)
+
+def countSuffix : Slice U8 := Slice.from (ReaderRule5.opcode "_count") (by
+  have size : "_count".utf8ByteSize = 6 := by decide
+  simp [ReaderRule5.opcode, size]
+  scalar_tac)
+
+/-- A forward lookup of a literal slot in the covenant selected by the leader. -/
+def Lookup {A S E : Type} (sil : ast.Sil A S E) (a : A) (init : E) (ordinal : Nat) : Prop :=
+  ∃ op args cov literal n, sil.expr a init = .ok (.Call op args) ∧
+    op.val = ReaderRule5.opcode "OpCovInputIdx" ∧ args.val = [cov, literal] ∧
+    sil.expr a cov = .ok (.Ident ast.COV) ∧ sil.expr a literal = .ok (.Int n) ∧
+    n.val = (ordinal : Int)
+
+/-- One stable index binding followed immediately by the expected actor
+check. Its initializer is read as a forward peer lookup. -/
+def SingletonRead {A S E : Type} (sil : ast.Sil A S E) (a : A)
+    (body : Slice S) (boundAt : Usize) (handle : Slice U8)
+    (actor : check.identity.Identity) (ordinal : Nat) : Prop :=
+  ∃ (index state : alloc.vec.Vec U8) (position : Usize) (init : E) (guard : S),
+    ast.generated handle indexSuffix = .ok index ∧
+    ast.generated handle stateSuffix = .ok state ∧
+    boundAt.val < position.val ∧
+    Binding.Matches sil a body (alloc.vec.Vec.deref index) .Int position init ∧
+    body.val[position.val + 1]? = some guard ∧
+    check.identity.Identity.matches sil actor a guard
+      (alloc.vec.Vec.deref index) (alloc.vec.Vec.deref state) false = .ok true ∧
+    Lookup sil a init ordinal
+
+/-- Acceptance of an ordinary, nonempty singleton consumes clause gives a
+stable active-input covenant binding and an authenticated lookup at slot
+`j + 1` for every declaration `j`. The readers supply the source and target
+views and the expected actor for each declaration. -/
+def SingletonSound : Prop :=
+  ∀ {A Func Contract Decl Input Output Auth Route S E M Id Err Entry EntryModel : Type}
+    (api : ast.Program A Func Contract Decl Input Output Auth Route S E)
+    (modelApi : check.Model M Id Err Entry EntryModel) (boundsApi : ast.Bounds EntryModel)
+    (a : A) (model : M) (source : Decl) (entry : EntryModel) (target : Func)
+    (handles : Slice Input),
+    api.SourceInst.kind a source = .ok .Leader →
+    api.SourceInst.inputs a source = .ok handles →
+    handles.val ≠ [] →
+    (∀ (j : Nat) input, handles.val[j]? = some input →
+      ∃ handle, api.SourceInst.input a input = .ok (handle, .One)) →
+    check.peers.check api modelApi boundsApi a model source entry target = .ok true →
+    ∃ (body : Slice S) (boundAt : Usize) (init active : E),
+      api.body a target = .ok body ∧
+      Binding.Matches api.SourceInst.SilInst a body ast.COV (.FixedBytes 32#usize) boundAt init ∧
+      ast.unary api.SourceInst.SilInst a init covenantOp = .ok (some active) ∧
+      api.SourceInst.SilInst.expr a active = .ok .ActiveInputIndex ∧
+      ∀ (j : Usize) input, handles.val[j.val]? = some input →
+        ∃ handle actor,
+          api.SourceInst.input a input = .ok (handle, .One) ∧
+          check.identity.Identity.expected modelApi model entry j = .ok (some actor) ∧
+          SingletonRead api.SourceInst.SilInst a body boundAt handle actor (j.val + 1)
+
+/-- The bounded count and traversal refer to the same declared range. The
+size conclusion applies when execution satisfies the projected guard. -/
+def RangedSound : Prop :=
+  ∀ {A Func Contract Decl Input Output Auth Route S E M Id Err Entry EntryModel : Type}
+    (api : ast.Program A Func Contract Decl Input Output Auth Route S E)
+    (modelApi : check.Model M Id Err Entry EntryModel) (boundsApi : ast.Bounds EntryModel)
+    (a : A) (model : M) (source : Decl) (entry : EntryModel) (target : Func)
+    (handles : Slice Input) (range : Usize),
+    api.SourceInst.kind a source = .ok .Leader →
+    api.SourceInst.inputs a source = .ok handles →
+    check.peers.unique_range api.SourceInst a handles = .ok (some range) →
+    range.val < handles.val.length →
+    check.peers.check api modelApi boundsApi a model source entry target = .ok true →
+    ∃ (body bounds after : Slice S) (countAt : Usize) (init : E)
+      (input : Input) (handle : Slice U8) (cardinality : ast.Cardinality)
+      (lo hi : I64) (guard : outputs.Guard) (code : peers.Traversal) (actor : check.identity.Identity),
+      api.body a target = .ok body ∧ handles.val[range.val]? = some input ∧
+      api.SourceInst.input a input = .ok (handle, cardinality) ∧
+      boundsApi.input_bounds entry range = .ok (some (handle, lo, hi)) ∧
+      (∃ count, ast.generated handle countSuffix = .ok count ∧
+        Binding.Matches api.SourceInst.SilInst a body (alloc.vec.Vec.deref count) .Int countAt init) ∧
+      bounds.val = body.val.slice countAt.val (countAt.val + 3) ∧
+      after.val = body.val.drop (countAt.val + 3) ∧
+      check.outputs.bounded api.SourceInst.SilInst a bounds true = .ok (some guard) ∧
+      check.identity.Identity.expected modelApi model entry range = .ok (some actor) ∧
+      check.peers.traversal api.SourceInst.SilInst a after handle actor (lo = 0#i64) = .ok (some code) ∧
+      (UScalar.hcast .I64 range).val = range.val ∧
+      (UScalar.hcast .I64 handles.len).val = handles.val.length ∧
+      (∀ total, Outputs.passes total guard →
+        Peers.groupSize (UScalar.hcast .I64 handles.len) lo hi total) ∧
+      Peers.traversal (UScalar.hcast .I64 range) hi code
+
+def Sound : Prop := SingletonSound ∧ RangedSound
+
+end ReaderPeers

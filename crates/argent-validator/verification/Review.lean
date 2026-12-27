@@ -38,7 +38,7 @@ structure Guarantees : Prop where
   This claim establishes coverage. The later claims say what those checks buy. -/
   program {A Segment F C Entry Input Output Auth Route Stmt Expr M Id Err Resolved Binding Compiled :
     Type*}
-(syntaxApi : check.successor.Syntax A Segment F C Entry Input Output Auth Route Stmt Expr)
+    (syntaxApi : check.successor.Syntax A Segment F C Entry Input Output Auth Route Stmt Expr)
     (dispatch : check.bus.Dispatch M Auth Id Err Entry Resolved)
     (bounds : ast.Bounds Resolved) (routes : check.successor.ResolvedRoutes Resolved Route Id Binding)
     (contracts : check.Contracts Compiled C Id Err)
@@ -129,6 +129,10 @@ structure Guarantees : Prop where
   /-- Every top-level direct successor has its proof after the stable
   output index binding. This is about the guard, not the new state. -/
   readerSuccessor : ReaderSuccessor.Sound
+
+  /-- For singleton consumes the checked input slot follows source order.
+  A ranged consume has a count guard and traversal for its declared bounds. -/
+  readerPeers : ReaderPeers.Sound
 
   /-- With the bus enabled, the actual entry enforces an empty bus or the
   unique serve with its declared frame length and complete method ID. -/
