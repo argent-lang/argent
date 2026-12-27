@@ -183,6 +183,7 @@ fn project_compiled_artifact(
         .map(|(actor, request)| Ok((*actor, compiled_actors.compile_context(*actor, &request.args)?)))
         .collect::<Result<BTreeMap<_, _>>>()?;
     let artifact = artifact::emit_artifact_compiled(program, model, sil_abi, draft, &requests, &contexts)?;
+    super::compile::fixed::check(model, compiled_actors, &artifact)?;
     super::compile::routes::check(model, compiled_actors, &artifact)?;
     Ok(artifact)
 }

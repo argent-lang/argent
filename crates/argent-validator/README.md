@@ -24,6 +24,10 @@ below. Other code can still be mistranslated.
 3. Artifact checks compare the compiled actors' script frames. The compiler
    also [checks enum selectors](../../src/compiler/codegen/compile/routes.rs)
    against the completed route tables and the Sil that selects a successor.
+   For [fixed actors](../../src/compiler/codegen/compile/fixed.rs), it
+   compares embedded in-app script constants to the final target bytecode's
+   versioned P2SH and checks the local binding used by consuming entries.
+   This comparison is part of the trusted adapter. Linked apps are outside it.
 
 The developer runs Lean separately. [verify.sh](verification/verify.sh)
 extracts the **current Rust core** through Charon and Aeneas, builds Lean

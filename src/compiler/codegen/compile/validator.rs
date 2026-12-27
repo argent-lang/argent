@@ -26,7 +26,7 @@ mod mixed;
 mod outputs;
 mod peers;
 
-const COV: &str = "gen__cov_id";
+pub(super) const COV: &str = "gen__cov_id";
 
 pub(super) fn bytes(expr: &Expr<'_>) -> Option<Vec<u8>> {
     let ExprKind::Array { type_ref, values, .. } = &expr.kind else { return None };

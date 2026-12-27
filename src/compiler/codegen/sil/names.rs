@@ -561,7 +561,7 @@ pub(in crate::compiler::codegen) fn fixed_actor_spk_name(actor: &str) -> String 
     format!("{RESERVED_GENERATED_PREFIX}{}_fixed_spk", hidden_actor_suffix(actor))
 }
 
-pub(super) fn fixed_actor_spk_const_name(actor: &str) -> String {
+pub(in crate::compiler::codegen) fn fixed_actor_spk_const_name(actor: &str) -> String {
     format!("{}_const", fixed_actor_spk_name(actor))
 }
 

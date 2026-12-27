@@ -11,6 +11,7 @@ use silverscript_lang::compiler::{CompileOptions, CompiledContract, compile_cont
 
 use super::sil::{AnnotatedContractAst, ContractLowerer};
 
+pub(super) mod fixed;
 pub(super) mod routes;
 mod validator;
 
