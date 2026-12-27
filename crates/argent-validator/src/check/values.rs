@@ -53,6 +53,8 @@ pub trait Names {
     fn cast_name(&self, key: Self::Key, site: Site) -> Option<Vec<u8>>;
     fn p2sh_cast(&self, key: Self::Key, site: Site) -> bool;
     fn dimension(&self, key: Self::Key, site: Site, index: usize) -> Option<&[u8]>;
+    /// A value occurrence naming the enum itself, e.g. the base in Move[i].
+    fn enum_domain(&self, key: Self::Key, site: Site) -> bool;
     fn enum_type(&self, key: Self::Key, site: Site) -> bool;
     fn state_type(&self, key: Self::Key, site: Site) -> Option<&[u8]>;
 }

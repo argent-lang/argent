@@ -38,6 +38,12 @@ pub fn equivalent<A: Terms, M: Names>(a: &A, model: &M, key: M::Key, scope: &Sco
     let r = a.head(target);
     let site = a.term_site(source);
 
+    // In a selection such as Move[i], Move names the domain. Only the
+    // ordinal expression remains at runtime. Ordinary arrays keep both children.
+    if matches!(l.kind, Kind::Index) && enum_domain(a, model, key, source) {
+        let Some((_, ordinal)) = a.child(source, 1) else { return false };
+        return equivalent(a, model, key, scope, ordinal, target);
+    }
     match l.kind {
         Kind::And | Kind::Or => return super::dispatch::logical(a, model, key, scope, source, target),
         Kind::Ident => {
@@ -70,6 +76,15 @@ pub fn equivalent<A: Terms, M: Names>(a: &A, model: &M, key: M::Key, scope: &Sco
         return false;
     }
     children(a, model, key, scope, source, target)
+}
+
+fn enum_domain<A: Terms, M: Names>(a: &A, model: &M, key: M::Key, source: &A::E) -> bool {
+    let Some((_, base)) = a.child(source, 0) else { return false };
+    let head = a.head(base);
+    if head.kind as u8 != Kind::Ident as u8 {
+        return false;
+    }
+    model.enum_domain(key, a.term_site(base))
 }
 
 fn self_field<A: Terms>(a: &A, expression: &A::E) -> bool {

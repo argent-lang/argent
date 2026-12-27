@@ -175,6 +175,10 @@ impl Names for AppCompilationContext<'_> {
         display(self, id)
     }
 
+    fn enum_domain(&self, key: BodyKey, site: Site) -> bool {
+        matches!(bound_site(self, key, site, Role::Value), Some((_, SourceBinding::Source(ResolvedName::Declaration(id)))) if id.kind() == SymbolKind::ActorEnum)
+    }
+
     fn enum_type(&self, key: BodyKey, site: Site) -> bool {
         matches!(bound_site(self, key, site, Role::Type), Some((_, SourceBinding::Source(ResolvedName::Declaration(id)))) if id.kind() == SymbolKind::ActorEnum)
     }
