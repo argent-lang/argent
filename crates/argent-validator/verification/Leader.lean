@@ -1,3 +1,4 @@
+import LeaderSpec
 import ReaderProof
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
@@ -5,37 +6,11 @@ open ReaderProof Validator.check.leader
 
 namespace Leader
 
-def spelling (opcode : String) : List U8 :=
-  opcode.toUTF8.data.toList.map fun b => U8.ofNat b.toNat (Nat.le_of_lt_succ (UInt8.toNat_lt b))
-
 theorem serverSpelling : SERVER.val = spelling "gen__dispatch_server_id" := by
   unfold SERVER
   decide
 
 variable {A S E : Type*} (sil : ast.Sil A S E) (a : A)
-
-/-- The named local reads exactly the active input's covenant ID. -/
-def ActiveCovenant (s : S) (server : Slice U8) : Prop :=
-  ∃ value opcode args active,
-    sil.stmt a s = .ok (.Let server (.FixedBytes 32#usize) (some value)) ∧
-    sil.expr a value = .ok (.Call opcode args) ∧
-    opcode.val = spelling "OpInputCovenantId" ∧ args.len = 1#usize ∧
-    Slice.index_usize args 0#usize = .ok active ∧
-    sil.expr a active = .ok .ActiveInputIndex
-
-/-- The equality reads covenant slot zero and compares it to the active input. -/
-def SlotZero (s : S) (server : Slice U8) : Prop :=
-  ∃ condition lookup active op args cov slot,
-    sil.stmt a s = .ok (.Require condition) ∧
-    sil.expr a condition = .ok (.Binary .Eq lookup active) ∧
-    sil.expr a lookup = .ok (.Call op args) ∧
-    op.val = spelling "OpCovInputIdx" ∧ args.len = 2#usize ∧
-    Slice.index_usize args 0#usize = .ok cov ∧ sil.expr a cov = .ok (.Ident server) ∧
-    Slice.index_usize args 1#usize = .ok slot ∧ sil.expr a slot = .ok (.Int 0#i64) ∧
-    sil.expr a active = .ok .ActiveInputIndex
-
-def RequireAt (body : Slice S) (position : Usize) : Prop :=
-  ∃ stmt condition, Slice.index_usize body position = .ok stmt ∧ sil.stmt a stmt = .ok (.Require condition)
 
 private theorem byteNe (left right : Slice U8) :
     core.cmp.impls.PartialEqShared.ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8)
@@ -342,10 +317,6 @@ variable {B Entry Input Output Auth Route : Type*}
 variable (source : ast.Source A Entry Input Output Auth Route S E)
   (foreign : ForeignOutputs A Entry) (boundsApi : ast.Bounds B)
 
-def PermitsZero : outputs.Emits → Prop
-  | .Exact n => n = 0#i64
-  | .Range fixed minimum _ => fixed = 0#i64 ∧ minimum = 0#i64
-
 private theorem zeroOutput (emits : outputs.Emits) :
     ∃ zero, groups.batchable true emits = .ok (.Batchable true zero) ∧
       (zero = true ↔ PermitsZero emits) := by
@@ -425,6 +396,51 @@ theorem guardedPolicy (entry : Entry) (bounds : B) (entries : Slice Entry) (layo
                 Or.inr ⟨delegatesRead, emits, declared, nonzero⟩, payload a source foreign entry layout chosen⟩
             · simp at chosen
       · simp at chosen
+
+/-- Necessity is the direction used in validation. If the group checks
+do not already force slot zero, this serving entry must emit the guard. -/
+theorem requiredPolicy (entry : Entry) (bounds : B) (entries : Slice Entry)
+    (layout : Layout) (authored : Slice Auth)
+    (required : Independent a source foreign boundsApi entry bounds entries layout authored) :
+    policy source foreign boundsApi a entry bounds entries layout authored = .ok (some .GuardedSelector) := by
+  obtain ⟨serving, kind, ⟨inputs, read, empty⟩, solo, delegates, payload⟩ := required
+  have same : core.cmp.PartialEq.ne.trait_default ast.Kind.Insts.CoreCmpPartialEqKind
+      .Leader .Leader = .ok false := by
+    simp [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
+      ast.Kind.Insts.CoreCmpPartialEqKind.eq, ast.Kind.read_discriminant]
+  have guard : (if layout.physical_fields != 0#usize then Result.ok (some Prelude.GuardedSelector)
+      else do
+        let present ← has_outputs source foreign a entry
+        if present then Result.ok (some Prelude.GuardedSelector) else Result.ok (some Prelude.Selector)) =
+      .ok (some Prelude.GuardedSelector) := by
+    rcases payload with fields | outputs
+    · simp [fields]
+    · simp [outputs]
+  unfold policy
+  have none : core.slice.Slice.is_empty inputs = .ok true := by
+    simp [core.slice.Slice.is_empty, empty]
+  simp only [serving, kind, read, same, none, solo, bind_ok, Bool.false_eq_true, ite_false, ite_true]
+  rcases delegates with absent | ⟨present, emits, declared, nonzero⟩
+  · simpa only [absent, bind_ok, Bool.false_eq_true, ite_false] using guard
+  · obtain ⟨zero, batch, iff⟩ := zeroOutput emits
+    have positive : zero = false := Bool.eq_false_iff.mpr (fun h => nonzero (iff.mp h))
+    simp only [present, declared, batch, positive, bind_ok, Bool.false_eq_true, ite_false, ite_true]
+    exact guard
+
+theorem position (entry : Entry) (bounds : B) (entries : Slice Entry)
+    (layout : Layout) (authored : Slice Auth) (selected : Prelude) (body : Slice S) (next : Usize)
+    (required : Independent a source foreign boundsApi entry bounds entries layout authored)
+    (chosen : policy source foreign boundsApi a entry bounds entries layout authored = .ok (some selected))
+    (accepted : check sil a body 1#usize selected = .ok (some next)) :
+    ServerPosition sil a body := by
+  rw [requiredPolicy a source foreign boundsApi entry bounds entries layout authored required] at chosen
+  cases Option.some.inj (Result.ok_injective chosen)
+  obtain ⟨finish, selector, _, binding, guard, index, second, read, init, found, slot⟩ :=
+    guarded sil a body 1#usize next accepted
+  have eq : index = 2#usize := by scalar_tac
+  have stop : next = 3#usize := by scalar_tac
+  subst index next
+  exact ⟨binding, guard, read, init, found, slot, selector⟩
 
 end SourcePolicy
 

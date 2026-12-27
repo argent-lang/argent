@@ -103,6 +103,7 @@ check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
 check_module AssignSpec
+check_module LeaderSpec
 check_module Review
 for module in ReaderProof Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute Observed Constants Transitions Access Current Prefix Evidence Wire Schema ReaderBind Operand Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \

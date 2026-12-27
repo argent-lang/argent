@@ -102,6 +102,7 @@ theorem Argent.verified : Argent.Guarantees where
   transport := Transport.sound
   paths := Paths.sound
   assignment := @Assign.sound
+  serverPosition := fun sil a source => Leader.position sil a source
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -264,6 +265,7 @@ run_cmd do
       `Transport.sound,
       `Paths.sound, `Paths.authoredRoutesIff,
       `Assign.sound, `Assign.Assigned.checked_recipe,
+      `Leader.position,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

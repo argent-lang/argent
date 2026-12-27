@@ -1,3 +1,4 @@
+import LeaderSpec
 import AssignSpec
 import PathsSpec
 import TransportSpec
@@ -397,6 +398,18 @@ structure Guarantees : Prop where
     {value : check.transition.Field} {wrapped : Bool} :
     check.transport.establishes_field app entry input field value wrapped = .ok true →
     Assign.Established app entry input field value wrapped
+
+  /-- Where the ordinary group rules do not establish slot zero, a server
+  with physical state or declared outputs must explicitly guard its position. -/
+  serverPosition {A S E B Entry Input Output Auth Route : Type*}
+    (sil : ast.Sil A S E) (a : A) (source : ast.Source A Entry Input Output Auth Route S E)
+    (foreign : check.leader.ForeignOutputs A Entry) (boundsApi : ast.Bounds B)
+    (entry : Entry) (bounds : B) (entries : Slice Entry) (layout : check.leader.Layout)
+    (authored : Slice Auth) (selected : check.leader.Prelude) (body : Slice S) (next : Usize) :
+    Leader.Independent a source foreign boundsApi entry bounds entries layout authored →
+    check.leader.policy source foreign boundsApi a entry bounds entries layout authored = .ok (some selected) →
+    check.leader.check sil a body 1#usize selected = .ok (some next) →
+    Leader.ServerPosition sil a body
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
