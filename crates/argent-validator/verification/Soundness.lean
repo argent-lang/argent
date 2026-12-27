@@ -1,4 +1,7 @@
 import Review
+import ReaderFrames
+import Coverage
+import Matching
 import Expressions
 import Bus
 import Routes
@@ -17,6 +20,10 @@ import Transition
 /-- The complete set of claims in Review.lean, with the proof of each
 field checked against its stated type. Adding a claim requires a proof. -/
 theorem Argent.verified : Argent.Guarantees where
+  entryCount := Matching.countSpec
+  entryMatch := Matching.uniqueSpec
+  artifactCoverage := Coverage.sound
+  frameReader := ReaderFrames.sound
   frameSpan bytecode offset len := FrameSpan.checkedSpanEnd bytecode.len offset len
   frameIdentity := Frames.app
   routeOrder := Routes.sound
@@ -58,6 +65,11 @@ run_cmd do
       `Validator.delegate.validate_loop, `Validator.frames.separated, `Validator.frames.different,
       `Validator.frames.different_loop, `Validator.frames.first_conflict,
       `Validator.frames.pairwise_loop, `Validator.frames.conflict_after_loop,
+      `Validator.check.frames.verify,
+      `Validator.check.coverage.check,
+      `Validator.check.roles.check,
+      `Validator.check.matching.unique,
+      `Validator.check.matching.count,
       `Validator.check.frames.checked_span_end,
       `Validator.check.outputs.exact, `Validator.check.outputs.equal,
       `Validator.check.rule5.check, `Validator.check.rule5.check_loop,
@@ -73,7 +85,8 @@ run_cmd do
       throwError m!"Missing generated body for {fn}"
     let _ ← checkAxioms fn
   for decl in #[
-      `Argent.verified, `Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound,
+      `Argent.verified, `ReaderFrames.sound, `Coverage.sound,
+      `Matching.countSpec, `Matching.uniqueSpec, `Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound,
       `Bus.selectorSound, `Routes.sound, `Routes.selected, `Peers.orderedSound,
       `Peers.rangedSound, `Peers.traversalSound, `Groups.sound, `Delegation.zeroMustLead,
       `Transition.leaderIntegrity, `Transition.examplePasses,

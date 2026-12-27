@@ -31,6 +31,47 @@ by the source clause.” No claim here covers the contents of those outputs.
 namespace Argent
 
 structure Guarantees : Prop where
+  /-- Count entrypoints only. Ordinary helper functions do not add entries. -/
+  entryCount {A F C S E : Type*} (api : ast.Program A F C S E) (a : A) (contract : C)
+    (funcs : Slice F) (isEntry : F → Bool)
+    (hFuncs : api.funcs a contract = .ok funcs)
+    (hEntry : ∀ f, api.entrypoint a f = .ok (isEntry f)) :
+    check.matching.count api a contract ⦃ result => result.val = funcs.val.countP isEntry ⦄
+
+  /-- The lookup returns index j exactly when the entrypoint at j is the
+  only one with the source name. A duplicate or missing entry must fail. -/
+  entryMatch {A F C S E : Type*} (api : ast.Program A F C S E) (a : A) (contract : C)
+    (funcs : Slice F) (isEntry : F → Bool) (funcName : F → Slice U8)
+    (hFuncs : api.funcs a contract = .ok funcs)
+    (hEntry : ∀ f, api.entrypoint a f = .ok (isEntry f))
+    (hName : ∀ f, api.func_name a f = .ok (funcName f))
+    (wanted : Slice U8) :
+    check.matching.unique api a contract wanted ⦃ result =>
+      ∀ j, result.map (fun index => index.val) = some j ↔
+        Matching.SoleMatch (Matching.MatchesAt isEntry funcName wanted funcs) j ⦄
+
+  /-- An accepted artifact preserves the app name, open-lineage flag and actor
+  count. Every source actor retains its entries, their roles, and the complete
+  ordered list of delegates. See Coverage.ActorCovered for the lookups. -/
+  artifactCoverage {A Entry Input Output Auth Route S E M Id Err EntryModel T Actor : Type*}
+      (sourceApi : ast.Source A Entry Input Output Auth Route S E)
+      (modelApi : check.Model M Id Err Entry EntryModel)
+      (artifactApi : check.coverage.Artifact T Actor)
+      (a : A) (model : M) (artifact : T)
+      (accepted : check.coverage.check sourceApi modelApi artifactApi a model artifact = .ok (.Ok ())) :
+    ∃ app, modelApi.app model = .ok app ∧ artifactApi.app artifact = .ok app ∧
+      ∀ index : Usize, index < app.actor_count →
+        Coverage.ActorCovered sourceApi modelApi artifactApi a model artifact index
+
+  /-- Read every local frame in artifact order. Acceptance establishes a
+  valid state span for each actor and disjointness for every pair. On failure
+  the reported positions and lengths describe the actual offending frames. -/
+  frameReader {R : Type} (reader : check.frames.FrameReader R) (data : R)
+      (count : Usize) (raw : Usize → Option check.frames.CompiledFrame)
+      (counted : reader.actor_count data = .ok count)
+      (lookup : ∀ i : Usize, i.val < count.val → reader.compiled_frame data i = .ok (raw i)) :
+    check.frames.verify reader data ⦃ result => ReaderFrames.Outcome count raw result ⦄
+
   /-- The validator rejects a state span exactly when its end exceeds the
   borrowed bytecode. On acceptance it computes that end without overflow. -/
   frameSpan (bytecode : Slice U8) (offset len : Usize) :

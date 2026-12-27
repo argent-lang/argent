@@ -577,3 +577,101 @@ def Matches (stmt : S → ast.Stmt S E) (expr : E → ast.Expr E) (s : S) (n : I
     expr index = .ActiveInputIndex ∧ expr right = .Int n
 
 end Exact
+
+namespace Matching
+variable {F : Type*}
+
+/-- An index in the full declaration list denotes an entrypoint with the
+requested byte name. -/
+def MatchesAt (isEntry : F → Bool) (funcName : F → Slice U8)
+    (wanted : Slice U8) (funcs : Slice F) (j : Nat) : Prop :=
+  ∃ h : j < funcs.val.length, isEntry funcs.val[j] = true ∧ funcName funcs.val[j] = wanted
+
+/-- The index matches and every matching declaration is at that index. -/
+def SoleMatch (matchingIndex : Nat → Prop) (j : Nat) : Prop :=
+  matchingIndex j ∧ ∀ k, matchingIndex k → k = j
+
+end Matching
+
+namespace ReaderFrames
+open Validator.check.frames
+
+/-- The checked frame preserves the bytecode and represents the entire raw
+state span with an in-bounds exclusive end. -/
+def Represents (raw : CompiledFrame) (frame : Validator.frames.Frame) : Prop :=
+  frame.bytecode = raw.bytecode ∧ frame.state_start = raw.offset ∧
+    frame.state_end.val = raw.offset.val + raw.len.val ∧
+    frame.state_end.val ≤ raw.bytecode.val.length
+
+/-- Each frame represents the contract of the actor at the same index. -/
+def Projects (raw : Usize → Option CompiledFrame) (frames : List Validator.frames.Frame) : Prop :=
+  ∀ i : Usize, i.val < frames.length → ∃ compiled frame,
+    raw i = some compiled ∧ frames[i.val]? = some frame ∧ Represents compiled frame
+
+def ReadFailure (count : Usize) (raw : Usize → Option CompiledFrame) : FrameError → Prop
+  | .MissingContract i => i.val < count.val ∧ raw i = none
+  | .InvalidStateSpan i offset len total =>
+      i.val < count.val ∧ ∃ cf, raw i = some cf ∧ offset = cf.offset ∧
+        len = cf.len ∧ total = cf.bytecode.len ∧ total.val < offset.val + len.val
+  | .Ambiguous .. => False
+
+/-- The diagnostic lengths describe the exact frame selected by the scan. -/
+def LengthsOf (frame : Validator.frames.Frame) (lengths : TemplateFrameLengths) : Prop :=
+  lengths.prefix = frame.state_start ∧
+    lengths.state.val = frame.state_end.val - frame.state_start.val ∧
+    lengths.suffix.val = frame.bytecode.val.length - frame.state_end.val ∧
+    lengths.total = frame.bytecode.len
+
+/-- Acceptance covers every local actor, and no complete script can fit two of
+their frames. Rejection identifies a missing or malformed contract, or two
+in-bounds actor positions with lengths computed from the corresponding frames. -/
+def Outcome (count : Usize) (raw : Usize → Option CompiledFrame) :
+    core.result.Result Unit FrameError → Prop
+  | .Ok _ => ∃ actors : Slice Validator.frames.Frame,
+      actors.val.length = count.val ∧ Projects raw actors.val ∧ Frames.Unique actors
+  | .Err (.Ambiguous i first j second) => ∃ actors : Slice Validator.frames.Frame,
+      actors.val.length = count.val ∧ Projects raw actors.val ∧
+        i.val < j.val ∧ j.val < count.val ∧
+        ∃ a b, actors.val[i.val]? = some a ∧ actors.val[j.val]? = some b ∧
+          LengthsOf a first ∧ LengthsOf b second
+  | .Err error => ReadFailure count raw error
+
+end ReaderFrames
+
+namespace Coverage
+open Validator
+variable {A Entry Input Output Auth Route S E M Id Err EntryModel T Actor : Type*}
+variable (sourceApi : ast.Source A Entry Input Output Auth Route S E)
+variable (modelApi : check.Model M Id Err Entry EntryModel)
+variable (artifactApi : check.coverage.Artifact T Actor)
+
+/-- Looking up a source entry's name on the emitted actor returns its source kind. -/
+def EntryMatches (a : A) (entry : Entry) (artifact : T) (target : Actor) : Prop :=
+  ∃ entryName kind, sourceApi.entry_name a entry = .ok entryName ∧
+    sourceApi.kind a entry = .ok kind ∧
+    artifactApi.entry_kind artifact target entryName = .ok (some kind)
+
+/-- Both delegate readers return the same owner and entry names from the
+starting ordinal up to a common end, where both report no delegate. -/
+def DelegatesMatch (model : M) (id : Id) (artifact : T) (target : Actor)
+    (start : Usize := 0#usize) : Prop :=
+  ∃ stop : Usize, start ≤ stop ∧
+    modelApi.delegate model id stop = .ok none ∧
+    artifactApi.delegate artifact target stop = .ok none ∧
+    ∀ i : Usize, start ≤ i → i < stop →
+      ∃ binding : Slice U8 × Slice U8,
+        modelApi.delegate model id i = .ok (some binding) ∧
+        artifactApi.delegate artifact target i = .ok (some binding)
+
+/-- The selected source actor has a same-name artifact actor with equal entry
+count, matching kind for each source entry, and the same ordered delegates. -/
+def ActorCovered (a : A) (model : M) (artifact : T) (index : Usize) : Prop :=
+  ∃ id actorName entries target,
+    modelApi.actor model index = .ok (some (id, actorName)) ∧
+    modelApi.entries model id = .ok (.Ok entries) ∧
+    artifactApi.actor artifact actorName = .ok (some target) ∧
+    artifactApi.entries_len artifact target = .ok entries.len ∧
+    (∀ entry ∈ entries.val, EntryMatches sourceApi artifactApi a entry artifact target) ∧
+    DelegatesMatch modelApi artifactApi model id artifact target
+
+end Coverage
