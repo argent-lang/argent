@@ -4,7 +4,7 @@
 use argent_validator::expression::{Expr as Tree, Op, equivalent};
 use silverscript_lang::ast::{FunctionAst, IndexedIntrospectionKind as Read, UnaryOp};
 
-use super::{BinaryOp, Expr, ExprKind, Sil, active, preserves};
+use super::{BinaryOp, Expr, ExprKind, Sil, active, falls_through};
 use crate::compiler::codegen::sil::{hidden_input_idx_name, hidden_output_idx_name};
 use crate::compiler::syntax::{AuthoredEntryStatement, Cardinality, EmitSpec, EntryDecl, ParamDecl, word};
 
@@ -123,7 +123,7 @@ pub(super) fn check(entry: &EntryDecl, authored: &[AuthoredEntryStatement<'_>], 
         let Some(lhs) = project(expr, entry, true) else { continue };
         loop {
             let Some(stmt) = statements.next() else { return false };
-            if !preserves(stmt, "") || params.iter().any(|p| !preserves(stmt, &p.name)) {
+            if !falls_through(stmt, &|name| params.iter().all(|p| name != p.name)) {
                 return false;
             }
             if let Sil::Require { expr, .. } = stmt

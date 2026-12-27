@@ -3,8 +3,8 @@
 use argent_validator::outputs::{Emits, Guard, Slot, enforces, ordered};
 use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement};
 
-use super::{active, binding, mixed, unary_call};
-use crate::compiler::codegen::sil::hidden_output_idx_name;
+use super::{active, binding, falls_through, mixed, unary_call};
+use crate::compiler::codegen::sil::{hidden_output_count_name, hidden_output_idx_name};
 use crate::compiler::model::EntryModel;
 use crate::compiler::syntax::{Cardinality, EmitSpec, EntryKind};
 
@@ -87,24 +87,28 @@ pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
         return true; // Rule 2 governs delegates.
     }
     let Some(source) = declared(entry) else { return false };
-    // SilverScript's default entrypoint rules forbid early returns. A
-    // successful entry executes each top-level require. This need not hold
-    // for a require nested in a branch or loop.
+    // With zero outputs we have no handle binding to rule out an early
+    // return. Never count a guard beyond an exit as evidence.
     match source {
         Emits::Exact(count) => {
             let Ok(count) = usize::try_from(count) else { return false };
             let Some(bindings) = slots(&entry.source().emits, target) else { return false };
-            ordered(count, &bindings) && target.body.iter().filter_map(exact).any(|guard| enforces(&source, &guard))
+            ordered(count, &bindings)
+                && target
+                    .body
+                    .iter()
+                    .take_while(|s| falls_through(s, &|_| true))
+                    .filter_map(exact)
+                    .any(|guard| enforces(&source, &guard))
         }
         Emits::Range { .. } => {
             let EmitSpec::Outputs(handles) = &entry.source().emits else { return false };
             let Some(range) = handles.iter().position(|h| matches!(h.cardinality, Cardinality::Range { .. })) else { return false };
-            mixed::check(handles.len(), range, false, |i, from_end| slot(target, &handles[i].name, from_end))
-                && target
-                    .body
-                    .windows(3)
-                    .filter_map(|w| bounded(w, "OpAuthOutputCount", active))
-                    .any(|guard| enforces(&source, &guard))
+            let local = hidden_output_count_name(&handles[range].name);
+            let Some((position, _)) = binding(&target.body, &local, "int") else { return false };
+            let Some(code) = target.body[position..].get(..3) else { return false };
+            bounded(code, "OpAuthOutputCount", active).is_some_and(|guard| enforces(&source, &guard))
+                && mixed::check(handles.len(), range, false, |i, from_end| slot(target, &handles[i].name, from_end))
         }
     }
 }
@@ -161,6 +165,11 @@ mod tests {
                 ("merge", guard, "require(OpAuthOutputCount(this.activeInputIndex) >= 1);"),
                 ("merge", guard, "if (false) { require(OpAuthOutputCount(this.activeInputIndex) == 1); }"),
                 ("hold", "require(OpAuthOutputCount(this.activeInputIndex) == 0);", guard),
+                (
+                    "hold",
+                    "require(OpAuthOutputCount(this.activeInputIndex) == 0);",
+                    "if (true) { return 1; } require(OpAuthOutputCount(this.activeInputIndex) == 0);",
+                ),
             ],
         );
     }
@@ -176,6 +185,8 @@ mod tests {
                 ("rebalance", count, "OpAuthOutputCount(0)"),
                 ("rebalance", count, "OpAuthOutputCount(this.activeInputIndex) - 1"),
                 ("rebalance", lo, ""),
+                ("rebalance", lo, "if (true) { return 1; } require(gen__next_output_count >= 1);"),
+                ("rebalance", hi, "require(gen__next_output_count <= 3); gen__next_output_count = 1;"),
                 ("rebalance", hi, ""),
                 ("rebalance", lo, "require(gen__next_output_count >= 0);"),
                 ("rebalance", hi, "require(gen__next_output_count <= 4);"),

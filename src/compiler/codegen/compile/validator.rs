@@ -94,17 +94,23 @@ fn project(stmt: &Sil<'_>) -> Statement {
 // untouched. Never use a conditional or loop body as evidence of a guard.
 // Sil calls pass values. A failing call cannot skip a check and still succeed.
 pub(super) fn preserves(stmt: &Sil<'_>, local: &str) -> bool {
-    let all = |body: &[Sil<'_>]| body.iter().all(|s| preserves(s, local));
+    falls_through(stmt, &|name| name != local)
+}
+
+// On a successful entry, the next statement must be reached. A write may
+// additionally invalidate facts that we need when we reach it.
+fn falls_through(stmt: &Sil<'_>, can_write: &impl Fn(&str) -> bool) -> bool {
+    let all = |body: &[Sil<'_>]| body.iter().all(|s| falls_through(s, can_write));
     match stmt {
-        Sil::VariableDefinition { name, .. } | Sil::Assign { name, .. } => name != local,
-        Sil::TupleAssignment { left_name, right_name, .. } => left_name != local && right_name != local,
-        Sil::FunctionCallAssign { bindings, .. } => bindings.iter().all(|b| b.name != local),
+        Sil::VariableDefinition { name, .. } | Sil::Assign { name, .. } => can_write(name),
+        Sil::TupleAssignment { left_name, right_name, .. } => can_write(left_name) && can_write(right_name),
+        Sil::FunctionCallAssign { bindings, .. } => bindings.iter().all(|b| can_write(&b.name)),
         Sil::StateFunctionCallAssign { bindings, .. } | Sil::StructDestructure { bindings, .. } => {
-            bindings.iter().all(|b| b.name != local)
+            bindings.iter().all(|b| can_write(&b.name))
         }
         Sil::Block { body, .. } => all(body),
         Sil::If { then_branch, else_branch, .. } => all(then_branch) && else_branch.as_deref().is_none_or(all),
-        Sil::For { ident, body, .. } => ident != local && all(body),
+        Sil::For { ident, body, .. } => can_write(ident) && all(body),
         Sil::Return { .. } => false,
         Sil::Require { .. }
         | Sil::FunctionCall { .. }
