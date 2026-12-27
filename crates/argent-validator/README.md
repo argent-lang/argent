@@ -12,40 +12,45 @@ below. Other code can still be mistranslated.
 
 ## What happens during a build
 
-1. The [compiler adapter](../../src/compiler/codegen/compile/validator.rs)
-   matches each selected actor and entry to its final, retained SilverScript
-   (Sil) syntax tree. It derives obligations from declarations and resolver
-   bindings. It reads the generated guards, operand identities and control
-   flow from Sil. The validator never edits Sil.
-2. The [Rust core](src/lib.rs) checks small descriptions of those facts,
-   called projections. It has no Cargo dependencies. For example, the Rule 5
-   projection tracks which local holds the active covenant ID and whether
-   the two counts below must agree. It forgets unrelated computations.
-3. The [artifact check](../../src/compiler/codegen/compile/coverage.rs)
-   matches app membership, open lineage, entry roles and the delegate list
-   to the model. Artifact consistency checks compare all local script frames. The compiler
-   also [checks enum selectors](../../src/compiler/codegen/compile/routes.rs)
-   against the completed route tables and the Sil that selects a successor.
-   For [fixed actors](../../src/compiler/codegen/compile/fixed.rs), it
-   compares embedded in-app script constants to the final target bytecode's
-   versioned P2SH and checks the local binding used by consuming entries.
-   This comparison is part of the trusted adapter. Linked apps are outside it.
+1. The [compiler](../../src/compiler/codegen/compile/validator.rs) passes the
+   selected program and its retained SilverScript (Sil) contracts to
+   [`check::program`](src/check.rs). The [reader traits](src/ast.rs) belong to
+   this dependency-free crate. Their [implementations](../../src/compiler/codegen/compile/validator/reader.rs)
+   borrow one node at a time. A call exposes a callee and its arguments.
+   The reader never has to say whether this is the right call.
+2. `program` reconstructs the dispatch and leader roles from declarations and
+   resolver bindings. [`actor`](src/check.rs) matches each source entry to
+   exactly one Sil entry and runs the per-entry checks. Those checks walk the
+   syntax and derive small descriptions called projections. For example, the
+   Rule 5 projection tracks one covenant ID binding and two output counts.
+3. Once the artifact exists, [coverage](src/check/coverage.rs) checks app
+   membership, open lineage, entry roles and delegate lists.
+   [Routes](src/check/routes.rs) checks enum selectors against the route
+   tables and Sil. [Fixed scripts](src/check/fixed.rs) checks in-app script
+   constants against the final bytecode's versioned P2SH and checks the
+   bindings used by consuming entries. [Frame validation](src/check/frames.rs)
+   also runs when checking artifact consistency independently of compilation.
 
 The developer runs Lean separately. [verify.sh](verification/verify.sh)
-extracts the **current Rust core** through Charon and Aeneas, builds Lean
+extracts **selected Rust functions** through Charon and Aeneas, builds Lean
 modules in a fresh directory, then checks
-[`Argent.verified`](verification/Soundness.lean). The proof applies to all
-inputs of those extracted functions. Building an Argent app does not require Lean.
+[`Argent.verified`](verification/Soundness.lean). Building an Argent app does
+not require Lean.
 
 ## Follow Rule 5 through the code
 
-Start at `check_actor` in the [compiler adapter](../../src/compiler/codegen/compile/validator.rs).
-It pairs each Argent entry with exactly one Sil entry and runs the checks.
-For Rule 5, follow [`rule5::check`](../../src/compiler/codegen/compile/validator/rule5.rs)
-to see which facts the compiler extracts, then [`rule5::validate`](src/rule5.rs)
-to see what the Rust core accepts. The [`ownership` claim](verification/Review.lean)
-states what that acceptance implies. [`Rule5.onlyLeader`](verification/Rule5.lean)
-proves it.
+Start at [`check::actor`](src/check.rs). It passes the declaration and the
+entire retained body to [`check::rule5::check`](src/check/rule5.rs).
+Read `source` for the obligation, `project` and `count` for the Sil patterns,
+then [`rule5::validate`](src/rule5.rs) for the order and binding checks.
+
+[Review.lean](verification/Review.lean) states the property twice.
+`ownership` starts with a list of projected statements.
+`readerOwnership` starts with a declaration and a body. Its
+[proof](verification/ReaderRule5.lean) connects the extracted reader
+traversal to the [original proof](verification/Rule5.lean). Read
+`ReaderRule5.Execution` in [Semantics.lean](verification/Semantics.lean)
+for the assumptions about what happens when the recognized statements run.
 
 [Rule 5](../../docs/security-invariants/leader-delegate-input-groups.md)
 applies whenever an ordinary entry declares `consumes`, including a range
@@ -74,16 +79,15 @@ coordinated entry, so Rule 5 applies. See `leaderIntegrity` and the
 | [Actor frames](../../docs/security-invariants/template-frame-identity.md) | No complete script fits two local actors, allowing any bytes in the state span. | Correct frame extraction, script authentication and well-formed state. |
 | Delegation and grouping | Leadership, position, size, stable singleton slots, ranged peer traversal, delegate exclusion and continuation ownership. | Truthful binding of actor identities, consensus grouping and one authorizer per continuation. |
 | Outputs | Permitted continuation count and singleton ordinals, including handles on either side of a range. | State expressions, conditional and ranged successors, and full value and authorization semantics. |
-| Routing | Enum order, table offsets, bounds and slice width. The adapter checks the output local and then/else nesting for each selector. | Branch conditions, table contents, packing, openings and preservation across transitions. |
+| Routing | Enum order, table offsets, bounds and slice width. The validator checks the output local and then/else nesting for each selector. | Branch conditions, table contents, packing, openings and preservation across transitions. |
 | Dispatch | The first SigScript push matches the expected header and bus, including empty pushes. A serving entry checks the full method ID. | The codec's method ID and width, caller lookup, argument decoding, lambda and answer. |
 | Expressions | Scalar parameter slots and supported pure expressions in the initial run of top-level `require` statements, including `co_spent` and `.value` on `self` and the current covenant's singleton `consumes` and `emits` handles. | Requirements outside that fragment, user-defined functions and arbitrary control flow. |
 
 For a top-level `become` with a statically known local actor, the
-[successor adapter](../../src/compiler/codegen/compile/validator/successor.rs)
+[successor check](src/check/successor.rs)
 also requires a matching check on the named singleton output. For example,
 `become next <- self` requires equality with the active input's script.
-This check is in the trusted adapter. It leaves the state argument of a
-constructed successor unverified.
+The check leaves the state argument of a constructed successor unverified.
 
 The expression checker compares both trees in
 `amount > 10 && (flag || guard.co_spent())` and the corresponding Sil with
@@ -95,10 +99,20 @@ valid transactions. Tests for valid programs address that separate risk.
 
 ## Where trust begins
 
-* The proof starts at the projections. Review the [adapter](../../src/compiler/codegen/compile/validator)
-  and the [frame projection](../argent-artifact/src/template_frames.rs)
-  alongside the claims. Parsing, resolution, type and physical layout,
-  projection, invocation on every path, the Sil backend and VM are trusted.
+* Most claims start from projections. For these, review the Rust code in
+  [check](src/check) that constructs the projections. The Rule 5 reader
+  proof and the exact output guard proof reach the borrowed syntax. The
+  frame span proof covers the bounds calculation. The full program traversal,
+  other recognizers and the invocation of each check still need review.
+  The pinned extractor cannot yet translate the whole traversal. For example,
+  the route reader returns iterators through trait methods, which the current
+  extraction configuration does not support.
+* The [syntax reader](../../src/compiler/codegen/compile/validator/reader.rs),
+  [model lookups](../../src/compiler/codegen/compile/validator/model.rs)
+  and [artifact reader](../argent-artifact/src/template_frames.rs) must
+  report the actual nodes, names, order and lengths faithfully. Parsing,
+  resolution, physical layout, the dispatch codec, P2SH encoding, the Sil
+  backend and VM are trusted.
   Loading an artifact separately checks internal consistency. It does not
   establish source provenance.
 * A correctly launched covenant establishes its initial scripts, state

@@ -3,11 +3,12 @@ import Validator
 /-!
 # Meanings used by the claims in Review.lean
 
-Each section describes a projection. A projection forgets everything except
+Most sections describe a projection. A projection forgets everything except
 what that check needs. For example, Rule 5 tracks just one covenant binding.
 An operation outside a projection contributes no fact about the transaction.
-These definitions cannot establish that the Rust adapters chose the right
-projection. See README.md for the release assumptions.
+Reader-level claims also describe the syntax observed by the Rust checker.
+They rely on faithful views of the compiler trees. See README.md for the
+remaining assumptions.
 
 Read `def f (x : T) : Prop := ...` as “f is the following statement about x”.
 A vertical bar introduces a case. In a list, `x :: xs` means first element x
@@ -166,7 +167,7 @@ The leader occupies position zero in its covenant's input group. For example,
 `consumes { a: A, b: B }` must select positions 1 and 2, even when unrelated
 inputs occur between those peers in the transaction.
 
-The adapter projects a stable covenant binding and the peer lookups in source
+The validator projects a stable covenant binding and the peer lookups in source
 order. `bound` says that the binding came from the executing input. For peers,
 `active` says that the lookup uses that binding. `ordinal` is its integer slot.
 -/
@@ -292,6 +293,74 @@ def runs (total mine : Nat) : Bool → List Statement → Prop
      | _, _ => True) ∧ runs total mine b xs
 
 end Rule5
+
+namespace ReaderRule5
+open Validator
+
+/-! ## Rule 5 on borrowed syntax
+
+The reader supplies one node at a time. These relations describe the shapes
+that support the observations used by the continuation-closure check.
+-/
+
+variable {A Decl Input Output Auth Route S E : Type*}
+variable (api : ast.Source A Decl Input Output Auth Route S E) (a : A)
+
+/-- A coordinated declaration is a leader with at least one declared input.
+The declaration counts even when its input range starts at zero. -/
+def Coordinated (entry : Decl) : Prop :=
+  api.kind a entry = .ok .Leader ∧
+    ∃ inputs, api.inputs a entry = .ok inputs ∧ inputs.val ≠ []
+
+/-- Every body statement contributes its actual Rust projection, in order. -/
+def Projects (body : List S) (observations : List rule5.Statement) : Prop :=
+  List.Forall₂ (fun s o => check.rule5.project api.SilInst a s = .ok o) body observations
+
+/-- Encode opcode names as the bytes reported by the reader. -/
+def opcode (bytes : String) : List U8 :=
+  bytes.toUTF8.data.toList.map fun b => U8.ofNat b.toNat (Nat.le_of_lt_succ (UInt8.toNat_lt b))
+
+variable (sil : ast.Sil A S E)
+
+/-- The reader reports a call of the given byte name with exactly one operand. -/
+def Unary (e : E) (bytes : List U8) (arg : E) : Prop :=
+  ∃ fnBytes args, sil.expr a e = .ok (.Call fnBytes args) ∧
+    fnBytes.val = bytes ∧ args.val = [arg]
+
+/-- A known count has the indicated operand shape. An unknown count contributes
+no information about the expression. -/
+def CountShape (e : E) : rule5.Count → Prop
+  | .Covenant => ∃ id, Unary a sil e (opcode "OpCovOutputCount") id ∧
+      sil.expr a id = .ok (.Ident ast.COV)
+  | .Authorized => ∃ input, Unary a sil e (opcode "OpAuthOutputCount") input ∧
+      sil.expr a input = .ok .ActiveInputIndex
+  | .Unknown => True
+
+/-- What the syntax must report for each observation. The preservation
+predicate still needs a semantic justification for the execution in question. -/
+def StatementShape (s : S) : rule5.Statement → Prop
+  | .BindCovenant active =>
+      ∃ ty value, sil.stmt a s = .ok (.Let ast.COV ty value) ∧
+        (active = true → ∃ width init input, ty = .FixedBytes width ∧ width.val = 32 ∧
+          value = some init ∧ Unary a sil init (opcode "OpInputCovenantId") input ∧
+          sil.expr a input = .ok .ActiveInputIndex)
+  | .RequireEq x y =>
+      ∃ e left right, sil.stmt a s = .ok (.Require e) ∧
+        sil.expr a e = .ok (.Binary .Eq left right) ∧
+        CountShape a sil left x ∧ CountShape a sil right y
+  | .Unrelated =>
+      (∃ e, sil.stmt a s = .ok (.Require e)) ∨ ast.preserves sil a s ast.COV = .ok true
+  | .Unsupported => True
+
+/-- Successful execution of the retained Sil body must justify the observations
+supported by its node views. The introspection calls must yield the counts in
+`Rule5.runs`, and steps classified as preserving `gen__cov_id` must continue
+with that binding intact. -/
+def Execution (body : Slice S) (owners : List Nat) (leader : Nat) : Prop :=
+  ∀ obs, List.Forall₂ (StatementShape a api.SilInst) body.val obs →
+    Rule5.runs owners.length (owners.count leader) false obs
+
+end ReaderRule5
 
 namespace Delegation
 open Validator
@@ -486,3 +555,25 @@ def atZero (g : Group) : Choice → Prop
       Rule5.runs g.owners.length (g.owners.count g.first) false code.val
 
 end Transition
+
+namespace Exact
+open Validator
+
+/-- The ASCII bytes of `OpAuthOutputCount`. -/
+def opcode : List U8 :=
+  [79#u8, 112#u8, 65#u8, 117#u8, 116#u8, 104#u8, 79#u8, 117#u8, 116#u8,
+   112#u8, 117#u8, 116#u8, 67#u8, 111#u8, 117#u8, 110#u8, 116#u8]
+
+universe u v w
+variable {A : Type u} {S : Type v} {E : Type w}
+
+/-- A require statement with equality in this operand order. The call has
+exactly one argument, the executing input index. The right operand is the
+reported integer literal. -/
+def Matches (stmt : S → ast.Stmt S E) (expr : E → ast.Expr E) (s : S) (n : I64) : Prop :=
+  ∃ condition left right fnBytes args index,
+    stmt s = .Require condition ∧ expr condition = .Binary .Eq left right ∧
+    expr left = .Call fnBytes args ∧ fnBytes.val = opcode ∧ args.val = [index] ∧
+    expr index = .ActiveInputIndex ∧ expr right = .Int n
+
+end Exact

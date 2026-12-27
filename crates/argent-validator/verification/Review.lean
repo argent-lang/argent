@@ -31,6 +31,14 @@ by the source clause.” No claim here covers the contents of those outputs.
 namespace Argent
 
 structure Guarantees : Prop where
+  /-- The validator rejects a state span exactly when its end exceeds the
+  borrowed bytecode. On acceptance it computes that end without overflow. -/
+  frameSpan (bytecode : Slice U8) (offset len : Usize) :
+    check.frames.checked_span_end bytecode.len offset len ⦃ result => match result with
+      | none => bytecode.val.length < offset.val + len.val
+      | some stop => stop.val = offset.val + len.val ∧
+          stop.val ≤ bytecode.val.length ∧ offset.val + len.val ≤ Usize.max ⦄
+
   /-- The compiled frames of distinct app actors cannot both contain the same
   complete script. Bytes in the state span are arbitrary. -/
   frameIdentity (actors : Slice frames.Frame) :
@@ -82,6 +90,15 @@ structure Guarantees : Prop where
   outputCount (src : outputs.Emits) (g : outputs.Guard) (mine : Nat) :
     outputs.enforces src g ⦃ yes => yes = true → Outputs.passes mine g → Outputs.allowed mine src ⦄
 
+  /-- A recognized exact guard uses the active input, exact opcode bytes
+  and arity, equality in operand order, and the reported count literal. -/
+  exactOutputGuard {A S E : Type} (api : ast.Sil A S E) (a : A) (s : S)
+      (stmt : S → ast.Stmt S E) (expr : E → ast.Expr E)
+      (hs : ∀ t, api.stmt a t = .ok (stmt t))
+      (he : ∀ x, api.expr a x = .ok (expr x)) :
+    check.outputs.exact api a s ⦃ guard => ∀ n, guard = some (.Equal true n) →
+      Exact.Matches stmt expr s n ⦄
+
   /-- Fixed output handles cover slots 0 through N−1 of the executing input. -/
   outputSlots (n : Usize) (xs : Slice outputs.Slot) :
     outputs.ordered n xs ⦃ yes => yes = true → Outputs.covers n.val xs.val ⦄
@@ -99,6 +116,18 @@ structure Guarantees : Prop where
     rule5.validate (.Ordinary true) body ⦃ yes => yes = true →
       Rule5.runs owners.length (owners.count leader) false body.val →
       ∀ i, i ≠ leader → owners.count i = 0 ⦄
+
+  /-- The reader-based Rule 5 check establishes the same ownership property
+  for a leader with declared inputs. Applying it to compiled Sil requires
+  faithful declaration and node views and the execution behavior specified
+  by ReaderRule5.Execution. -/
+  readerOwnership {A Decl Input Output Auth Route S E : Type*}
+      (api : ast.Source A Decl Input Output Auth Route S E) (a : A)
+      (entry : Decl) (body : Slice S) (owners : List Nat) (leader : Nat)
+      (coordinated : ReaderRule5.Coordinated api a entry)
+      (accepted : check.rule5.check api a entry body = .ok true)
+      (execution : ReaderRule5.Execution api a body owners leader) :
+    ∀ i, i ≠ leader → owners.count i = 0
 
   /-- A delegate can succeed only alongside a coordinated entry of its
   authenticated leader. That entry owns every continuation. `∃` means

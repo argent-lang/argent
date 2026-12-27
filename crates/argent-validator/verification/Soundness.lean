@@ -6,14 +6,18 @@ import Peers
 import Groups
 import Delegate
 import Frames
+import FrameSpan
 import Outputs
+import Exact
 import Mixed
+import ReaderRule5
 import Delegation
 import Transition
 
 /-- The complete set of claims in Review.lean, with the proof of each
 field checked against its stated type. Adding a claim requires a proof. -/
 theorem Argent.verified : Argent.Guarantees where
+  frameSpan bytecode offset len := FrameSpan.checkedSpanEnd bytecode.len offset len
   frameIdentity := Frames.app
   routeOrder := Routes.sound
   routeSelection := Routes.selected
@@ -23,9 +27,11 @@ theorem Argent.verified : Argent.Guarantees where
   peerRange := Peers.rangedSound
   peerTraversal := Peers.traversalSound
   outputCount := Outputs.sound
+  exactOutputGuard := Exact.sound
   outputSlots := Outputs.orderedSound
   aroundRange := Mixed.sound
   ownership := Rule5.onlyLeader
+  readerOwnership := ReaderRule5.onlyLeaderOfExecution
   leaderIntegrity := Transition.leaderIntegrity
   noOrdinarySubstitute := Delegation.noOrdinarySubstitute
   expressionValue := Expressions.sound
@@ -37,6 +43,12 @@ open Lean in
 run_cmd do
   let env ← getEnv
   let some id := env.getModuleIdx? `Validator | throwError "missing extraction"
+  let checkAxioms := fun decl => do
+    let axioms ← collectAxioms decl
+    for ax in axioms do
+      unless #[`propext, `Classical.choice, `Quot.sound].contains ax do
+        throwError m!"Unexpected axiom {ax} in {decl}"
+    pure axioms
   for fn in #[
       `Validator.rule5.validate, `Validator.rule5.validate_loop, `Validator.expression.equivalent,
       `Validator.bus.frame, `Validator.bus.selector, `Validator.routes.slot_access,
@@ -46,21 +58,30 @@ run_cmd do
       `Validator.delegate.validate_loop, `Validator.frames.separated, `Validator.frames.different,
       `Validator.frames.different_loop, `Validator.frames.first_conflict,
       `Validator.frames.pairwise_loop, `Validator.frames.conflict_after_loop,
+      `Validator.check.frames.checked_span_end,
+      `Validator.check.outputs.exact, `Validator.check.outputs.equal,
+      `Validator.check.rule5.check, `Validator.check.rule5.check_loop,
+      `Validator.check.rule5.source, `Validator.check.rule5.project, `Validator.check.rule5.count,
+      `Validator.ast.COV, `Validator.ast.unary, `Validator.ast.active, `Validator.ast.named,
+      `Validator.ast.preserves, `Validator.ast.writes,
+      `Validator.ast.reaches_next, `Validator.ast.reaches_next_loop,
+      `Validator.ast.body_reaches_next, `Validator.ast.body_reaches_next_loop,
       `Validator.outputs.enforces, `Validator.outputs.ordered, `Validator.outputs.ordered_at,
       `Validator.outputs.ordered_at_loop, `Validator.mixed.ordered
     ] do
     unless env.getModuleIdxFor? fn == some id && env.hasExposedBody fn do
       throwError m!"Missing generated body for {fn}"
+    let _ ← checkAxioms fn
   for decl in #[
       `Argent.verified, `Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound,
       `Bus.selectorSound, `Routes.sound, `Routes.selected, `Peers.orderedSound,
       `Peers.rangedSound, `Peers.traversalSound, `Groups.sound, `Delegation.zeroMustLead,
       `Transition.leaderIntegrity, `Transition.examplePasses,
       `Delegation.noOrdinarySubstitute, `Delegate.sound, `Frames.sound, `Frames.app,
-      `Outputs.sound, `Outputs.orderedAtSound, `Outputs.orderedSound, `Mixed.sound
+      `FrameSpan.checkedSpanEnd, `FrameSpan.acceptedSpan,
+      `ReaderRule5.projectShape, `ReaderRule5.acceptedProjection, `ReaderRule5.projectsShape,
+      `ReaderRule5.onlyLeader, `ReaderRule5.onlyLeaderOfExecution,
+      `Exact.sound, `Outputs.sound, `Outputs.orderedAtSound, `Outputs.orderedSound, `Mixed.sound
     ] do
-    let axioms ← collectAxioms decl
-    for ax in axioms do
-      unless #[`propext, `Classical.choice, `Quot.sound].contains ax do
-        throwError m!"Unexpected axiom {ax} in {decl}"
+    let axioms ← checkAxioms decl
     logInfo m!"{decl} checked with axioms {axioms}"
