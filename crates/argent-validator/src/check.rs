@@ -22,6 +22,7 @@ pub mod roles;
 pub mod routes;
 pub mod rule5;
 pub mod successor;
+pub mod terms;
 
 #[derive(PartialEq, Eq)]
 pub struct App<'a> {

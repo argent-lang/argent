@@ -44,6 +44,7 @@ mod functions;
 mod model;
 pub(crate) mod reader;
 mod successor;
+mod terms;
 
 #[cfg(test)]
 mod tests;
