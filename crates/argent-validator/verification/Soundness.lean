@@ -1,4 +1,5 @@
 import Validator
+import Expressions
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
@@ -86,15 +87,15 @@ theorem onlyLeader (body : Slice Statement) (owners : List Nat) (leader : Nat) :
   exact List.count_eq_zero_of_not_mem (fun h => different (all i h).symm)
 
 end Rule5
--- Require both implementations from this run's extracted module.
+-- Require all implementations from this run's extracted module.
 open Lean in
 run_cmd do
   let env ← getEnv
   let some id := env.getModuleIdx? `Validator | throwError "missing extraction"
-  for fn in #[`Validator.validate, `Validator.validate_loop] do
+  for fn in #[`Validator.validate, `Validator.validate_loop, `Validator.expression.equivalent] do
     unless env.getModuleIdxFor? fn == some id && env.hasExposedBody fn do
       throwError m!"Missing generated body for {fn}"
-  for decl in #[`Rule5.sound, `Rule5.onlyLeader] do
+  for decl in #[`Rule5.sound, `Rule5.onlyLeader, `Expressions.sound] do
     let axioms ← collectAxioms decl
     for ax in axioms do
       unless #[`propext, `Classical.choice, `Quot.sound].contains ax do

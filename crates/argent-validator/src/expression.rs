@@ -1,0 +1,40 @@
+//! Preserve an authored expression, allowing only the co_spent rewrite.
+
+use alloc::boxed::Box;
+
+#[derive(PartialEq, Eq)]
+pub enum Op {
+    And,
+    Or,
+    Eq,
+    Ne,
+    Gt,
+    Add,
+}
+
+pub enum Expr {
+    Param(u32),
+    Int(i64),
+    Bool(bool),
+    Not(Box<Expr>),
+    Binary(Op, Box<Expr>, Box<Expr>),
+    CoSpent(Box<Expr>),
+    CovInputCount(Box<Expr>),
+}
+
+/// Compare the *whole* expression, including parameter slots and operand order.
+pub fn equivalent(source: &Expr, target: &Expr) -> bool {
+    use Expr::*;
+    match (source, target) {
+        (Param(a), Param(b)) => a == b,
+        (Int(a), Int(b)) => a == b,
+        (Bool(a), Bool(b)) => a == b,
+        (Not(a), Not(b)) => equivalent(a, b),
+        (Binary(op, a, b), Binary(other, x, y)) => op == other && equivalent(a, x) && equivalent(b, y),
+        (CoSpent(id), Binary(Op::Gt, count, zero)) => match (&**count, &**zero) {
+            (CovInputCount(receiver), Int(0)) => equivalent(id, receiver),
+            _ => false,
+        },
+        _ => false,
+    }
+}

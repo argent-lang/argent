@@ -9,6 +9,8 @@ use crate::compiler::loader::SourceSet;
 use crate::compiler::model::{AppCompilationContext, default_route_planner};
 use crate::compiler::syntax::{ActorDecl, EntryKind};
 
+mod expression;
+
 // This first projection tracks one generated local. Only top-level, straight-line
 // statements are admissible before the guard. Never search inside a branch.
 const COV: &str = "gen__cov_id";

@@ -1,13 +1,13 @@
-# One translation check for Argent
+# Two translation checks for Argent
 
 Rule 5 asks whether an ordinary entry that declares `consumes` closes its
 covenant's continuation group. The declaration matters even when the actual
 number consumed is zero.
 
 Start with [the Rust checker](src/lib.rs). It is a dependency-free crate. The
-compiler uses it only in a test. Normal builds behave exactly as before.
+compiler uses it only in tests. Normal builds behave exactly as before.
 
-## Read one example
+## Rule 5 in one entry
 
 [Counter.merge](../../tests/fixtures/emit/single_actor_self_consume/app.ag)
 consumes another Counter. Its [generated Sil](../../tests/fixtures/emit/single_actor_self_consume/Counter.sil)
@@ -38,7 +38,7 @@ The pilot deliberately accepts only one spelling and operand order. A false
 result can mean unsupported. For delegates and ordinary entries without
 consumes, true means this rule imposes no obligation.
 
-## What Lean checks
+### What Lean checks for Rule 5
 
 [Soundness.lean](verification/Soundness.lean) imports the Rust implementation
 freshly extracted by Charon and Aeneas. Read `value`, `runs`, `sound` and
@@ -55,7 +55,45 @@ execution beyond unsupported control flow. There is no backend trait here.
 The meaning of the two counts lives in Lean. The Rust code only recognizes
 evidence about them and never executes a transaction.
 
-**Trusted boundary.** The proof starts at the projected entry and statements.
+## Preserving a whole expression
+
+The [second test](../../src/compiler/codegen/compile/validator/expression.rs)
+starts from the authored AST of a single entry with parameters and one
+requirement. It compares that requirement with the one after the generated
+output count guard in both the retained and reparsed Sil.
+
+```ag
+require(amount > 10 && (flag || guard.co_spent()));
+```
+
+```sil
+require(amount > 10 && (flag || OpCovInputCount(guard) > 0));
+```
+
+The [Rust checker](src/expression.rs) walks both expression trees together.
+Ordinary nodes must agree in operator, operand order, parameter slot and
+literal value. At `co_spent` it checks the count, the comparison and the
+literal zero, then recursively checks the receiver. Changing the outer
+`&&` to `||` fails even if the count expression is perfect.
+
+[Expressions.lean](verification/Expressions.lean) gives the two sides
+independent definitions. For a given covenant, the source asks whether
+its list of transaction inputs is nonempty. Sil compares the length with
+zero. The lemma `coSpent` proves these agree. The theorem `Expressions.sound`
+uses induction on the source expression to lift that fact through the
+surrounding code. It covers every accepted pair of projected expressions
+and every assignment of parameter values and transaction inputs.
+
+The shared operators other than `>` can be any pure functions with the same
+meaning on both sides. The model includes a failure value and ignores costs.
+The adapter checks parameter names, order and types. It rejects unsupported
+syntax instead of treating unknown subexpressions as equal. This example
+covers the expression only. Checking the generated output guard, locals,
+side effects and control flow are separate tasks.
+
+## Trusted boundary
+
+Each proof starts at the projected Rust values.
 It assumes the adapter faithfully represents the selected source and target,
 including the meaning of the tracked local, primitive operations and straight-line
 execution. It relies on the extraction toolchain, its models and Lean. It does
@@ -67,10 +105,11 @@ Argent or the other delegation rules.
 ```sh
 cargo test --locked -p argent-validator
 cargo test --locked --lib rule_5_translation -- --nocapture
+cargo test --locked --lib co_spent_translation -- --nocapture
 crates/argent-validator/verification/verify.sh
 ```
 
-The adapter test checks the retained and reparsed Counter contract. It then
-checks five altered versions. Only the test mutations use text replacement.
+Both tests check retained and reparsed contracts, then try altered versions.
+Only the test mutations use text replacement.
 On x86-64 Linux, run [setup.sh](verification/setup.sh) before replay.
 Cargo tests alone do not run Lean.

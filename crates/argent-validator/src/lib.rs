@@ -1,5 +1,9 @@
-//! Rule 5, checked on a projection of one matched Argent / Sil entry.
+//! Translation checks on projections of authored Argent and generated Sil.
 #![no_std]
+
+extern crate alloc;
+
+pub mod expression;
 
 pub enum Entry {
     Ordinary { consumes: bool },
