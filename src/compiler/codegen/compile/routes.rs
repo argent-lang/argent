@@ -1,85 +1,79 @@
-//! Connect the resolved actor enum to the completed runtime route table.
+//! Read the resolved model and retained Sil for the route selector check.
 
-use std::collections::BTreeMap;
+use argent_validator::check::routes::{self, ActorEnum, RouteModel, Selector, SourceSelector};
+use silverscript_lang::ast::ContractAst;
 
-use argent_validator::routes::{Slot, selector_fits};
-
-use super::CompiledActors;
-use crate::artifact::{Artifact, RuntimeFieldRoleArtifact};
-use crate::compiler::model::AppCompilationContext;
+use super::{CompiledActors, validator::reader::Reader};
+use crate::artifact::Artifact;
+use crate::compiler::model::{AppCompilationContext, EntryModel};
+use crate::compiler::resolve::LocalId;
+use crate::compiler::syntax::{AuthoredEntryStatement, EntryDecl};
 use crate::error::{ArgentError, Result};
 
 mod access;
 
-/// Family membership is a set. A selector also requires the table to start
-/// with the enum variants in declaration order, including for a fixed choice.
+struct CompiledRoutes<'m> {
+    model: &'m AppCompilationContext<'m>,
+    compiled: &'m CompiledActors<'m>,
+}
+
+impl<'a, 'm: 'a> RouteModel<'a, Reader<'a>> for CompiledRoutes<'m> {
+    type Entry = EntryModel<'m>;
+    type ReadError = ArgentError;
+    type Name = String;
+
+    fn entries(&'a self) -> impl Iterator<Item = (&'a [u8], &'a Self::Entry)> {
+        self.model.entries_in_app_order().map(|(actor, entry)| (actor.name.as_bytes(), entry))
+    }
+
+    fn declaration<'e>(&self, entry: &'e Self::Entry) -> &'e EntryDecl {
+        entry.source()
+    }
+
+    fn selectors<'e>(&self, entry: &'e Self::Entry) -> impl ExactSizeIterator<Item = SourceSelector<'e, String, LocalId>>
+    where
+        Self::Name: 'e,
+    {
+        entry.template_selectors().values().map(|s| SourceSelector {
+            selector: Selector {
+                name: s.name.as_bytes(),
+                actor_enum: s.actor_enum.as_bytes(),
+                state: s.state.as_bytes(),
+                variants: &s.variants,
+                fixed_actor: s.fixed_actor.as_deref().map(str::as_bytes),
+            },
+            binding: s.binding,
+        })
+    }
+
+    fn actor_enum(&self, name: &[u8]) -> Option<ActorEnum<'_, String>> {
+        let enumeration = self.model.actor_enums.get(str::from_utf8(name).ok()?)?;
+        Some(ActorEnum { state: enumeration.state.as_bytes(), variants: &enumeration.variants })
+    }
+
+    fn contract(&'a self, entry: &Self::Entry) -> Result<&'a ContractAst<'a>> {
+        self.compiled.contract(entry.id.actor)
+    }
+
+    fn authored_body(&'a self, entry: &Self::Entry) -> Result<&'a [AuthoredEntryStatement<'a>]> {
+        self.model.resolution.entry_body(entry.id)
+    }
+}
+
 pub(in crate::compiler::codegen) fn check(
     model: &AppCompilationContext<'_>,
     compiled: &CompiledActors<'_>,
     artifact: &Artifact,
 ) -> Result<()> {
-    let app = &artifact.argent;
-    let plan = &app.template_plan;
-    let ids = app.actors.keys().enumerate().map(|(i, name)| (name, i)).collect::<BTreeMap<_, _>>();
-    for (actor, entry) in model.entries_in_app_order() {
-        let selectors = entry.template_selectors();
-        if selectors.is_empty() {
-            continue;
+    let model = CompiledRoutes { model, compiled };
+    routes::check(&Reader::default(), &model, &access::ArtifactRoutes(&artifact.argent)).map_err(|error| match error {
+        routes::Error::Read(error) => error,
+        routes::Error::Invalid { owner, entry, reason } => {
+            let owner = String::from_utf8_lossy(owner);
+            let entry = String::from_utf8_lossy(entry);
+            ArgentError::new(format!("route selector validation failed for `{owner}::{entry}`: {reason}"))
         }
-        let owner = &actor.name;
-        let name = &entry.source().name;
-        let error = |reason: &str| ArgentError::new(format!("route selector validation failed for `{owner}::{name}`: {reason}"));
-        let contract = compiled.contract(entry.id.actor)?;
-        let sil = contract.functions.iter().find(|f| f.entrypoint && f.name == *name).ok_or_else(|| error("missing Sil entry"))?;
-        let emitted = app.actors.get(owner).and_then(|actor| actor.entry(name)).ok_or_else(|| error("missing entry"))?;
-        if emitted.template_selectors.len() != selectors.len() {
-            return Err(error("selector count differs from source"));
-        }
-
-        // Artifact consistency has already matched the role to its ordered
-        // receipt. Read actor names from the runtime role and offsets from the receipt.
-        let mut families = plan.route_families.values().filter(|family| family.actors.contains(owner));
-        let (Some(family), None) = (families.next(), families.next()) else {
-            return Err(error("selector owner must belong to one route family"));
-        };
-        let table = plan.route_tables.get(&family.table_id).ok_or_else(|| error("missing family table"))?;
-        let role = plan.runtime_states.get(owner).and_then(|state| state.field_roles.iter().find(|f| f.name == table.field));
-        let Some(RuntimeFieldRoleArtifact::TemplateTable { contracts }) = role.map(|field| &field.role) else {
-            return Err(error("selector owner does not carry the family table"));
-        };
-        let id = |actor: &String| ids.get(actor).copied().ok_or_else(|| error("unknown actor"));
-        let slots = contracts
-            .iter()
-            .zip(&table.entries)
-            .map(|(name, slot)| Ok(Slot { actor: id(name)?, offset: slot.offset }))
-            .collect::<Result<Vec<_>>>()?;
-
-        for selector in selectors.values() {
-            let source = model.actor_enums.get(&selector.actor_enum).ok_or_else(|| error("missing source enum"))?;
-            let declaration = app.actor_enums.get(&selector.actor_enum).ok_or_else(|| error("missing artifact enum"))?;
-            let emitted =
-                emitted.template_selectors.iter().find(|s| s.name == selector.name).ok_or_else(|| error("missing selector"))?;
-            if source.state != family.state
-                || source.state != declaration.state
-                || source.state != emitted.state
-                || source.variants != selector.variants
-                || source.variants != declaration.variants
-                || source.variants != emitted.variants
-                || selector.actor_enum != emitted.actor_enum
-                || selector.fixed_actor != emitted.fixed_actor
-            {
-                return Err(error("selector metadata differs from the source declaration"));
-            }
-            if !access::check(entry, selector, &table.field, model.resolution.entry_body(entry.id)?, &sil.body) {
-                return Err(error("invalid Sil selector bounds, table slice or output binding"));
-            }
-            let variants = source.variants.iter().map(id).collect::<Result<Vec<_>>>()?;
-            if !selector_fits(&variants, &slots, table.byte_len) {
-                return Err(error("route table must start with the actor enum variants in declaration order"));
-            }
-        }
-    }
-    Ok(())
+    })
 }
 
 #[cfg(test)]

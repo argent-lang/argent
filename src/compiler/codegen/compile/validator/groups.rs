@@ -1,70 +1,20 @@
-//! Current-covenant input position and fixed size for ordinary entries.
-//! Derive requirements from the source and resolved app, never the emission policy.
-use argent_validator::groups::{Guards, Inputs, enforces};
-use silverscript_lang::ast::{BinaryOp, ExprKind, FunctionAst, Statement as Sil};
+//! Supply the resolved actor role and source entries for the covenant group check.
 
-use super::{COV, active, covenant, preserves, unary_call};
+use silverscript_lang::ast::FunctionAst;
+
+use super::reader::Reader;
 use crate::compiler::model::{AppCompilationContext, EntryModel};
-use crate::compiler::syntax::{ActorDecl, Cardinality, EntryKind};
-
-fn observe(target: &FunctionAst<'_>) -> Guards {
-    let mut guards = Guards::default();
-    let mut bound = false;
-    for stmt in &target.body {
-        if let Sil::VariableDefinition { name, type_ref, expr, .. } = stmt
-            && name == COV
-        {
-            bound = type_ref.type_name() == "byte[32]"
-                && expr.as_ref().and_then(|e| unary_call(e, "OpInputCovenantId")).is_some_and(active);
-            continue;
-        }
-        if !preserves(stmt, COV) {
-            break;
-        }
-        let Sil::Require { expr, .. } = stmt else { continue };
-        if !bound {
-            continue;
-        }
-        let ExprKind::Binary { op: BinaryOp::Eq, left, right } = &expr.kind else { continue };
-        if let ExprKind::Int(n) = right.kind
-            && unary_call(left, "OpCovInputCount").is_some_and(covenant)
-        {
-            guards.count = Some(n);
-        }
-        if active(right)
-            && let ExprKind::Call { name, args, .. } = &left.kind
-            && name == "OpCovInputIdx"
-            && let [id, slot] = args.as_slice()
-            && covenant(id)
-            && let ExprKind::Int(i) = slot.kind
-        {
-            guards.slot = Some(i);
-        }
-    }
-    guards
-}
+use crate::compiler::syntax::ActorDecl;
 
 pub(super) fn check(model: &AppCompilationContext<'_>, actor: &ActorDecl, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
-    let source = entry.source();
-    if source.kind == EntryKind::Delegate {
-        return true;
-    }
-    let inputs = if !source.consumes.is_empty() {
-        let size = if source.consumes.iter().any(|i| matches!(i.cardinality, Cardinality::Range { .. })) {
-            None
-        } else {
-            let Ok(n) = i64::try_from(source.consumes.len() + 1) else { return false };
-            Some(n)
-        };
-        Inputs::Coordinated { size }
-    } else if model.is_leader_actor(entry.id.actor) {
-        Inputs::Alone
-    } else {
-        let has_delegate = actor.entries.iter().any(|other| other.kind == EntryKind::Delegate);
-        let Some(outputs) = super::outputs::declared(entry) else { return false };
-        argent_validator::groups::batchable(has_delegate, &outputs)
-    };
-    enforces(&inputs, &observe(target))
+    argent_validator::check::groups::check(
+        &Reader::default(),
+        entry.source(),
+        entry,
+        &actor.entries,
+        model.is_leader_actor(entry.id.actor),
+        target,
+    )
 }
 
 #[test]

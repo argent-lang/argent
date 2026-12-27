@@ -1,39 +1,55 @@
-//! Artifact consistency covers internal references. Check the other
-//! direction here, starting at the source declarations. The actor set used
-//! for the frame proof must cover the whole selected app.
-use crate::artifact::{Artifact, EntryKindArtifact};
+//! Borrow the selected source declarations and emitted artifact for the
+//! source-to-artifact coverage check.
+
+use argent_validator::ast::Kind;
+use argent_validator::check::{App, coverage};
+
+use super::validator::reader::Reader;
+use crate::artifact::{ActorArtifact, Artifact, EntryKindArtifact};
 use crate::compiler::model::AppCompilationContext;
-use crate::compiler::syntax::EntryKind;
 use crate::error::{ArgentError, Result};
 
+struct Emitted<'a>(&'a Artifact);
+
+impl coverage::Artifact for Emitted<'_> {
+    type Actor = ActorArtifact;
+
+    fn app(&self) -> App<'_> {
+        App { name: self.0.app.as_bytes(), open_lineage: self.0.argent.open_lineage, actor_count: self.0.argent.actors.len() }
+    }
+
+    fn actor(&self, name: &str) -> Option<&ActorArtifact> {
+        self.0.argent.actors.get(name)
+    }
+
+    fn entries_len(&self, actor: &ActorArtifact) -> usize {
+        actor.entries.len()
+    }
+
+    fn entry_kind(&self, actor: &ActorArtifact, name: &[u8]) -> Option<Kind> {
+        Some(match actor.entry(str::from_utf8(name).ok()?)?.kind {
+            EntryKindArtifact::Leader => Kind::Leader,
+            EntryKindArtifact::Delegate => Kind::Delegate,
+        })
+    }
+
+    fn delegate<'a>(&self, actor: &'a ActorArtifact, index: usize) -> Option<(&'a [u8], &'a [u8])> {
+        let entry = actor.leader_for.get(index)?;
+        Some((entry.actor.as_bytes(), entry.entry.as_bytes()))
+    }
+}
+
 pub(in crate::compiler::codegen) fn check(model: &AppCompilationContext<'_>, artifact: &Artifact) -> Result<()> {
-    let app = &artifact.argent;
-    if artifact.app != model.app_name || app.open_lineage != model.open_lineage || app.actors.len() != model.app_actors.iter().count()
-    {
-        return Err(ArgentError::new("translation validation failed: app, lineage or actor count differs from source"));
-    }
-    for (id, name) in model.app_actors.iter_with_ids() {
-        let source = model.actor_by_decl(id)?;
-        let target = app.actors.get(name).ok_or_else(|| ArgentError::new(format!("missing artifact actor `{name}`")))?;
-        if target.entries.len() != source.entries.len() {
-            return Err(ArgentError::new(format!("artifact entry count differs for `{name}`")));
+    coverage::check(&Reader::default(), model, &Emitted(artifact)).map_err(|error| match error {
+        coverage::Error::Lookup(error) => error,
+        coverage::Error::App => ArgentError::new("translation validation failed: app, lineage or actor count differs from source"),
+        coverage::Error::MissingActor(name) => ArgentError::new(format!("missing artifact actor `{name}`")),
+        coverage::Error::EntryCount(name) => ArgentError::new(format!("artifact entry count differs for `{name}`")),
+        coverage::Error::DelegateList(name) => ArgentError::new(format!("artifact delegate list differs for `{name}`")),
+        coverage::Error::Entry(name, entry) => {
+            ArgentError::new(format!("missing or misclassified artifact entry `{name}::{}`", String::from_utf8_lossy(entry)))
         }
-        // The AST gate already compared the planner's leader list with
-        // the resolved consume targets of every source delegate.
-        if target.leader_for != model.leader_for(id) {
-            return Err(ArgentError::new(format!("artifact delegate list differs for `{name}`")));
-        }
-        for entry in &source.entries {
-            let kind = match entry.kind {
-                EntryKind::Leader => EntryKindArtifact::Leader,
-                EntryKind::Delegate => EntryKindArtifact::Delegate,
-            };
-            if target.entry(&entry.name).map(|e| e.kind) != Some(kind) {
-                return Err(ArgentError::new(format!("missing or misclassified artifact entry `{name}::{}`", entry.name)));
-            }
-        }
-    }
-    Ok(())
+    })
 }
 
 #[test]

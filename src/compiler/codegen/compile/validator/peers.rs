@@ -1,102 +1,13 @@
 //! Verify ordinary peer selection against the source consumes clause.
 
-use argent_validator::peers::{Traversal, ordered, ranged, traverses};
-use silverscript_lang::ast::{BinaryOp, ExprKind, FunctionAst, Statement};
+use argent_validator::check::peers;
+use silverscript_lang::ast::FunctionAst;
 
-use super::identity::Identity;
-use super::{COV, active, binding, covenant, mixed, outputs::bounded, preserves, unary_call};
-use crate::compiler::codegen::sil::hidden_consumed_input_state_name;
-use crate::compiler::codegen::sil::{hidden_input_count_name, hidden_input_idx_name, hidden_input_position_name};
+use super::reader::Reader;
 use crate::compiler::model::{AppCompilationContext, EntryModel};
-use crate::compiler::syntax::{Cardinality, EntryKind};
-
-// Between the bounds check and the mandatory loop there can be uninitialized
-// cache declarations. Its first two statements must select and authenticate
-// the same peer. Sil increments the position after executing the body.
-fn traversal(after: &[Statement<'_>], handle: &str, actor: Identity<'_>, optional: bool) -> Option<Traversal> {
-    let next = after.iter().find(|s| !matches!(s, Statement::VariableDefinition { expr: None, .. }))?;
-    let Statement::For { ident, start, end, max_iterations, body, .. } = next else { return None };
-    let (ExprKind::Int(start), ExprKind::Identifier(count), ExprKind::Int(limit)) = (&start.kind, &end.kind, &max_iterations.kind)
-    else {
-        return None;
-    };
-    if ident != &hidden_input_position_name(handle)
-        || count != &hidden_input_count_name(handle)
-        || !body.iter().all(|s| preserves(s, ident))
-    {
-        return None;
-    }
-    let index = hidden_input_idx_name(handle);
-    let (0, lookup) = binding(body, &index, "int")? else { return None };
-    if !actor.matches_read(body.get(1)?, &index, &hidden_consumed_input_state_name(handle), optional) {
-        return None;
-    }
-    let ExprKind::Call { name, args, .. } = &lookup.kind else { return None };
-    let [id, slot] = args.as_slice() else { return None };
-    let ExprKind::Binary { op: BinaryOp::Add, left, right } = &slot.kind else { return None };
-    let (ExprKind::Int(offset), ExprKind::Identifier(position)) = (&left.kind, &right.kind) else { return None };
-    (name == "OpCovInputIdx" && covenant(id) && position == ident).then_some(Traversal {
-        start: *start,
-        limit: *limit,
-        offset: *offset,
-    })
-}
-
-// Source cardinality comes from the resolved clause (including constants),
-// never from the code generator's group plan. Require one stable length local.
-fn ranged_group(
-    model: &AppCompilationContext<'_>,
-    entry: &EntryModel<'_>,
-    target: &FunctionAst<'_>,
-    index: usize,
-    bound_at: usize,
-    bound: bool,
-) -> Option<bool> {
-    let handles = &entry.source().consumes;
-    let name = &handles.get(index)?.name;
-    let input = entry.current().inputs().get(index)?;
-    if input.handle() != name {
-        return None;
-    }
-    let (minimum, maximum) = input.cardinality().range_bounds()?;
-    let (position, _) = binding(&target.body, &hidden_input_count_name(name), "int")?;
-    if position <= bound_at {
-        return None;
-    }
-    let (bounds, after) = target.body[position..].split_at_checked(3)?;
-    let guard = bounded(bounds, "OpCovInputCount", covenant)?;
-    let code = traversal(after, name, Identity::expected(model, entry, index)?, minimum == 0)?;
-    Some(ranged(bound, handles.len().try_into().ok()?, minimum, maximum, &guard) && traverses(index.try_into().ok()?, maximum, &code))
-}
 
 pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
-    let source = entry.source();
-    if source.kind == EntryKind::Delegate || source.consumes.is_empty() {
-        return true;
-    }
-    let Some((bound_at, id)) = binding(&target.body, COV, "byte[32]") else { return false };
-    let bound = unary_call(id, "OpInputCovenantId").is_some_and(active);
-    // Require the matching actor check directly after each index binding.
-    let slot = |ordinal: usize, from_end| {
-        let peer = source.consumes.get(ordinal)?;
-        let index = hidden_input_idx_name(&peer.name);
-        let state = hidden_consumed_input_state_name(&peer.name);
-        let (position, expr) = binding(&target.body, &index, "int")?;
-        let actor = Identity::expected(model, entry, ordinal)?;
-        if position <= bound_at || !actor.matches(target.body.get(position + 1)?, &index, &state) {
-            return None;
-        }
-        mixed::lookup(expr, from_end, "OpCovInputIdx", "OpCovInputCount", covenant)
-    };
-    let mut ranges = source.consumes.iter().enumerate().filter(|(_, h)| matches!(h.cardinality, Cardinality::Range { .. }));
-    if let Some((index, _)) = ranges.next() {
-        return ranges.next().is_none()
-            && mixed::check(source.consumes.len(), index, true, slot)
-            && ranged_group(model, entry, target, index, bound_at, bound).unwrap_or(false);
-    }
-    let slots = (0..source.consumes.len()).map(|i| slot(i, false));
-    let Some(slots) = slots.collect::<Option<Vec<_>>>() else { return false };
-    ordered(source.consumes.len(), bound, &slots)
+    peers::check(&Reader::default(), model, entry.source(), entry, target)
 }
 
 #[cfg(test)]

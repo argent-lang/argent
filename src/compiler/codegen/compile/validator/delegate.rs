@@ -1,71 +1,16 @@
-//! Project only top-level guards. Required opcodes must use the active input
-//! directly or the tracked local whose binding the validator checks.
+//! Verify the delegate prelude against its declared leader.
 
-use argent_validator::delegate::{Guard, validate};
-use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement as Sil};
+use argent_validator::check::delegate;
+use silverscript_lang::ast::FunctionAst;
 
-use super::identity::Identity;
-use super::{COV, active, preserves, unary_call};
-use crate::compiler::codegen::sil::{hidden_consumed_input_state_name, hidden_input_idx_name};
+use super::reader::Reader;
 use crate::compiler::model::{AppCompilationContext, EntryModel};
+
+#[cfg(test)]
 use crate::compiler::syntax::EntryKind;
 
-fn local(expr: &Expr<'_>, expected: &str) -> bool {
-    matches!(&expr.kind, ExprKind::Identifier(name) if name == expected)
-}
-
-fn slot(expr: &Expr<'_>) -> Option<i64> {
-    let ExprKind::Call { name, args, .. } = &expr.kind else { return None };
-    let [id, slot] = args.as_slice() else { return None };
-    let ExprKind::Int(i) = slot.kind else { return None };
-    (name == "OpCovInputIdx" && local(id, COV)).then_some(i)
-}
-
-fn project(stmt: &Sil<'_>, index: &str, state: &str, actor: &Identity<'_>) -> Guard {
-    if actor.matches(stmt, index, state) {
-        return Guard::UseLeader;
-    }
-    match stmt {
-        Sil::VariableDefinition { type_ref, name, expr: Some(expr), .. } if name == COV => {
-            if type_ref.type_name() == "byte[32]" && unary_call(expr, "OpInputCovenantId").is_some_and(active) {
-                Guard::BindActiveCovenant
-            } else {
-                Guard::Unsupported
-            }
-        }
-        Sil::VariableDefinition { type_ref, name, expr: Some(expr), .. } if name == index && type_ref.type_name() == "int" => {
-            slot(expr).map_or(Guard::Unsupported, Guard::BindLeaderSlot)
-        }
-        Sil::Require { expr, .. } => {
-            let ExprKind::Binary { op, left, right } = &expr.kind else { return Guard::Unrelated };
-            match (op, &right.kind) {
-                (BinaryOp::Ge, ExprKind::Int(n)) if unary_call(left, "OpCovInputCount").is_some_and(|e| local(e, COV)) => {
-                    Guard::MinInputs(*n)
-                }
-                (BinaryOp::Eq, ExprKind::Int(n)) if unary_call(left, "OpAuthOutputCount").is_some_and(active) => {
-                    Guard::AuthorizedCount(*n)
-                }
-                (BinaryOp::Ne, _) if active(right) => slot(left).map_or(Guard::Unrelated, Guard::ActiveDiffersFromSlot),
-                _ => Guard::Unrelated,
-            }
-        }
-        _ if preserves(stmt, COV) && preserves(stmt, index) && preserves(stmt, state) => Guard::Unrelated,
-        _ => Guard::Unsupported,
-    }
-}
-
 pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
-    if entry.source().kind != EntryKind::Delegate {
-        return true;
-    }
-    let [leader] = entry.source().consumes.as_slice() else { return false };
-    let Some(actor) = Identity::expected(model, entry, 0) else { return false };
-    let index = hidden_input_idx_name(&leader.name);
-    let state = hidden_consumed_input_state_name(&leader.name);
-    // The guard scan can stop at the zero-output check. Later authored
-    // requirements can still read leader.value through this same index.
-    super::binding(&target.body, &index, "int").is_some()
-        && validate(&target.body.iter().map(|s| project(s, &index, &state, &actor)).collect::<Vec<_>>())
+    delegate::check(&Reader::default(), model, entry.source(), entry, target)
 }
 
 #[cfg(test)]

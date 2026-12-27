@@ -1,90 +1,45 @@
-//! Validate the first physical bus argument and the unconditional prefix
-//! check. Only source resolution and the artifact codec supply expectations.
+//! Read authored dispatch bindings and the artifact codec's method layout.
 
-use argent_artifact::dispatch::{BUS_PARAMETER, DispatchLayout, bus_parameter_name};
-use argent_validator::bus;
-use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement as Sil};
+use argent_validator::check::bus::{Dispatch, Method};
+#[cfg(test)]
+use {super::reader::Reader, crate::compiler::model::EntryModel, argent_validator::check::bus, silverscript_lang::ast::FunctionAst};
 
-use super::{active, bytes, unary_call};
-use crate::compiler::model::{AppCompilationContext, EntryModel};
+use crate::compiler::model::AppCompilationContext;
 use crate::compiler::resolve::Binding;
 use crate::compiler::syntax::AuthoredEntryStatement;
 use crate::compiler::syntax::node::{ChildEdge, RootSlot, SourceNodeCursor};
 
-struct Source {
-    parameter: String,
-    layout: Option<DispatchLayout>,
-}
+impl<'i> Dispatch for AppCompilationContext<'i> {
+    type Auth = AuthoredEntryStatement<'i>;
 
-// Resolve the authored serve site directly. The ordinal only names the ABI
-// parameter. The bytes and width come from the declaration's codec schema.
-fn source(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>) -> Option<Source> {
-    let body = model.resolution.entry_body(entry.id).ok()?;
-    let mut serves = body.iter().enumerate().filter(|(_, s)| matches!(s, AuthoredEntryStatement::Serve { .. }));
-    let Some((pos, _)) = serves.next() else {
-        return Some(Source { parameter: BUS_PARAMETER.to_owned(), layout: None });
-    };
-    if serves.next().is_some() {
-        return None;
+    fn authored(&self, entry: &Self::EntryModel) -> Option<&[Self::Auth]> {
+        self.resolution.entry_body(entry.id).ok()
     }
-    let site = SourceNodeCursor::new(entry.id.actor, RootSlot::Entry(entry.id.index))
-        .child(ChildEdge::Body)
-        .child(ChildEdge::Statement(pos))
-        .child(ChildEdge::CallTarget);
-    let target = model.resolution.nodes().find(&site.address)?;
-    let Binding::InterfaceMethod { interface, index } = model.resolution.bindings(entry.id.actor).sites.get(&target)? else {
-        return None;
-    };
-    let key = (*interface, *index);
-    let layout = model.types.dispatch_methods.get(&key)?.schema.layout().ok()?;
-    let parameter = bus_parameter_name(model.dispatch.method_ordinal(&model.types, key));
-    Some(Source { parameter, layout: Some(layout) })
+
+    fn method_at(&self, entry: &Self::EntryModel, position: usize) -> Option<Method> {
+        let site = SourceNodeCursor::new(entry.id.actor, RootSlot::Entry(entry.id.index))
+            .child(ChildEdge::Body)
+            .child(ChildEdge::Statement(position))
+            .child(ChildEdge::CallTarget);
+        let resolution = self.resolution;
+        let target = resolution.nodes().find(&site.address)?;
+        let Binding::InterfaceMethod { interface, index } = resolution.bindings(entry.id.actor).sites.get(&target)? else {
+            return None;
+        };
+        // Re-derive the frame and selector from the bound declaration's codec schema.
+        let layout = self.types.dispatch_methods.get(&(*interface, *index))?.schema.layout().ok()?;
+        Some(Method { method_id: layout.method_id, push_header: layout.push_header, statement_len: layout.statement_len })
+    }
+
+    fn method_ids(&self) -> impl Iterator<Item = Option<[u8; 32]>> {
+        self.types.dispatch_methods.values().map(|method| method.schema.layout().ok().map(|layout| layout.method_id))
+    }
 }
 
-fn equality<'a, 'i>(stmt: &'a Sil<'i>) -> Option<(&'a Expr<'i>, &'a Expr<'i>)> {
-    let Sil::Require { expr, .. } = stmt else { return None };
-    let ExprKind::Binary { op: BinaryOp::Eq, left, right } = &expr.kind else { return None };
-    Some((unary_call(left, "byte[]")?, unary_call(right, "byte[]")?))
-}
-
-fn frame(source: &Source, target: &FunctionAst<'_>) -> Option<bool> {
-    let (read, push) = equality(target.body.first()?)?;
-    let ExprKind::Call { name, args, .. } = &read.kind else { return None };
-    let [input, start, end] = args.as_slice() else { return None };
-    let (ExprKind::Int(start), ExprKind::Int(end)) = (&start.kind, &end.kind) else { return None };
-    let ExprKind::Binary { op: BinaryOp::Add, left, right } = &push.kind else { return None };
-    let literal = bytes(left)?;
-    let first = target.params.first()?;
-    let bound = first.type_ref.type_name() == "byte[]"
-        && first.name == source.parameter
-        && target.params[1..].iter().all(|p| p.name != first.name)
-        && matches!(&right.kind, ExprKind::Identifier(id) if id == &first.name);
-    let (header, width) = match &source.layout {
-        Some(layout) => (layout.push_header.as_slice(), layout.statement_len.try_into().ok()?),
-        None => (&[0][..], 0),
-    };
-    Some(name == "OpTxInputScriptSigSubstr" && bus::frame(header, width, &literal, active(input), bound, *start, *end))
-}
-
-// The selector immediately follows the prefix check or the service's two
-// leader-guard statements. Neither may write the bus before its slice is read.
-fn selector(source: &Source, target: &FunctionAst<'_>) -> Option<bool> {
-    let Some(layout) = &source.layout else { return Some(true) };
-    let guard = match target.body.as_slice() {
-        [_, stmt @ Sil::Require { .. }, ..] => stmt,
-        [_, Sil::VariableDefinition { name, .. }, Sil::Require { .. }, stmt, ..] if name != &source.parameter => stmt,
-        _ => return None,
-    };
-    let (slice, expected) = equality(guard)?;
-    let ExprKind::Slice { source: bus, start, end, .. } = &slice.kind else { return None };
-    let (ExprKind::Int(start), ExprKind::Int(end)) = (&start.kind, &end.kind) else { return None };
-    let first = matches!(&bus.kind, ExprKind::Identifier(id) if id == &source.parameter);
-    Some(bus::selector(&layout.method_id, &bytes(expected)?, first, *start, *end))
-}
-
-pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
-    !model.dispatch.has_bus
-        || source(model, entry).is_some_and(|s| frame(&s, target) == Some(true) && selector(&s, target) == Some(true))
+#[cfg(test)]
+fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
+    let Some(authored) = model.authored(entry) else { return false };
+    bus::check(&Reader::default(), model, entry, authored, target)
 }
 
 #[cfg(test)]
@@ -180,4 +135,49 @@ fn bus_translation_push_header_boundaries() {
         );
         exercise(&source, &[]);
     }
+}
+
+#[test]
+fn bus_translation_rejects_layout_cache_mutation() {
+    use super::super::CompiledActors;
+    use crate::compiler::codegen::sil::ContractLowerer;
+    use crate::compiler::loader::SourceSet;
+    use crate::compiler::model::default_route_planner;
+    use silverscript_lang::ast::parse_contract_ast;
+    use std::path::PathBuf;
+
+    let source = r#"
+        interface Fee { fn quote(int amount) -> int; fn total(int amount) -> int; }
+        actor Service implements Fee {
+            entry settle() emits none { serve Fee::quote as |amount| => amount; }
+            entry sum() emits none { serve Fee::total as |amount| => amount; }
+        }
+        app Test { actor Service; }
+    "#;
+    let sources = SourceSet::discover_inline(PathBuf::from("app.ag"), source.to_owned()).unwrap();
+    sources
+        .with_resolved(|program| {
+            let mut model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+            let (actor, _) = model.app_actors.iter_with_ids().next().unwrap();
+            let sil = CompiledActors::from_model(&model)?.format_actor(actor)?;
+            let original = parse_contract_ast(&sil).unwrap();
+
+            // Give both methods the same cached ID and a longer frame. The
+            // emitter now uses the same ordinal for both, with the wrong guard literals.
+            for method in model.types.dispatch_methods.values_mut() {
+                method.layout.method_id = [0; 32];
+                method.layout.push_header = vec![49];
+                method.layout.statement_len = 49;
+            }
+            let changed = ContractLowerer::new(actor, &model)?.lower_actor(&Default::default())?;
+            for (_, entry) in model.entries_in_app_order() {
+                let name = &entry.source().name;
+                let before = original.functions.iter().find(|f| &f.name == name).unwrap();
+                let after = changed.functions.iter().find(|f| &f.name == name).unwrap();
+                assert!(check(&model, entry, before), "cache mutation rejected original {name}");
+                assert!(!check(&model, entry, after), "accepted {name} emitted with the corrupted cache");
+            }
+            Ok(())
+        })
+        .unwrap();
 }

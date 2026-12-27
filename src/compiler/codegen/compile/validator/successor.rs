@@ -1,112 +1,59 @@
-//! Top-level, single-output become clauses. A successful entry must check
-//! the declared output with the right script or actor template. The state
-//! expression, template provenance and the contents of any input proof are
-//! separate obligations. Selector routes are checked against the table later.
-use silverscript_lang::ast::{BinaryOp, ContractAst, Expr, ExprKind, FunctionAst, IndexedIntrospectionKind as Read, Statement};
+//! Read source binding, layout and Sil syntax for the direct successor check.
 
-use super::{active, binding, unary_call};
-use crate::compiler::codegen::sil::{
-    fixed_actor_spk_const_name, fixed_actor_spk_name, hidden_output_idx_name, hidden_template_name, hidden_witness_prefix_len_name,
-    hidden_witness_prefix_name, hidden_witness_suffix_len_name, hidden_witness_suffix_name,
-};
-use crate::compiler::model::{AppCompilationContext, BoundRouteActor, EntryModel, ResolvedSuccessor};
-use crate::compiler::syntax::{AuthoredEntryStatement, AuthoredSuccessor};
+use argent_validator::check::successor::{ResolvedRoute, ResolvedRoutes, Successor, Syntax, Target};
+use silverscript_lang::ast::{ContractAst, Statement};
 
-fn named(expr: &Expr<'_>, id: &str) -> bool {
-    matches!(&expr.kind,ExprKind::Identifier(name) if name==id)
-}
+use super::reader::Reader;
 
-enum Proof<'a> {
-    SameScript,
-    Fixed(&'a str),
-    CurrentState,
-    Template(&'a str),
-}
+use crate::compiler::model::{BoundRouteActor, EntryModel, ResolvedSuccessor};
+use crate::compiler::resolve::LocalId;
+use crate::compiler::syntax::node::DeclId;
+use crate::compiler::syntax::{AuthoredEntryRoute, AuthoredSuccessor};
 
-impl Proof<'_> {
-    fn matches(&self, stmt: &Statement<'_>, index: &str) -> bool {
-        match stmt {
-            Statement::Require { expr, .. } => {
-                let ExprKind::Binary { op: BinaryOp::Eq, left, right } = &expr.kind else { return false };
-                let ExprKind::IndexedIntrospection { kind: Read::OutputScriptPubKey, index: out, .. } = &left.kind else {
-                    return false;
-                };
-                named(out, index)
-                    && match self {
-                        Self::SameScript => {
-                            matches!(&right.kind,ExprKind::IndexedIntrospection{kind:Read::InputScriptPubKey,index,..} if active(index))
-                        }
-                        Self::Fixed(actor) => unary_call(right, "byte[]").is_some_and(|e| named(e, &fixed_actor_spk_name(actor))),
-                        _ => false,
-                    }
-            }
-            Statement::FunctionCall { name, args, .. } => match (self, name.as_str(), args.as_slice()) {
-                (Self::CurrentState, "validateOutputState", [out, _]) => named(out, index),
-                (Self::Template(actor), "validateOutputStateWithTemplate", [out, _, prefix, suffix, template]) => {
-                    named(out, index)
-                        && named(prefix, &hidden_witness_prefix_name(actor))
-                        && named(suffix, &hidden_witness_suffix_name(actor))
-                        && named(template, &hidden_template_name(actor))
-                }
-                (Self::Template(actor), "validateOutputStateWithInputTemplate", [out, _, _, prefix, suffix, template]) => {
-                    named(out, index)
-                        && named(prefix, &hidden_witness_prefix_len_name(actor))
-                        && named(suffix, &hidden_witness_suffix_len_name(actor))
-                        && named(template, &hidden_template_name(actor))
-                }
-                _ => false,
-            },
-            _ => false,
-        }
+impl ResolvedRoutes<AuthoredEntryRoute<'_>> for EntryModel<'_> {
+    type Actor = DeclId;
+    type Binding = LocalId;
+
+    fn owner(&self) -> DeclId {
+        self.id.actor
+    }
+
+    fn resolved(&self, route: &AuthoredEntryRoute<'_>) -> Option<ResolvedRoute<'_, DeclId, LocalId>> {
+        let route = self.route(route.id)?;
+        let target = match &route.successor {
+            ResolvedSuccessor::ExactSelf => None,
+            ResolvedSuccessor::Constructed { bound, .. } => bound.as_ref().map(|bound| match bound.actor_target {
+                BoundRouteActor::Fixed(id) => Target::Fixed(id),
+                BoundRouteActor::Local(id) => Target::Local(id),
+                BoundRouteActor::Linked(_) | BoundRouteActor::Selector(_) | BoundRouteActor::Expression(_) => Target::Other,
+            }),
+        };
+        Some(ResolvedRoute { output: route.output.as_bytes(), target })
     }
 }
 
-pub(super) fn check(
-    model: &AppCompilationContext<'_>,
-    entry: &EntryModel<'_>,
-    authored: &[AuthoredEntryStatement<'_>],
-    sil: &ContractAst<'_>,
-    target: &FunctionAst<'_>,
-) -> Option<()> {
-    for stmt in authored {
-        let AuthoredEntryStatement::Become { routes, .. } = stmt else { continue };
-        for route in routes {
-            let [output] = route.output.segments.as_slice() else { return None };
-            let proof = match &route.successor {
-                AuthoredSuccessor::SelfRef { .. } => Proof::SameScript,
-                AuthoredSuccessor::Constructed { many: true, .. } => continue,
-                AuthoredSuccessor::Constructed { many: false, .. } => {
-                    let ResolvedSuccessor::Constructed { bound: Some(bound), .. } = &entry.route(route.id)?.successor else {
-                        return None;
-                    };
-                    let BoundRouteActor::Fixed(id) = bound.actor_target else { continue };
-                    let actor = model.app_actors.name(id)?;
-                    match (id == entry.id.actor, model.has_empty_physical_layout(id).ok()?) {
-                        (true, true) => Proof::SameScript,
-                        (true, false) => Proof::CurrentState,
-                        (false, true) => Proof::Fixed(actor),
-                        (false, false) => Proof::Template(actor),
-                    }
-                }
-            };
-            let index = hidden_output_idx_name(output);
-            let (bound, _) = binding(&target.body, &index, "int")?;
-            if let Proof::Fixed(actor) = proof {
-                // The completed artifact check compares the constant bytes to
-                // the target bytecode. Check the connection to that constant.
-                let key = fixed_actor_spk_const_name(actor);
-                let constant = sil.constants.iter().find(|c| c.name == key)?;
-                let (at, value) = binding(&target.body, &fixed_actor_spk_name(actor), &constant.type_ref.type_name())?;
-                if at >= bound || !named(value, &key) || !target.body.iter().all(|s| super::preserves(s, &key)) {
-                    return None;
-                }
-            }
-            if !target.body[bound + 1..].iter().any(|s| proof.matches(s, &index)) {
-                return None;
-            }
+impl Syntax for Reader<'_> {
+    type Segment = String;
+
+    fn output_path<'a>(&self, route: &'a AuthoredEntryRoute<'_>) -> &'a [String] {
+        &route.output.segments
+    }
+
+    fn successor(&self, route: &AuthoredEntryRoute<'_>) -> Successor {
+        match &route.successor {
+            AuthoredSuccessor::SelfRef { .. } => Successor::SelfRef,
+            AuthoredSuccessor::Constructed { many, .. } => Successor::Constructed { many: *many },
         }
     }
-    Some(())
+
+    fn constant_type(&self, sil: &ContractAst<'_>, index: usize) -> Option<Vec<u8>> {
+        Some(sil.constants.get(index)?.type_ref.type_name().into_bytes())
+    }
+
+    fn local_type(&self, stmt: &Statement<'_>) -> Option<Vec<u8>> {
+        let Statement::VariableDefinition { type_ref, .. } = stmt else { return None };
+        Some(type_ref.type_name().into_bytes())
+    }
 }
 
 #[test]
