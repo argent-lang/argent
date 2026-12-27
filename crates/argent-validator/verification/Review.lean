@@ -1,4 +1,5 @@
 import ReaderSpec
+import FixedSpec
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
@@ -97,6 +98,18 @@ structure Guarantees : Prop where
       Roles.Exhausted view model app.actor_count visits ∧
       ∀ i : Usize, i.val < app.actor_count.val → ∀ j entry,
         Roles.SourceDelegateAt src view a model i j entry → Roles.ContainsVisit visits i j entry
+
+  /-- For each selected actor the checker visits its retained constants and
+  every declared consume. FixedSpec spells out how each required local is
+  tied to that contract's own declaration and the artifact's P2SH bytes. -/
+  fixedProgram {A Func Contract Entry Input Output Auth Route S E M Id Err EntryModel Compiled P : Type*}
+    (reader : ast.Program A Func Contract Entry Input Output Auth Route S E)
+    (api : check.Model M Id Err Entry EntryModel)
+    (contracts : check.Contracts Compiled Contract Id Err)
+    (productsAPI : check.fixed.Products P)
+    (a : A) (model : M) (compiled : Compiled) (products : P)
+    (h : check.fixed.check reader api contracts productsAPI a model compiled products = .ok (.Ok ())) :
+    FixedProgram.Covers reader api contracts productsAPI a model compiled products
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

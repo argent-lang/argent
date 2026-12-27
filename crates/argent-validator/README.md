@@ -57,7 +57,7 @@ No proof helper has a separate extraction root.
 | `check::program` | Coverage of selected actors and entries, role reconstruction and the eight per-entry checks. The individual claims specify each check's scope. |
 | `check::coverage::check` | Agreement between the selected app and the artifact, including actor and entry coverage, lineage and delegate lists. |
 | `check::frames::verify` | Traversal of the supplied frames, span bounds and pairwise disjointness. |
-| `check::fixed::check` | The full pass extracts. The proofs cover when a consume needs a fixed script, the constant's bytes and a live binding given its declaration. The outer lookup and traversal still need review. |
+| `check::fixed::check` | Every required fixed consume has a live binding to a checked P2SH constant in its own contract. See [FixedSpec.lean](verification/FixedSpec.lean) for the full actor and consume traversal. |
 | `check::routes::check` | The full pass extracts. Lean checks actor-name lookup, selector order, bounds and slot access. The outer walk and the mapping from Sil to these observations still need review. |
 
 ## Follow Rule 5 through the code

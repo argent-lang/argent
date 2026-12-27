@@ -42,11 +42,12 @@ check_module() {
 # a fresh directory so old .olean files cannot provide missing definitions.
 check_module Semantics
 check_module ReaderSpec
+check_module FixedSpec
 check_module Review
 for module in ReaderProof Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
-    Expressions Bus Fixed ReaderOutputs ReaderBus ReaderExpression \
+    Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \
     ReaderDelegate ReaderSuccessor ReaderPeers; do
     check_module "$module"
 done

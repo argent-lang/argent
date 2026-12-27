@@ -4,6 +4,7 @@ import ReaderDelegate
 import Gate
 import Roles
 import Fixed
+import FixedProgram
 import ReaderOutputs
 import ReaderBus
 import ReaderExpression
@@ -36,6 +37,7 @@ theorem Argent.verified : Argent.Guarantees where
   program := Gate.programVerification
   dispatchRole := Roles.busSound
   delegateRoles := Roles.delegateSound
+  fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
   readerOutputs a api boundsApi entry bounds target body mine ordinary readBody accepted run := by
@@ -139,7 +141,7 @@ run_cmd do
       `Argent.verified, `Gate.programVerification, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
       `Roles.busSound,
       `Roles.delegateSound,
-      `Fixed.needsFixedScriptIff,
+      `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,
       `ReaderDelegate.verified,
