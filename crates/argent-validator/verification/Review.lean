@@ -8,7 +8,8 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 Start here. Every field below is a claim someone has to prove. The Lean kernel
 checks a single proof of the entire list in Soundness.lean. Semantics.lean and
 ReaderSpec.lean define the words used here. Both are independent of the
-proofs and depend only on the fresh extraction. See the README for what the compiler adapter has to get right.
+proofs and depend only on the fresh extraction. See the README for the
+assumptions about the compiler adapter.
 
 ## How to read these claims
 
@@ -23,6 +24,16 @@ proofs and depend only on the fresh extraction. See the README for what the comp
   They deliberately leave unrelated operations unconstrained. They cannot
   be used to prove that a transaction will succeed.
 
+Read the first claim from the line beginning with `(accepted`. The arguments
+above that line are the compiler readers and the input data. `.ok (.Ok ())`
+has two layers. The outer `.ok` means evaluation of the extracted Rust
+returned normally. The inner `.Ok ()` means the validator accepted the app.
+
+Below that premise, `P ∧ Q` requires both facts, `∃` introduces witnesses
+and `∀` means "for every". Pick an actor index `i` within the app and an
+entry index `j` within that actor. Follow `Gate.EntryVerified` to see how
+the source entry, retained function and eight checks refer to one another.
+
 For example, read `outputCount` as “If the checker accepts a source emits
 clause and a generated guard, every count that passes that guard is allowed
 by the source clause.” No claim here covers the contents of those outputs.
@@ -35,7 +46,7 @@ structure Guarantees : Prop where
   reader lists, the retained contract has the right name and entrypoint count.
   Each source entry matches exactly one target position, and all eight checks
   passed on that target. See Gate.EntryVerified and Gate.ChecksPassed.
-  This claim establishes coverage. The later claims say what those checks buy. -/
+  Later claims state the individual guarantees and their assumptions. -/
   program {A Segment F C Entry Input Output Auth Route Stmt Expr M Id Err Resolved Binding Compiled :
     Type*}
     (syntaxApi : check.successor.Syntax A Segment F C Entry Input Output Auth Route Stmt Expr)

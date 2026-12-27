@@ -42,7 +42,11 @@ check_module() {
 check_module Semantics
 check_module ReaderSpec
 check_module Review
-for module in ReaderProof Gate Binding Matching Coverage Frames FrameSpan ReaderFrames Routes Groups ReaderGroups Delegate Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation Expressions Bus Roles Fixed ReaderOutputs ReaderBus ReaderExpression ReaderDelegate ReaderSuccessor ReaderPeers; do
+for module in ReaderProof Gate Binding Matching Coverage Roles \
+    Frames FrameSpan ReaderFrames Routes Groups ReaderGroups Delegate \
+    Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
+    Expressions Bus Fixed ReaderOutputs ReaderBus ReaderExpression \
+    ReaderDelegate ReaderSuccessor ReaderPeers; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

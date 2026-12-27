@@ -1,10 +1,25 @@
 # Translation checks for Argent
 
-Start with [Review.lean](verification/Review.lean). Its single list of claims,
-`Argent.Guarantees`, is the specification for this crate. You can read the
-comments and the claims without following any proof tactics. Look up unfamiliar
-terms in [Semantics.lean](verification/Semantics.lean). For instance,
-`Groups.allowed` describes when another input may spend alongside this one.
+Start at `program` in [Review.lean](verification/Review.lean). The first
+question is whether the validator could skip a source entry. If `check::program`
+succeeds, every selected actor has a retained Sil contract with the expected
+name and entrypoint count. Each source entry has exactly one matching
+entrypoint, and all eight checks ran on that same target. A check may have
+no obligation for a particular source construct.
+
+For a short review, read these three pieces in order.
+
+1. [Review.lean](verification/Review.lean) lists the claims in
+   `Argent.Guarantees`. Each field requires a proof. The first field covers
+   the program traversal. The rest explain what acceptance guarantees.
+2. [ReaderSpec.lean](verification/ReaderSpec.lean) defines
+   `Gate.EntryVerified` and `Gate.ChecksPassed`. Follow one of the eight checks
+   to its section to see the reader observations and execution assumptions.
+   [Semantics.lean](verification/Semantics.lean) gives the underlying meanings,
+   including Rule 5 and the meaning of an allowed transaction.
+3. [check.rs](src/check.rs) is the Rust implementation. Read `program`,
+   `actor` and `check_entry`, then inspect the reader methods that supply the
+   facts used by the claim you care about.
 
 **This is partial verification.** A failed check stops the build. A successful
 build establishes only the covered obligations, subject to the assumptions
@@ -19,7 +34,7 @@ below. Other code can still be mistranslated.
    borrow one node at a time. A call exposes a callee and its arguments.
    The reader never has to say whether this is the right call.
 2. `program` reconstructs the dispatch and leader roles from declarations and
-   resolver bindings. [`actor`](src/check.rs) matches each source entry to
+   resolver bindings. [`check_entry`](src/check.rs) matches each source entry to
    exactly one Sil entry and runs the per-entry checks. Those checks walk the
    syntax and derive small descriptions called projections. For example, the
    Rule 5 projection tracks one covenant ID binding and two output counts.
@@ -31,15 +46,23 @@ below. Other code can still be mistranslated.
    bindings used by consuming entries. [Frame validation](src/check/frames.rs)
    also runs when checking artifact consistency independently of compilation.
 
-The developer runs Lean separately. [verify.sh](verification/verify.sh)
-extracts **selected Rust functions** through Charon and Aeneas, builds Lean
-modules in a fresh directory, then checks
-[`Argent.verified`](verification/Soundness.lean). Building an Argent app does
-not require Lean.
+The normal compiler runs Rust. Separately, [verify.sh](verification/verify.sh)
+starts Charon at five production functions and passes the reachable code to
+Aeneas. Lean checks the generated definitions and the proof of
+[`Argent.verified`](verification/Soundness.lean) in a fresh directory.
+No proof helper has a separate extraction root.
+
+| Rust entry point | What Lean checks |
+| --- | --- |
+| `check::program` | Coverage of selected actors and entries, role reconstruction and the eight per-entry checks. The individual claims specify each check's scope. |
+| `check::coverage::check` | Agreement between the selected app and the artifact, including actor and entry coverage, lineage and delegate lists. |
+| `check::frames::verify` | Traversal of the supplied frames, span bounds and pairwise disjointness. |
+| `check::fixed::check` | The full pass extracts. The proofs cover when a consume needs a fixed script, the constant's bytes and a live binding given its declaration. The outer lookup and traversal still need review. |
+| `check::routes::check` | The full pass extracts. Lean checks actor-name lookup, selector order, bounds and slot access. The outer walk and the mapping from Sil to these observations still need review. |
 
 ## Follow Rule 5 through the code
 
-Start at [`check::actor`](src/check.rs). It passes the declaration and the
+Start at `check_entry` in [check.rs](src/check.rs). It passes the declaration and the
 entire retained body to [`check::rule5::check`](src/check/rule5.rs).
 Read `source` for the obligation, `project` and `count` for the Sil patterns,
 then [`rule5::validate`](src/rule5.rs) for the order and binding checks.
@@ -99,18 +122,22 @@ valid transactions. Tests for valid programs address that separate risk.
 
 ## Where trust begins
 
-* Most claims start from projections. For these, review the Rust code in
-  [check](src/check) that constructs the projections. The Rule 5 reader
-  proof and the exact output guard proof reach the borrowed syntax. The
-  frame span proof covers the bounds calculation. The full program traversal,
-  other recognizers and the invocation of each check still need review.
-  The pinned extractor cannot yet translate the whole traversal. For example,
-  the route reader returns iterators through trait methods, which the current
-  extraction configuration does not support.
+* The compiler must call the checks on the actual inputs to the next stage
+  and propagate errors. The `program` theorem starts at the call to
+  `check::program` and quantifies over the declarations the reader supplies.
+  It does not prove a source parser, a resolver or the call site itself.
+* Each execution claim states the Sil behavior it relies on. The expression
+  proof, for example, assumes the supported projections have the indicated
+  runtime values. The successor claim shows that the reader finds a matching
+  guard after the index binding. It leaves the correctness of that matcher
+  and the origin of the template commitment for separate review.
 * The [syntax reader](../../src/compiler/codegen/compile/validator/reader.rs),
   [model lookups](../../src/compiler/codegen/compile/validator/model.rs)
   and [artifact reader](../argent-artifact/src/template_frames.rs) must
-  report the actual nodes, names, order and lengths faithfully. Parsing,
+  report the actual nodes, names, order and lengths faithfully. Repeated reads
+  must agree. ID equality must be correct. The dispatch adapter supplies the
+  complete sorted method table. The route adapter suggests an actor ordinal,
+  which the validator checks against the artifact name at that position. Parsing,
   resolution, physical layout, the dispatch codec, P2SH encoding, the Sil
   backend and VM are trusted.
   Loading an artifact separately checks internal consistency. It does not
@@ -125,8 +152,10 @@ valid transactions. Tests for valid programs address that separate risk.
 * The replay assumes the pinned extractor, its Rust models, the selected
   target and the Lean kernel. It checks that the expected generated bodies
   are present. It rejects proof dependencies beyond Lean's `propext`,
-  `Classical.choice` and `Quot.sound`. These checks do not verify the
-  extraction toolchain or a shipped compiler binary.
+  `Classical.choice` and `Quot.sound`. The pinned Aeneas version also emits
+  an unused declaration for `Bool.Insts.CoreCmpPartialEqBool.ne` and warns
+  about external definitions. No audited root or claim may depend on that
+  declaration. The extraction toolchain and shipped binary remain trusted.
 
 ## Replay on x86-64 Linux
 
