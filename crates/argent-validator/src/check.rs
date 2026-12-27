@@ -6,6 +6,7 @@ use crate::ast::Bounds;
 use alloc::vec::Vec;
 
 pub mod access;
+pub mod bind;
 pub mod bus;
 pub mod codec;
 pub mod constants;
@@ -32,12 +33,12 @@ pub mod roles;
 pub mod routes;
 pub mod rule5;
 pub mod schema;
-pub mod serve;
 pub mod shell;
 pub mod signature;
 pub mod spawn;
 pub mod successor;
 pub mod terms;
+pub mod transition;
 pub mod values;
 
 #[derive(PartialEq, Eq)]
