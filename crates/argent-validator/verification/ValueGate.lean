@@ -1,4 +1,5 @@
 import ValueGateSpec
+import Preservation
 import ReaderProof
 
 open Aeneas Aeneas.Std Validator ReaderProof
@@ -458,7 +459,9 @@ private theorem helperVerified (a : A) (v : V) (model : M) (id : Id)
     arity := readCount
     parameters := params
     returns := returns
-    body := ⟨body, after, readBody, blockPassed ▸ block⟩
+    body := ⟨body, after, readBody, blockPassed ▸ block,
+      (Preservation.sound syntaxApi values helpers.NamesInst a v model key).block
+        (blockPassed ▸ block)⟩
   }⟩
 
 private theorem coverRange (stop : Nat) (accepted covered : Usize → Prop)

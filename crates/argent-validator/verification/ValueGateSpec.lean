@@ -1,4 +1,4 @@
-import Validator
+import PreservationSpec
 
 open Aeneas Aeneas.Std Validator
 
@@ -91,7 +91,9 @@ structure HelperVerified (a : A) (v : V) (model : M) (id : Id)
   body : ∃ retainedBody after,
     syntaxApi.astProgramInst.body a target = .ok retainedBody ∧
     check.values.statements.block syntaxApi values helpers.NamesInst a v model key
-      scope source.body retainedBody = .ok (true, after)
+      scope source.body retainedBody = .ok (true, after) ∧
+    Statements.Walk (Preservation.view syntaxApi values helpers.NamesInst a v model key)
+      (.block source.body.val retainedBody.val) scope after
 
 /-- Each authored helper has a verified pair in the retained contract.
 The compiler reader orders global helpers before actor helpers. -/

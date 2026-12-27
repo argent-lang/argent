@@ -96,6 +96,13 @@ check_module LinksSpec
 check_module LineageSpec
 check_module BackendSpec
 check_module WitnessSpec
+check_module DigestSpec
+check_module FieldReadSpec
+check_module StatementsSpec
+check_module StateReadSpec
+check_module ValuesSpec
+check_module PreservationSpec
+check_module ValueGateSpec
 check_module BodySpec
 check_module DestinationsSpec
 check_module InventorySpec
@@ -105,12 +112,14 @@ check_module PathsSpec
 check_module AssignSpec
 check_module LeaderSpec
 check_module CompleteSpec
-check_module ValueGateSpec
 check_module ProvidersSpec
 check_module RouteOutputSpec
 check_module ProviderMapSpec
 check_module Review
-for module in ReaderProof Providers ValueGate Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute Observed Constants Transitions Access Current Prefix Evidence Wire Schema ReaderBind Operand Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
+for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
+    Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
+    Observed Constants Transitions Current Prefix Evidence Wire Schema ReaderBind Operand \
+    Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \

@@ -1,3 +1,4 @@
+import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import ProvidersSpec
@@ -420,6 +421,26 @@ structure Guarantees : Prop where
   prologue and its authored body meet at exactly the same position.
   This requires faithful actor equality and coherent statement readers. -/
   complete : Complete.Sound
+
+  /-- A successful field match fixes its projection. The parent comparison
+  checks each returned index. A guarded index requires a separate helper check. -/
+  fieldReads : FieldReadSpec.Sound
+
+  /-- State reads and constructors use the bindings in the supplied prelude. -/
+  stateReads {A T S E : Type} (api : check.access.Syntax A T S E) (a : A) :
+    StateReadSpec.Sound api a
+
+  /-- A digest match identifies the ordered inline packing, the fields of
+  a singleton input, or a call to the designated helper. -/
+  digest : DigestSpec.Sound
+
+  /-- Successful expression, type and statement comparisons imply the
+  concrete structural relations in the same lexical scope. -/
+  preservation {A V M F C Entry Input Output Auth Route VF Ty S E Key : Type}
+      (syntaxApi : check.functions.Syntax A F C Entry Input Output Auth Route S E)
+      (api : check.values.Values V VF Ty S E) (names : check.values.Names M Key)
+      (a : A) (v : V) (model : M) (key : Key) :
+    Preservation.Checked syntaxApi api names a v model key
 
   /-- Every authored helper is checked with the source parameter identities,
   types and result types, starting in the corresponding local scope. -/

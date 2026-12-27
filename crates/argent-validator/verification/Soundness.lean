@@ -1,3 +1,4 @@
+import Preservation
 import ProviderMap
 import RouteOutput
 import Providers
@@ -109,6 +110,10 @@ theorem Argent.verified : Argent.Guarantees where
   assignment := @Assign.sound
   serverPosition := fun sil a source => Leader.position sil a source
   complete := @Complete.sound
+  fieldReads := FieldRead.sound
+  stateReads := StateRead.sound
+  digest := Digest.sound
+  preservation := Preservation.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
   routeOutput := RouteOutput.sound
@@ -200,6 +205,12 @@ run_cmd do
       `Validator.check.observe.locate,
       `Validator.check.schema.check,
       `Validator.check.values.check,
+      `Validator.check.values.term.equivalent, `Validator.check.values.types.equivalent,
+      `Validator.check.values.statements.statement_head,
+      `Validator.check.values.statements.statement, `Validator.check.values.statements.block,
+      `Validator.check.access.check, `Validator.check.access.field,
+      `Validator.check.access.state.state, `Validator.check.access.state.constructor,
+      `Validator.check.access.digest.digest,
       `Validator.check.prelude.check,
       `Validator.check.prelude.route_prefix,
       `Validator.check.prelude.dispatch_end,
@@ -277,7 +288,12 @@ run_cmd do
       `Assign.sound, `Assign.Assigned.checked_recipe,
       `Leader.position,
       `Complete.sound,
-      `ValueGate.sound,
+      `FieldRead.sound, `StateRead.sound, `Digest.sound,
+      `Digest.inline_executes, `Digest.singleton_executes,
+      `Values.soundWithAccess, `Values.typeSound,
+      `Statements.headSound, `Statements.statementSound, `Statements.sound,
+      `Statements.Walk.blockScope, `Statements.Walk.loopScope,
+      `Preservation.sound, `ValueGate.sound,
       `Providers.Request.sound,
       `RouteOutput.sound,
       `ProviderMap.sound, `ProviderMap.assigned_recipe,
