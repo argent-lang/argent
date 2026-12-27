@@ -5,6 +5,7 @@
 use alloc::vec::Vec;
 
 use crate::ast::generated;
+use crate::generated_names::{GENERATED_INIT_PREFIX, INIT_PREFIX, RESERVED_GENERATED_PREFIX};
 
 mod artifact;
 mod layout;
@@ -215,7 +216,11 @@ fn check_storage(source: &Source, physical: &[PhysicalField], contract: &Contrac
 }
 
 fn sil_field(contract: &Contract, i: usize, name: &[u8], ty: &SilType, is_generated: bool) -> bool {
-    let (mut init, suffix) = if is_generated { (b"gen__init_".to_vec(), &name[b"gen__".len()..]) } else { (b"init_".to_vec(), name) };
+    let (mut init, suffix) = if is_generated {
+        (const { GENERATED_INIT_PREFIX.as_bytes() }.to_vec(), &name[const { RESERVED_GENERATED_PREFIX.as_bytes() }.len()..])
+    } else {
+        (const { INIT_PREFIX.as_bytes() }.to_vec(), name)
+    };
     init.extend_from_slice(suffix);
     let param = &contract.params[i];
     let field = &contract.fields[i];

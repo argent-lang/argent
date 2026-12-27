@@ -12,6 +12,7 @@ pub mod check;
 pub mod delegate;
 pub mod expression;
 pub mod frames;
+pub mod generated_names;
 pub mod groups;
 pub mod mixed;
 pub mod outputs;

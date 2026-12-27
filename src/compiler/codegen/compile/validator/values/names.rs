@@ -3,12 +3,12 @@ use argent_artifact::dispatch::DispatchType;
 use argent_validator::check::values::dispatch::{Method, Receiver};
 use argent_validator::check::values::types::{DeclaredType, Dimension, TypeBase};
 use argent_validator::check::values::{Binding, Helpers, Names, Role, Site};
+use argent_validator::generated_names::{DISPATCH_READER_PREFIX, RESERVED_GENERATED_PREFIX};
 use silverscript_lang::ast::Statement;
 
 use crate::compiler::model::{AppCompilationContext, CallableId, ResolvedType, ResolvedTypeBase, SilStateType};
 use crate::compiler::naming::to_snake;
 use crate::compiler::resolve::{Binding as SourceBinding, LocalId, ResolvedName};
-use crate::compiler::syntax::lexer::RESERVED_GENERATED_PREFIX;
 use crate::compiler::syntax::node::{DeclId, NodeId, ReferenceRole, RootSlot, SymbolKind};
 use crate::compiler::syntax::source::Origin;
 use crate::compiler::syntax::{ArrayDim, word};
@@ -81,7 +81,7 @@ impl Names for AppCompilationContext<'_> {
     fn method(&self, key: BodyKey, site: Site) -> Option<Method> {
         let (_, SourceBinding::InterfaceMethod { interface, index }) = bound_site(self, key, site, Role::Call)? else { return None };
         let schema = &self.types.dispatch_methods.get(&(*interface, *index))?.schema;
-        let name = format!("gen__dispatch_read_{}_{}_{}", interface.module.index(), interface.index, index);
+        let name = format!("{DISPATCH_READER_PREFIX}{}_{}_{}", interface.module.index(), interface.index, index);
         let widths = schema.params.iter().map(|ty| if let DispatchType::Bytes { len } = ty { Some(*len) } else { None }).collect();
         Some(Method { input: format!("{name}_p2sh").into_bytes(), covenant: name.into_bytes(), widths })
     }

@@ -11,6 +11,7 @@
 //! those inputs, including opening widths, providers and exact offsets.
 
 use crate::ast::{Expr, Op, Program, Sil, Stmt, Ty, bytes, named, unary};
+use crate::generated_names::RESERVED_GENERATED_PREFIX;
 
 mod expansion;
 mod layout;
@@ -88,7 +89,7 @@ fn authored_params<A: Program>(a: &A, contract: &A::Contract, mut i: usize) -> b
 }
 
 fn reserved(name: &[u8]) -> bool {
-    let prefix: &[u8] = b"gen__";
+    let prefix = const { RESERVED_GENERATED_PREFIX.as_bytes() };
     name.len() >= prefix.len() && &name[..prefix.len()] == prefix
 }
 

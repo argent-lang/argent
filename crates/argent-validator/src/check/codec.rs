@@ -3,14 +3,16 @@
 use alloc::vec::Vec;
 
 use crate::ast::{self, Authored, Expr, Op, Program, Sil, Source, Stmt};
+use crate::generated_names;
+use crate::generated_names::{DISPATCH_ARG_PREFIX, fixed_bytes};
 
 use super::{Model, matching};
 
-const READER_PREFIX: &[u8] = b"gen__dispatch_read_";
-const PEER: &[u8] = b"gen__dispatch_peer";
-const INPUT: &[u8] = b"gen__dispatch_input";
-const FRAME: &[u8] = b"gen__dispatch_frame";
-const ANSWER: &[u8] = b"gen__dispatch_answer";
+const READER_PREFIX: &[u8] = const { generated_names::DISPATCH_READER_PREFIX.as_bytes() };
+const PEER: &[u8] = const { generated_names::DISPATCH_PEER.as_bytes() };
+const INPUT: &[u8] = const { generated_names::DISPATCH_INPUT.as_bytes() };
+const FRAME: &[u8] = const { generated_names::DISPATCH_FRAME.as_bytes() };
+const ANSWER: &[u8] = const { generated_names::DISPATCH_ANSWER.as_bytes() };
 const METHOD_ID_WIDTH: usize = 32;
 
 pub enum Schema {
@@ -128,7 +130,8 @@ fn decimal_name(prefix: &[u8], n: usize, suffix: &[u8]) -> Vec<u8> {
 }
 
 fn arg(index: usize) -> Vec<u8> {
-    decimal_name(b"gen__dispatch_arg_", index, b"")
+    let prefix = fixed_bytes!(DISPATCH_ARG_PREFIX);
+    decimal_name(prefix, index, b"")
 }
 
 fn fits(offset: usize, size: usize, limit: usize) -> bool {

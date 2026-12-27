@@ -5,6 +5,7 @@ use core::cmp::Ordering;
 
 use crate::ast::{self, Authored, Expr, Op, Program, Sil, Source, Stmt, Ty};
 use crate::bus;
+use crate::generated_names::{DISPATCH_BUS, fixed_bytes};
 
 use super::leader;
 
@@ -221,7 +222,7 @@ pub fn check<A: Program, M: Dispatch<Auth = A::Auth>>(
     if !dispatch.has_bus() {
         return true;
     }
-    let base = b"gen__dispatch_bus";
+    let base = fixed_bytes!(DISPATCH_BUS);
     let Some(serve) = serve_position(a, body) else { return false };
     match serve {
         Some(position) => {
@@ -247,7 +248,7 @@ pub(super) fn prefix<A: Program, M: Dispatch<Auth = A::Auth>>(
     if !dispatch.has_bus() {
         return if matches!(policy, leader::Prelude::NoSelector) { leader::check(a, body, 0, policy) } else { None };
     }
-    let base = b"gen__dispatch_bus";
+    let base = fixed_bytes!(DISPATCH_BUS);
     let Some(serve) = serve_position(a, authored) else { return None };
     match (serve, &policy) {
         (None, leader::Prelude::NoSelector) => {

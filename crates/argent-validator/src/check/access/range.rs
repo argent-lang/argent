@@ -4,8 +4,9 @@ use super::{
 };
 use crate::ast::{Expr, Stmt, Ty};
 use crate::check::terms::{Kind, Tree};
+use crate::generated_names::{CHECKED_RANGE_INDEX, RANGE_COUNT, RANGE_INDEX, fixed_bytes};
 
-const CHECKED: &[u8] = b"gen__checked_range_index";
+const CHECKED: &[u8] = const { CHECKED_RANGE_INDEX.as_bytes() };
 
 pub(super) fn output<'a, A: Syntax>(a: &A, env: &'a Environment, handle: &A::E) -> Option<&'a Output> {
     let head = a.head(handle);
@@ -221,8 +222,8 @@ pub fn check_dispatch_input<'a, A: Syntax>(
 
 /// Check the helper needed by `Matched::checked_index_helper`.
 pub fn check_index_body<A: Helpers>(a: &A, helper: &A::Function) -> bool {
-    let index = b"gen__range_index";
-    let count = b"gen__range_count";
+    let index = fixed_bytes!(RANGE_INDEX);
+    let count = fixed_bytes!(RANGE_COUNT);
     let head = a.helper_head(helper);
     let body = a.helper_body(helper);
     if head.name != CHECKED

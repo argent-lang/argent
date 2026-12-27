@@ -3,6 +3,7 @@
 use argent_artifact::dispatch::DispatchType;
 use argent_validator::check::Error;
 use argent_validator::check::codec::{self, Field, Helper, Method, Schema, Serve, ServeSource, Syntax, Target, Type};
+use argent_validator::generated_names::DISPATCH_READER_PREFIX;
 use silverscript_lang::ast::{ArrayDim, ContractAst, Expr, ExprKind, FunctionAst, StateFieldExpr, Statement, TypeBase, TypeRef};
 
 use crate::compiler::model::dispatch::{DispatchTarget, MethodKey};
@@ -118,7 +119,7 @@ fn helper(model: &AppCompilationContext<'_>, actor: DeclId, key: MethodKey, targ
         DispatchTarget::CovenantId => (Target::Covenant, ""),
         DispatchTarget::P2shInput => (Target::P2sh, "_p2sh"),
     };
-    let name = format!("gen__dispatch_read_{}_{}_{}{suffix}", key.0.module.index(), key.0.index, key.1).into_bytes();
+    let name = format!("{DISPATCH_READER_PREFIX}{}_{}_{}{suffix}", key.0.module.index(), key.0.index, key.1).into_bytes();
     Some(Helper { name, target, method: method(model, actor, key)? })
 }
 

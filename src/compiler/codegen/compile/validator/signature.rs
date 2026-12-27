@@ -1,9 +1,9 @@
 //! Read source declarations, resolved witness roles and Sil signature nodes.
 
-use argent_artifact::dispatch::{BUS_PARAMETER, bus_parameter_name};
 use argent_validator::check::signature::{
     self, ArtifactHeader, AuthoredBase, AuthoredParam, Base, Header, Param, Shape, Signature, Type, Witness, WitnessKind,
 };
+use argent_validator::generated_names::DISPATCH_BUS;
 use silverscript_lang::ast::{self as sil, FunctionAst};
 
 use super::{AppCompilationContext, CompiledActors, DeclId};
@@ -95,8 +95,8 @@ fn witness(plan: &WitnessPlan, role: WitnessRole) -> Option<Witness> {
 fn source_signature(model: &AppCompilationContext<'_>, id: EntryId, entry: &EntryDecl) -> Option<Signature> {
     let bus = if model.dispatch.has_bus {
         Some(match model.dispatch.serves.get(&id) {
-            Some(&key) => bus_parameter_name(model.dispatch.method_ordinal(&model.types, key)).into_bytes(),
-            None => BUS_PARAMETER.as_bytes().to_vec(),
+            Some(&key) => format!("{DISPATCH_BUS}_{}", model.dispatch.method_ordinal(&model.types, key)).into_bytes(),
+            None => DISPATCH_BUS.as_bytes().to_vec(),
         })
     } else {
         None

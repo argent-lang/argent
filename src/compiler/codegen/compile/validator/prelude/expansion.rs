@@ -1,4 +1,5 @@
 use argent_validator::check::prelude::{Expansion, ExpansionWitness, PackedField, PackedType};
+use argent_validator::generated_names::{INIT_PREFIX, RESERVED_GENERATED_PREFIX};
 
 use crate::compiler::codegen::sil::hidden_state_expansion_preimage_name;
 use crate::compiler::model::{AppCompilationContext, WitnessPlan};
@@ -26,15 +27,15 @@ pub(in crate::compiler::codegen::compile::validator) fn source(
                 .fields
                 .iter()
                 .map(|field| PackedField {
-                    local: format!("gen__{stem}_{}", to_snake(&field.name)).into_bytes(),
+                    local: format!("{RESERVED_GENERATED_PREFIX}{stem}_{}", to_snake(&field.name)).into_bytes(),
                     ty: packed_type(&field.ty),
                 })
                 .collect();
             Ok(Expansion {
                 state: state_name.as_str().as_bytes().to_vec(),
                 digest: digest.field.as_bytes().to_vec(),
-                initializer: format!("init_{}", digest.field).into_bytes(),
-                preimage: format!("gen__{stem}_{}_preimage", to_snake(memory.as_str())).into_bytes(),
+                initializer: format!("{INIT_PREFIX}{}", digest.field).into_bytes(),
+                preimage: format!("{RESERVED_GENERATED_PREFIX}{stem}_{}_preimage", to_snake(memory.as_str())).into_bytes(),
                 memory: memory.as_str().as_bytes().to_vec(),
                 fields,
             })

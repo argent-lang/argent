@@ -1,6 +1,7 @@
 //! Borrow retained expression roots and read resolved function names.
 
 use argent_validator::check::{Error, Model, functions::Functions, inventory};
+use argent_validator::generated_names::DISPATCH_READER_PREFIX;
 use silverscript_lang::ast::{ContractAst, Expr, FunctionAst, Statement};
 
 use crate::compiler::{model::AppCompilationContext, model::dispatch::DispatchTarget, syntax::node::DeclId};
@@ -47,7 +48,7 @@ pub(super) fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &C
                 DispatchTarget::CovenantId => "",
                 DispatchTarget::P2shInput => "_p2sh",
             };
-            format!("gen__dispatch_read_{}_{}_{}{suffix}", key.0.module.index(), key.0.index, key.1).into_bytes()
+            format!("{DISPATCH_READER_PREFIX}{}_{}_{}{suffix}", key.0.module.index(), key.0.index, key.1).into_bytes()
         })
         .collect::<Vec<_>>();
     if !inventory::check(&Reader::default(), sil, entries, &authored, &dispatch) {

@@ -4,11 +4,12 @@
 use alloc::vec::Vec;
 
 use crate::ast::{Cardinality, Emits, Expr, Op, Program, Sil, Ty, named, unary};
+use crate::generated_names;
 
-pub const RANGE_INDEX: &[u8] = b"gen__checked_range_index";
-const INDEX: &[u8] = b"gen__range_index";
-const COUNT: &[u8] = b"gen__range_count";
-pub const DIGEST_PREFIX: &[u8] = b"gen__digest_";
+pub const RANGE_INDEX: &[u8] = const { generated_names::CHECKED_RANGE_INDEX.as_bytes() };
+const INDEX: &[u8] = const { generated_names::RANGE_INDEX.as_bytes() };
+const COUNT: &[u8] = const { generated_names::RANGE_COUNT.as_bytes() };
+pub const DIGEST_PREFIX: &[u8] = const { generated_names::DIGEST_PREFIX.as_bytes() };
 
 pub enum ReturnType {
     Int,

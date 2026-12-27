@@ -3,7 +3,9 @@
 pub use crate::expression::Op;
 use alloc::vec::Vec;
 
-pub const COV: &[u8] = b"gen__cov_id";
+use crate::generated_names;
+
+pub const COV: &[u8] = const { generated_names::COV_ID.as_bytes() };
 
 /// Type syntax used by the checks. `Other` carries no type identity.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -152,7 +154,7 @@ pub trait Bounds {
 }
 
 pub fn generated(stem: &[u8], suffix: &[u8]) -> Vec<u8> {
-    let mut bytes = b"gen__".to_vec();
+    let mut bytes = const { generated_names::RESERVED_GENERATED_PREFIX.as_bytes() }.to_vec();
     bytes.extend_from_slice(stem);
     bytes.extend_from_slice(suffix);
     bytes

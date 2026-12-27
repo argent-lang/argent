@@ -3,6 +3,7 @@ use argent_validator::check::transition::{
     CurrentActor, Encoding, Field, FieldValue, InputIndex, Layout, LocalType, Location, Materialized, Name, Ordinal, Output,
     PackedField, Proof, Range, RangeIndex, Route, Selector, State, Syntax, Template, current_script,
 };
+use argent_validator::generated_names::RESERVED_GENERATED_PREFIX;
 use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, Statement, TypeBase};
 
 use super::Reader;
@@ -151,14 +152,14 @@ fn output_location(output: &EntryInteraction<'_>, group: &CovenantGroup<'_>) -> 
                 ),
                 InteractionId::SpawnedOutput { spawn, output } => {
                     let stem = format!("{spawn}_spawned_output_{output}_{handle}");
-                    let indices = format!("gen__{stem}_output_indices").into_bytes();
+                    let indices = format!("{RESERVED_GENERATED_PREFIX}{stem}_output_indices").into_bytes();
                     (stem, RangeIndex::Spawned(indices))
                 }
                 _ => return None,
             };
             Some(Location::Range(Range {
                 count: hidden_output_count_name(&stem).into_bytes(),
-                position: format!("gen__{stem}_output_position").into_bytes(),
+                position: format!("{RESERVED_GENERATED_PREFIX}{stem}_output_position").into_bytes(),
                 start: i64::try_from(start).ok()?,
                 maximum,
                 index,
@@ -254,7 +255,7 @@ fn selector_facts(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, sel
         None => Ordinal::Binding(model.resolution.bindings(entry.id.actor).local_names.get(&binding)?.as_bytes().to_vec()),
     };
     Some(Selector {
-        index: format!("gen__{}_selector", selector.name).into_bytes(),
+        index: format!("{RESERVED_GENERATED_PREFIX}{}_selector", selector.name).into_bytes(),
         template: hidden_template_selector_template_name(&selector.name).into_bytes(),
         table: hidden_route_family_table_name_by_id(&spec.family_id).into_bytes(),
         value,
@@ -413,12 +414,12 @@ fn materialization(
         storage_physical_identity: physical.storage_to_physical().is_identity(),
         storage_fields: physical.source_to_storage().fields().len(),
         ty: ty.into_bytes(),
-        binding: format!("gen__{route}_route_physical_{handle}").into_bytes(),
+        binding: format!("{RESERVED_GENERATED_PREFIX}{route}_route_physical_{handle}").into_bytes(),
         fields,
     };
     Some(Materialized {
         source_type: authored.into_bytes(),
-        source_binding: format!("gen__{route}_route_source_{handle}").into_bytes(),
+        source_binding: format!("{RESERVED_GENERATED_PREFIX}{route}_route_source_{handle}").into_bytes(),
         layout,
         selector,
         proof,

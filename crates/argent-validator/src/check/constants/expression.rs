@@ -4,6 +4,7 @@ use alloc::vec::Vec;
 
 use super::{Dim, Syntax, equal, fixed_dim, same_dim};
 use crate::check::terms::{Head, Kind};
+use crate::generated_names::RESERVED_INTERNAL_AS_CAST_PREFIX;
 
 pub enum Reference {
     Unbound,
@@ -84,7 +85,7 @@ fn call_name<E, Id: Copy>(resolution: &impl Resolution<E, Id>, id: Id, source: &
     if matches!(reference, Reference::Builtin) && head.arity == 1 && nominal_cast(head.name) {
         return equal(target, b"byte[32]");
     }
-    let prefix: &[u8] = b"__as_cast_";
+    let prefix = const { RESERVED_INTERNAL_AS_CAST_PREFIX.as_bytes() };
     if starts_with(head.name, prefix) {
         match resolution.cast(id, source) {
             Cast::P2sh => return equal(target, b"byte[32]"),

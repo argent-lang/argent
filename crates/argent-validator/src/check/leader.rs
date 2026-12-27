@@ -1,11 +1,12 @@
 //! Validate the optional slot-zero guard in the dispatch prelude.
 
 use crate::ast::{self, Authored, Bounds, Emits, Expr, Kind, Op, Program, Sil, Source, Stmt, Ty};
+use crate::generated_names::DISPATCH_SERVER_ID;
 use crate::groups::{Inputs, batchable};
 
 use super::{Contracts, Error, bus::Dispatch, matching, outputs};
 
-const SERVER: &[u8] = b"gen__dispatch_server_id";
+const SERVER: &[u8] = const { DISPATCH_SERVER_ID.as_bytes() };
 
 /// Counts from the authored observes and spawns clauses.
 pub trait ForeignOutputs<E> {

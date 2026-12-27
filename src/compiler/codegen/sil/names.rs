@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use argent_validator::generated_names::{CHECKED_RANGE_INDEX, COV_ID, GENERATED_INIT_PREFIX, RANGE_COUNT, RANGE_INDEX};
 use silverscript_lang::ast::visit::{AstVisitorMut, NameKind, walk_expr_mut, walk_statement_mut};
 use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, Statement, TypeBase, TypeRef as SilTypeRef};
 use silverscript_lang::span::Span;
@@ -78,7 +79,7 @@ pub(in crate::compiler::codegen) fn witness_role_name(plan: &WitnessPlan, role: 
 }
 
 pub(in crate::compiler::codegen) fn hidden_checked_range_index_name() -> String {
-    format!("{RESERVED_GENERATED_PREFIX}checked_range_index")
+    CHECKED_RANGE_INDEX.to_string()
 }
 
 pub(super) enum OutputTemporaryRole {
@@ -97,7 +98,7 @@ pub(super) fn hidden_output_temporary_name(route: RouteId, output: &str, role: O
 
 pub(in crate::compiler::codegen) fn hidden_physical_field_init_name(field: &str) -> String {
     let suffix = field.strip_prefix(RESERVED_GENERATED_PREFIX).expect("generated physical fields use the reserved namespace");
-    format!("{RESERVED_GENERATED_PREFIX}init_{suffix}")
+    format!("{GENERATED_INIT_PREFIX}{suffix}")
 }
 
 pub(in crate::compiler::codegen) struct SilNames<'m, 'src> {
@@ -276,7 +277,7 @@ impl<'m, 'src> SilNames<'m, 'src> {
             .local_names
             .iter()
             .filter(|(id, _)| id.callable == root)
-            .map(|(_, source)| if global { format!("gen__glob_{source}") } else { source.clone() })
+            .map(|(_, source)| if global { format!("{RESERVED_GENERATED_PREFIX}glob_{source}") } else { source.clone() })
             .collect::<BTreeSet<_>>();
 
         let mut local_names = BTreeMap::new();
@@ -292,7 +293,7 @@ impl<'m, 'src> SilNames<'m, 'src> {
                 continue;
             }
 
-            let base = if global { format!("gen__glob_{source}") } else { source.clone() };
+            let base = if global { format!("{RESERVED_GENERATED_PREFIX}glob_{source}") } else { source.clone() };
             let mut name = base.clone();
             if !matches!(root, RootSlot::Entry(_)) {
                 let mut suffix = id.index;
@@ -802,7 +803,7 @@ pub(in crate::compiler::codegen) fn observed_actor_side_label(side: ObservedActo
 }
 
 pub(in crate::compiler::codegen) fn hidden_cov_id_name() -> String {
-    format!("{RESERVED_GENERATED_PREFIX}cov_id")
+    COV_ID.to_string()
 }
 
 pub(in crate::compiler::codegen) fn hidden_input_idx_name(input: &str) -> String {
@@ -830,11 +831,11 @@ pub(super) fn hidden_output_position_name(output: &str) -> String {
 }
 
 pub(in crate::compiler::codegen) fn hidden_range_index_arg_name() -> String {
-    format!("{RESERVED_GENERATED_PREFIX}range_index")
+    RANGE_INDEX.to_string()
 }
 
 pub(in crate::compiler::codegen) fn hidden_range_count_arg_name() -> String {
-    format!("{RESERVED_GENERATED_PREFIX}range_count")
+    RANGE_COUNT.to_string()
 }
 
 pub(in crate::compiler::codegen) fn compact_expr(input: &str) -> String {
