@@ -1,4 +1,4 @@
-import Semantics
+import ReaderSpec
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
@@ -6,9 +6,9 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 # Argent translation checks
 
 Start here. Every field below is a claim someone has to prove. The Lean kernel
-checks a single proof of the entire list in Soundness.lean. Semantics.lean
-defines the words used here. It contains no proofs and imports only the fresh
-extraction. See the README for what the compiler adapter has to get right.
+checks a single proof of the entire list in Soundness.lean. Semantics.lean and
+ReaderSpec.lean define the words used here. Both are independent of the
+proofs and depend only on the fresh extraction. See the README for what the compiler adapter has to get right.
 
 ## How to read these claims
 
@@ -31,6 +31,70 @@ by the source clause.” No claim here covers the contents of those outputs.
 namespace Argent
 
 structure Guarantees : Prop where
+  /-- An accepted app uses a dispatch bus exactly when some selected actor
+  implements an interface. -/
+  dispatchRole {A M Entry Input Output Auth Route S E Id Err EntryModel : Type}
+    (src : ast.Source A Entry Input Output Auth Route S E)
+    (view : check.Model M Id Err Entry EntryModel) (a : A) (model : M)
+    (h : check.roles.check src view a model = .ok (.Ok ())) :
+    ∃ app hasBus, view.app model = .ok app ∧ view.has_bus model = .ok hasBus ∧
+      (hasBus = true ↔ ∃ i : Usize, i.val < app.actor_count.val ∧ Roles.ImplementsAt view model i)
+
+  /-- Every declared delegate has an ordered reference on its bound leader.
+  The next reference on each actor is absent. This uses faithful ID equality. -/
+  delegateRoles {A M Entry Input Output Auth Route S E Id Err EntryModel : Type}
+    (src : ast.Source A Entry Input Output Auth Route S E)
+    (view : check.Model M Id Err Entry EntryModel) (a : A) (model : M)
+    (idEq : Roles.SoundIdEquality view)
+    (h : check.roles.check src view a model = .ok (.Ok ())) :
+    ∃ app visits, view.app model = .ok app ∧ Roles.OrderedReferences src view a model visits ∧
+      Roles.Exhausted view model app.actor_count visits ∧
+      ∀ i : Usize, i.val < app.actor_count.val → ∀ j entry,
+        Roles.SourceDelegateAt src view a model i j entry → Roles.ContainsVisit visits i j entry
+
+  /-- A consume requires a fixed script exactly for a different actor with
+  zero physical fields, according to the layout and identity readers. -/
+  fixedPeer {M Id Err Entry EntryModel : Type*}
+    (api : check.Model M Id Err Entry EntryModel) (model : M) (owner peer : Id) :
+    check.fixed.needs_fixed_script api model owner peer = .ok (.Ok true) ↔
+    api.corecmpOrdInst.eqInst.partialEqInst.eq peer owner = .ok false ∧
+      api.physical_fields model peer = .ok (.Ok 0#usize)
+
+  /-- Given the named constant declaration, the two successful checks tie a
+  stable local to the versioned P2SH of the completed, empty-layout target. -/
+  fixedLocal
+    {A Func Contract Entry Input Output Auth Route S E P : Type*}
+    (reader : ast.Program A Func Contract Entry Input Output Auth Route S E)
+    (productsAPI : check.fixed.Products P)
+    (a : A) (products : P) (contract : Contract) (target : Str)
+    (entry constant localName : Slice U8) (ty : ast.Ty) (value : E)
+    (declared : Fixed.DeclaredConstant reader a contract constant ty value)
+    (checkedValue : check.fixed.valid_constant reader productsAPI a products target ty value = .ok true)
+    (checkedLocal : check.fixed.valid_binding reader a contract entry constant localName ty = .ok true) :
+    Fixed.LiveBinding reader a contract entry localName constant ty ∧
+    ∃ initializer, Fixed.DeclaredConstant reader a contract constant ty initializer ∧
+      Fixed.ConstantScript reader productsAPI a products target ty initializer
+
+  /-- The accepted body restricts the executing input to the count derived
+  from its ordinary entry. Execution must respect the actual Sil guards. -/
+  readerOutputs {A B Decl Input Output Auth Route S E : Type*}
+    (a : A) (api : ast.Source A Decl Input Output Auth Route S E)
+    (boundsApi : ast.Bounds B)
+    (entry : Decl) (bounds : B) (body : Slice S) (mine : Nat)
+    (ordinary : api.kind a entry = .ok .Leader)
+    (accepted : check.outputs.check_body api boundsApi a entry bounds body = .ok true)
+    (run : ReaderOutputs.Execution api.SilInst a body mine) :
+    ∃ source, check.outputs.declared api boundsApi a entry bounds = .ok (some source) ∧
+      Outputs.allowed mine source
+
+  /-- With the bus enabled, the actual entry enforces an empty bus or the
+  unique serve with its declared frame length and complete method ID. -/
+  readerDispatch : ReaderBus.Sound
+
+  /-- Successful execution implies every supported leading requirement in
+  source order, assuming the stated expression and execution laws. -/
+  readerRequirements : ReaderExpression.Sound
+
   /-- A reported local is a top-level initialized declaration with the
   requested name and type. Every other statement passes the preservation
   check for that name. Sil must give that check its intended meaning. -/

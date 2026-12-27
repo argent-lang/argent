@@ -1,3 +1,8 @@
+import Roles
+import Fixed
+import ReaderOutputs
+import ReaderBus
+import ReaderExpression
 import Review
 import Binding
 import ReaderGroups
@@ -22,6 +27,13 @@ import Transition
 /-- The complete set of claims in Review.lean, with the proof of each
 field checked against its stated type. Adding a claim requires a proof. -/
 theorem Argent.verified : Argent.Guarantees where
+  dispatchRole := Roles.busSound
+  delegateRoles := Roles.delegateSound
+  fixedPeer := Fixed.needsFixedScriptIff
+  fixedLocal := Fixed.validDeclaredBinding
+  readerOutputs := ReaderOutputs.allowedOfExecution
+  readerDispatch := ReaderBus.verified
+  readerRequirements := ReaderExpression.verified
   binding := Binding.sound
   readerGroup := ReaderGroups.acceptedOrdinary
   soloLeader := ReaderGroups.onlyInput
@@ -79,7 +91,6 @@ run_cmd do
       `Validator.check.actor,
       `Validator.check.program,
       `Validator.check.routes.check,
-      `Validator.check.fixed.check,
       `Validator.check.fixed.needs_fixed_script,
       `Validator.check.fixed.valid_constant,
       `Validator.check.fixed.valid_binding,
@@ -91,6 +102,7 @@ run_cmd do
       `Validator.check.groups.check,
       `Validator.check.bus.check,
       `Validator.ast.binding,
+      `Validator.check.fixed.check,
       `Validator.check.frames.checked_span_end,
       `Validator.check.outputs.exact, `Validator.check.outputs.equal,
       `Validator.check.rule5.check, `Validator.check.rule5.check_loop,
@@ -107,6 +119,13 @@ run_cmd do
     let _ ← checkAxioms fn
   for decl in #[
       `Argent.verified, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
+      `Roles.busSound,
+      `Roles.delegateSound,
+      `Fixed.needsFixedScriptIff,
+      `Fixed.validDeclaredBinding,
+      `ReaderOutputs.allowedOfExecution,
+      `ReaderBus.verified,
+      `ReaderExpression.verified,
       `ReaderFrames.sound, `Coverage.sound,
       `Matching.countSpec, `Matching.uniqueSpec, `Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound,
       `Bus.selectorSound, `Routes.sound, `Routes.selected, `Peers.orderedSound,
