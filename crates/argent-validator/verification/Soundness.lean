@@ -1,4 +1,6 @@
 import Review
+import Binding
+import ReaderGroups
 import ReaderFrames
 import Coverage
 import Matching
@@ -20,6 +22,9 @@ import Transition
 /-- The complete set of claims in Review.lean, with the proof of each
 field checked against its stated type. Adding a claim requires a proof. -/
 theorem Argent.verified : Argent.Guarantees where
+  binding := Binding.sound
+  readerGroup := ReaderGroups.acceptedOrdinary
+  soloLeader := ReaderGroups.onlyInput
   entryCount := Matching.countSpec
   entryMatch := Matching.uniqueSpec
   artifactCoverage := Coverage.sound
@@ -70,6 +75,21 @@ run_cmd do
       `Validator.check.roles.check,
       `Validator.check.matching.unique,
       `Validator.check.matching.count,
+      `Validator.check.check_entry,
+      `Validator.check.actor,
+      `Validator.check.program,
+      `Validator.check.routes.check,
+      `Validator.check.fixed.needs_fixed_script,
+      `Validator.check.fixed.valid_constant,
+      `Validator.check.fixed.valid_binding,
+      `Validator.check.successor.check,
+      `Validator.check.delegate.check,
+      `Validator.check.peers.check,
+      `Validator.check.outputs.check,
+      `Validator.check.expression.check,
+      `Validator.check.groups.check,
+      `Validator.check.bus.check,
+      `Validator.ast.binding,
       `Validator.check.frames.checked_span_end,
       `Validator.check.outputs.exact, `Validator.check.outputs.equal,
       `Validator.check.rule5.check, `Validator.check.rule5.check_loop,
@@ -85,7 +105,8 @@ run_cmd do
       throwError m!"Missing generated body for {fn}"
     let _ ← checkAxioms fn
   for decl in #[
-      `Argent.verified, `ReaderFrames.sound, `Coverage.sound,
+      `Argent.verified, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
+      `ReaderFrames.sound, `Coverage.sound,
       `Matching.countSpec, `Matching.uniqueSpec, `Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound,
       `Bus.selectorSound, `Routes.sound, `Routes.selected, `Peers.orderedSound,
       `Peers.rangedSound, `Peers.traversalSound, `Groups.sound, `Delegation.zeroMustLead,

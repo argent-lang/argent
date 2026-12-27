@@ -675,3 +675,41 @@ def ActorCovered (a : A) (model : M) (artifact : T) (index : Usize) : Prop :=
     DelegatesMatch modelApi artifactApi model id artifact target
 
 end Coverage
+
+namespace Binding
+open Validator
+variable {A S E : Type*}
+
+/-- The zero-based position is in the original top-level body. The reader
+reports a let at that position with the requested name and type and the
+returned initializer. Every other top-level statement passes Rust's
+preservation check for that name, both before and after the let. -/
+def Matches (api : ast.Sil A S E) (a : A) (body : Slice S)
+    (id : Slice U8) (ty : ast.Ty) (position : Usize) (init : E) : Prop :=
+  (∃ s, body.val[position.val]? = some s ∧
+    api.stmt a s = .ok (.Let id ty (some init))) ∧
+  ∀ j s, body.val[j]? = some s → j ≠ position.val →
+    ast.preserves api a s id = .ok true
+
+end Binding
+
+namespace ReaderGroups
+open Validator
+variable {A S E : Type*} (sil : ast.Sil A S E) (a : A)
+
+/-- A successful run must justify each observation before the first statement
+that can exit or overwrite the covenant local. The binding observation records
+when the local denotes the active covenant. Count and slot observations must
+agree with the group in that execution. -/
+def Runs (position size : Nat) (bound : Bool) : List S → Prop
+  | [] => True
+  | s :: rest =>
+    ∀ obs, check.groups.project sil a s bound = .ok obs →
+      match obs with
+      | .Bind active => Runs position size active rest
+      | .Count n => n.val = size ∧ Runs position size bound rest
+      | .Slot n => n.val = position ∧ Runs position size bound rest
+      | .Unrelated => Runs position size bound rest
+      | .Stop => True
+
+end ReaderGroups

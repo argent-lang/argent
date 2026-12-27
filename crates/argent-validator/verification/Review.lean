@@ -31,6 +31,35 @@ by the source clause.” No claim here covers the contents of those outputs.
 namespace Argent
 
 structure Guarantees : Prop where
+  /-- A reported local is a top-level initialized declaration with the
+  requested name and type. Every other statement passes the preservation
+  check for that name. Sil must give that check its intended meaning. -/
+  binding {A S E : Type*} (api : ast.Sil A S E) (a : A) (body : Slice S)
+      (id : Slice U8) (ty : ast.Ty) (position : Usize) (init : E)
+      (accepted : ast.binding api a body id ty = .ok (some (position, init))) :
+    Binding.Matches api a body id ty position init
+
+  /-- For an accepted ordinary entry, the position and size observed during
+  execution satisfy the obligation computed from the source declarations. -/
+  readerGroup {A S E Decl Input Output Auth Route B : Type*} (api : ast.Source A Decl Input Output Auth Route S E)
+    (boundsApi : ast.Bounds B) (a : A) (entry : Decl) (bounds : B)
+    (entries : Slice Decl) (leader : Bool) (body : Slice S) (position size : Nat)
+    (ordinary : api.kind a entry = .ok .Leader)
+    (accepted : check.groups.check_body api boundsApi a entry bounds entries leader body = .ok true)
+    (run : ReaderGroups.Runs api.SilInst a position size false body.val) :
+    ∃ source, check.groups.required api boundsApi a entry bounds entries leader =
+      .ok (some source) ∧ Groups.allowed position size source
+
+  /-- A leader with no declared inputs must be alone in its group. -/
+  soloLeader {A S E Decl Input Output Auth Route B : Type*} (api : ast.Source A Decl Input Output Auth Route S E)
+    (boundsApi : ast.Bounds B) (a : A) (entry : Decl) (bounds : B)
+    (entries : Slice Decl) (body : Slice S) (position size : Nat) (inputs : Slice Input)
+    (ordinary : api.kind a entry = .ok .Leader)
+    (reads : api.inputs a entry = .ok inputs) (empty : inputs.val = [])
+    (accepted : check.groups.check_body api boundsApi a entry bounds entries true body = .ok true)
+    (run : ReaderGroups.Runs api.SilInst a position size false body.val) :
+    size = 1
+
   /-- Count entrypoints only. Ordinary helper functions do not add entries. -/
   entryCount {A F C D I O Auth Route S E : Type*} (api : ast.Program A F C D I O Auth Route S E) (a : A) (contract : C)
     (funcs : Slice F) (isEntry : F → Bool)
