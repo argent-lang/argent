@@ -1,3 +1,4 @@
+import Inventory
 import Destinations
 import Body
 import Witness
@@ -92,6 +93,7 @@ theorem Argent.verified : Argent.Guarantees where
   witnesses := Witness.sound
   bodyPartition := @Body.sound
   destinations := Destinations.sound
+  inventory := Inventory.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -248,6 +250,7 @@ run_cmd do
       `Witness.sound,
       `Body.sound, `Body.authoredStepSound, `Body.silStepSound, `Body.visitRetained, `Body.visitSource,
       `Destinations.sound,
+      `Inventory.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

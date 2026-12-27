@@ -1,3 +1,4 @@
+import InventorySpec
 import DestinationsSpec
 import BodySpec
 import WitnessSpec
@@ -360,6 +361,14 @@ structure Guarantees : Prop where
   /-- Read the destination at each source site. Both branches must retain
   the declared group, output position, state site and selector order. -/
   destinations : DestinationsSpec.Sound
+
+  /-- Each retained function has a declaration or a justified compiler role.
+  An entry's digest call must resolve to one helper with the right arity. -/
+  inventory {A Obs Observed Spawn Out F C Entry Input Output Auth Route PS PE Ty S E : Type*}
+    (api : check.inventory.Syntax A Obs Observed Spawn Out F C Entry Input Output Auth Route PS PE Ty S E)
+    (a : A) (contract : C) (entries : Slice Entry) (authored dispatch : Slice (alloc.vec.Vec U8)) :
+    check.inventory.check api a contract entries authored dispatch = .ok true →
+    Inventory.Verified api a contract entries authored dispatch
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
