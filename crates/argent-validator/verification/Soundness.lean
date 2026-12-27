@@ -1,3 +1,5 @@
+import Interactions
+import Signature
 import Leader
 import Helpers
 import RouteProgram
@@ -43,6 +45,8 @@ theorem Argent.verified : Argent.Guarantees where
   delegateRoles := Roles.delegateSound
   helpers := Functions.programCoverage
   routeProgram := RouteProgram.sound
+  signatures := Signature.sound
+  interactions := Interactions.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding

@@ -1,3 +1,5 @@
+import InteractionsSpec
+import SignatureSpec
 import RouteSpec
 import FunctionSpec
 import ReaderSpec
@@ -141,6 +143,24 @@ structure Guarantees : Prop where
     (a : A) (model : M) (artifact : T)
     (accepted : check.routes.check reader sourceReader artifactReader a model artifact =
     .ok (.Ok ())) : RouteProgram.CoversRoutes reader sourceReader artifactReader a model artifact
+
+  /-- In both representations the parameters are the dispatch slot (when used),
+  followed by authored arguments and exactly the resolved hidden witnesses. -/
+  signatures :
+    (∀ source header params, check.signature.check source header params = .ok true →
+      SignatureSpec.RetainedVerified source header params) ∧
+    (∀ source contract header params witnesses,
+      check.signature.check_artifact source contract header params witnesses = .ok true →
+      SignatureSpec.ArtifactVerified source contract header params witnesses)
+
+  /-- Every declared interaction occurs in its corresponding artifact slot.
+  The relation includes observed inputs, observed outputs and spawned groups. -/
+  interactions {S Actor C E O I P D A Name C' E' O' I' P' D' : Type*}
+    (src : check.interactions.Source S Actor C E O I P D)
+    (art : check.interactions.Artifact A Name C' E' O' I' P' D')
+    (s : S) (a : A)
+    (accepted : check.interactions.check src art s a = .ok (.Ok ())) :
+    InteractionsSpec.Matches src art s a
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
