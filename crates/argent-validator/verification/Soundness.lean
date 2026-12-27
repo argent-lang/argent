@@ -1,3 +1,6 @@
+import Operand
+import BodyRoute
+import Observed
 import Constants
 import Transitions
 import Access
@@ -73,6 +76,9 @@ theorem Argent.verified : Argent.Guarantees where
   rangedDispatch := Access.sound
   transition := Transitions.sound
   constants := Constants.sound
+  observations := Observed.sound
+  bodyRoutes := @BodyRoute.sound
+  bodyOperands := @Operand.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -218,6 +224,9 @@ run_cmd do
       `Access.sound,
       `Transitions.sound,
       `Constants.sound,
+      `Observed.sound,
+      `BodyRoute.sound,
+      `Operand.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

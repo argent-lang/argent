@@ -1,3 +1,6 @@
+import OperandSpec
+import BodyRouteSpec
+import ObservedSpec
 import ConstantsSpec
 import TransitionsSpec
 import AccessSpec
@@ -301,6 +304,22 @@ structure Guarantees : Prop where
     check.constants.check api copy resolve a r source contract layout = .ok (.Ok ()) →
     ∃ needs, ConstantsSpec.Requirements source needs ∧
       ConstantsSpec.Verified api resolve a r source contract layout needs
+
+  /-- Read the declared observation groups in order, including covenant
+  selection, input and output positions, range checks and cache bindings. -/
+  observations {A S E : Type*} (api : check.observe.Syntax A S E) (a : A)
+    (groups : Slice check.observe.Group) (body : Slice S)
+    (start stop : Usize) (singletonApp : Bool) :
+    check.observe.check api a groups body start singletonApp = .ok (some stop) →
+    Observed.Reads api a groups body singletonApp start stop
+
+  /-- Every route in each branch is checked on the actual Sil slice.
+  A selector is available only in the scope where it was established. -/
+  bodyRoutes : BodyRoute.Sound
+
+  /-- A top-level bind compares the index and any dynamic hash operands.
+  The service result uses the scope after evaluating its lambda prefix. -/
+  bodyOperands : Operand.Sound
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
