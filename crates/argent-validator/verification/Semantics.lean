@@ -414,3 +414,51 @@ def positions (before after : Nat) (front back : List Slot) (leader : Bool) : Pr
       total - distance = start + before + n + (after - j - 1)
 
 end Mixed
+
+namespace Transition
+open Validator
+
+/-! ## The entry at position zero
+
+A delegate checks an actor, but it cannot directly see which entry the
+actor chose. We want to deduce that this entry coordinates the group.
+The assumption here is actor authentication. We know the first input is
+the actor named by the delegate. We also assume the resolver listed all
+its entries correctly. We do **not** assume which of those entries ran.
+
+A named leader actor can run a delegate of its own, an ordinary entry with
+no consumes clause (solo), or one with a consumes clause (coordinated).
+Rule 3 forbids unrestricted batching on this actor. For the coordinated
+case, a size of `none` allows a range and `some n` gives a fixed group size.
+-/
+inductive Choice where
+  | delegate (reads : Nat) (code : Slice delegate.Guard)
+  | solo (guards : groups.Guards)
+  | coordinated (size : Option I64) (guards : groups.Guards) (code : Slice Statement)
+
+/-- Use the same ordered covenant inputs and authorizers for both scripts.
+The first input index is a transaction index. It need not be zero. -/
+structure Group where
+  first : Nat
+  rest : List Nat
+  owners : List Nat
+
+/-- A checked delegate at input i successfully passes its guards, using
+the input numbered `reads`. Filtering owners counts only i's continuations. -/
+def approval (g : Group) (i reads : Nat) (code : Slice delegate.Guard) : Prop :=
+  delegate.validate code = .ok true ∧
+  Delegate.runs ⟨g.first :: g.rest, i, g.owners.filter (· == i), reads⟩ false none code.val
+
+/-- A successful execution at position zero must pass the checks for the
+entry that actually ran. Only the coordinated case includes Rule 5. -/
+def atZero (g : Group) : Choice → Prop
+  | .delegate reads code => approval g g.first reads code
+  | .solo guards =>
+      groups.enforces .Alone guards = .ok true ∧ Groups.passes 0 (g.rest.length + 1) guards
+  | .coordinated size guards code =>
+      groups.enforces (.Coordinated size) guards = .ok true ∧
+      Groups.passes 0 (g.rest.length + 1) guards ∧
+      validate (.Ordinary true) code = .ok true ∧
+      Rule5.runs g.owners.length (g.owners.count g.first) false code.val
+
+end Transition

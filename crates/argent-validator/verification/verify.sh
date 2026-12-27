@@ -40,7 +40,7 @@ check_module() {
 # a fresh directory so old .olean files cannot provide missing definitions.
 check_module Semantics
 check_module Review
-for module in Frames Routes Groups Delegate Outputs Mixed Peers Rule5 Delegation Expressions Bus; do
+for module in Frames Routes Groups Delegate Outputs Mixed Peers Rule5 Transition Delegation Expressions Bus; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

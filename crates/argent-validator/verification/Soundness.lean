@@ -9,6 +9,7 @@ import Frames
 import Outputs
 import Mixed
 import Delegation
+import Transition
 
 /-- The complete set of claims in Review.lean, with the proof of each
 field checked against its stated type. Adding a claim requires a proof. -/
@@ -24,6 +25,7 @@ theorem Argent.verified : Argent.Guarantees where
   outputSlots := Outputs.orderedSound
   aroundRange := Mixed.sound
   ownership := Rule5.onlyLeader
+  leaderIntegrity := Transition.leaderIntegrity
   noOrdinarySubstitute := Delegation.noOrdinarySubstitute
   expressionValue := Expressions.sound
   dispatchFrame := Bus.sound
@@ -52,6 +54,7 @@ run_cmd do
       `Argent.verified, `Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound,
       `Bus.selectorSound, `Routes.sound, `Routes.selected, `Peers.orderedSound,
       `Peers.rangedSound, `Groups.sound, `Delegation.zeroMustLead,
+      `Transition.leaderIntegrity, `Transition.examplePasses,
       `Delegation.noOrdinarySubstitute, `Delegate.sound, `Frames.sound, `Frames.app,
       `Outputs.sound, `Outputs.orderedAtSound, `Outputs.orderedSound, `Mixed.sound
     ] do

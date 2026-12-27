@@ -95,6 +95,18 @@ structure Guarantees : Prop where
       Rule5.runs owners.length (owners.count leader) false body.val →
       ∀ i, i ≠ leader → owners.count i = 0 ⦄
 
+  /-- A delegate can succeed only alongside a coordinated entry of its
+  authenticated leader. That entry owns every continuation. `∃` means
+  “there exist”. In particular the choice of entry is a conclusion. -/
+  leaderIntegrity (g : Transition.Group) (entry : Transition.Choice)
+      (peer reads : Nat) (code : Slice delegate.Guard)
+      (member : peer ∈ g.rest)
+      (approved : Transition.approval g peer reads code)
+      (ran : Transition.atZero g entry) :
+      reads = g.first ∧ peer ≠ g.first ∧
+      (∃ size guards body, entry = .coordinated size guards body) ∧
+      ∀ i, i ≠ g.first → g.owners.count i = 0
+
   /-- A consequence of the preceding checks. Suppose a coordinated leader
   succeeds and another input of the same covenant occupies a later slot.
   If that peer's actor declares a delegate, it cannot execute an ordinary
