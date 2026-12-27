@@ -30,14 +30,17 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
 aeneas -backend lean -namespace Validator -dest "$out" -no-progress-bar \
     -loops-to-rec -all-computable -warnings-as-errors "$out/validator.llbc"
 "$lean" -DwarningAsError=true -o Validator.olean Validator.lean
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Expressions.olean "$crate/verification/Expressions.lean"
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Bus.olean "$crate/verification/Bus.lean"
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Routes.olean "$crate/verification/Routes.lean"
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Groups.olean "$crate/verification/Groups.lean"
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Delegate.olean "$crate/verification/Delegate.lean"
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Frames.olean "$crate/verification/Frames.lean"
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Outputs.olean "$crate/verification/Outputs.lean"
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Peers.olean "$crate/verification/Peers.lean"
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Rule5.olean "$crate/verification/Rule5.lean"
-"$lean" -DwarningAsError=true --root="$crate/verification" -o Delegation.olean "$crate/verification/Delegation.lean"
+check_module() {
+    local module=$1
+    "$lean" -DwarningAsError=true --root="$crate/verification" \
+        -o "$module.olean" "$crate/verification/$module.lean"
+}
+
+# Keep review definitions independent from proof files. Always start in
+# a fresh directory so old .olean files cannot provide missing definitions.
+check_module Semantics
+check_module Review
+for module in Frames Routes Groups Delegate Outputs Peers Rule5 Delegation Expressions Bus; do
+    check_module "$module"
+done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

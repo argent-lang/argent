@@ -1,34 +1,8 @@
-import Validator
+import Semantics
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator.routes
 
 namespace Routes
-
-/-- The selecting actor's runtime table starts with the enum declaration in
-order. A selector value i picks bytes [32*i, 32*i + 32). Additional actors
-may follow this prefix, but they are outside the enum's domain.
-
-`∀` means "for every". `hi` witnesses that i is a legal enum value.
-`∃ slot` means the table must have a slot there, and `∧` joins all facts
-that must hold about it. Actor IDs here stand for distinct in-app names. -/
-def Prefix (variants : Slice Usize) (table : Slice Slot) (bytes : Usize) : Prop :=
-  2 ≤ variants.val.length ∧
-  ∀ (i : Nat) (hi : i < variants.val.length),
-    ∃ slot, table.val[i]? = some slot ∧
-      slot.actor = variants.val[i] ∧ slot.offset.val = i * 32 ∧ slot.offset.val + 32 ≤ bytes.val
-
-/-- The emitted bounds admit exactly the declared signed selector values
-(`↔` means "if and only if"). For any such ordinal i, the generated slice
-starts at the expected actor's slot and ends 32 bytes later, within the
-table. We model the arithmetic of a successful Sil execution. -/
-def Selects (variants : Slice Usize) (table : Slice Slot) (bytes : Usize) (code : Access) : Prop :=
-  (∀ i : Int, ((code.lower.val : Int) ≤ i ∧ i < code.upper.val) ↔
-    (0 ≤ i ∧ i < variants.val.length)) ∧
-  ∀ (i : Nat) (hi : i < variants.val.length),
-    ∃ slot, table.val[i]? = some slot ∧ slot.actor = variants.val[i] ∧
-      i * code.start_stride.val = slot.offset.val ∧
-      i * code.end_stride.val + code.width.val = slot.offset.val + 32 ∧
-      slot.offset.val + 32 ≤ bytes.val
 
 -- Scan the remaining enum positions. Every accepted position has both a
 -- matching actor and the expected offset. The initial size checks bound

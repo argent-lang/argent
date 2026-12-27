@@ -1,49 +1,8 @@
-import Validator
+import Semantics
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator.delegate
 
 namespace Delegate
-
-/-- Project one transaction onto the active input's covenant. The first
-element of inputs is its leader's transaction index, which can be nonzero.
-The list mine contains only continuations authorized by the active input.
-leaderUse records which input the delegate actually reads or checks. -/
-structure Tx where
-  inputs : List Nat
-  active : Nat
-  mine : List Nat
-  leaderUse : Nat
-
-/-- The delegate uses the first input in *its covenant group*, differs from
-that input and authorizes no continuations. The notation xs[i]? returns
-some x when x occupies slot i, or none if the slot does not exist.
-Checking which actor template authenticates that input is a separate task. -/
-def safe (tx : Tx) : Prop :=
-  tx.inputs.length ≥ 2 ∧ tx.inputs[0]? = some tx.leaderUse ∧
-  tx.leaderUse ≠ tx.active ∧ tx.mine = []
-
-/-- "∃ peer" means "there is a peer". -/
-def different (tx : Tx) (i : Nat) : Prop :=
-  ∃ peer, tx.inputs[i]? = some peer ∧ peer ≠ tx.active
-
-/-- Necessary conditions for a successful run, reading guards top to bottom.
-The two parameters track whether we know the covenant ID and which input
-index the leader local holds. An unknown local gives no evidence. At possible
-early exits or the final output check we stop making claims about the suffix. -/
-def runs (tx : Tx) : Bool → Option Nat → List Guard → Prop
-  | _, _, [] => True
-  | _, _, .Unsupported :: _ => True
-  | _, idx, .BindActiveCovenant :: rest => runs tx true idx rest
-  | b, idx, .Unrelated :: rest => runs tx b idx rest
-  | b, idx, .MinInputs k :: rest =>
-    (b = true → (tx.inputs.length : Int) ≥ k.val) ∧ runs tx b idx rest
-  | b, idx, .ActiveDiffersFromSlot i :: rest =>
-    (b = true → different tx i.val.toNat) ∧ runs tx b idx rest
-  | b, _, .BindLeaderSlot i :: rest =>
-    runs tx b (if b then tx.inputs[i.val.toNat]? else none) rest
-  | b, idx, .UseLeader :: rest =>
-    (∀ j, idx = some j → tx.leaderUse = j) ∧ runs tx b idx rest
-  | _, _, .AuthorizedCount n :: _ => (tx.mine.length : Int) = n.val
 
 -- Proof details. Each phase of the Rust scan records facts already established.
 private def bound : Seen → Bool

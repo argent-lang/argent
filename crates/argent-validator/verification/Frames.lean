@@ -1,31 +1,8 @@
-import Validator
+import Semantics
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator.frames
 
 namespace Frames
-
-/-- A script matches an actor if its complete length agrees and every byte
-outside the state span agrees. No assumption about the bytes *inside* the
-span is needed here. This includes every correctly initialized actor state.
-
-Read `∀ j` as "for every byte position j" and `∨` as "or". A position before
-the state is in the prefix. Positions from the end of the span onward are in the suffix.
-The question mark makes indexing total, returning none beyond the list. -/
-def Fits (actor : Frame) (script : List U8) : Prop :=
-  script.length = actor.bytecode.val.length ∧
-  ∀ j : Nat, j < actor.state_start.val ∨ actor.state_end.val ≤ j →
-    script[j]? = actor.bytecode.val[j]?
-
-/-- No single redeem script fits both actors. -/
-def Disjoint (a b : Frame) : Prop :=
-  ∀ script, Fits a script → Fits b script → False
-
-/-- Check all distinct actor positions in the input list. Only i < j is
-needed because exchanging the two actors cannot change a shared script.
-The two `<` proofs let Lean read the list safely at i and j. -/
-def Unique (actors : Slice Frame) : Prop :=
-  ∀ (i j : Nat) (hi : i < actors.val.length) (hj : j < actors.val.length),
-    i < j → Disjoint actors.val[i] actors.val[j]
 
 -- Each successful scan reports a witness byte. The induction measure is
 -- the number of remaining indices. This also proves every Rust read and
@@ -102,7 +79,6 @@ theorem sound (a b : Frame) :
     intro _ script ha hb
     obtain ⟨j, _, hj, differs⟩ := prefixDiff rfl
     exact differs ((ha.2 j (.inl (by omega))).symm.trans (hb.2 j (.inl (by omega))))
-
 
 private theorem nextIndex (actors : Slice Frame) (i : Usize)
     (hi : i.val < actors.val.length) :

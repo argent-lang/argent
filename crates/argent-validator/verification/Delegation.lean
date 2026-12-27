@@ -6,21 +6,6 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
 namespace Delegation
 
-/-! ## Can an ordinary entry take a delegate's place?
-
-Consider any ordinary entry of an actor that declares a delegate. On this
-actor, the compiler can classify the entry in exactly three ways. It spends
-alone, it coordinates peers, or its eligibility to batch depends on its own
-emits clause. The last case uses the extracted Rust classifier.
-
-`ok` records a normal Rust return. This does not assume the classifier
-chose the right zero-output flag. The proof below establishes that fact.
--/
-def onDelegateActor (src : groups.Inputs) (emits : outputs.Emits) : Prop :=
-  match src with
-  | .Alone | .Coordinated _ => True
-  | .Batchable _ _ => groups.batchable true emits = Result.ok src
-
 private theorem classifiesZero (emits : outputs.Emits) (zero : Outputs.allowed 0 emits) :
     groups.batchable true emits = Result.ok (.Batchable true true) := by
   cases emits with

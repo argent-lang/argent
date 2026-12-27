@@ -1,0 +1,129 @@
+import Semantics
+
+open Aeneas Aeneas.Std Aeneas.Std.WP Validator
+
+/-!
+# Argent translation checks
+
+Start here. Every field below is a claim someone has to prove. The Lean kernel
+checks a single proof of the entire list in Soundness.lean. Semantics.lean
+defines the words used here. It contains no proofs and imports only the fresh
+extraction. See the README for what the compiler adapter has to get right.
+
+## How to read these claims
+
+* `(x : T)` means “for any x of type T”. `Nat` counts from zero. `Slice T`
+  represents a Rust slice. Its `.val` is a list. An integer's `.val` is its
+  mathematical value.
+* `f x y` calls f with arguments x and y. A lower-case module such as
+  `groups` names extracted Rust. An upper-case one like `Groups` is our model.
+* `f x ⦃ yes => yes = true → P → Q ⦄` says the checker returns normally.
+  Whenever it accepts and P holds, Q follows. A rejected input need not be bad.
+* `passes` and `runs` describe consequences of successful Sil execution.
+  They deliberately leave unrelated operations unconstrained. They cannot
+  be used to prove that a transaction will succeed.
+
+For example, read `outputCount` as “If the checker accepts a source emits
+clause and a generated guard, every count that passes that guard is allowed
+by the source clause.” No claim here covers the contents of those outputs.
+-/
+
+namespace Argent
+
+structure Guarantees : Prop where
+  /-- The compiled frames of distinct app actors cannot both contain the same
+  complete script. Bytes in the state span are arbitrary. -/
+  frameIdentity (actors : Slice frames.Frame) :
+    frames.first_conflict actors ⦃ found => match found with
+      | none => Frames.Unique actors
+      | some (i, j) => i.val < j.val ∧ j.val < actors.val.length ⦄
+
+  /-- Each valid enum value picks its declared actor at the corresponding
+  32-byte offset in the route table. Other actors may follow the enum. -/
+  routeOrder (variants : Slice Usize) (table : Slice routes.Slot) (bytes : Usize) :
+    routes.selector_fits variants table bytes ⦃ yes => yes = true → Routes.Prefix variants table bytes ⦄
+
+  /-- Both checks together. The emitted bounds admit exactly the valid enum
+  values. Each admitted slice selects the declared 32-byte slot. -/
+  routeSelection (variants : Slice Usize) (table : Slice routes.Slot) (bytes : Usize)
+      (code : routes.Access)
+      (bounds : routes.slot_access code variants.len = .ok true)
+      (layout : routes.selector_fits variants table bytes = .ok true) :
+      Routes.Selects variants table bytes code
+
+  /-- A delegate checks the input at slot zero of *its covenant*, differs
+  from that input, and authorizes no continuations. See Delegate.safe. -/
+  delegatePosition (tx : Delegate.Tx) (body : Slice delegate.Guard) :
+    delegate.validate body ⦃ yes => yes = true → Delegate.runs tx false none body.val → Delegate.safe tx ⦄
+
+  /-- Ordinary entries obey the declared input position and fixed group size.
+  Groups.allowed spells out when batching is possible. -/
+  inputGroup (src : groups.Inputs) (g : groups.Guards) (position size : Nat) :
+    groups.enforces src g ⦃ yes => yes = true →
+      Groups.passes position size g → Groups.allowed position size src ⦄
+
+  /-- Fixed peer handles select slots 1 through N in declaration order. -/
+  peerSlots (n : Usize) (bound : Bool) (xs : Slice outputs.Slot) :
+    peers.ordered n bound xs ⦃ yes => yes = true → Peers.selects n.val bound xs.val ⦄
+
+  /-- With a range, the group size includes one leader, all singleton
+  handles and a number of peers inside the declared interval. -/
+  peerRange (bound : Bool) (handles lo hi : I64) (g : outputs.Guard) (total : Nat) :
+    peers.ranged bound handles lo hi g ⦃ yes => yes = true → bound = true ∧
+      (Outputs.passes total g → Peers.groupSize handles lo hi total) ⦄
+
+  /-- The executing input authorizes a permitted number of continuations.
+  Genesis outputs and other inputs' continuations do not count toward mine. -/
+  outputCount (src : outputs.Emits) (g : outputs.Guard) (mine : Nat) :
+    outputs.enforces src g ⦃ yes => yes = true → Outputs.passes mine g → Outputs.allowed mine src ⦄
+
+  /-- Fixed output handles cover slots 0 through N−1 of the executing input. -/
+  outputSlots (n : Usize) (xs : Slice outputs.Slot) :
+    outputs.ordered n xs ⦃ yes => yes = true → Outputs.covers n.val xs.val ⦄
+
+  /-- A coordinated leader owns every continuation of this covenant.
+  The list has one authorizing input per continuation, including repeats. -/
+  ownership (body : Slice Statement) (owners : List Nat) (leader : Nat) :
+    validate (.Ordinary true) body ⦃ yes => yes = true →
+      Rule5.runs owners.length (owners.count leader) false body.val →
+      ∀ i, i ≠ leader → owners.count i = 0 ⦄
+
+  /-- A consequence of the preceding checks. Suppose a coordinated leader
+  succeeds and another input of the same covenant occupies a later slot.
+  If that peer's actor declares a delegate, it cannot execute an ordinary
+  entry. `False` means the listed conditions cannot all hold at once.
+  This relies on the actor having been correctly identified. -/
+  noOrdinarySubstitute
+      (body : Slice Statement) (owners : List Nat) (leader peer : Nat)
+      (src : groups.Inputs) (emits : outputs.Emits)
+      (inputs : groups.Guards) (g : outputs.Guard) (position size : Nat)
+      (different : peer ≠ leader) (later : 0 < position) (member : position < size)
+      (origin : Delegation.onDelegateActor src emits)
+      (leaderOK : validate (.Ordinary true) body = Result.ok true)
+      (inputOK : groups.enforces src inputs = Result.ok true)
+      (outputOK : outputs.enforces emits g = Result.ok true)
+      (leaderRun : Rule5.runs owners.length (owners.count leader) false body.val)
+      (inputRun : Groups.passes position size inputs)
+      (outputRun : Outputs.passes (owners.count peer) g) :
+      False
+
+  /-- A matched expression has the same value in every shared environment.
+  This includes the replacement of co_spent by an input count above zero. -/
+  expressionValue (env : Expressions.Env) (a b : expression.Expr) :
+    expression.equivalent a b ⦃ yes => yes = true → Expressions.eval env a = Expressions.eval env b ⦄
+
+  /-- The active SigScript begins with the agreed header and bus. Equality
+  to a fixed-size substring also forces the bus to have the agreed width. -/
+  dispatchFrame (script payload : List U8) (header : Slice U8) (width : U32)
+      (literal : Slice U8) (active first : Bool) (start stop : I64) :
+    bus.frame header width literal active first start stop ⦃ yes => yes = true →
+      Bus.runs script payload literal active first start stop → Bus.framed script payload header width ⦄
+
+  /-- For a serving entry, all 32 selector bytes match its method ID.
+  The source codec supplies that ID. -/
+  serviceMethod (payload : List U8) (method literal : Slice U8)
+      (first : Bool) (start stop : I64) :
+    bus.selector method literal first start stop ⦃ yes => yes = true →
+      stop.val = 32 ∧ (Bus.selectorRuns payload literal first start stop → Bus.selected payload method) ⦄
+
+end Argent

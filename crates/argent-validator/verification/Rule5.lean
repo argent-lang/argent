@@ -1,26 +1,8 @@
-import Validator
+import Semantics
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
 namespace Rule5
-
--- Only these operands have a known value in the projection.
-def value (total mine : Nat) (bound : Bool) : Count → Option Nat
-  | .Covenant => if bound then some total else none
-  | .Authorized => some mine
-  | .Unknown => none
-
--- Overapproximation of successful execution. Unknowns impose no constraint.
--- At unsupported control flow we cannot even assume the suffix runs.
-def runs (total mine : Nat) : Bool → List Statement → Prop
-  | _, [] => True
-  | _, .Unsupported :: _ => True
-  | b, .Unrelated :: xs => runs total mine b xs
-  | _, .BindCovenant active :: xs => runs total mine active xs
-  | b, .RequireEq x y :: xs =>
-    (match value total mine b x, value total mine b y with
-     | some n, some m => n = m
-     | _, _ => True) ∧ runs total mine b xs
 
 private theorem scan (body : Slice Statement) (total mine : Nat)
     (xs : List Statement) (i : Usize) (b : Bool) (suffix : body.val.drop i.val = xs) :

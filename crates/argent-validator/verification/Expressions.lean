@@ -1,47 +1,8 @@
-import Validator
+import Semantics
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator.expression
 
 namespace Expressions
-
--- IDs and input positions are opaque labels. Ordinary operators have the same
--- interpretation on both sides, including their behavior on failed operands.
-inductive Value where
-  | num (i : Int)
-  | flag (b : Bool)
-  | id (c : Nat)
-  | fail
-
-structure Env where
-  param : U32 → Value
-  inputs : Nat → List Nat
-  negate : Value → Value
-  binary : Op → Value → Value → Value
-
-def gt : Value → Value → Value
-  | .num i, .num j => .flag (decide (i > j))
-  | _, _ => .fail
-
-def applyOp (e : Env) : Op → Value → Value → Value
-  | .Gt => gt
-  | op => e.binary op
-
-def present (e : Env) : Value → Value
-  | .id c => .flag (!(e.inputs c).isEmpty)
-  | _ => .fail
-
-def inputCount (e : Env) : Value → Value
-  | .id c => .num (e.inputs c).length
-  | _ => .fail
-
-def eval (e : Env) : Expr → Value
-  | .Param p => e.param p
-  | .Int i => .num i.val
-  | .Bool b => .flag b
-  | .Not a => e.negate (eval e a)
-  | .Binary op a b => applyOp e op (eval e a) (eval e b)
-  | .CoSpent id => present e (eval e id)
-  | .CovInputCount id => inputCount e (eval e id)
 
 private theorem coSpent (e : Env) (v : Value) :
     present e v = gt (inputCount e v) (.num 0) := by

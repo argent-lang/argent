@@ -1,24 +1,8 @@
-import Validator
+import Semantics
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator.bus
 
 namespace Bus
-
-/-- What the generated first require guarantees on a successful spend.
-The flags mean that the substring reads the active input and that the bus
-operand denotes the first byte-array argument. If either is unknown or
-the start offset differs from zero, we take no evidence from this guard.
-Otherwise the opcode enforces the bound and the equality links the bytes. -/
-def runs (script bus : List U8) (literal : Slice U8)
-    (active first : Bool) (start stop : I64) : Prop :=
-  active = true → first = true → start.val = 0 →
-    stop.val.toNat ≤ script.length ∧ script.take stop.val.toNat = literal.val ++ bus
-
-/-- The layout supplies the canonical header and payload width for this
-method. For a non-serving entry they are [0] and 0. The symbol ++ appends
-lists. "∃ rest" leaves later pushes (arguments, witnesses, etc.) unrestricted. -/
-def framed (script bus : List U8) (header : Slice U8) (width : U32) : Prop :=
-  bus.length = width.val ∧ ∃ rest, script = header.val ++ bus ++ rest
 
 private theorem sameBytes (a b : Slice U8) :
     core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 a b ⦃ yes => yes = true ↔ a = b ⦄ := by
@@ -64,16 +48,6 @@ theorem sound (script bus : List U8) (header : Slice U8) (width : U32)
   rw [List.length_take, min_eq_left fits, List.length_append] at size
   refine ⟨by omega, script.drop stop.val.toNat, ?_⟩
   rw [← matched, List.take_append_drop]
-
-/-- The selector guard reads the unmodified bus. A successful equality
-means the bytes selected by its slice equal the literal in the Sil. -/
-def selectorRuns (bus : List U8) (literal : Slice U8) (first : Bool) (start stop : I64) : Prop :=
-  first = true → start.val = 0 → bus.take stop.val.toNat = literal.val
-
-/-- The bus starts with the complete 32-byte method ID from the source
-schema. The remainder holds the encoded arguments and return value. -/
-def selected (bus : List U8) (method : Slice U8) : Prop :=
-  method.val.length = 32 ∧ ∃ rest, bus = method.val ++ rest
 
 /-- If the selector check accepts the generated Sil, every successful run
 uses the source method's full ID. The schema codec supplies the ID itself. -/

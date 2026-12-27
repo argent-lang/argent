@@ -1,0 +1,385 @@
+import Validator
+
+/-!
+# Meanings used by the claims in Review.lean
+
+Each section describes a projection. A projection forgets everything except
+what that check needs. For example, Rule 5 tracks just one covenant binding.
+An operation outside a projection contributes no fact about the transaction.
+These definitions cannot establish that the Rust adapters chose the right
+projection. See README.md for the release assumptions.
+
+Read `def f (x : T) : Prop := ...` as “f is the following statement about x”.
+A vertical bar introduces a case. In a list, `x :: xs` means first element x
+followed by the remaining list xs. An underscore ignores a value. In a pattern,
+a leading dot names a case of a type, for example `.Alone` in Groups.
+-/
+
+open Aeneas.Std
+
+namespace Frames
+open Validator.frames
+
+/-- A script matches an actor if its complete length agrees and every byte
+outside the state span agrees. No assumption about the bytes *inside* the
+span is needed here. This includes every correctly initialized actor state.
+
+Read `∀ j` as "for every byte position j" and `∨` as "or". A position before
+the state is in the prefix. Positions from the end of the span onward are in the suffix.
+The question mark makes indexing total, returning none beyond the list. -/
+def Fits (actor : Frame) (script : List U8) : Prop :=
+  script.length = actor.bytecode.val.length ∧
+  ∀ j : Nat, j < actor.state_start.val ∨ actor.state_end.val ≤ j →
+    script[j]? = actor.bytecode.val[j]?
+
+/-- No single redeem script fits both actors. -/
+def Disjoint (a b : Frame) : Prop :=
+  ∀ script, Fits a script → Fits b script → False
+
+/-- Check all distinct actor positions in the input list. Only i < j is
+needed because exchanging the two actors cannot change a shared script.
+The two `<` proofs let Lean read the list safely at i and j. -/
+def Unique (actors : Slice Frame) : Prop :=
+  ∀ (i j : Nat) (hi : i < actors.val.length) (hj : j < actors.val.length),
+    i < j → Disjoint actors.val[i] actors.val[j]
+
+end Frames
+
+namespace Routes
+open Validator.routes
+
+/-- The selecting actor's runtime table starts with the enum declaration in
+order. A selector value i picks bytes [32*i, 32*i + 32). Additional actors
+may follow this prefix, but they are outside the enum's domain.
+
+`∀` means "for every". `hi` witnesses that i is a legal enum value.
+`∃ slot` means the table must have a slot there, and `∧` joins all facts
+that must hold about it. Actor IDs here stand for distinct in-app names. -/
+def Prefix (variants : Slice Usize) (table : Slice Slot) (bytes : Usize) : Prop :=
+  2 ≤ variants.val.length ∧
+  ∀ (i : Nat) (hi : i < variants.val.length),
+    ∃ slot, table.val[i]? = some slot ∧
+      slot.actor = variants.val[i] ∧ slot.offset.val = i * 32 ∧ slot.offset.val + 32 ≤ bytes.val
+
+/-- The emitted bounds admit exactly the declared signed selector values
+(`↔` means "if and only if"). For any such ordinal i, the generated slice
+starts at the expected actor's slot and ends 32 bytes later, within the
+table. We model the arithmetic of a successful Sil execution. -/
+def Selects (variants : Slice Usize) (table : Slice Slot) (bytes : Usize) (code : Access) : Prop :=
+  (∀ i : Int, ((code.lower.val : Int) ≤ i ∧ i < code.upper.val) ↔
+    (0 ≤ i ∧ i < variants.val.length)) ∧
+  ∀ (i : Nat) (hi : i < variants.val.length),
+    ∃ slot, table.val[i]? = some slot ∧ slot.actor = variants.val[i] ∧
+      i * code.start_stride.val = slot.offset.val ∧
+      i * code.end_stride.val + code.width.val = slot.offset.val + 32 ∧
+      slot.offset.val + 32 ≤ bytes.val
+
+end Routes
+
+namespace Delegate
+open Validator.delegate
+
+/-- Project one transaction onto the active input's covenant. The first
+element of inputs is its leader's transaction index, which can be nonzero.
+The list mine contains only continuations authorized by the active input.
+leaderUse records which input the delegate actually reads or checks. -/
+structure Tx where
+  inputs : List Nat
+  active : Nat
+  mine : List Nat
+  leaderUse : Nat
+
+/-- The delegate uses the first input in *its covenant group*, differs from
+that input and authorizes no continuations. The notation xs[i]? returns
+some x when x occupies slot i, or none if the slot does not exist.
+Checking which actor template authenticates that input is a separate task. -/
+def safe (tx : Tx) : Prop :=
+  tx.inputs.length ≥ 2 ∧ tx.inputs[0]? = some tx.leaderUse ∧
+  tx.leaderUse ≠ tx.active ∧ tx.mine = []
+
+/-- "∃ peer" means "there is a peer". -/
+def different (tx : Tx) (i : Nat) : Prop :=
+  ∃ peer, tx.inputs[i]? = some peer ∧ peer ≠ tx.active
+
+/-- Necessary conditions for a successful run, reading guards top to bottom.
+The two parameters track whether we know the covenant ID and which input
+index the leader local holds. An unknown local gives no evidence. At possible
+early exits or the final output check we stop making claims about the suffix. -/
+def runs (tx : Tx) : Bool → Option Nat → List Guard → Prop
+  | _, _, [] => True
+  | _, _, .Unsupported :: _ => True
+  | _, idx, .BindActiveCovenant :: rest => runs tx true idx rest
+  | b, idx, .Unrelated :: rest => runs tx b idx rest
+  | b, idx, .MinInputs k :: rest =>
+    (b = true → (tx.inputs.length : Int) ≥ k.val) ∧ runs tx b idx rest
+  | b, idx, .ActiveDiffersFromSlot i :: rest =>
+    (b = true → different tx i.val.toNat) ∧ runs tx b idx rest
+  | b, _, .BindLeaderSlot i :: rest =>
+    runs tx b (if b then tx.inputs[i.val.toNat]? else none) rest
+  | b, idx, .UseLeader :: rest =>
+    (∀ j, idx = some j → tx.leaderUse = j) ∧ runs tx b idx rest
+  | _, _, .AuthorizedCount n :: _ => (tx.mine.length : Int) = n.val
+
+end Delegate
+
+namespace Groups
+open Validator.groups
+
+/-! ## Positions of ordinary entries in the active covenant's input list
+
+Imagine numbering only the inputs of this covenant, starting at zero.
+`position` is the active input's number in that list. `size` includes the active
+input itself. The consensus list contains each input index once, so knowing that
+the active input equals the input at slot k tells us its position is k.
+
+An `Option I64` is either `none` (no constraint) or `some n` (a Rust integer).
+`agrees` compares that integer's mathematical value with a natural number.
+-/
+
+def agrees (n : Nat) : Option I64 → Prop
+  | none => True
+  | some i => i.val = n
+
+/-- Conditions that a successful execution of the observed guards establishes. -/
+def passes (position size : Nat) (g : Guards) : Prop :=
+  agrees position g.slot ∧ agrees size g.count
+
+/-- The source-language requirement. Even an empty range declares coordination.
+A batchable entry needs slot zero only if this actor has a delegate and this
+entry could authorize no outputs. A non-consuming leader must spend alone.
+For a ranged group, this property checks position only. -/
+def allowed (position size : Nat) : Inputs → Prop
+  | .Batchable delegates zero => (delegates = true ∧ zero = true) → position = 0
+  | .Alone => size = 1
+  | .Coordinated expected => position = 0 ∧ agrees size expected
+
+end Groups
+
+namespace Peers
+open Validator.peers
+open Validator.outputs (Slot Guard)
+
+/-!
+## Rule 3, fixed consumed-input selection
+
+The leader occupies position zero in its covenant's input group. For example,
+`consumes { a: A, b: B }` must select positions 1 and 2, even when unrelated
+inputs occur between those peers in the transaction.
+
+The adapter projects a stable covenant binding and the peer lookups in source
+order. `bound` says that the binding came from the executing input. For peers,
+`active` says that the lookup uses that binding. `ordinal` is its integer slot.
+-/
+
+-- Read ∧ as “and” and ∀ as “for every”. The check must cover exactly the
+-- declared number of peers, using the active covenant and skipping slot zero.
+def selects (declared : Nat) (bound : Bool) (peers : List Slot) : Prop :=
+  bound = true ∧ peers.length = declared ∧
+  ∀ (j : Nat) (_ : j < peers.length), peers[j].active = true ∧ peers[j].ordinal.val = j + 1
+
+/-!
+## Rule 3, one range of consumed peers
+
+`handles` counts all declared consumes handles. Exactly one is a range. Read
+`∃ n` as “there is a length n”. A valid group consists of one leader,
+one peer per singleton handle and n more peers within the declared bounds.
+-/
+
+def groupSize (handles lo hi : I64) (total : Nat) : Prop :=
+  ∃ n : Nat, lo.val ≤ n ∧ (n : Int) ≤ hi.val ∧ total = 1 + (handles.val.toNat - 1) + n
+
+end Peers
+
+namespace Outputs
+open Validator.outputs
+
+/-!
+## Rule 4, authorized output count
+
+`mine` counts continuations authorized by the executing input. It excludes
+genesis outputs and other inputs' continuations, even in the same covenant.
+
+Read `allowed mine source` as the source-level promise about this count.
+Read `passes mine guard` as what successful execution of one Sil guard tells
+us. The adapter supplies only unconditional, top-level guards. A count with
+another operand tells us nothing about our own outputs, hence `True`.
+
+`Nat` means nonnegative integer. `.val` views a Rust integer as a mathematical
+integer, so a malformed negative literal cannot wrap into a valid count.
+-/
+
+-- A single range can sit between any number of singleton handles. The symbol
+-- ∃ means “there exists”. There must be a nonnegative length n in the declared
+-- inclusive interval with exactly n outputs left after the singletons.
+def allowed (mine : Nat) : Emits → Prop
+  | .Exact n => (mine : Int) = n.val
+  | .Range fixed lo hi =>
+    0 ≤ fixed.val ∧ 0 ≤ lo.val ∧
+    ∃ n : Nat, lo.val ≤ n ∧ (n : Int) ≤ hi.val ∧ (mine : Int) = fixed.val + n
+
+def passes (mine : Nat) : Guard → Prop
+  | .Equal true literal => (mine : Int) = literal.val
+  | .Bounded true subtract lo hi =>
+    -- Sil defines a local count and immediately checks it against both bounds.
+    let localCount := (mine : Int) - subtract.val
+    lo.val ≤ localCount ∧ localCount ≤ hi.val
+  | _ => True
+
+/-!
+## Exact output slots
+
+For fixed-size entries the adapter supplies one binding per emitted handle,
+in declaration order. The ordinal is local to this input's authorization list,
+not an index in the transaction's global output array.
+
+`xs[j]` reads a slot at position j. The preceding hypothesis `j < xs.length`
+makes that read well defined. This requires every ordinal exactly once, in
+order, and every lookup to use the active input. It does not yet prove that
+the entry passes these locals to the right successor checks.
+-/
+
+def covers (expected : Nat) (xs : List Slot) : Prop :=
+  xs.length = expected ∧
+  ∀ (j : Nat) (_ : j < xs.length), xs[j].active = true ∧ xs[j].ordinal.val = j
+
+end Outputs
+
+namespace Rule5
+open Validator
+
+/-! ## Continuation closure
+
+`total` counts continuation outputs in the active covenant. `mine` counts
+those assigned to this input. The consensus authorizer index belongs to
+exactly one input per continuation. Spawn outputs are genesis outputs.
+
+A boolean tracks whether the local in the projected equality still names
+the active input's covenant. When false, the left operand gives no evidence.
+`some n` means we know the count. `none` leaves it unconstrained.
+-/
+def value (total mine : Nat) (bound : Bool) : Count → Option Nat
+  | .Covenant => if bound then some total else none
+  | .Authorized => some mine
+  | .Unknown => none
+
+-- `runs` walks a list of projected statements. The empty list [] imposes
+-- no obligations. A recognized equality must hold AND the rest must run.
+-- After a possible early exit we cannot assume anything about the suffix.
+def runs (total mine : Nat) : Bool → List Statement → Prop
+  | _, [] => True
+  | _, .Unsupported :: _ => True
+  | b, .Unrelated :: xs => runs total mine b xs
+  | _, .BindCovenant active :: xs => runs total mine active xs
+  | b, .RequireEq x y :: xs =>
+    (match value total mine b x, value total mine b y with
+     | some n, some m => n = m
+     | _, _ => True) ∧ runs total mine b xs
+
+end Rule5
+
+namespace Delegation
+open Validator
+
+/-! ## Can an ordinary entry take a delegate's place?
+
+Consider any ordinary entry of an actor that declares a delegate. On this
+actor, the compiler can classify the entry in exactly three ways. It spends
+alone, it coordinates peers, or its eligibility to batch depends on its own
+emits clause. The last case uses the extracted Rust classifier.
+
+`ok` records a normal Rust return. This does not assume the classifier
+chose the right zero-output flag. The proof below establishes that fact.
+-/
+def onDelegateActor (src : groups.Inputs) (emits : outputs.Emits) : Prop :=
+  match src with
+  | .Alone | .Coordinated _ => True
+  | .Batchable _ _ => groups.batchable true emits = Result.ok src
+
+end Delegation
+
+namespace Expressions
+open Validator.expression
+
+/-! ## Expression values
+
+The only change of meaning to verify here is the lowering of `co_spent`.
+The source asks whether the covenant has any inputs. The target counts
+them and compares with zero. `gt` is therefore defined explicitly.
+
+`Env` supplies parameters by slot and the input list for each covenant.
+`Nat` labels IDs and input positions without inspecting their bytes. The
+other operators can be any deterministic functions of their operands as
+long as they mean the same thing on each side. Their arguments can include
+`fail`, for instance when evaluation of an operand failed.
+-/
+inductive Value where
+  | num (i : Int)
+  | flag (b : Bool)
+  | id (c : Nat)
+  | fail
+
+structure Env where
+  param : U32 → Value
+  inputs : Nat → List Nat
+  negate : Value → Value
+  binary : Op → Value → Value → Value
+
+def gt : Value → Value → Value
+  | .num i, .num j => .flag (decide (i > j))
+  | _, _ => .fail
+
+def applyOp (e : Env) : Op → Value → Value → Value
+  | .Gt => gt
+  | op => e.binary op
+
+def present (e : Env) : Value → Value
+  | .id c => .flag (!(e.inputs c).isEmpty)
+  | _ => .fail
+
+def inputCount (e : Env) : Value → Value
+  | .id c => .num (e.inputs c).length
+  | _ => .fail
+
+-- Evaluate each expression by evaluating its children first. For a binary
+-- operation the shared function receives the left and right values in order.
+def eval (e : Env) : Expr → Value
+  | .Param p => e.param p
+  | .Int i => .num i.val
+  | .Bool b => .flag b
+  | .Not a => e.negate (eval e a)
+  | .Binary op a b => applyOp e op (eval e a) (eval e b)
+  | .CoSpent id => present e (eval e id)
+  | .CovInputCount id => inputCount e (eval e id)
+
+end Expressions
+
+namespace Bus
+open Validator.bus
+
+/-- What the generated first require guarantees on a successful spend.
+The flags mean that the substring reads the active input and that the bus
+operand denotes the first byte-array argument. If either is unknown or
+the start offset differs from zero, we take no evidence from this guard.
+Otherwise the opcode enforces the bound and the equality links the bytes. -/
+def runs (script bus : List U8) (literal : Slice U8)
+    (active first : Bool) (start stop : I64) : Prop :=
+  active = true → first = true → start.val = 0 →
+    stop.val.toNat ≤ script.length ∧ script.take stop.val.toNat = literal.val ++ bus
+
+/-- The layout supplies the canonical header and payload width for this
+method. For a non-serving entry they are [0] and 0. The symbol ++ appends
+lists. "∃ rest" leaves later pushes (arguments, witnesses, etc.) unrestricted. -/
+def framed (script bus : List U8) (header : Slice U8) (width : U32) : Prop :=
+  bus.length = width.val ∧ ∃ rest, script = header.val ++ bus ++ rest
+
+/-- The selector guard reads the unmodified bus. A successful equality
+means the bytes selected by its slice equal the literal in the Sil. -/
+def selectorRuns (bus : List U8) (literal : Slice U8) (first : Bool) (start stop : I64) : Prop :=
+  first = true → start.val = 0 → bus.take stop.val.toNat = literal.val
+
+/-- The bus starts with the complete 32-byte method ID from the source
+schema. The remainder holds the encoded arguments and return value. -/
+def selected (bus : List U8) (method : Slice U8) : Prop :=
+  method.val.length = 32 ∧ ∃ rest, bus = method.val ++ rest
+
+end Bus
