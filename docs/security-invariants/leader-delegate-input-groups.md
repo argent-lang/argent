@@ -96,6 +96,25 @@ outputs.
    OpCovInputIdx(c, 0) == this.activeInputIndex
    ```
 
+## Which parts the compiler checks
+
+The [translation validator](../../crates/argent-validator/README.md)
+checks the retained Sil and selected artifact properties on every app build.
+Read the [claims](../../crates/argent-validator/verification/Review.lean)
+alongside the rules above. In particular, `leaderIntegrity` derives the
+kind of entry that ran at slot zero, `ownership` rules out continuations
+owned by a peer, and `noOrdinarySubstitute` excludes an ordinary entry on
+a delegate-capable peer. Applying the actor-specific conclusions requires
+correct actor authentication.
+
+For Rule 1, frame disjointness establishes that a script cannot identify
+two local actors. The proof still assumes the expected template is correct.
+For Rule 2, source restrictions on what a delegate may declare remain
+the front end's responsibility. For Rule 4, the output count and position
+checks leave the state contents and some successor paths unverified.
+The [trust boundary](../../crates/argent-validator/README.md#where-trust-begins)
+lists the remaining assumptions.
+
 ## Security properties
 
 1. **Property 1 — Leader integrity.** A successful delegated transition has a
