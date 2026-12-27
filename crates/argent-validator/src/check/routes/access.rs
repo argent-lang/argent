@@ -6,8 +6,9 @@
 
 use alloc::vec::Vec;
 
-use super::{RouteBindings, Selector};
+use super::Selector;
 use crate::ast::{Authored, Expr, Op, Sil, Source, Stmt, Ty, generated, named, preserves, unary};
+use crate::check::successor::{ResolvedRoutes, Target};
 use crate::routes::{Access, slot_access};
 
 fn natural<A: Sil>(a: &A, e: &A::E) -> Option<usize> {
@@ -106,7 +107,7 @@ fn same_uses(source: &[Use], emitted: &[Use]) -> bool {
     true
 }
 
-fn authored<A: Source, R: RouteBindings<A::Route>>(
+fn authored<A: Source, R: ResolvedRoutes<A::Route>>(
     a: &A,
     entry: &R,
     binding: Option<R::Binding>,
@@ -123,7 +124,7 @@ fn authored<A: Source, R: RouteBindings<A::Route>>(
     Some(())
 }
 
-fn authored_stmt<A: Source, R: RouteBindings<A::Route>>(
+fn authored_stmt<A: Source, R: ResolvedRoutes<A::Route>>(
     a: &A,
     entry: &R,
     binding: Option<R::Binding>,
@@ -151,7 +152,7 @@ fn authored_stmt<A: Source, R: RouteBindings<A::Route>>(
     Some(())
 }
 
-fn authored_routes<Route, R: RouteBindings<Route>>(
+fn authored_routes<Route, R: ResolvedRoutes<Route>>(
     entry: &R,
     binding: Option<R::Binding>,
     routes: &[Route],
@@ -159,8 +160,8 @@ fn authored_routes<Route, R: RouteBindings<Route>>(
 ) -> Option<()> {
     let mut i = 0;
     while i < routes.len() {
-        let Some(resolved) = entry.route_use(&routes[i]) else { return None };
-        if let (Some(local), Some(binding)) = (resolved.binding, binding)
+        let Some(resolved) = entry.resolved(&routes[i]) else { return None };
+        if let (Some(Target::Local(local)), Some(binding)) = (resolved.target, binding)
             && binding == local
         {
             uses.push(Use::Output(generated(resolved.output, b"_output_idx")));
@@ -170,7 +171,7 @@ fn authored_routes<Route, R: RouteBindings<Route>>(
     Some(())
 }
 
-pub(super) fn check<A: Source, R: RouteBindings<A::Route>>(
+pub(super) fn check<A: Source, R: ResolvedRoutes<A::Route>>(
     a: &A,
     entry: &R,
     selector: Selector<'_, impl AsRef<[u8]>>,

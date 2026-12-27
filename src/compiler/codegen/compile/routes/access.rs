@@ -29,8 +29,12 @@ impl RouteArtifact for ArtifactRoutes<'_> {
     type TableSlot = RouteTemplateTableEntryArtifact;
     type Role = RuntimeFieldRolePlanArtifact;
 
-    fn actor_id(&self, name: &[u8]) -> Option<usize> {
-        self.actor_names.binary_search(&name).ok()
+    fn actor_candidate(&self, name: &[u8]) -> usize {
+        self.actor_names.binary_search(&name).unwrap_or(self.actor_names.len())
+    }
+
+    fn actor_names(&self) -> &[&[u8]] {
+        &self.actor_names
     }
 
     fn entry(&self, owner: &[u8], name: &[u8]) -> Option<&EntryArtifact> {

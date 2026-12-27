@@ -1,7 +1,6 @@
 //! Read the resolved model and retained Sil for the route selector check.
 
-use argent_validator::check::routes::{self, ActorEnum, RouteBindings, RouteModel, RouteUse, Selector, SourceSelector};
-use argent_validator::check::successor::{ResolvedRoutes, Target};
+use argent_validator::check::routes::{self, ActorEnum, RouteModel, Selector, SourceSelector};
 use silverscript_lang::ast::ContractAst;
 
 use super::{CompiledActors, validator::reader::Reader};
@@ -23,19 +22,6 @@ struct CompiledEntry<'m> {
     owner: &'m [u8],
     entry: &'m EntryModel<'m>,
     selectors: Vec<&'m TemplateSelector>,
-}
-
-impl RouteBindings<AuthoredEntryRoute<'_>> for EntryModel<'_> {
-    type Binding = LocalId;
-
-    fn route_use(&self, route: &AuthoredEntryRoute<'_>) -> Option<RouteUse<'_, LocalId>> {
-        let resolved = self.resolved(route)?;
-        let binding = match resolved.target {
-            Some(Target::Local(id)) => Some(id),
-            _ => None,
-        };
-        Some(RouteUse { output: resolved.output, binding })
-    }
 }
 
 impl<'m> RouteModel<AuthoredEntryRoute<'m>> for CompiledRoutes<'m> {

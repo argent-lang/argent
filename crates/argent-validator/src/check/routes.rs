@@ -5,6 +5,8 @@ use alloc::vec::Vec;
 use crate::ast::{Program, Source};
 use crate::routes::{Slot, selector_fits};
 
+use super::successor::ResolvedRoutes;
+
 mod access;
 
 pub struct ActorEnum<'a, N> {
@@ -25,22 +27,9 @@ pub struct SourceSelector<'a, N, B> {
     pub binding: Option<B>,
 }
 
-pub struct RouteUse<'a, B> {
-    pub output: &'a [u8],
-    pub binding: Option<B>,
-}
-
-/// Resolved output and optional local target of an authored route.
-pub trait RouteBindings<R> {
-    type Binding: Copy + Eq;
-
-    /// Returns `None` when the authored route did not resolve.
-    fn route_use(&self, route: &R) -> Option<RouteUse<'_, Self::Binding>>;
-}
-
 /// Borrowed declarations and resolver facts for the selected app.
 pub trait RouteModel<R> {
-    type Entry: RouteBindings<R>;
+    type Entry: ResolvedRoutes<R>;
     type Declaration;
     type Contract;
     type Auth;
@@ -51,7 +40,7 @@ pub trait RouteModel<R> {
     fn entry_at(&self, i: usize) -> (&[u8], &Self::Entry);
     fn declaration<'e>(&self, entry: &'e Self::Entry) -> &'e Self::Declaration;
     fn selector_count(&self, entry: usize) -> usize;
-    fn selector(&self, entry: usize, i: usize) -> SourceSelector<'_, Self::Name, <Self::Entry as RouteBindings<R>>::Binding>;
+    fn selector(&self, entry: usize, i: usize) -> SourceSelector<'_, Self::Name, <Self::Entry as ResolvedRoutes<R>>::Binding>;
     fn actor_enum(&self, name: &[u8]) -> Option<ActorEnum<'_, Self::Name>>;
     fn contract(&self, entry: &Self::Entry) -> Result<&Self::Contract, Self::ReadError>;
     fn authored_body(&self, entry: &Self::Entry) -> Result<&[Self::Auth], Self::ReadError>;
@@ -82,8 +71,9 @@ pub trait RouteArtifact {
     type TableSlot;
     type Role;
 
-    /// Unique local ordinal of an actor name in the artifact.
-    fn actor_id(&self, name: &[u8]) -> Option<usize>;
+    /// Candidate ordinal for a name in the artifact's actor collection.
+    fn actor_candidate(&self, name: &[u8]) -> usize;
+    fn actor_names(&self) -> &[&[u8]];
     fn entry(&self, owner: &[u8], name: &[u8]) -> Option<&Self::Entry>;
     fn selector_count(&self, entry: &Self::Entry) -> usize;
     fn selector<'e>(&self, entry: &'e Self::Entry, i: usize) -> Selector<'e, Self::Name>;
@@ -309,7 +299,7 @@ fn table_slots<T: RouteArtifact>(artifact: &T, contracts: &[T::Name], entries: &
     let mut slots = Vec::new();
     let mut i = 0;
     while i < contracts.len() && i < entries.len() {
-        let Some(actor) = artifact.actor_id(contracts[i].as_ref()) else { return None };
+        let Some(actor) = checked_actor_id(artifact, contracts[i].as_ref()) else { return None };
         slots.push(Slot { actor, offset: artifact.offset(&entries[i]) });
         i += 1;
     }
@@ -364,11 +354,17 @@ fn actor_ordinals<T: RouteArtifact>(artifact: &T, variants: &[impl AsRef<[u8]>])
     let mut ordinals = Vec::new();
     let mut i = 0;
     while i < variants.len() {
-        let Some(actor) = artifact.actor_id(variants[i].as_ref()) else { return None };
+        let Some(actor) = checked_actor_id(artifact, variants[i].as_ref()) else { return None };
         ordinals.push(actor);
         i += 1;
     }
     Some(ordinals)
+}
+
+fn checked_actor_id<T: RouteArtifact>(artifact: &T, name: &[u8]) -> Option<usize> {
+    let index = artifact.actor_candidate(name);
+    let names = artifact.actor_names();
+    if index < names.len() && names[index] == name { Some(index) } else { None }
 }
 
 fn check_entries<
