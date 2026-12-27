@@ -6,6 +6,8 @@ use core::cmp::Ordering;
 use crate::ast::{self, Authored, Expr, Op, Program, Sil, Source, Stmt, Ty};
 use crate::bus;
 
+use super::leader;
+
 /// Read resolved source facts for one entry. Statement positions are the
 /// authored body's indices. A method lookup reports the interface binding
 /// at that site and the layout obtained from its declared codec schema.
@@ -126,16 +128,27 @@ fn selector_position<A: Sil>(a: &A, body: &[A::S], parameter: &[u8]) -> Option<u
     }
 }
 
+// Keep the selector test expanded in the standalone proof root.
+macro_rules! selector_matches {
+    ($a:expr, $stmt:expr, $method:expr, $parameter:expr) => {{
+        let Some((slice, expected)) = equality($a, $stmt) else { return false };
+        let Expr::Slice(buffer, start, end) = $a.expr(slice) else { return false };
+        let Expr::Int(start) = $a.expr(start) else { return false };
+        let Expr::Int(end) = $a.expr(end) else { return false };
+        let first = ast::named($a, buffer, $parameter);
+        let Some(expected) = ast::bytes($a, expected) else { return false };
+        bus::selector(&$method.method_id, &expected, first, start, end)
+    }};
+}
+
 fn check_selector<A: Program>(a: &A, target: &A::Func, method: &Method, parameter: &[u8]) -> bool {
     let body = a.body(target);
     let Some(position) = selector_position(a, body, parameter) else { return false };
-    let Some((slice, expected)) = equality(a, &body[position]) else { return false };
-    let Expr::Slice(buffer, start, end) = a.expr(slice) else { return false };
-    let Expr::Int(start) = a.expr(start) else { return false };
-    let Expr::Int(end) = a.expr(end) else { return false };
-    let first = ast::named(a, buffer, parameter);
-    let Some(expected) = ast::bytes(a, expected) else { return false };
-    bus::selector(&method.method_id, &expected, first, start, end)
+    selector_matches!(a, &body[position], method, parameter)
+}
+
+fn selector_at<A: Sil>(a: &A, stmt: &A::S, method: &Method, parameter: &[u8]) -> bool {
+    selector_matches!(a, stmt, method, parameter)
 }
 
 fn compare_ids(left: &[u8; 32], right: &[u8; 32]) -> Ordering {
@@ -218,6 +231,37 @@ pub fn check<A: Program, M: Dispatch<Auth = A::Auth>>(
             check_selector(a, target, &method, parameter)
         }
         None => check_frame(a, target, None, base).is_some(),
+    }
+}
+
+/// Consume the frame, source-required leader guard and selector in order.
+pub(super) fn prefix<A: Program, M: Dispatch<Auth = A::Auth>>(
+    a: &A,
+    dispatch: &M,
+    entry: &M::EntryModel,
+    authored: &[A::Auth],
+    target: &A::Func,
+    policy: leader::Prelude,
+) -> Option<usize> {
+    let body = a.body(target);
+    if !dispatch.has_bus() {
+        return if matches!(policy, leader::Prelude::NoSelector) { leader::check(a, body, 0, policy) } else { None };
+    }
+    let base = b"gen__dispatch_bus";
+    let Some(serve) = serve_position(a, authored) else { return None };
+    match (serve, &policy) {
+        (None, leader::Prelude::NoSelector) => {
+            let Some(_) = check_frame(a, target, None, base) else { return None };
+            leader::check(a, body, 1, policy)
+        }
+        (Some(position), leader::Prelude::Selector | leader::Prelude::GuardedSelector) => {
+            let Some(method) = dispatch.method_at(entry, position) else { return None };
+            let Some(ordinal) = ordinal(&dispatch.method_ids(), &method.method_id) else { return None };
+            let Some(parameter) = check_frame(a, target, Some((&method, ordinal)), base) else { return None };
+            let Some(selector) = leader::check(a, body, 1, policy) else { return None };
+            if selector_at(a, &body[selector], &method, parameter) { Some(selector + 1) } else { None }
+        }
+        _ => None,
     }
 }
 

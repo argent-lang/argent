@@ -1,6 +1,6 @@
 //! Read the authored observation clauses, their bindings, and retained Sil nodes.
 
-use argent_validator::check::observe::{self, Actor, Field, Group, Input, Layout, Output, Range, Slot, Syntax, Template};
+use argent_validator::check::observe::{Actor, Field, Group, Input, Layout, Output, Range, Slot, Syntax, Template};
 use silverscript_lang::ast::{ExprKind, Statement};
 
 use crate::compiler::codegen::sil::{
@@ -18,7 +18,7 @@ use crate::compiler::syntax::node::RootSlot;
 use crate::compiler::syntax::{Cardinality, CardinalityBound, ObserveDecl, ObservedActorDecl};
 use crate::error::{ArgentError, Result};
 
-use super::{CompiledActors, Reader};
+use super::Reader;
 
 mod types;
 
@@ -48,30 +48,6 @@ impl Syntax for Reader<'_> {
         let field = fields.get(index)?;
         Some((field.name.as_bytes(), &field.expr))
     }
-}
-
-pub(super) fn validate(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
-    let mut consts = None;
-    let singleton = model.app_actors.iter().count() == 1;
-    let reader = Reader::default();
-    for (_, entry) in model.entries_in_app_order() {
-        if entry.source().observes.is_empty() {
-            continue;
-        }
-        let consts = consts.get_or_insert_with(|| ConstResolver::from_resolved(model.resolution, &model.types.display_names));
-        let groups = groups(model, entry, consts)?;
-        let contract = actors.contract(entry.id.actor)?;
-        let target = argent_validator::check::matching::unique(&reader, contract, entry.source().name.as_bytes())
-            .and_then(|position| contract.functions.get(position));
-        if target.and_then(|target| observe::locate(&reader, &groups, &target.body, singleton)).is_none() {
-            return Err(ArgentError::new(format!(
-                "translation validation failed for `{}::{}`: observed covenant prelude mismatch",
-                contract.name,
-                entry.source().name
-            )));
-        }
-    }
-    Ok(())
 }
 
 pub(super) fn groups(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, consts: &ConstResolver) -> Result<Vec<Group>> {

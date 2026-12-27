@@ -12,7 +12,7 @@ use crate::compiler::model::{AppCompilationContext, RouteRootLeaf, StaticActorId
 use crate::compiler::syntax::node::{DeclId, EntryId};
 use crate::error::{ArgentError, Result};
 
-pub(super) fn families(model: &AppCompilationContext<'_>) -> Result<Vec<Family>> {
+pub(in crate::compiler::codegen::compile::validator) fn families(model: &AppCompilationContext<'_>) -> Result<Vec<Family>> {
     let actor_name = |id: &DeclId| model.static_actor_reference(&StaticActorId::InApp(*id)).map(String::into_bytes);
     model
         .route_families
@@ -30,7 +30,10 @@ pub(super) fn families(model: &AppCompilationContext<'_>) -> Result<Vec<Family>>
         .collect()
 }
 
-pub(super) fn read(model: &AppCompilationContext<'_>, entry: EntryId) -> Result<TemplatePlan> {
+pub(in crate::compiler::codegen::compile::validator) fn read(
+    model: &AppCompilationContext<'_>,
+    entry: EntryId,
+) -> Result<TemplatePlan> {
     let actor = model.actor_by_decl(entry.actor)?;
     let state = model.source_state_id_by_decl(model.types.actor_states[&entry.actor])?;
     let witness = model.witness_plan_by_id(entry)?;

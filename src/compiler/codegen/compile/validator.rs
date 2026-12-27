@@ -18,7 +18,6 @@ impl<'i> check::Contracts<ContractAst<'i>, DeclId, ArgentError> for CompiledActo
 
 pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
     check::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
-    spawn::check(model, actors)?;
     helpers::check(model, actors)?;
     signature::check(model, actors)?;
     for (id, _) in model.app_actors.iter_with_ids() {
@@ -26,11 +25,8 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
         schema::check(model, id, actors.contract(id)?)?;
     }
     codec::check(model, actors).map_err(|error| diagnostic(model, error))?;
-    check::leader::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
-    current::check(model, actors)?;
-    observe::validate(model, actors)?;
+    prefix::check(model, actors)?;
     check::values::check(&Reader::default(), &Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
-    prelude::check(model, actors)?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -62,6 +58,7 @@ mod helpers;
 mod leader;
 mod model;
 mod observe;
+mod prefix;
 mod prelude;
 pub(crate) mod reader;
 mod schema;

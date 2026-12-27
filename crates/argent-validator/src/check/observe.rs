@@ -479,6 +479,18 @@ fn reaches_section<A: Syntax>(a: &A, stmt: &A::S, groups: &[Group]) -> bool {
     group == groups.len()
 }
 
+/// Check that earlier sections leave the observation sources intact.
+pub(super) fn preserves_prefix<A: Syntax>(a: &A, groups: &[Group], body: &[A::S], end: usize) -> bool {
+    if end > body.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < end && reaches_section(a, &body[i], groups) {
+        i += 1;
+    }
+    i == end
+}
+
 fn declares<A: Syntax>(a: &A, stmt: &A::S, expected: &[u8]) -> bool {
     matches!(a.stmt(stmt), Stmt::Let(name, _, _) if name == expected)
 }

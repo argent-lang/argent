@@ -7,7 +7,10 @@ use crate::compiler::syntax::node::{DeclId, RootSlot};
 use crate::compiler::syntax::{ArrayDim, TypeRef, word};
 use crate::error::{ArgentError, Result};
 
-pub(super) fn source(model: &AppCompilationContext<'_>, actor: DeclId) -> Result<Vec<Expansion>> {
+pub(in crate::compiler::codegen::compile::validator) fn source(
+    model: &AppCompilationContext<'_>,
+    actor: DeclId,
+) -> Result<Vec<Expansion>> {
     let state = *model.types.actor_states.get(&actor).ok_or_else(|| ArgentError::new("selected actor has no bound state"))?;
     let state_name = model.source_state_id_by_decl(state)?;
     let Some(expansion) = &model.state_by_source(&state_name)?.expansion else { return Ok(Vec::new()) };
@@ -39,7 +42,7 @@ pub(super) fn source(model: &AppCompilationContext<'_>, actor: DeclId) -> Result
         .collect()
 }
 
-pub(super) fn witnesses(plan: &WitnessPlan) -> Vec<ExpansionWitness> {
+pub(in crate::compiler::codegen::compile::validator) fn witnesses(plan: &WitnessPlan) -> Vec<ExpansionWitness> {
     plan.state_expansions
         .iter()
         .map(|witness| ExpansionWitness {

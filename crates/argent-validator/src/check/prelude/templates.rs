@@ -76,12 +76,35 @@ pub fn templates<A: Syntax>(
     families: &[Family],
     plan: &TemplatePlan,
 ) -> Option<usize> {
+    let Some(at) = template_bindings(a, contract, func, start, families, plan) else { return None };
+    local_aliases(a, contract, func, at, plan)
+}
+
+/// Consume imported templates, route openings and table slices.
+pub(in crate::check) fn template_bindings<A: Syntax>(
+    a: &A,
+    contract: &A::Contract,
+    func: &A::Func,
+    start: usize,
+    families: &[Family],
+    plan: &TemplatePlan,
+) -> Option<usize> {
     if start > a.body(func).len() || !covers_targets(plan) {
         return None;
     }
     let Some(at) = imports(a, contract, func, start, &plan.imported) else { return None };
     let Some(at) = openings(a, contract, func, at, families, plan) else { return None };
-    let Some(at) = slices(a, contract, func, at, families, plan) else { return None };
+    slices(a, contract, func, at, families, plan)
+}
+
+/// Check constant providers and exclusivity for the current covenant's locals.
+pub(in crate::check) fn local_aliases<A: Syntax>(
+    a: &A,
+    contract: &A::Contract,
+    func: &A::Func,
+    at: usize,
+    plan: &TemplatePlan,
+) -> Option<usize> {
     let Some(at) = aliases(a, contract, func, at, &plan.fixed, SCRIPT_WIDTH, false) else { return None };
     if reads_current(&plan.targets) { aliases(a, contract, func, at, &plan.current_lengths, LENGTH_WIDTH, true) } else { Some(at) }
 }

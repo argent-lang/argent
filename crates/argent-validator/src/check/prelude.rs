@@ -19,6 +19,7 @@ mod templates;
 pub use expansion::{Expansion, ExpansionWitness, PackedField, PackedType, expansion};
 pub use layout::{RouteActor, RouteLeaf, RouteName};
 pub use templates::{Alias, Family, Imported, Opening, Slot, Target, Template, TemplatePlan, templates};
+pub(super) use templates::{local_aliases, template_bindings};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum LocalType {

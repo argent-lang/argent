@@ -26,6 +26,7 @@ pub mod mixed;
 pub mod observe;
 pub mod outputs;
 pub mod peers;
+pub mod prefix;
 pub mod prelude;
 pub mod roles;
 pub mod routes;

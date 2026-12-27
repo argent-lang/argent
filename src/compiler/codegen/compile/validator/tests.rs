@@ -25,6 +25,7 @@ mod model;
 mod observe;
 mod outputs;
 mod peers;
+mod prefix;
 mod prelude;
 mod rule5;
 mod schema;

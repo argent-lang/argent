@@ -2,17 +2,17 @@
 //! used by the prelude validator.
 
 use argent_validator::ast::Ty;
-use argent_validator::check::{matching, prelude};
+use argent_validator::check::prelude;
 use prelude::{Family, LocalType, Syntax};
 use silverscript_lang::ast::{self as sil, ExprKind, Statement, TypeBase};
 
-use super::{CompiledActors, Reader};
+use super::Reader;
 use crate::compiler::model::AppCompilationContext;
 use crate::compiler::syntax::node::DeclId;
 use crate::error::{ArgentError, Result};
 
-mod expansion;
-mod templates;
+pub(super) mod expansion;
+pub(super) mod templates;
 
 impl Syntax for Reader<'_> {
     fn local_type(&self, stmt: &Self::S) -> LocalType {
@@ -55,21 +55,12 @@ fn byte_type(ty: &sil::TypeRef) -> Ty {
     }
 }
 
-pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
-    let families = templates::families(model)?;
-    for (id, name) in model.app_actors.iter_with_ids() {
-        actor(model, id, name, actors.contract(id)?, &families)?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 pub(super) fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, contract: &sil::ContractAst<'_>) -> Result<()> {
-    let name = model.app_actors.name(id).ok_or_else(|| ArgentError::new("missing selected actor"))?;
-    actor(model, id, name, contract, &templates::families(model)?)
+    super::prefix::check_actor(model, id, contract, &super::prefix::AppFacts::new(model)?)
 }
 
-fn actor(
+pub(super) fn check_routes(
     model: &AppCompilationContext<'_>,
     id: DeclId,
     owner: &str,
@@ -81,26 +72,6 @@ fn actor(
     let cut = templates::cut(model, id)?;
     if !prelude::route_prefix(&reader, contract, owner.as_bytes(), &cut, families) {
         return Err(ArgentError::new(format!("translation validation failed for `{}`: route field prefix", actor.name)));
-    }
-    let expansions = expansion::source(model, id)?;
-    for entry in model.actor_models[&id].entries() {
-        let name = &entry.source().name;
-        let Some(index) = matching::unique(&reader, contract, name.as_bytes()) else {
-            return Err(ArgentError::new(format!("translation validation failed for `{}::{name}`: missing unique entry", actor.name)));
-        };
-        let func = &contract.functions[index];
-        let data = templates::read(model, entry.id)?;
-        let witnesses = expansion::witnesses(model.witness_plan_by_id(entry.id)?);
-        let serves = model.dispatch.serves.contains_key(&entry.id);
-        let leader_guard = serves && model.needs_dispatch_leader_guard(entry.id)?;
-        let start = prelude::dispatch_end(model.dispatch.has_bus, serves, leader_guard);
-        prelude::check(&reader, contract, func, start, families, &data, &expansions, &witnesses).map_err(|issue| {
-            let reason = match issue {
-                prelude::Error::Templates => "entry template prelude",
-                prelude::Error::Expansion => "authenticated state expansion prelude",
-            };
-            ArgentError::new(format!("translation validation failed for `{}::{name}`: {reason}", actor.name))
-        })?;
     }
     Ok(())
 }

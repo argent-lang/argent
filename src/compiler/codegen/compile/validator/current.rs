@@ -2,13 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use argent_validator::{
-    ast::Kind,
-    check::{Error, current as validate, matching},
-};
-use silverscript_lang::ast::{Expr, ExprKind, FunctionAst, Statement};
+use argent_validator::{ast::Kind, check::current as validate};
+use silverscript_lang::ast::{Expr, ExprKind, Statement};
 
-use super::{CompiledActors, Reader, diagnostic};
+use super::Reader;
 use crate::compiler::{
     codegen::sil::{
         current_template_length_const_name, fixed_actor_spk_const_name, fixed_actor_spk_name, hidden_template_name,
@@ -17,8 +14,8 @@ use crate::compiler::{
     },
     model::{
         AppCompilationContext, BoundRouteActor, ContractStateLowering, CovenantGroupId, EntryInteraction, EntryModel,
-        FixedArrayLength, InteractionSource, OutputProofRequirement, ResolvedSuccessor, ResolvedTypeBase, SourceFieldId,
-        StateValueShape, StaticActorId, TemplateWitnessForm, TemplateWitnessSource, WitnessPlan, observed_is_dynamic_binding,
+        FixedArrayLength, ResolvedSuccessor, ResolvedTypeBase, SourceFieldId, StateValueShape, StaticActorId, TemplateWitnessForm,
+        WitnessPlan,
     },
     syntax::{ArrayDim, EntryKind, node::DeclId, word},
 };
@@ -52,20 +49,14 @@ impl<'i> validate::Syntax for Reader<'i> {
     }
 }
 
-pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
-    for (_, entry) in model.entries_in_app_order() {
-        let contract = actors.contract(entry.id.actor)?;
-        let error = |why| diagnostic(model, Error::Entry(entry.id.actor, entry.id.index, why));
-        let position = matching::unique(&Reader::default(), contract, entry.source().name.as_bytes())
-            .ok_or_else(|| error("expected exactly one matching Sil entry"))?;
-        if entry_end(model, entry, &contract.functions[position])?.is_none() {
-            return Err(error("current covenant prelude differs from its declarations"));
-        }
-    }
-    Ok(())
-}
+#[cfg(test)]
+pub(super) fn entry_end(
+    model: &AppCompilationContext<'_>,
+    entry: &EntryModel<'_>,
+    target: &silverscript_lang::ast::FunctionAst<'_>,
+) -> Result<Option<usize>> {
+    use crate::compiler::model::TemplateWitnessSource;
 
-pub(super) fn entry_end(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> Result<Option<usize>> {
     let current = facts(model, entry)?;
     let witnesses = model.witness_plan_by_id(entry.id)?;
     let before = validate::BeforeLocals {
@@ -271,7 +262,10 @@ fn field_element_type(
     Ok(name)
 }
 
+#[cfg(test)]
 fn neighbors(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>) -> Result<validate::AfterInputs> {
+    use crate::compiler::model::{InteractionSource, OutputProofRequirement, observed_is_dynamic_binding};
+
     let inputs = model.input_plan_by_id(entry.id)?;
     let outputs = model.entry_output_plan_by_id(entry.id)?;
     let lowering = model.state_lowering_by_id(entry.id.actor)?;
