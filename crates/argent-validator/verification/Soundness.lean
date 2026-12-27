@@ -1,3 +1,4 @@
+import Body
 import Witness
 import Backend
 import Lineage
@@ -88,6 +89,7 @@ theorem Argent.verified : Argent.Guarantees where
   lineage := Lineage.sound
   backend := Backend.sound
   witnesses := Witness.sound
+  bodyPartition := @Body.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -242,6 +244,7 @@ run_cmd do
       `Lineage.sound,
       `Backend.sound, `Backend.receipt_reassembles,
       `Witness.sound,
+      `Body.sound, `Body.authoredStepSound, `Body.silStepSound, `Body.visitRetained, `Body.visitSource,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

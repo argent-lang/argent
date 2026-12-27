@@ -1,3 +1,4 @@
+import BodySpec
 import WitnessSpec
 import BackendSpec
 import LineageSpec
@@ -350,6 +351,10 @@ structure Guarantees : Prop where
   has a corresponding use. Sharing a recipe across arguments is allowed. -/
   witnesses (entries : Slice check.witness.Entry) (recipes : Slice check.witness.Recipe) :
     check.witness.check entries recipes = .ok (.Ok ()) → Witness.Verified entries recipes
+
+  /-- Walk every authored statement in order, starting immediately after
+  the prologue. Its spans partition the entire remaining entry body. -/
+  bodyPartition : BodySpec.Sound
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

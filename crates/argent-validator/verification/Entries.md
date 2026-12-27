@@ -13,7 +13,7 @@ leader. Positions below are relative to a single covenant.
 | Every continuation of a coordinated group belongs to the leader. Each continuation has one authorizer. Equality between the group count and the leader's count therefore excludes every other authorizer. | `readerOwnership`, `ownership` |
 | The entry must authorize exactly the declared outputs, respecting ranges. Map each handle to the corresponding authorized output. Check its successor as specified in [routing](Routing.md). | `readerOutputs`, `outputCount`, `exactOutputGuard`, `outputSlots`, `readerSuccessor` |
 | Generated code must establish each required binding before use. A named check must refer to that binding throughout. | `binding` |
-| Every authored computation must retain its operands, order, control flow and scope, including both arms of a branch. Require the same conditions on the same paths. No extra executable statements may remain. | `readerRequirements`, `expressionValue` cover specific expressions. **Open** for the complete body. |
+| Every authored computation must retain its operands, order, control flow and scope, including both arms of a branch. Require the same conditions on the same paths. No extra executable statements may remain. | `bodyPartition`, `readerRequirements`, `expressionValue`. **Open** for general expression semantics. |
 | For each observation, check the selected covenant, the declared handle positions, bounds and cache writes. | `observations` |
 | A spawn binds the declared outputs to the new covenant in order, with the stated count bounds. | `spawn` |
 
