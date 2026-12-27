@@ -26,6 +26,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     }
     codec::check(model, actors).map_err(|error| diagnostic(model, error))?;
     check::leader::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
+    current::check(model, actors)?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -49,6 +50,7 @@ fn diagnostic(model: &AppCompilationContext<'_>, error: Error<DeclId, ArgentErro
 
 mod bus;
 mod codec;
+mod current;
 mod functions;
 mod helpers;
 mod leader;

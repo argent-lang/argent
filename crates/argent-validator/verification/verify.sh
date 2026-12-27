@@ -37,6 +37,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::check::codec::check \
     --start-from crate::check::codec::check_serve \
     --start-from crate::check::leader::program \
+    --start-from crate::check::current::check \
     --dest-file "$out/validator.llbc" -- \
     "$crate/src/lib.rs" --crate-name validator --crate-type lib --edition 2024 \
     --target x86_64-unknown-linux-gnu -C overflow-checks=yes --out-dir "$out"
