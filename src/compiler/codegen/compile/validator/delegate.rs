@@ -62,7 +62,10 @@ pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, t
     let Some(actor) = Identity::expected(model, entry, 0) else { return false };
     let index = hidden_input_idx_name(&leader.name);
     let state = hidden_consumed_input_state_name(&leader.name);
-    validate(&target.body.iter().map(|s| project(s, &index, &state, &actor)).collect::<Vec<_>>())
+    // The guard scan can stop at the zero-output check. Later authored
+    // requirements can still read leader.value through this same index.
+    super::binding(&target.body, &index, "int").is_some()
+        && validate(&target.body.iter().map(|s| project(s, &index, &state, &actor)).collect::<Vec<_>>())
 }
 
 #[cfg(test)]
@@ -156,6 +159,7 @@ fn delegate_translation() {
             ("gen__launcher_prefix_len,\n", "gen__wrong_prefix_len,\n"),
             ("Gen__LauncherState gen__launcher_state", "gen__launcher_input_idx = 0; Gen__LauncherState gen__launcher_state"),
             (zero, ""),
+            (zero, "require(OpAuthOutputCount(this.activeInputIndex) == 0); gen__launcher_input_idx = 0;"),
             (zero, "require(OpAuthOutputCount(0) == 0);"),
             (zero, "require(OpAuthOutputCount(this.activeInputIndex) == 1);"),
             (zero, "if (false) { require(OpAuthOutputCount(this.activeInputIndex) == 0); }"),
