@@ -2,8 +2,8 @@
 
 use crate::outputs::{Emits, Guard, Slot, enforces, ordered_at};
 
-/// The adapter ties each lookup to a single stable covenant binding. The
-/// binding must have been read from the active input, not another input.
+/// [crate::check::peers] ties each lookup to the same stable covenant ID
+/// binding and checks that the binding comes from the active input.
 pub fn ordered(expected: usize, active_covenant: bool, slots: &[Slot]) -> bool {
     active_covenant && ordered_at(expected, slots, true)
 }
@@ -15,7 +15,7 @@ pub fn ranged(active_covenant: bool, handles: i64, minimum: i64, maximum: i64, g
     active_covenant && handles > 0 && enforces(&Emits::Range { fixed: handles, minimum, maximum }, guard)
 }
 
-/// Numeric operands from the peer authentication loop. The adapter checks
+/// Numeric operands from the peer authentication loop. The syntax check verifies
 /// the end local, loop variable, covenant operand and actor authentication.
 pub struct Traversal {
     pub start: i64,

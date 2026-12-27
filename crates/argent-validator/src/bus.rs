@@ -1,6 +1,7 @@
 //! Validate an app's first dispatch argument against the generated Sil prefix.
+//! [crate::check::bus] reads the prefix and resolves the declared method.
 
-/// The two byte lists are the header from the method layout (or [0] for an
+/// The two byte lists are the header from the method layout (or `[0]` for an
 /// empty bus) and the literal extracted from the first require statement.
 /// `active` selects the running input. `first` binds the other operand to the
 /// leading byte-array parameter. Kaspa push headers occupy at most five bytes.

@@ -190,7 +190,7 @@ def groupSize (handles lo hi : I64) (total : Nat) : Prop :=
   ∃ n : Nat, lo.val ≤ n ∧ (n : Int) ≤ hi.val ∧ total = 1 + (handles.val.toNat - 1) + n
 
 /-- A Sil loop starts at `start`, stops before n and runs at most `limit`
-times. Each iteration selects slot `offset + i`. The adapter checks that n
+times. Each iteration selects slot `offset + i`. `check::peers` checks that n
 is the count just bounded, that the body leaves i alone and that the selected
 input immediately undergoes the expected actor check.
 
@@ -218,7 +218,7 @@ genesis outputs and other inputs' continuations, even in the same covenant.
 
 Read `allowed mine source` as the source-level promise about this count.
 Read `passes mine guard` as what successful execution of one Sil guard tells
-us. The adapter supplies only unconditional, top-level guards. A count with
+us. `check::outputs` supplies only unconditional, top-level guards. A count with
 another operand tells us nothing about our own outputs, hence `True`.
 
 `Nat` means nonnegative integer. `.val` views a Rust integer as a mathematical
@@ -245,7 +245,7 @@ def passes (mine : Nat) : Guard → Prop
 /-!
 ## Exact output slots
 
-For fixed-size entries the adapter supplies one binding per emitted handle,
+For fixed-size entries `check::outputs` supplies one binding per emitted handle,
 in declaration order. The ordinal is local to this input's authorization list,
 not an index in the transaction's global output array.
 
@@ -407,7 +407,7 @@ structure Env where
   param : U32 → Value
   -- Amounts use source handles, not absolute transaction indices. Input
   -- slot zero is self. Input k + 1 names consumes declaration k. Output k
-  -- names emits declaration k. The adapter must check the index bindings
+  -- names emits declaration k. The validator must check the index bindings
   -- separately. Distinct functions keep the two namespaces disjoint.
   inputValue : U32 → Value
   outputValue : U32 → Value
@@ -488,7 +488,7 @@ Take a declaration `a, items[], b, c`. With n ranged outputs the slots are
 it knows n, using `total - 2` and `total - 1`. Peer inputs follow the same
 rule with one additional slot at the start reserved for the leader.
 
-The adapter matches each handle to a stable top-level binding. It projects
+The validator matches each handle to a stable top-level binding. It projects
 the front in declaration order, and the back in reverse order (c then b).
 `active` requires the right group on both the lookup and any count operand.
 -/

@@ -1,5 +1,5 @@
 //! Rule 5 - a coordinated leader must authorize every continuation of its covenant.
-//! The compiler adapter supplies the entry kind and the relevant Sil statements.
+//! [crate::check::rule5] derives the obligation and projects the retained body.
 
 /// Only an ordinary entry with a consumes clause must enforce this rule.
 pub enum Entry {

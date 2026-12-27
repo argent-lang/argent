@@ -25,7 +25,7 @@ pub fn selector_fits(variants: &[usize], table: &[Slot], byte_len: usize) -> boo
 }
 
 /// Constants read from the two selector bounds and the generated table slice.
-/// The AST adapter checks operators, operand identities and statement order.
+/// [crate::check::routes] checks operators, operand identities and statement order.
 pub struct Access {
     pub lower: usize,
     pub upper: usize,

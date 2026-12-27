@@ -1,6 +1,6 @@
 //! Rule 2. A delegate cannot be its own leader or authorize a continuation.
-//! The adapter projects guards in execution order. Leader actor authentication
-//! is a separate obligation.
+//! [crate::check::delegate] reads guards in execution order and separately
+//! checks how the entry authenticates its leader.
 
 /// All indexed operations below use the local covenant ID. Positions and
 /// counts come directly from integer literals in the generated Sil.
