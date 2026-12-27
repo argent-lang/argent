@@ -13,6 +13,7 @@ use super::sil::{AnnotatedContractAst, ContractLowerer};
 
 pub(super) mod coverage;
 pub(super) mod fixed;
+pub(super) mod interactions;
 pub(super) mod routes;
 mod validator;
 

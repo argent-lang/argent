@@ -179,6 +179,7 @@ fn project_compiled_artifact(
         .collect::<Result<BTreeMap<_, _>>>()?;
     let artifact = artifact::emit_artifact_compiled(program, model, sil_abi, draft, &requests, &contexts)?;
     super::compile::coverage::check(model, &artifact)?;
+    super::compile::interactions::check(model, &artifact)?;
     CompiledActors::check_artifact_signatures(model, &artifact)?;
     CompiledActors::check_artifact_layout(model, &artifact)?;
     super::compile::fixed::check(model, compiled_actors, &artifact)?;
