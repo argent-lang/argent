@@ -17,6 +17,7 @@ use {
     std::path::PathBuf,
 };
 
+mod bus;
 mod delegate;
 mod expression;
 mod groups;
@@ -115,6 +116,9 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
             return Err(error("expected exactly one matching Sil entry"));
         };
         let resolved = model.entry_model_by_id(EntryId { actor: id, index })?;
+        if !bus::check(model, resolved, target) {
+            return Err(error("could not establish the first dispatch push"));
+        }
         if !expression::check(entry, model.resolution.entry_body(resolved.id)?, target, model.dispatch.has_bus) {
             return Err(error("could not preserve parameter slots or leading requirements"));
         }

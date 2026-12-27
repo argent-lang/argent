@@ -23,6 +23,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::groups::enforces --start-from crate::groups::batchable \
     --start-from crate::peers::ordered --start-from crate::peers::ranged \
     --start-from crate::routes::selector_fits \
+    --start-from crate::bus::frame \
     --dest-file "$out/validator.llbc" -- \
     "$crate/src/lib.rs" --crate-name validator --crate-type lib --edition 2024 \
     --target x86_64-unknown-linux-gnu -C overflow-checks=yes --out-dir "$out"
@@ -30,6 +31,7 @@ aeneas -backend lean -namespace Validator -dest "$out" -no-progress-bar \
     -loops-to-rec -all-computable -warnings-as-errors "$out/validator.llbc"
 "$lean" -DwarningAsError=true -o Validator.olean Validator.lean
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Expressions.olean "$crate/verification/Expressions.lean"
+"$lean" -DwarningAsError=true --root="$crate/verification" -o Bus.olean "$crate/verification/Bus.lean"
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Routes.olean "$crate/verification/Routes.lean"
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Groups.olean "$crate/verification/Groups.lean"
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Delegate.olean "$crate/verification/Delegate.lean"
