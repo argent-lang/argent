@@ -1,12 +1,13 @@
-//! Which identity must a singleton consume check? Resolve the actor from
+//! Which actor must a consumed input prove? Resolve the actor from
 //! the declaration, separately from the backend's input plan. This checks
 //! operand provenance up to the named template or fixed script. The value
 //! of that binding still needs a separate routing or constant proof.
-use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, IndexedIntrospectionKind, Statement};
+use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, IndexedIntrospectionKind, Statement, UnarySuffixKind};
 
 use super::{active, unary_call};
 use crate::compiler::codegen::sil::{
-    fixed_actor_spk_name, hidden_template_name, hidden_witness_prefix_len_name, hidden_witness_suffix_len_name,
+    fixed_actor_spk_name, hidden_template_name, hidden_witness_prefix_len_name, hidden_witness_prefix_name,
+    hidden_witness_suffix_len_name, hidden_witness_suffix_name,
 };
 use crate::compiler::model::{AppCompilationContext, EntryModel};
 
@@ -19,6 +20,10 @@ pub(super) enum Identity<'a> {
 
 fn local(expr: &Expr<'_>, name: &str) -> bool {
     matches!(&expr.kind, ExprKind::Identifier(id) if id == name)
+}
+
+fn length_of(expr: &Expr<'_>, name: &str) -> bool {
+    matches!(&expr.kind, ExprKind::UnarySuffix { source, kind: UnarySuffixKind::Length, .. } if local(source, name))
 }
 
 fn spk<'a, 'i>(expr: &'a Expr<'i>) -> Option<&'a Expr<'i>> {
@@ -43,16 +48,25 @@ impl<'a> Identity<'a> {
     }
 
     pub(super) fn matches(&self, stmt: &Statement<'_>, index: &str, state: &str) -> bool {
+        self.matches_read(stmt, index, state, false)
+    }
+
+    // Optional ranges can carry template bytes even when there is no first
+    // consumed input from which to recover them. In that case the read takes
+    // both witness lengths directly. A singleton still needs the named lengths.
+    pub(super) fn matches_read(&self, stmt: &Statement<'_>, index: &str, state: &str, optional: bool) -> bool {
         match stmt {
             Statement::VariableDefinition { name, expr: Some(expr), .. } if name == state => {
                 let ExprKind::Call { name, args, .. } = &expr.kind else { return false };
                 match (self, name.as_str(), args.as_slice()) {
                     (Self::Singleton, "readInputState", [i]) => local(i, index),
                     (Self::Template(actor), "readInputStateWithTemplate", [i, prefix, suffix, template]) => {
-                        local(i, index)
-                            && local(prefix, &hidden_witness_prefix_len_name(actor))
-                            && local(suffix, &hidden_witness_suffix_len_name(actor))
-                            && local(template, &hidden_template_name(actor))
+                        let named = local(prefix, &hidden_witness_prefix_len_name(actor))
+                            && local(suffix, &hidden_witness_suffix_len_name(actor));
+                        let direct = optional
+                            && length_of(prefix, &hidden_witness_prefix_name(actor))
+                            && length_of(suffix, &hidden_witness_suffix_name(actor));
+                        local(i, index) && local(template, &hidden_template_name(actor)) && (named || direct)
                     }
                     _ => false,
                 }

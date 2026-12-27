@@ -188,6 +188,22 @@ one peer per singleton handle and n more peers within the declared bounds.
 def groupSize (handles lo hi : I64) (total : Nat) : Prop :=
   ∃ n : Nat, lo.val ≤ n ∧ (n : Int) ≤ hi.val ∧ total = 1 + (handles.val.toNat - 1) + n
 
+/-- A Sil loop starts at `start`, stops before n and runs at most `limit`
+times. Each iteration selects slot `offset + i`. The adapter checks that n
+is the count just bounded, that the body leaves i alone and that the selected
+input immediately undergoes the expected actor check.
+
+Read ∃! as “there is exactly one”. For every allowed length n, the loop visits each
+of the n positions after the leader and the `before` singleton peers exactly
+once, and no others. An empty range visits no slots. -/
+def traversal (before maximum : I64) (code : Traversal) : Prop :=
+  let first := 1 + before.val
+  code.start.val = 0 ∧ code.limit.val = maximum.val ∧
+  ∀ (n : Nat), (n : Int) ≤ maximum.val → ∀ slot : Int,
+    let hits := fun i : Int => code.start.val ≤ i ∧ i < n ∧
+      i < code.start.val + code.limit.val ∧ slot = code.offset.val + i
+    if first ≤ slot ∧ slot < first + n then ∃! i, hits i else ¬∃ i, hits i
+
 end Peers
 
 namespace Outputs

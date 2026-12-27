@@ -72,6 +72,11 @@ structure Guarantees : Prop where
     peers.ranged bound handles lo hi g ⦃ yes => yes = true → bound = true ∧
       (Outputs.passes total g → Peers.groupSize handles lo hi total) ⦄
 
+  /-- For any allowed length n, the loop visits each of the n peer slots after
+  the leader and preceding singletons exactly once. This includes n = 0. -/
+  peerTraversal (before maximum : I64) (code : peers.Traversal) :
+    peers.traverses before maximum code ⦃ yes => yes = true → Peers.traversal before maximum code ⦄
+
   /-- The executing input authorizes a permitted number of continuations.
   Genesis outputs and other inputs' continuations do not count toward mine. -/
   outputCount (src : outputs.Emits) (g : outputs.Guard) (mine : Nat) :

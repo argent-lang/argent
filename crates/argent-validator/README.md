@@ -58,7 +58,7 @@ coordinated entry, so Rule 5 applies. See `leaderIntegrity` and the
 | Area | Checked | Still assumed or outside this check |
 | --- | --- | --- |
 | [Actor frames](../../docs/security-invariants/template-frame-identity.md) | No complete script fits two local actors, allowing any bytes in the state span. | Correct frame extraction, script authentication and well-formed state. |
-| Delegation and grouping | Leadership, position, size, stable singleton slots, delegate exclusion and continuation ownership. | Truthful binding of actor identities, consensus grouping and one authorizer per continuation. |
+| Delegation and grouping | Leadership, position, size, stable singleton slots, ranged peer traversal, delegate exclusion and continuation ownership. | Truthful binding of actor identities, consensus grouping and one authorizer per continuation. |
 | Outputs | Permitted continuation count and singleton ordinals, including handles on either side of a range. | Every successor's actual state, value, script and authorization checks, including iteration over a range. |
 | Routing | Enum order, table offsets, bounds and slice width. The adapter checks which output receives the selection and in which branch. | Branch conditions, table contents, packing, openings and preservation across transitions. |
 | Dispatch | The first SigScript push matches the expected header and bus, including empty pushes. A serving entry checks the full method ID. | The codec's method ID and width, caller lookup, argument decoding, lambda and answer. |

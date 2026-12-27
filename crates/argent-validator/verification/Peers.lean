@@ -29,4 +29,29 @@ theorem rangedSound (bound : Bool) (handles lo hi : I64) (guard : Guard) (total 
     exact ⟨n, lower, upper, by omega⟩
   · simp [spec_ok]
 
+/-- The Rust check compares the generated offset minus one with the
+number of preceding peers. Positivity makes the subtraction safe. The
+loop then visits precisely the expected interval for every legal count. -/
+theorem traversalSound (before maximum : I64) (code : Traversal) :
+    traverses before maximum code ⦃ yes => yes = true → traversal before maximum code ⦄ := by
+  simp [traverses]
+  split_ifs <;> try simp [spec_ok]
+  rename_i start limit positive
+  apply spec_bind (I64.sub_spec (by scalar_tac) (by scalar_tac))
+  intro computed value
+  simp only [spec_ok, decide_eq_true_eq]
+  rintro rfl
+  simp at value
+  unfold traversal
+  have zero : code.start.val = 0 := by simp [start]
+  rw [zero, limit]
+  refine ⟨rfl, rfl, ?_⟩
+  intro n admissible slot
+  dsimp
+  split
+  -- The unique iteration for any in-bounds slot is its distance from the first slot.
+  · exact ⟨slot - code.offset.val, by omega, fun _ _ => by omega⟩
+  · rintro ⟨i, hit⟩
+    omega
+
 end Peers

@@ -21,6 +21,7 @@ theorem Argent.verified : Argent.Guarantees where
   inputGroup := Groups.sound
   peerSlots := Peers.orderedSound
   peerRange := Peers.rangedSound
+  peerTraversal := Peers.traversalSound
   outputCount := Outputs.sound
   outputSlots := Outputs.orderedSound
   aroundRange := Mixed.sound
@@ -40,7 +41,7 @@ run_cmd do
       `Validator.validate, `Validator.validate_loop, `Validator.expression.equivalent,
       `Validator.bus.frame, `Validator.bus.selector, `Validator.routes.slot_access,
       `Validator.routes.selector_fits, `Validator.routes.selector_fits_loop,
-      `Validator.peers.ordered, `Validator.peers.ranged, `Validator.groups.enforces,
+      `Validator.peers.ordered, `Validator.peers.ranged, `Validator.peers.traverses, `Validator.groups.enforces,
       `Validator.groups.batchable, `Validator.delegate.validate,
       `Validator.delegate.validate_loop, `Validator.frames.separated, `Validator.frames.different,
       `Validator.frames.different_loop, `Validator.frames.first_conflict,
@@ -53,7 +54,7 @@ run_cmd do
   for decl in #[
       `Argent.verified, `Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound,
       `Bus.selectorSound, `Routes.sound, `Routes.selected, `Peers.orderedSound,
-      `Peers.rangedSound, `Groups.sound, `Delegation.zeroMustLead,
+      `Peers.rangedSound, `Peers.traversalSound, `Groups.sound, `Delegation.zeroMustLead,
       `Transition.leaderIntegrity, `Transition.examplePasses,
       `Delegation.noOrdinarySubstitute, `Delegate.sound, `Frames.sound, `Frames.app,
       `Outputs.sound, `Outputs.orderedAtSound, `Outputs.orderedSound, `Mixed.sound

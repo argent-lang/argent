@@ -1,12 +1,12 @@
 //! Verify ordinary peer selection against the source consumes clause.
 
-use argent_validator::peers::{ordered, ranged};
-use silverscript_lang::ast::{Expr, FunctionAst, Statement};
+use argent_validator::peers::{Traversal, ordered, ranged, traverses};
+use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement};
 
 use super::identity::Identity;
 use super::{COV, active, covenant, mixed, outputs::bounded, preserves, unary_call};
 use crate::compiler::codegen::sil::hidden_consumed_input_state_name;
-use crate::compiler::codegen::sil::{hidden_input_count_name, hidden_input_idx_name};
+use crate::compiler::codegen::sil::{hidden_input_count_name, hidden_input_idx_name, hidden_input_position_name};
 use crate::compiler::model::{AppCompilationContext, EntryModel};
 use crate::compiler::syntax::{Cardinality, EntryKind};
 
@@ -18,9 +18,48 @@ fn binding<'a, 'i>(body: &'a [Statement<'i>], local: &str, ty: &str) -> Option<(
     (name == local && type_ref.type_name() == ty && writes.next().is_none()).then_some((position, expr))
 }
 
+// Between the bounds check and the mandatory loop there can be uninitialized
+// cache declarations. Its first two statements must select and authenticate
+// the same peer. Sil increments the position after executing the body.
+fn traversal(after: &[Statement<'_>], handle: &str, actor: Identity<'_>, optional: bool) -> Option<Traversal> {
+    let next = after.iter().find(|s| !matches!(s, Statement::VariableDefinition { expr: None, .. }))?;
+    let Statement::For { ident, start, end, max_iterations, body, .. } = next else { return None };
+    let (ExprKind::Int(start), ExprKind::Identifier(count), ExprKind::Int(limit)) = (&start.kind, &end.kind, &max_iterations.kind)
+    else {
+        return None;
+    };
+    if ident != &hidden_input_position_name(handle)
+        || count != &hidden_input_count_name(handle)
+        || !body.iter().all(|s| preserves(s, ident))
+    {
+        return None;
+    }
+    let index = hidden_input_idx_name(handle);
+    let (0, lookup) = binding(body, &index, "int")? else { return None };
+    if !actor.matches_read(body.get(1)?, &index, &hidden_consumed_input_state_name(handle), optional) {
+        return None;
+    }
+    let ExprKind::Call { name, args, .. } = &lookup.kind else { return None };
+    let [id, slot] = args.as_slice() else { return None };
+    let ExprKind::Binary { op: BinaryOp::Add, left, right } = &slot.kind else { return None };
+    let (ExprKind::Int(offset), ExprKind::Identifier(position)) = (&left.kind, &right.kind) else { return None };
+    (name == "OpCovInputIdx" && covenant(id) && position == ident).then_some(Traversal {
+        start: *start,
+        limit: *limit,
+        offset: *offset,
+    })
+}
+
 // Source cardinality comes from the resolved clause (including constants),
 // never from the code generator's group plan. Require one stable length local.
-fn ranged_group(entry: &EntryModel<'_>, target: &FunctionAst<'_>, index: usize, bound_at: usize, bound: bool) -> Option<bool> {
+fn ranged_group(
+    model: &AppCompilationContext<'_>,
+    entry: &EntryModel<'_>,
+    target: &FunctionAst<'_>,
+    index: usize,
+    bound_at: usize,
+    bound: bool,
+) -> Option<bool> {
     let handles = &entry.source().consumes;
     let name = &handles.get(index)?.name;
     let input = entry.current().inputs().get(index)?;
@@ -32,8 +71,10 @@ fn ranged_group(entry: &EntryModel<'_>, target: &FunctionAst<'_>, index: usize, 
     if position <= bound_at {
         return None;
     }
-    let guard = bounded(target.body[position..].get(..3)?, "OpCovInputCount", covenant)?;
-    Some(ranged(bound, handles.len().try_into().ok()?, minimum, maximum, &guard))
+    let (bounds, after) = target.body[position..].split_at_checked(3)?;
+    let guard = bounded(bounds, "OpCovInputCount", covenant)?;
+    let code = traversal(after, name, Identity::expected(model, entry, index)?, minimum == 0)?;
+    Some(ranged(bound, handles.len().try_into().ok()?, minimum, maximum, &guard) && traverses(index.try_into().ok()?, maximum, &code))
 }
 
 pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
@@ -59,7 +100,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, t
     if let Some((index, _)) = ranges.next() {
         return ranges.next().is_none()
             && mixed::check(source.consumes.len(), index, true, slot)
-            && ranged_group(entry, target, index, bound_at, bound).unwrap_or(false);
+            && ranged_group(model, entry, target, index, bound_at, bound).unwrap_or(false);
     }
     let slots = (0..source.consumes.len()).map(|i| slot(i, false));
     let Some(slots) = slots.collect::<Option<Vec<_>>>() else { return false };
@@ -144,6 +185,40 @@ mod tests {
                 (second, "gen__cov_id = OpInputCovenantId(0); int gen__second_input_idx = OpCovInputIdx(gen__cov_id, 2);"),
                 (second, "int gen__second_input_idx = OpCovInputIdx(gen__cov_id, 2); if (true) { gen__second_input_idx = 0; }"),
             ],
+        );
+    }
+
+    #[test]
+    fn ranged_peer_traversal() {
+        let bounds = "gen__accounts_position, 0, gen__accounts_count, 2";
+        let append = "gen__accounts_authored_states =";
+        verify(
+            include_str!("../../../../../tests/fixtures/emit/entry_range_inputs_outputs/app.ag"),
+            "rebalance",
+            &[
+                (bounds, "gen__accounts_position, 1, gen__accounts_count, 2"),
+                (bounds, "gen__accounts_position, 0, other, 2"),
+                (bounds, "gen__accounts_position, 0, gen__accounts_count, 1"),
+                ("OpCovInputIdx(gen__cov_id, 1 +", "OpCovInputIdx(other, 1 +"),
+                ("1 + gen__accounts_position", "1"),
+                ("1 + gen__accounts_position", "1 + other"),
+                ("gen__accounts_input_idx,", "this.activeInputIndex,"),
+                ("gen__account_prefix.length", "gen__account_suffix.length"),
+                ("gen__account_suffix.length", "gen__account_suffix_len"),
+                ("gen__account_template\n", "other\n"),
+                (append, "if (true) { gen__accounts_position = 1; } gen__accounts_authored_states ="),
+            ],
+        );
+        verify(
+            include_str!("../../../../../tests/fixtures/emit/entry_range_inputs/app.ag"),
+            "inspect",
+            &[("2 + gen__accounts_position", "1 + gen__accounts_position"), ("gen__accounts_input_idx,", "gen__first_input_idx,")],
+        );
+        let auth = "require(tx.inputs[gen__notes_input_idx].scriptPubKey == byte[](gen__note_fixed_spk));";
+        verify(
+            include_str!("../../../../../tests/fixtures/runtime/context_fixed_actor_scripts/app.ag"),
+            "batch",
+            &[(auth, ""), (auth, &format!("if (false) {{ {auth} }}")), (auth, &auth.replace("gen__note_fixed_spk", "other"))],
         );
     }
 
