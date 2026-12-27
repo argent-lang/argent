@@ -77,7 +77,7 @@ fn leader_and_zero_output_positions() {
     let sources = SourceSet::discover_inline(PathBuf::from("launcher.ag"), source).unwrap();
     sources
         .with_resolved(|program| {
-            let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+            let mut model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
             let actors = CompiledActors::from_model(&model)?;
             let first = "require(OpCovInputIdx(gen__cov_id, 0) == this.activeInputIndex);";
             let count = "require(OpCovInputCount(gen__cov_id) == 2);";
@@ -103,6 +103,11 @@ fn leader_and_zero_output_positions() {
                     assert_eq!(check(&model, actor, entry, function), expected, "{name}: {from} -> {to}");
                 }
             }
+            model.dispatch.has_bus = true;
+            assert!(CompiledActors::from_model(&model).err().unwrap().to_string().contains("dispatch bus"));
+            model.dispatch.has_bus = false;
+            model.leader_for.clear();
+            assert!(CompiledActors::from_model(&model).err().unwrap().to_string().contains("leader role"));
             Ok(())
         })
         .unwrap();

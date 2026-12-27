@@ -97,9 +97,8 @@ fn selector(source: &Source, target: &FunctionAst<'_>) -> Option<bool> {
 }
 
 pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
-    let disabled =
-        model.app_actors.iter_with_ids().all(|(actor, _)| model.actor_by_decl(actor).is_ok_and(|a| a.implements.is_empty()));
-    disabled || source(model, entry).is_some_and(|s| frame(&s, target) == Some(true) && selector(&s, target) == Some(true))
+    !model.dispatch.has_bus
+        || source(model, entry).is_some_and(|s| frame(&s, target) == Some(true) && selector(&s, target) == Some(true))
 }
 
 #[cfg(test)]

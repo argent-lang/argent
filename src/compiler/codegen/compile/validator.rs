@@ -95,7 +95,36 @@ pub(super) fn preserves(stmt: &Sil<'_>, local: &str) -> bool {
 /// Check the final retained Sil tree before it can be returned for compilation
 /// or formatting. Obligations come from the declarations, never the emitter.
 pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
+    // Two planner decisions change the guards required of other entries.
+    // Reconstruct both from declarations and binding IDs before using them.
+    let mut leaders = std::collections::BTreeSet::new();
+    let mut bus = false;
     for (id, _) in model.app_actors.iter_with_ids() {
+        let actor = model.actor_by_decl(id)?;
+        bus |= !actor.implements.is_empty();
+        for (index, entry) in actor.entries.iter().enumerate() {
+            if entry.kind != EntryKind::Delegate {
+                continue;
+            }
+            let bindings = model.resolution.bindings(id);
+            let Some(leader) = bindings.entry_consume_targets.get(&(index, 0)).filter(|_| entry.consumes.len() == 1) else {
+                return Err(ArgentError::new(format!(
+                    "translation validation failed for `{}::{}`: expected one bound leader",
+                    actor.name, entry.name
+                )));
+            };
+            leaders.insert(*leader);
+        }
+    }
+    if bus != model.dispatch.has_bus {
+        return Err(ArgentError::new("translation validation failed: dispatch bus disagrees with implements clauses"));
+    }
+    for (id, name) in model.app_actors.iter_with_ids() {
+        if leaders.contains(&id) != model.is_leader_actor(id) {
+            return Err(ArgentError::new(format!(
+                "translation validation failed for `{name}`: leader role disagrees with delegate bindings"
+            )));
+        }
         check_actor(model, id, actors.contract(id)?)?;
     }
     Ok(())
