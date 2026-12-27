@@ -1,3 +1,4 @@
+import Complete
 import Assign
 import Paths
 import Transport
@@ -103,6 +104,7 @@ theorem Argent.verified : Argent.Guarantees where
   paths := Paths.sound
   assignment := @Assign.sound
   serverPosition := fun sil a source => Leader.position sil a source
+  complete := @Complete.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -266,6 +268,7 @@ run_cmd do
       `Paths.sound, `Paths.authoredRoutesIff,
       `Assign.sound, `Assign.Assigned.checked_recipe,
       `Leader.position,
+      `Complete.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

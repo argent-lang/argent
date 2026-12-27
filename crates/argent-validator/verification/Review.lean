@@ -1,3 +1,4 @@
+import CompleteSpec
 import LeaderSpec
 import AssignSpec
 import PathsSpec
@@ -410,6 +411,11 @@ structure Guarantees : Prop where
     check.leader.policy source foreign boundsApi a entry bounds entries layout authored = .ok (some selected) →
     check.leader.check sil a body 1#usize selected = .ok (some next) →
     Leader.ServerPosition sil a body
+
+  /-- Each selected entry has a unique retained function. Its generated
+  prologue and its authored body meet at exactly the same position.
+  This requires faithful actor equality and coherent statement readers. -/
+  complete : Complete.Sound
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

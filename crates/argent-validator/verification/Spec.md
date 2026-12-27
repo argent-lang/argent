@@ -17,7 +17,7 @@ including its premises. **Open** marks work still needed for the full rule.
    run on the selected contracts. `program` ties eight entry checks to the
    same function. The [full entry check](../src/check/complete.rs) also
    passes the prologue's end position to the body check on that function.
-   **Open** for the Lean proof of this last connection.
+   The `complete` claim proves this connection for every selected entry.
 2. [The artifact checks](../../../src/compiler/codegen/emitter.rs) run on the
    artifact built from those contracts and the backend's results. The
    compiler returns it only after all checks succeed.
@@ -28,7 +28,7 @@ of the extracted checks. The call sites are still trusted.
 
 | Build rule | Review.lean |
 | --- | --- |
-| Each selected actor has a contract under its own name. Each source entry has one matching entrypoint. The counts agree. The validator applies the entry checks to that same function. | `program`, `entryCount`, `entryMatch` |
+| Each selected actor has a contract under its own name. Each source entry has one matching entrypoint. The counts agree. The validator applies the entry checks to that same function. | `program`, `complete`, `entryCount`, `entryMatch` |
 | Retain the declared constants and the template sizes and linked script identities the contract needs. | `constants` |
 | Justify every retained function. Each entry digest call takes one operand and resolves to a unique helper. | `inventory` |
 | Keep each helper's parameters, results, nested statement order and values. Renaming a local must preserve which declaration each use refers to. | `helpers` covers structure. **Open** for full value preservation. |
