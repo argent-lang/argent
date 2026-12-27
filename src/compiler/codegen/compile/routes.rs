@@ -70,7 +70,7 @@ pub(in crate::compiler::codegen) fn check(
             {
                 return Err(error("selector metadata differs from the source declaration"));
             }
-            if !access::check(entry, selector, &table.field, &sil.body) {
+            if !access::check(entry, selector, &table.field, model.resolution.entry_body(entry.id)?, &sil.body) {
                 return Err(error("invalid Sil selector bounds, table slice or output binding"));
             }
             let variants = source.variants.iter().map(id).collect::<Result<Vec<_>>>()?;
@@ -113,6 +113,14 @@ mod tests {
     }
 
     #[test]
+    fn selector_can_be_used_on_either_branch() {
+        let step = "become next <- target(next_board);";
+        let source = include_str!("../../../../examples/route_state_bodies.ag")
+            .replace(step, &format!("if (ply > 0) {{ {step} }} else {{ {step} }}"));
+        crate::compile_inline("board.ag", source).unwrap();
+    }
+
+    #[test]
     fn selector_requires_the_guarded_slice_to_reach_the_declared_output() {
         use silverscript_lang::ast::parse_contract_ast;
 
@@ -130,6 +138,11 @@ mod tests {
                     check(&model, &compiled, &artifact)
                 };
                 validate(&sil)?;
+                let start = sil.find("validateOutputStateWithTemplate(").unwrap();
+                let end = start + sil[start..].find(");").unwrap() + 2;
+                let mut guarded = sil.clone();
+                guarded.replace_range(start..end, &format!("if (false) {{ {} }}", &sil[start..end]));
+                assert!(validate(&guarded).is_err());
                 for (from, to) in [
                     ("gen__target_selector = target", "gen__target_selector = 1"),
                     ("require(gen__target_selector >= 0);", ""),

@@ -69,7 +69,7 @@ fn project(stmt: &Sil<'_>) -> Statement {
 // A successful execution reaches the following statement with this local
 // untouched. Never use a conditional or loop body as evidence of a guard.
 // Sil calls pass values. A failing call cannot skip a check and still succeed.
-fn preserves(stmt: &Sil<'_>, local: &str) -> bool {
+pub(super) fn preserves(stmt: &Sil<'_>, local: &str) -> bool {
     let all = |body: &[Sil<'_>]| body.iter().all(|s| preserves(s, local));
     match stmt {
         Sil::VariableDefinition { name, .. } | Sil::Assign { name, .. } => name != local,

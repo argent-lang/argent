@@ -1,6 +1,8 @@
 //! Recognize the emitted selector guard and the slice that feeds a become.
 //! Names here refer to resolved entry bindings and reserved compiler locals.
 
+use super::super::validator::preserves;
+use crate::compiler::syntax::AuthoredEntryStatement;
 use argent_validator::routes::{Access, slot_access};
 use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, Statement};
 
@@ -62,65 +64,107 @@ fn access(stmts: &[Statement<'_>], selector: &TemplateSelector, field: &str) -> 
     })
 }
 
-pub(super) fn check(entry: &EntryModel<'_>, selector: &TemplateSelector, field: &str, body: &[Statement<'_>]) -> bool {
-    let mut expected = entry.routes().iter().filter_map(|route| {
-        let ResolvedSuccessor::Constructed { bound: Some(bound), .. } = &route.successor else { return None };
-        let BoundRouteActor::Local(local) = bound.actor_target else { return None };
-        (selector.binding == Some(local)).then(|| hidden_output_idx_name(&route.output))
-    });
-    let template = hidden_template_selector_template_name(&selector.name);
-    block(body, selector, field, &template, false, &mut expected) && expected.next().is_none()
+// Compare only the control flow that contains a use of this selector.
+// Keep both arms, including an empty arm. This distinguishes one mandatory
+// check from one hidden behind an if, even when both mention the same output.
+// Equivalence of branch conditions is a separate obligation.
+#[derive(PartialEq, Eq)]
+enum Use {
+    Output(String),
+    Branch(Vec<Use>, Vec<Use>),
 }
 
-// A selector can be materialized once and used by several outputs. A binding
-// made inside an arm is only available to that arm and its nested scopes.
-fn block(
-    body: &[Statement<'_>],
-    selector: &TemplateSelector,
-    field: &str,
-    template: &str,
-    mut bound: bool,
-    expected: &mut impl Iterator<Item = String>,
-) -> bool {
-    for (i, stmt) in body.iter().enumerate() {
+fn branch(uses: &mut Vec<Use>, yes: Vec<Use>, no: Vec<Use>) {
+    if !yes.is_empty() || !no.is_empty() {
+        uses.push(Use::Branch(yes, no));
+    }
+}
+
+fn authored(entry: &EntryModel<'_>, selector: &TemplateSelector, body: &[AuthoredEntryStatement<'_>]) -> Option<Vec<Use>> {
+    let mut uses = Vec::new();
+    for stmt in body {
         match stmt {
-            Statement::VariableDefinition { name, .. } if name == template => {
-                let Some(start) = i.checked_sub(3) else { return false };
-                let Some(code) = access(&body[start..=i], selector, field) else { return false };
-                if !slot_access(&code, selector.variants.len()) {
-                    return false;
-                }
-                bound = true;
+            AuthoredEntryStatement::Block { statements, .. } => uses.extend(authored(entry, selector, statements)?),
+            AuthoredEntryStatement::If { then_branch, else_branch, .. } => {
+                let yes = authored(entry, selector, std::slice::from_ref(then_branch.as_ref()))?;
+                let no = match else_branch {
+                    Some(other) => authored(entry, selector, std::slice::from_ref(other.as_ref()))?,
+                    None => Vec::new(),
+                };
+                branch(&mut uses, yes, no);
             }
-            Statement::Assign { name, .. } if name == template => return false,
-            Statement::FunctionCall { name, args, .. } if args.last().is_some_and(|arg| ident(arg, template)) => {
-                let [out, _, prefix, suffix, _] = args.as_slice() else { return false };
-                if !bound
-                    || name != "validateOutputStateWithTemplate"
-                    || !expected.next().is_some_and(|output| ident(out, &output))
-                    || !ident(prefix, &hidden_template_selector_prefix_name(&selector.name))
-                    || !ident(suffix, &hidden_template_selector_suffix_name(&selector.name))
-                {
-                    return false;
-                }
-            }
-            Statement::Block { body, .. } | Statement::For { body, .. } => {
-                if !block(body, selector, field, template, bound, expected) {
-                    return false;
-                }
-            }
-            Statement::If { then_branch, else_branch, .. } => {
-                if !block(then_branch, selector, field, template, bound, expected) {
-                    return false;
-                }
-                if let Some(other) = else_branch
-                    && !block(other, selector, field, template, bound, expected)
-                {
-                    return false;
+            AuthoredEntryStatement::Become { routes, .. } => {
+                for route in routes {
+                    let resolved = entry.route(route.id)?;
+                    let ResolvedSuccessor::Constructed { bound: Some(bound), .. } = &resolved.successor else { continue };
+                    if let BoundRouteActor::Local(local) = bound.actor_target
+                        && selector.binding == Some(local)
+                    {
+                        uses.push(Use::Output(hidden_output_idx_name(&resolved.output)));
+                    }
                 }
             }
             _ => {}
         }
     }
-    true
+    Some(uses)
+}
+
+pub(super) fn check(
+    entry: &EntryModel<'_>,
+    selector: &TemplateSelector,
+    field: &str,
+    source: &[AuthoredEntryStatement<'_>],
+    body: &[Statement<'_>],
+) -> bool {
+    let Some(expected) = authored(entry, selector, source) else { return false };
+    let template = hidden_template_selector_template_name(&selector.name);
+    block(body, selector, field, &template, false).is_some_and(|uses| uses == expected)
+}
+
+// A selector can be materialized once and used by several outputs. A binding
+// made inside an arm is only available to that arm and its nested scopes.
+fn block(body: &[Statement<'_>], selector: &TemplateSelector, field: &str, template: &str, mut bound: bool) -> Option<Vec<Use>> {
+    let mut uses = Vec::new();
+    for (i, stmt) in body.iter().enumerate() {
+        match stmt {
+            Statement::VariableDefinition { name, .. } if name == template => {
+                let start = i.checked_sub(3)?;
+                let code = access(&body[start..=i], selector, field)?;
+                if !slot_access(&code, selector.variants.len()) {
+                    return None;
+                }
+                bound = true;
+            }
+            Statement::FunctionCall { name, args, .. } if args.last().is_some_and(|arg| ident(arg, template)) => {
+                let [out, _, prefix, suffix, _] = args.as_slice() else { return None };
+                if !bound
+                    || name != "validateOutputStateWithTemplate"
+                    || !ident(prefix, &hidden_template_selector_prefix_name(&selector.name))
+                    || !ident(suffix, &hidden_template_selector_suffix_name(&selector.name))
+                {
+                    return None;
+                }
+                let ExprKind::Identifier(output) = &out.kind else { return None };
+                uses.push(Use::Output(output.clone()));
+            }
+            Statement::Block { body, .. } => uses.extend(block(body, selector, field, template, bound)?),
+            Statement::For { body, .. } => {
+                // An enum selects a single successor. A zero-iteration loop
+                // cannot establish that its output is checked.
+                let loop_uses = block(body, selector, field, template, bound)?;
+                if !loop_uses.is_empty() {
+                    return None;
+                }
+            }
+            Statement::If { then_branch, else_branch, .. } => {
+                let yes = block(then_branch, selector, field, template, bound)?;
+                let no = block(else_branch.as_deref().unwrap_or_default(), selector, field, template, bound)?;
+                branch(&mut uses, yes, no);
+            }
+            _ if !preserves(stmt, template) => return None,
+            _ => {}
+        }
+    }
+    Some(uses)
 }
