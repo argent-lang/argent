@@ -4,6 +4,7 @@
 extern crate alloc;
 
 pub mod expression;
+pub mod outputs;
 
 pub enum Entry {
     Ordinary { consumes: bool },

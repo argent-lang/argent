@@ -4,7 +4,10 @@ use silverscript_lang::ast::{BinaryOp, ContractAst, Expr, ExprKind, Introspectio
 
 use super::CompiledActors;
 use crate::compiler::model::AppCompilationContext;
-use crate::compiler::syntax::{EntryKind, node::DeclId};
+use crate::compiler::syntax::{
+    EntryKind,
+    node::{DeclId, EntryId},
+};
 use crate::error::{ArgentError, Result};
 
 #[cfg(test)]
@@ -16,6 +19,7 @@ use {
 
 #[cfg(test)]
 mod expression;
+mod outputs;
 
 const COV: &str = "gen__cov_id";
 
@@ -97,12 +101,16 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
             actor.name
         )));
     }
-    for entry in &actor.entries {
+    for (index, entry) in actor.entries.iter().enumerate() {
         let error = |why: &str| ArgentError::new(format!("translation validation failed for `{}::{}`: {why}", actor.name, entry.name));
         let mut matches = entries().filter(|f| f.name == entry.name);
         let (Some(target), None) = (matches.next(), matches.next()) else {
             return Err(error("expected exactly one matching Sil entry"));
         };
+        let resolved = model.entry_model_by_id(EntryId { actor: id, index })?;
+        if !outputs::check(resolved, target) {
+            return Err(error("could not establish authorized output count (Rule 4)"));
+        }
         let source = match entry.kind {
             EntryKind::Leader => Entry::Ordinary { consumes: !entry.consumes.is_empty() },
             EntryKind::Delegate => Entry::Delegate,
