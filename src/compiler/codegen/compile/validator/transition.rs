@@ -125,6 +125,7 @@ pub(super) fn facts(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, r
         }
         _ => return None,
     };
+    super::evidence::validate(model, entry, route, output, &plan.target, selector_id, rule)?;
     let proof = proof_facts(model, entry, output_id, rule, template, selector_id)?;
     let state = state_facts(model, entry, state, many)?;
     let materialization = materialization(model, entry, route, output, group, plan, proof, selector)?;

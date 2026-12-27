@@ -1,3 +1,4 @@
+import EvidenceSpec
 import WireSpec
 import SchemaSpec
 import BindSpec
@@ -225,6 +226,14 @@ structure Guarantees : Prop where
     Wire.PayloadBoundary method resultAt →
     Wire.FrameObservations method resultAt script bus arguments answer →
     Wire.FrameAgreement method resultAt script bus arguments answer
+
+  /-- A successor uses its own actor's template. Reuse requires an
+  authenticated input present even at the minimum count. For an observed
+  runtime actor, both sides must share the group and binding. -/
+  proofSource (owner : Usize) (destination : check.evidence.Destination)
+      (proof : check.evidence.Evidence) :
+    check.evidence.check owner destination proof = .ok true →
+    ProofSource.Permitted owner destination proof
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

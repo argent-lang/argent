@@ -1,3 +1,4 @@
+import Evidence
 import Wire
 import Schema
 import ReaderBind
@@ -59,6 +60,7 @@ theorem Argent.verified : Argent.Guarantees where
   dispatchReaders := Wire.sound
   dispatchServe := Wire.serveSound
   dispatchBytes := Wire.frameAgreement
+  proofSource := ProofSource.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -152,6 +154,7 @@ run_cmd do
       `Validator.check.body.check,
       `Validator.check.constants.check,
       `Validator.check.prefix.check,
+      `Validator.check.evidence.check,
       `Validator.check.program,
       `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
       `Validator.check.fixed.needs_fixed_script,
@@ -191,6 +194,7 @@ run_cmd do
       `ReaderBind.accepted,
       `Schema.sound,
       `Wire.sound, `Wire.serveSound, `Wire.frameAgreement,
+      `ProofSource.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

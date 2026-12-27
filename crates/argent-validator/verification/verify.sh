@@ -47,6 +47,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::check::body::check \
     --start-from crate::check::constants::check \
     --start-from crate::check::prefix::check \
+    --start-from crate::check::evidence::check \
     --dest-file "$out/validator.llbc" -- \
     "$crate/src/lib.rs" --crate-name validator --crate-type lib --edition 2024 \
     --target x86_64-unknown-linux-gnu -C overflow-checks=yes --out-dir "$out"
@@ -73,8 +74,9 @@ check_module SpawnSpec
 check_module BindSpec
 check_module SchemaSpec
 check_module WireSpec
+check_module EvidenceSpec
 check_module Review
-for module in ReaderProof Wire Schema ReaderBind Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
+for module in ReaderProof Evidence Wire Schema ReaderBind Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \

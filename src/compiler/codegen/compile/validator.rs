@@ -55,6 +55,7 @@ mod bus;
 mod codec;
 mod constants;
 mod current;
+mod evidence;
 mod functions;
 mod helpers;
 mod leader;
