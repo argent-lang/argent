@@ -1,3 +1,4 @@
+import BackendSpec
 import LineageSpec
 import LinksSpec
 import OperandSpec
@@ -335,6 +336,14 @@ structure Guarantees : Prop where
   /-- The route invariant holds for the whole live set after any number
   of checked transitions. An authorized migration supplies a fresh root. -/
   lineage : Lineage.Sound
+
+  /-- Account for every backend result. The artifact and the retained result
+  agree byte for byte, including the state cut and any concrete context. -/
+  backend {A S E M Id Err Entry Resolved P : Type*}
+    (sil : ast.Sil A S E) (modelApi : check.Model M Id Err Entry Resolved)
+    (api : check.backend.Products P Id Err E) (a : A) (model : M) (products : P) :
+    check.backend.check sil modelApi api a model products = .ok (.Ok ()) →
+    Backend.Verified sil modelApi api a model products
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

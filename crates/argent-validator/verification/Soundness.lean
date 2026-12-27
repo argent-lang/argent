@@ -1,3 +1,4 @@
+import Backend
 import Lineage
 import Links
 import Operand
@@ -84,6 +85,7 @@ theorem Argent.verified : Argent.Guarantees where
   links := Links.sound
   importKeys := @Links.soundKeys
   lineage := Lineage.sound
+  backend := Backend.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -236,6 +238,7 @@ run_cmd do
       `Operand.sound,
       `Links.sound, `Links.soundKeys,
       `Lineage.sound,
+      `Backend.sound, `Backend.receipt_reassembles,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,
