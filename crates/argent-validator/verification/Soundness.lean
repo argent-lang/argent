@@ -1,3 +1,4 @@
+import Gate
 import Roles
 import Fixed
 import ReaderOutputs
@@ -27,6 +28,7 @@ import Transition
 /-- The complete set of claims in Review.lean, with the proof of each
 field checked against its stated type. Adding a claim requires a proof. -/
 theorem Argent.verified : Argent.Guarantees where
+  program := Gate.programVerification
   dispatchRole := Roles.busSound
   delegateRoles := Roles.delegateSound
   fixedPeer := Fixed.needsFixedScriptIff
@@ -118,7 +120,7 @@ run_cmd do
       throwError m!"Missing generated body for {fn}"
     let _ ← checkAxioms fn
   for decl in #[
-      `Argent.verified, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
+      `Argent.verified, `Gate.programVerification, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
       `Roles.busSound,
       `Roles.delegateSound,
       `Fixed.needsFixedScriptIff,

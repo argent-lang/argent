@@ -31,6 +31,33 @@ by the source clause.” No claim here covers the contents of those outputs.
 namespace Argent
 
 structure Guarantees : Prop where
+  /-- Start here. Acceptance means the role check passed. For every actor the
+  reader lists, the retained contract has the right name and entrypoint count.
+  Each source entry matches exactly one target position, and all eight checks
+  passed on that target. See Gate.EntryVerified and Gate.ChecksPassed.
+  This claim establishes coverage. The later claims say what those checks buy. -/
+  program {A Segment F C Entry Input Output Auth Route Stmt Expr M Id Err Resolved Binding Compiled :
+    Type*}
+(syntaxApi : check.successor.Syntax A Segment F C Entry Input Output Auth Route Stmt Expr)
+    (dispatch : check.bus.Dispatch M Auth Id Err Entry Resolved)
+    (bounds : ast.Bounds Resolved) (routes : check.successor.ResolvedRoutes Resolved Route Id Binding)
+    (contracts : check.Contracts Compiled C Id Err)
+    (a : A) (model : M) (compiled : Compiled)
+    (accepted : check.program syntaxApi dispatch bounds routes contracts a model compiled =
+      .ok (.Ok ())) :
+    check.roles.check syntaxApi.astProgramInst.SourceInst dispatch.ModelInst a model =
+      .ok (.Ok ()) ∧
+    ∃ app, dispatch.ModelInst.app model = .ok app ∧
+      ∀ i : Usize, i.val < app.actor_count.val →
+        ∃ id label sil entries,
+          dispatch.ModelInst.actor model i = .ok (some (id, label)) ∧
+          contracts.contract compiled id = .ok (.Ok sil) ∧
+          check.actor syntaxApi dispatch bounds routes a model id sil = .ok (.Ok ()) ∧
+          dispatch.ModelInst.entries model id = .ok (.Ok entries) ∧
+          Gate.ActorHeaderMatches syntaxApi dispatch a model id sil entries ∧
+          ∀ j : Usize, j.val < entries.val.length →
+            Gate.EntryVerified syntaxApi dispatch bounds routes a model id sil entries j
+
   /-- An accepted app uses a dispatch bus exactly when some selected actor
   implements an interface. -/
   dispatchRole {A M Entry Input Output Auth Route S E Id Err EntryModel : Type}

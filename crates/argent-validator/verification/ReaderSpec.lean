@@ -11,6 +11,102 @@ An execution premise is a contract for the Sil backend, assumed at this layer.
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
+namespace Gate
+
+section
+variable {A Segment F C Entry Input Output Auth Route Stmt Expr M Id Err Resolved Binding Compiled :
+  Type*}
+variable (syntaxApi : check.successor.Syntax A Segment F C Entry Input Output Auth Route Stmt Expr)
+  (dispatch : check.bus.Dispatch M Auth Id Err Entry Resolved)
+  (bounds : ast.Bounds Resolved) (routes : check.successor.ResolvedRoutes Resolved Route Id Binding)
+  (contracts : check.Contracts Compiled C Id Err)
+
+/-- Each selected application position resolves to an actor and a retained
+contract accepted by the actor checker. The application positions are those
+reported by the model adapter. -/
+def CoversActors (a : A) (model : M) (compiled : Compiled) (app : check.App) : Prop :=
+  ∀ i : Usize, i.val < app.actor_count.val →
+    ∃ id label sil,
+      dispatch.ModelInst.actor model i = .ok (some (id, label)) ∧
+      contracts.contract compiled id = .ok (.Ok sil) ∧
+      check.actor syntaxApi dispatch bounds routes a model id sil = .ok (.Ok ())
+
+/-- Every entry position in the actor's source slice passes the entry checker. -/
+def CoversEntries (a : A) (model : M) (id : Id) (sil : C) (entries : Slice Entry) : Prop :=
+  ∀ i : Usize, i.val < entries.val.length →
+    check.check_entry syntaxApi dispatch bounds routes a model id entries i sil = .ok (.Ok ())
+
+/-- The contract reader returned an entrypoint flag for every function.
+The count is the number of positions with a true flag. -/
+def EntrypointCount (reader : ast.Program A F C Entry Input Output Auth Route Stmt Expr)
+    (a : A) (sil : C) (count : Nat) : Prop :=
+  ∃ funcs flags, reader.funcs a sil = .ok funcs ∧
+    (∀ f ∈ funcs.val, reader.entrypoint a f = .ok (flags f)) ∧
+    funcs.val.countP flags = count
+
+/-- The retained contract has the actor's display name and as many
+entrypoints as there are source entries. -/
+def ActorHeaderMatches (a : A) (model : M) (id : Id) (sil : C) (entries : Slice Entry) : Prop :=
+  (∃ display, dispatch.ModelInst.display_name model id = .ok (some display) ∧
+    syntaxApi.astProgramInst.contract_name a sil = .ok display) ∧
+  EntrypointCount syntaxApi.astProgramInst a sil entries.val.length
+
+/-- The function at this position is an entrypoint with the source entry's
+name. Positions distinguish even repeated copies of the same function. -/
+def MatchesAt (reader : ast.Program A F C Entry Input Output Auth Route Stmt Expr)
+    (a : A) (funcs : Slice F) (entryName : Slice U8) (index : Nat) : Prop :=
+  ∃ target, funcs.val[index]? = some target ∧ reader.entrypoint a target = .ok true ∧
+    reader.func_name a target = .ok entryName
+
+/-- The chosen function occupies the sole matching position in the contract. -/
+def UniqueTarget (reader : ast.Program A F C Entry Input Output Auth Route Stmt Expr)
+    (a : A) (funcs : Slice F) (entryName : Slice U8) (position : Usize) (target : F) : Prop :=
+  funcs.val[position.val]? = some target ∧
+    ∀ j, MatchesAt reader a funcs entryName j ↔ j = position.val
+
+/-- The eight checks at the entry gate all succeeded on the same source
+entry, resolved model and target. The witnesses record which body, bus flag
+and delegate information the checks read. -/
+structure ChecksPassed (a : A) (model : M) (id : Id) (sil : C) (entries : Slice Entry)
+    (source : Entry) (resolved : Resolved) (authored : Slice Auth) (target : F) : Prop where
+  bus : check.bus.check syntaxApi.astProgramInst dispatch a model resolved authored target =
+    .ok true
+  successor : check.successor.check syntaxApi dispatch.ModelInst routes a model resolved
+    authored sil target = .ok (some ())
+  expression : ∃ hasBus, dispatch.ModelInst.has_bus model = .ok hasBus ∧
+    check.expression.check syntaxApi.astProgramInst a source authored target hasBus = .ok true
+  peers : check.peers.check syntaxApi.astProgramInst dispatch.ModelInst bounds a model source
+    resolved target = .ok true
+  groups : ∃ firstDelegate, dispatch.ModelInst.delegate model id 0#usize = .ok firstDelegate ∧
+    check.groups.check syntaxApi.astProgramInst bounds a source resolved entries
+      firstDelegate.isSome target = .ok true
+  delegate : check.delegate.check syntaxApi.astProgramInst dispatch.ModelInst a model source
+    resolved target = .ok true
+  outputs : check.outputs.check syntaxApi.astProgramInst bounds a source resolved target = .ok true
+  rule5 : ∃ body, syntaxApi.astProgramInst.body a target = .ok body ∧
+    check.rule5.check syntaxApi.astProgramInst.SourceInst a source body = .ok true
+
+/-- The source entry has a unique target entrypoint, and the resolved entry
+at the same index passed all eight checks. Owner agreement is stated with the
+adapter's ID comparison, the operation used by Rust. -/
+def EntryVerified (a : A) (model : M) (id : Id) (sil : C) (entries : Slice Entry)
+    (index : Usize) : Prop :=
+  ∃ source entryName funcs position target resolved owner authored,
+    entries.val[index.val]? = some source ∧
+    syntaxApi.astProgramInst.SourceInst.entry_name a source = .ok entryName ∧
+    syntaxApi.astProgramInst.funcs a sil = .ok funcs ∧
+    UniqueTarget syntaxApi.astProgramInst a funcs entryName position target ∧
+    dispatch.ModelInst.resolved model id index = .ok (.Ok resolved) ∧
+    dispatch.ModelInst.entry_id model resolved = .ok (owner, index) ∧
+    dispatch.ModelInst.corecmpOrdInst.eqInst.partialEqInst.ne owner id = .ok false ∧
+    dispatch.authored model resolved = .ok (some authored) ∧
+    ChecksPassed syntaxApi dispatch bounds routes a model id sil entries source resolved
+      authored target
+
+end
+
+end Gate
+
 namespace Roles
 
 variable {A M Entry Input Output Auth Route S E Id Err EntryModel : Type}
