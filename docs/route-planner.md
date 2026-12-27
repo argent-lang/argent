@@ -192,6 +192,16 @@ the actor-specific commitment plan.
   the same actor cut.
 - Selector variants use one table order and one cut transition.
 
+### Selector order validation
+
+At artifact finalization the compiler compares each resolved actor enum
+with the selecting actor's runtime table. The [validator](../crates/argent-validator/src/routes.rs)
+checks that ordinal `i` names the declared actor at byte offset `32 * i` and
+its 32-byte slot fits in the table. Additional family members may follow
+the enum variants. [Routes.Prefix](../crates/argent-validator/verification/Routes.lean)
+defines this property. The adapter maps actors by name and trusts the
+runtime role to describe the actual order of template bytes.
+
 ## Current limits and reference cases
 
 The current heuristic is coarse and creates only one-level families. Each

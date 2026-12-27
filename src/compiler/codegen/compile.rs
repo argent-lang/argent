@@ -11,6 +11,7 @@ use silverscript_lang::compiler::{CompileOptions, CompiledContract, compile_cont
 
 use super::sil::{AnnotatedContractAst, ContractLowerer};
 
+pub(super) mod routes;
 mod validator;
 
 /// Complete versioned P2SH scripts for already lowered and compiled actors.
