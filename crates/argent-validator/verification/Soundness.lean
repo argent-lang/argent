@@ -1,3 +1,4 @@
+import Providers
 import ValueGate
 import Complete
 import Assign
@@ -107,6 +108,7 @@ theorem Argent.verified : Argent.Guarantees where
   serverPosition := fun sil a source => Leader.position sil a source
   complete := @Complete.sound
   helperValues := ValueGate.sound
+  providers := @Providers.Request.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -272,6 +274,7 @@ run_cmd do
       `Leader.position,
       `Complete.sound,
       `ValueGate.sound,
+      `Providers.Request.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

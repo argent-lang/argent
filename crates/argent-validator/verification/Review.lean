@@ -1,3 +1,4 @@
+import ProvidersSpec
 import ValueGateSpec
 import CompleteSpec
 import LeaderSpec
@@ -421,6 +422,12 @@ structure Guarantees : Prop where
   /-- Every authored helper is checked with the source parameter identities,
   types and result types, starting in the corresponding local scope. -/
   helperValues : ValueGate.Sound
+
+  /-- A template provider must resolve to a caller field or an authenticated
+  opening at the right family, width and offset. Check assembly in order. -/
+  providers {app : check.transport.App} {entry : check.transport.Entry}
+    {input : check.transport.Actor} {request : Providers.Request} :
+    request.Accepted app entry input → request.Checked app entry input
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
