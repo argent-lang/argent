@@ -41,6 +41,7 @@ pub mod schema;
 pub mod shell;
 pub mod signature;
 pub mod spawn;
+pub mod structs;
 pub mod successor;
 pub mod terms;
 pub mod transition;

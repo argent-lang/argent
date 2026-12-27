@@ -72,6 +72,7 @@ mod schema;
 mod shell;
 mod signature;
 mod spawn;
+mod structs;
 mod successor;
 mod terms;
 mod transition;

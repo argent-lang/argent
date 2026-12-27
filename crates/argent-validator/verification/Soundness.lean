@@ -158,6 +158,7 @@ run_cmd do
       `Validator.check.backend.check,
       `Validator.check.linked.check,
       `Validator.check.inventory.check,
+      `Validator.check.structs.check,
       `Validator.check.program,
       `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
       `Validator.check.fixed.needs_fixed_script,
