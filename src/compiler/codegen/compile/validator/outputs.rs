@@ -15,28 +15,68 @@ fn exact(statement: &Statement<'_>) -> Option<Guard> {
     Some(Guard::Equal { active: active(index), literal })
 }
 
+// A valid entry has at most one range. Read its bounds from the resolved
+// declaration so named constants work. Count the singleton handles from the
+// source instead of reusing the planner's computed offset.
+fn declared(entry: &EntryModel<'_>) -> Option<Emits> {
+    let handles = match &entry.source().emits {
+        EmitSpec::None => return Some(Emits::Exact(0)),
+        EmitSpec::DynamicScript { .. } => return Some(Emits::Exact(1)),
+        EmitSpec::Outputs(handles) => handles,
+    };
+    let count = i64::try_from(handles.len()).ok()?;
+    let mut ranges = handles.iter().enumerate().filter(|(_, h)| matches!(h.cardinality, Cardinality::Range { .. }));
+    let Some((i, handle)) = ranges.next() else { return Some(Emits::Exact(count)) };
+    let output = entry.current().outputs().get(i)?;
+    if ranges.next().is_some() || output.handle() != handle.name {
+        return None;
+    }
+    let (minimum, maximum) = output.cardinality().range_bounds()?;
+    Some(Emits::Range { fixed: count - 1, minimum, maximum })
+}
+
+fn bound(statement: &Statement<'_>, name: &str, expected: BinaryOp) -> Option<i64> {
+    let Statement::Require { expr, .. } = statement else { return None };
+    let ExprKind::Binary { op, left, right } = &expr.kind else { return None };
+    let (ExprKind::Identifier(local), ExprKind::Int(literal)) = (&left.kind, &right.kind) else { return None };
+    (*op == expected && local == name).then_some(*literal)
+}
+
+// Require contiguous statements so the tested value can't be reassigned
+// between the declaration and either bound.
+fn bounded(statements: &[Statement<'_>]) -> Option<Guard> {
+    let [Statement::VariableDefinition { name, type_ref, expr: Some(value), .. }, lo, hi] = statements else { return None };
+    let (count, subtract) = match &value.kind {
+        ExprKind::Binary { op: BinaryOp::Sub, left, right } => {
+            let ExprKind::Int(n) = right.kind else { return None };
+            (left.as_ref(), n)
+        }
+        _ => (value, 0),
+    };
+    let index = unary_call(count, "OpAuthOutputCount")?;
+    if type_ref.type_name() != "int" {
+        return None;
+    }
+    Some(Guard::Bounded {
+        active: active(index),
+        subtract,
+        lower: bound(lo, name, BinaryOp::Ge)?,
+        upper: bound(hi, name, BinaryOp::Le)?,
+    })
+}
+
 pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
-    let source = entry.source();
-    if source.kind == EntryKind::Delegate {
+    if entry.source().kind == EntryKind::Delegate {
         return true; // Rule 2 governs delegates.
     }
-    // The declared number counts current-covenant handles only, regardless
-    // of how many actors are possible for one handle. Ignore spawn groups.
-    let count = match &source.emits {
-        EmitSpec::None => 0,
-        EmitSpec::DynamicScript { .. } => 1,
-        EmitSpec::Outputs(outputs) => {
-            if outputs.iter().any(|o| matches!(o.cardinality, Cardinality::Range { .. })) {
-                return true; // This first check covers only exact cardinalities.
-            }
-            outputs.len()
-        }
-    };
-    let Ok(count) = i64::try_from(count) else { return false };
+    let Some(source) = declared(entry) else { return false };
     // SilverScript's default entrypoint rules forbid early returns. A
     // successful entry executes each top-level require. This need not hold
     // for a require nested in a branch or loop.
-    target.body.iter().filter_map(exact).any(|guard| enforces(&Emits::Exact(count), &guard))
+    match source {
+        Emits::Exact(_) => target.body.iter().filter_map(exact).any(|guard| enforces(&source, &guard)),
+        Emits::Range { .. } => target.body.windows(3).filter_map(bounded).any(|guard| enforces(&source, &guard)),
+    }
 }
 
 #[cfg(test)]
@@ -91,6 +131,37 @@ mod tests {
                 ("merge", guard, "require(OpAuthOutputCount(this.activeInputIndex) >= 1);"),
                 ("merge", guard, "if (false) { require(OpAuthOutputCount(this.activeInputIndex) == 1); }"),
                 ("hold", "require(OpAuthOutputCount(this.activeInputIndex) == 0);", guard),
+            ],
+        );
+    }
+
+    #[test]
+    fn ranged_outputs() {
+        let count = "OpAuthOutputCount(this.activeInputIndex)";
+        let lo = "require(gen__next_output_count >= 1);";
+        let hi = "require(gen__next_output_count <= 3);";
+        verify_fixture(
+            include_str!("../../../../../tests/fixtures/emit/entry_range_inputs_outputs/app.ag"),
+            &[
+                ("rebalance", count, "OpAuthOutputCount(0)"),
+                ("rebalance", count, "OpAuthOutputCount(this.activeInputIndex) - 1"),
+                ("rebalance", lo, ""),
+                ("rebalance", hi, ""),
+                ("rebalance", lo, "require(gen__next_output_count >= 0);"),
+                ("rebalance", hi, "require(gen__next_output_count <= 4);"),
+                ("rebalance", hi, "require(gen__next_output_count >= 3);"),
+                ("rebalance", hi, "require(gen__accounts_count <= 3);"),
+                ("rebalance", hi, "if (false) { require(gen__next_output_count <= 3); }"),
+                ("rebalance", hi, "gen__next_output_count = 0; require(gen__next_output_count <= 3);"),
+            ],
+        );
+        // A range between two singletons starts after one output but the
+        // range count must subtract both.
+        verify_fixture(
+            include_str!("../../../../../tests/fixtures/emit/entry_range_outputs/app.ag"),
+            &[
+                ("distribute", "OpAuthOutputCount(this.activeInputIndex) - 2", count),
+                ("distribute", "OpAuthOutputCount(this.activeInputIndex) - 2", "OpAuthOutputCount(this.activeInputIndex) - 1"),
             ],
         );
     }
