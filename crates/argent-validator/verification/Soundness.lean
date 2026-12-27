@@ -1,3 +1,5 @@
+import Spawn
+import Shell
 import Interactions
 import Signature
 import Leader
@@ -47,6 +49,8 @@ theorem Argent.verified : Argent.Guarantees where
   routeProgram := RouteProgram.sound
   signatures := Signature.sound
   interactions := Interactions.sound
+  shell := Shell.sound
+  spawn := Spawn.matchAt_sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -175,6 +179,7 @@ run_cmd do
       `Helpers.required_range_checked, `Helpers.range_function_sound, `Helpers.range_body_sound,
       `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,
       `Functions.programCoverage, `Functions.blockCoverage,
+      `Signature.sound, `Interactions.sound, `Shell.sound, `Spawn.matchAt_sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

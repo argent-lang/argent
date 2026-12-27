@@ -1,3 +1,5 @@
+import SpawnSpec
+import ShellSpec
 import InteractionsSpec
 import SignatureSpec
 import RouteSpec
@@ -161,6 +163,25 @@ structure Guarantees : Prop where
     (s : S) (a : A)
     (accepted : check.interactions.check src art s a = .ok (.Ok ())) :
     InteractionsSpec.Matches src art s a
+
+  /-- Reading one actor from source, Sil and the artifact must give the same
+  generated routing prefix followed by the same ordered storage layout. -/
+  shell {source plan physical contract artifact} :
+    check.shell.check source plan physical contract = .ok (.Ok ()) →
+    check.shell.artifact.check_artifact source artifact = .ok (.Ok ()) →
+    ∃ headFields, Shell.RoutingPrefix source headFields ∧
+      Shell.ContractVerified source headFields physical contract ∧
+      Shell.LayoutVerified source headFields plan ∧
+      Shell.ArtifactVerified source headFields artifact
+
+  /-- All declared spawn groups occupy the exact interval consumed in the
+  prologue. Each group's output indexes and ranges refer to its own covenant. -/
+  spawn {A G O F C Entry I Out Auth Route S E B : Type}
+    {api : SpawnSpec.Syntax A G O F C Entry I Out Auth Route S E}
+    {a : A} {boundsApi : check.spawn.Bounds B} {bounds : B}
+    {entry : Entry} {body : Slice S} {startPos stopPos : Usize} :
+    check.spawn.match_at api boundsApi a entry bounds body startPos = .ok (some stopPos) →
+    SpawnSpec.Span api a boundsApi bounds entry body startPos.val stopPos.val
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
