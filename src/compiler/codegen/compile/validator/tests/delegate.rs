@@ -1,27 +1,15 @@
-//! Verify the delegate prelude against its declared leader.
-
-use argent_validator::check::delegate;
-use silverscript_lang::ast::FunctionAst;
-
-use super::reader::Reader;
-use crate::compiler::model::{AppCompilationContext, EntryModel};
-
-#[cfg(test)]
+use super::{
+    AppCompilationContext, CompiledActors, ContractAst, EntryModel, FunctionAst, PathBuf, Reader, SourceSet, default_route_planner,
+    parse_contract_ast,
+};
 use crate::compiler::syntax::EntryKind;
+use argent_validator::check::delegate;
 
-pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
+fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
     delegate::check(&Reader::default(), model, entry.source(), entry, target)
 }
 
-#[cfg(test)]
 fn check_variants(source: &str, changes: &[(&str, &str)]) {
-    use std::path::PathBuf;
-
-    use super::super::CompiledActors;
-    use crate::compiler::loader::SourceSet;
-    use crate::compiler::model::{AppCompilationContext, default_route_planner};
-    use silverscript_lang::ast::{ContractAst, parse_contract_ast};
-
     let sources = SourceSet::discover_inline(PathBuf::from("app.ag"), source.to_owned()).unwrap();
     sources
         .with_resolved(|program| {
@@ -78,7 +66,7 @@ fn delegate_translation_read_shapes() {
 
 #[test]
 fn delegate_translation() {
-    let source = include_str!("../../../../../tests/fixtures/runtime/context_static_actor_spawn/app.ag");
+    let source = include_str!("../../../../../../tests/fixtures/runtime/context_static_actor_spawn/app.ag");
     let count = "require(OpCovInputCount(gen__cov_id) >= 2);";
     let position = "require(OpCovInputIdx(gen__cov_id, 0) != this.activeInputIndex);";
     let binding = "gen__launcher_input_idx = OpCovInputIdx(gen__cov_id, 0)";

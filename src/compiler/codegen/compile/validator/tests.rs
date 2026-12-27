@@ -1,0 +1,21 @@
+use super::{AppCompilationContext, CompiledActors, ContractAst, DeclId, Reader, Result, check, diagnostic};
+use crate::compiler::{
+    loader::SourceSet,
+    model::{EntryModel, default_route_planner},
+};
+use silverscript_lang::ast::{FunctionAst, parse_contract_ast};
+use std::path::PathBuf;
+
+fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<'_>) -> Result<()> {
+    check::actor(&Reader::default(), model, id, sil).map_err(|error| diagnostic(model, error))
+}
+
+mod bus;
+mod delegate;
+mod expression;
+mod groups;
+mod model;
+mod outputs;
+mod peers;
+mod rule5;
+mod successor;

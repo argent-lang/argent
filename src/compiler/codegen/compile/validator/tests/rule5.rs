@@ -1,8 +1,8 @@
+use super::{AppCompilationContext, CompiledActors, PathBuf, SourceSet, check_actor, default_route_planner, parse_contract_ast};
+
 #[test]
 fn rule_5_translation() {
-    use super::{AppCompilationContext, CompiledActors, PathBuf, SourceSet, check_actor, default_route_planner, parse_contract_ast};
-
-    let source = include_str!("../../../../../tests/fixtures/emit/single_actor_self_consume/app.ag");
+    let source = include_str!("../../../../../../tests/fixtures/emit/single_actor_self_consume/app.ag");
     let sources = SourceSet::discover_inline(PathBuf::from("app.ag"), source.to_string()).unwrap();
     sources
         .with_resolved(|program| {

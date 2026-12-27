@@ -1,12 +1,10 @@
-//! Supply the resolved actor role and source entries for the covenant group check.
-
-use silverscript_lang::ast::FunctionAst;
-
-use super::reader::Reader;
-use crate::compiler::model::{AppCompilationContext, EntryModel};
+use super::{
+    AppCompilationContext, CompiledActors, EntryModel, FunctionAst, PathBuf, Reader, SourceSet, default_route_planner,
+    parse_contract_ast,
+};
 use crate::compiler::syntax::ActorDecl;
 
-pub(super) fn check(model: &AppCompilationContext<'_>, actor: &ActorDecl, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
+fn check(model: &AppCompilationContext<'_>, actor: &ActorDecl, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
     argent_validator::check::groups::check(
         &Reader::default(),
         entry.source(),
@@ -19,10 +17,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actor: &ActorDecl, entry:
 
 #[test]
 fn leader_and_zero_output_positions() {
-    use crate::compiler::{codegen::compile::CompiledActors, loader::SourceSet, model::default_route_planner};
-    use silverscript_lang::ast::parse_contract_ast;
-    use std::path::PathBuf;
-    let source = include_str!("../../../../../tests/fixtures/runtime/context_static_actor_spawn/app.ag")
+    let source = include_str!("../../../../../../tests/fixtures/runtime/context_static_actor_spawn/app.ag")
         .replace("entry launch(int amount)", "entry stop() emits none {} entry launch(int amount)");
     let sources = SourceSet::discover_inline(PathBuf::from("launcher.ag"), source).unwrap();
     sources

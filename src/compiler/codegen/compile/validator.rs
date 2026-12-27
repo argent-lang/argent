@@ -38,31 +38,10 @@ fn diagnostic(model: &AppCompilationContext<'_>, error: Error<DeclId, ArgentErro
     }
 }
 
-#[cfg(test)]
-fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<'_>) -> Result<()> {
-    check::actor(&Reader::default(), model, id, sil).map_err(|error| diagnostic(model, error))
-}
-
-#[cfg(test)]
-use {
-    crate::compiler::{loader::SourceSet, model::default_route_planner},
-    silverscript_lang::ast::parse_contract_ast,
-    std::path::PathBuf,
-};
-
 mod bus;
-#[cfg(test)]
-mod delegate;
-#[cfg(test)]
-mod expression;
-#[cfg(test)]
-mod groups;
 mod model;
-#[cfg(test)]
-mod outputs;
-#[cfg(test)]
-mod peers;
 pub(crate) mod reader;
-#[cfg(test)]
-mod rule5;
 mod successor;
+
+#[cfg(test)]
+mod tests;

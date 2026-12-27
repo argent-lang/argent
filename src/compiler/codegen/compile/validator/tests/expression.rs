@@ -1,12 +1,11 @@
-//! Read the source and target expression nodes for the validator.
-
-use argent_validator::check::expression;
-use silverscript_lang::ast::FunctionAst;
-
-use super::reader::Reader;
+use super::{
+    AppCompilationContext, CompiledActors, ContractAst, FunctionAst, PathBuf, Reader, SourceSet, default_route_planner,
+    parse_contract_ast,
+};
 use crate::compiler::syntax::{AuthoredEntryStatement, EntryDecl};
+use argent_validator::check::expression;
 
-pub(super) fn check(entry: &EntryDecl, authored: &[AuthoredEntryStatement<'_>], target: &FunctionAst<'_>, has_bus: bool) -> bool {
+fn check(entry: &EntryDecl, authored: &[AuthoredEntryStatement<'_>], target: &FunctionAst<'_>, has_bus: bool) -> bool {
     expression::check(&Reader::default(), entry, authored, target, has_bus)
 }
 
@@ -48,7 +47,7 @@ fn co_spent_translation() {
 
 #[test]
 fn value_reads_use_the_same_handles() {
-    let vault = include_str!("../../../../../examples/open_lineage/vault_v1.ag");
+    let vault = include_str!("../../../../../../examples/open_lineage/vault_v1.ag");
     for entry in ["rotate", "upgrade"] {
         verify(
             vault,
@@ -60,7 +59,7 @@ fn value_reads_use_the_same_handles() {
             ],
         );
     }
-    let counter = include_str!("../../../../../tests/fixtures/emit/single_actor_self_consume/app.ag")
+    let counter = include_str!("../../../../../../tests/fixtures/emit/single_actor_self_consume/app.ag")
         .replace("CounterState copied =", "require(next.value == self.value + other.value); CounterState copied =")
         .replace("unrestricted(next.value);", "");
     verify(
@@ -73,9 +72,7 @@ fn value_reads_use_the_same_handles() {
     );
 }
 
-#[cfg(test)]
 fn verify(source: &str, name: &str, edits: &[(&str, &str)]) {
-    use super::{AppCompilationContext, CompiledActors, ContractAst, PathBuf, SourceSet, default_route_planner, parse_contract_ast};
     let sources = SourceSet::discover_inline(PathBuf::from("gate.ag"), source.to_owned()).unwrap();
     sources
         .with_resolved(|program| {

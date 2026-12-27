@@ -52,31 +52,36 @@ pub(in crate::compiler::codegen) fn check(model: &AppCompilationContext<'_>, art
     })
 }
 
-#[test]
-fn the_artifact_cannot_drop_actors_or_change_roles() {
+#[cfg(test)]
+mod tests {
+    use super::{AppCompilationContext, EntryKindArtifact, check};
     use crate::compiler::{loader::SourceSet, model::default_route_planner};
-    let source = include_str!("../../../../tests/fixtures/runtime/context_static_actor_spawn/app.ag");
-    let valid = crate::compile_inline("roles.ag", source).unwrap();
-    let sources = SourceSet::discover_inline("roles.ag".into(), source.to_owned()).unwrap();
-    sources
-        .with_resolved(|program| {
-            let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
-            check(&model, &valid)?;
-            let rejects = |change: fn(&mut crate::artifact::ArgentArtifact)| {
-                let mut artifact = valid.clone();
-                change(&mut artifact.argent);
-                assert!(check(&model, &artifact).is_err());
-            };
-            rejects(|app| {
-                app.actors.remove("Child");
-            });
-            rejects(|app| app.open_lineage = true);
-            rejects(|app| app.actors.get_mut("Launcher").unwrap().leader_for.clear());
-            rejects(|app| app.actors.get_mut("Child").unwrap().entries.clear());
-            rejects(|app| {
-                app.actors.get_mut("Child").unwrap().entries.get_mut("support_launch").unwrap().kind = EntryKindArtifact::Leader
-            });
-            Ok(())
-        })
-        .unwrap();
+
+    #[test]
+    fn the_artifact_cannot_drop_actors_or_change_roles() {
+        let source = include_str!("../../../../tests/fixtures/runtime/context_static_actor_spawn/app.ag");
+        let valid = crate::compile_inline("roles.ag", source).unwrap();
+        let sources = SourceSet::discover_inline("roles.ag".into(), source.to_owned()).unwrap();
+        sources
+            .with_resolved(|program| {
+                let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+                check(&model, &valid)?;
+                let rejects = |change: fn(&mut crate::artifact::ArgentArtifact)| {
+                    let mut artifact = valid.clone();
+                    change(&mut artifact.argent);
+                    assert!(check(&model, &artifact).is_err());
+                };
+                rejects(|app| {
+                    app.actors.remove("Child");
+                });
+                rejects(|app| app.open_lineage = true);
+                rejects(|app| app.actors.get_mut("Launcher").unwrap().leader_for.clear());
+                rejects(|app| app.actors.get_mut("Child").unwrap().entries.clear());
+                rejects(|app| {
+                    app.actors.get_mut("Child").unwrap().entries.get_mut("support_launch").unwrap().kind = EntryKindArtifact::Leader
+                });
+                Ok(())
+            })
+            .unwrap();
+    }
 }
