@@ -103,7 +103,7 @@ pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
         Emits::Range { .. } => {
             let EmitSpec::Outputs(handles) = &entry.source().emits else { return false };
             let Some(range) = handles.iter().position(|h| matches!(h.cardinality, Cardinality::Range { .. })) else { return false };
-            mixed::check(handles, range, false, |h, from_end| slot(target, &h.name, from_end))
+            mixed::check(handles.len(), range, false, |i, from_end| slot(target, &handles[i].name, from_end))
                 && target
                     .body
                     .windows(3)

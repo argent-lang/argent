@@ -1,14 +1,13 @@
 //! Verify ordinary peer selection against the source consumes clause.
 
-use argent_validator::{
-    outputs::Slot,
-    peers::{ordered, ranged},
-};
+use argent_validator::peers::{ordered, ranged};
 use silverscript_lang::ast::{Expr, FunctionAst, Statement};
 
+use super::identity::Identity;
 use super::{COV, active, covenant, mixed, outputs::bounded, preserves, unary_call};
+use crate::compiler::codegen::sil::hidden_consumed_input_state_name;
 use crate::compiler::codegen::sil::{hidden_input_count_name, hidden_input_idx_name};
-use crate::compiler::model::EntryModel;
+use crate::compiler::model::{AppCompilationContext, EntryModel};
 use crate::compiler::syntax::{Cardinality, EntryKind};
 
 // Require exactly one write, a top-level definition. In particular an
@@ -17,14 +16,6 @@ fn binding<'a, 'i>(body: &'a [Statement<'i>], local: &str, ty: &str) -> Option<(
     let mut writes = body.iter().enumerate().filter(|(_, stmt)| !preserves(stmt, local));
     let (position, Statement::VariableDefinition { name, type_ref, expr: Some(expr), .. }) = writes.next()? else { return None };
     (name == local && type_ref.type_name() == ty && writes.next().is_none()).then_some((position, expr))
-}
-
-fn slot(body: &[Statement<'_>], handle: &str, bound_at: usize, from_end: bool) -> Option<Slot> {
-    let (position, expr) = binding(body, &hidden_input_idx_name(handle), "int")?;
-    if position <= bound_at {
-        return None;
-    }
-    mixed::lookup(expr, from_end, "OpCovInputIdx", "OpCovInputCount", covenant)
 }
 
 // Source cardinality comes from the resolved clause (including constants),
@@ -42,24 +33,35 @@ fn ranged_group(entry: &EntryModel<'_>, target: &FunctionAst<'_>, index: usize, 
         return None;
     }
     let guard = bounded(target.body[position..].get(..3)?, "OpCovInputCount", covenant)?;
-    Some(
-        ranged(bound, handles.len().try_into().ok()?, minimum, maximum, &guard)
-            && mixed::check(handles, index, true, |h, from_end| slot(&target.body, &h.name, bound_at, from_end)),
-    )
+    Some(ranged(bound, handles.len().try_into().ok()?, minimum, maximum, &guard))
 }
 
-pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
+pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
     let source = entry.source();
     if source.kind == EntryKind::Delegate || source.consumes.is_empty() {
         return true;
     }
     let Some((bound_at, id)) = binding(&target.body, COV, "byte[32]") else { return false };
     let bound = unary_call(id, "OpInputCovenantId").is_some_and(active);
+    // Require the matching actor check directly after each index binding.
+    let slot = |ordinal: usize, from_end| {
+        let peer = source.consumes.get(ordinal)?;
+        let index = hidden_input_idx_name(&peer.name);
+        let state = hidden_consumed_input_state_name(&peer.name);
+        let (position, expr) = binding(&target.body, &index, "int")?;
+        let actor = Identity::expected(model, entry, ordinal)?;
+        if position <= bound_at || !actor.matches(target.body.get(position + 1)?, &index, &state) {
+            return None;
+        }
+        mixed::lookup(expr, from_end, "OpCovInputIdx", "OpCovInputCount", covenant)
+    };
     let mut ranges = source.consumes.iter().enumerate().filter(|(_, h)| matches!(h.cardinality, Cardinality::Range { .. }));
     if let Some((index, _)) = ranges.next() {
-        return ranges.next().is_none() && ranged_group(entry, target, index, bound_at, bound).unwrap_or(false);
+        return ranges.next().is_none()
+            && mixed::check(source.consumes.len(), index, true, slot)
+            && ranged_group(entry, target, index, bound_at, bound).unwrap_or(false);
     }
-    let slots = source.consumes.iter().map(|peer| slot(&target.body, &peer.name, bound_at, false));
+    let slots = (0..source.consumes.len()).map(|i| slot(i, false));
     let Some(slots) = slots.collect::<Option<Vec<_>>>() else { return false };
     ordered(source.consumes.len(), bound, &slots)
 }
@@ -84,11 +86,11 @@ mod tests {
                 let compiled = CompiledActors::from_model(&model)?;
                 let original = compiled.format_actor(entry.id.actor)?;
                 let retained = compiled.contract(entry.id.actor)?.functions.iter().find(|f| f.entrypoint && f.name == name).unwrap();
-                assert!(check(entry, retained));
+                assert!(check(&model, entry, retained));
                 let accepted = |text: &str| {
                     let contract = parse_contract_ast(text).unwrap();
                     let function = contract.functions.iter().find(|f| f.entrypoint && f.name == name).unwrap();
-                    check(entry, function)
+                    check(&model, entry, function)
                 };
                 assert!(accepted(&original));
                 for &(from, to) in changes {
@@ -99,6 +101,19 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+    }
+
+    #[test]
+    fn peer_identity_uses_the_declared_actor_and_index() {
+        verify(
+            include_str!("../../../../../tests/fixtures/emit/input_template_route_reuse/app.ag"),
+            "step",
+            &[
+                ("gen__peer_template\n", "gen__wrong_template\n"),
+                ("gen__peer_input_idx,", "this.activeInputIndex,"),
+                ("gen__peer_prefix_len,\n", "gen__peer_suffix_len,\n"),
+            ],
+        );
     }
 
     #[test]
@@ -121,6 +136,7 @@ mod tests {
             &[
                 ("OpInputCovenantId(this.activeInputIndex)", "OpInputCovenantId(0)"),
                 ("OpCovInputIdx(gen__cov_id, 1)", "OpCovInputIdx(gen__cov_id, 0)"),
+                ("readInputState(gen__second_input_idx)", "readInputState(gen__first_input_idx)"),
                 (second, ""),
                 (second, "int gen__second_input_idx = OpCovInputIdx(gen__cov_id, 1);"),
                 (second, "int gen__second_input_idx = OpCovInputIdx(other, 2);"),

@@ -153,8 +153,8 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
         if !expression::check(entry, model.resolution.entry_body(resolved.id)?, target, model.dispatch.has_bus) {
             return Err(error("could not preserve parameter slots or leading requirements"));
         }
-        if !peers::check(resolved, target) {
-            return Err(error("could not establish peer input slots (Rule 3)"));
+        if !peers::check(model, resolved, target) {
+            return Err(error("could not establish peer slots or actor checks (Rules 1, 3)"));
         }
         if !groups::check(model, actor, resolved, target) {
             return Err(error("could not establish covenant input position or fixed group size (Rules 3 and 6)"));
