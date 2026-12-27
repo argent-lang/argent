@@ -11,6 +11,7 @@ pub mod delegate;
 pub mod expression;
 pub mod fixed;
 pub mod frames;
+pub mod functions;
 pub mod groups;
 mod identity;
 pub mod matching;
