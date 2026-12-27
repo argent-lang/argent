@@ -29,6 +29,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     check::leader::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     current::check(model, actors)?;
     observe::validate(model, actors)?;
+    check::values::check(&Reader::default(), &Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -65,6 +66,7 @@ mod signature;
 mod spawn;
 mod successor;
 mod terms;
+mod values;
 
 #[cfg(test)]
 mod tests;

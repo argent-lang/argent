@@ -33,6 +33,7 @@ pub mod signature;
 pub mod spawn;
 pub mod successor;
 pub mod terms;
+pub mod values;
 
 #[derive(PartialEq, Eq)]
 pub struct App<'a> {
