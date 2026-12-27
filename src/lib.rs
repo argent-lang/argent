@@ -79,8 +79,7 @@ pub fn build_inline(
             &BTreeMap::new(),
             &compiler::model::default_route_planner,
         )?;
-        compiler::codegen::emit_build_model(&program, &model, out_dir.as_ref())?;
-        read_artifact(out_dir.as_ref())
+        compiler::codegen::emit_build_model(&program, &model, out_dir.as_ref())
     })
 }
 
@@ -103,8 +102,7 @@ pub fn build_file(input: impl AsRef<Path>, out_dir: impl AsRef<Path>) -> Result<
             &BTreeMap::new(),
             &compiler::model::default_route_planner,
         )?;
-        compiler::codegen::emit_build_model(&program, &model, out_dir)?;
-        read_artifact(out_dir)
+        compiler::codegen::emit_build_model(&program, &model, out_dir)
     })
 }
 
@@ -179,9 +177,9 @@ fn build_app_graph(apps: compiler::app_graph::AppGraphPlan<'_>, app_name: &str, 
             &compiler::model::default_route_planner,
         )?;
         let app_origins = model.declaration_origins.clone();
-        compiler::codegen::emit_build_model(&program, &model, &app_out)?;
+        // Link exactly the artifact that passed validation, even if the output directory is shared.
+        let artifact = compiler::codegen::emit_build_model(&program, &model, &app_out)?;
         origins.insert(source_app.app.clone(), app_origins);
-        let artifact = read_artifact(&app_out)?;
         if artifacts.insert(source_app.app.clone(), artifact).is_some() {
             return Err(ArgentError::new(format!(
                 "app name `{}` occurs more than once in the compiled dependency graph",
@@ -195,9 +193,3 @@ fn build_app_graph(apps: compiler::app_graph::AppGraphPlan<'_>, app_name: &str, 
 
 #[cfg(test)]
 mod tests;
-
-fn read_artifact(out_dir: &Path) -> Result<artifact::Artifact> {
-    let path = out_dir.join("artifact.json");
-    let json = std::fs::read_to_string(&path)?;
-    serde_json::from_str(&json).map_err(|err| ArgentError::at(path, err.to_string()))
-}

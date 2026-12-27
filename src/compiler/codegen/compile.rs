@@ -78,10 +78,7 @@ impl<'src> CompiledActors<'src> {
     }
 
     /// Retain the final actor ASTs used for both source formatting and compilation.
-    pub(super) fn from_contracts(
-        contracts: BTreeMap<DeclId, AnnotatedContractAst<'src>>,
-        names: &BTreeMap<DeclId, String>,
-    ) -> Result<Self> {
+    fn from_contracts(contracts: BTreeMap<DeclId, AnnotatedContractAst<'src>>, names: &BTreeMap<DeclId, String>) -> Result<Self> {
         for (actor, contract) in &contracts {
             if actor.kind() != SymbolKind::Actor {
                 return Err(ArgentError::new(format!("generated Silverscript has non-actor identity `{actor:?}`")));

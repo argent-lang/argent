@@ -26,7 +26,11 @@ mod leader_delegate_tests;
 #[cfg(test)]
 mod tests;
 
-pub(crate) fn emit_build_model(program: &ResolvedModules, model: &AppCompilationContext<'_>, out_dir: impl AsRef<Path>) -> Result<()> {
+pub(crate) fn emit_build_model(
+    program: &ResolvedModules,
+    model: &AppCompilationContext<'_>,
+    out_dir: impl AsRef<Path>,
+) -> Result<Artifact> {
     let out_dir = out_dir.as_ref();
     let sil_dir = out_dir.join("sil");
     let compiled_actors = CompiledActors::from_model(model)?;
@@ -36,7 +40,9 @@ pub(crate) fn emit_build_model(program: &ResolvedModules, model: &AppCompilation
         .map(|(id, actor)| Ok((actor, compiled_actors.format_actor(id)?)))
         .collect::<Result<BTreeMap<_, _>>>()?;
     let manifest = emit_manifest(program, model)?;
-    let artifact = emit_artifact_json(program, model, &compiled_actors)?;
+    let artifact = project_compiled_artifact(program, model, &compiled_actors)?;
+    let mut artifact_json = silverscript_abi::to_pretty_json(&artifact).map_err(|err| ArgentError::new(err.to_string()))?;
+    artifact_json.push('\n');
 
     if sil_dir.exists() {
         fs::remove_dir_all(&sil_dir).map_err(|err| ArgentError::at(&sil_dir, err.to_string()))?;
@@ -50,9 +56,9 @@ pub(crate) fn emit_build_model(program: &ResolvedModules, model: &AppCompilation
     fs::write(out_dir.join("manifest.json"), manifest)
         .map_err(|err| ArgentError::at(out_dir.join("manifest.json"), err.to_string()))?;
 
-    fs::write(out_dir.join("artifact.json"), artifact)
+    fs::write(out_dir.join("artifact.json"), artifact_json)
         .map_err(|err| ArgentError::at(out_dir.join("artifact.json"), err.to_string()))?;
-    Ok(())
+    Ok(artifact)
 }
 
 fn emit_manifest(program: &ResolvedModules, model: &AppCompilationContext<'_>) -> Result<String> {
@@ -157,17 +163,6 @@ fn emit_manifest(program: &ResolvedModules, model: &AppCompilationContext<'_>) -
     let mut out = serde_json::to_string_pretty(&manifest).map_err(|err| ArgentError::new(err.to_string()))?;
     out.push('\n');
     Ok(out)
-}
-
-fn emit_artifact_json(
-    program: &ResolvedModules,
-    model: &AppCompilationContext<'_>,
-    compiled_actors: &CompiledActors<'_>,
-) -> Result<String> {
-    let artifact = project_compiled_artifact(program, model, compiled_actors)?;
-    let mut json = silverscript_abi::to_pretty_json(&artifact).map_err(|err| ArgentError::new(err.to_string()))?;
-    json.push('\n');
-    Ok(json)
 }
 
 fn project_compiled_artifact(

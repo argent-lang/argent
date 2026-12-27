@@ -1384,6 +1384,10 @@ app RootApp {
     assert!(out_dir.join("apps/MiddleApp/artifact.json").is_file());
     let leaf = compiled.app("LeafApp").expect("bundle contains LeafApp");
     let middle = compiled.app("MiddleApp").expect("bundle contains MiddleApp");
+    for (relative, verified) in [("apps/LeafApp", leaf), ("apps/MiddleApp", middle), ("", compiled.primary())] {
+        let json = std::fs::read(out_dir.join(relative).join("artifact.json")).expect("emitted artifact");
+        assert_eq!(&serde_json::from_slice::<artifact::Artifact>(&json).expect("artifact JSON"), verified);
+    }
     assert!(leaf.dependencies.is_empty());
     assert_eq!(middle.dependencies, std::collections::BTreeMap::from([("LeafApp".to_string(), leaf.id.clone())]));
     assert_eq!(compiled.primary().dependencies, std::collections::BTreeMap::from([("MiddleApp".to_string(), middle.id.clone())]));
