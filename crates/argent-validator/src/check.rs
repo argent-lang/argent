@@ -7,6 +7,7 @@ use alloc::vec::Vec;
 
 pub mod bus;
 pub mod codec;
+pub mod constants;
 pub mod coverage;
 pub mod current;
 pub mod delegate;

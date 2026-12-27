@@ -12,6 +12,7 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
 
 mod bus;
 mod codec;
+mod constants;
 mod current;
 mod delegate;
 mod expression;

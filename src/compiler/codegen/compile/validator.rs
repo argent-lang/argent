@@ -54,6 +54,7 @@ fn diagnostic(model: &AppCompilationContext<'_>, error: Error<DeclId, ArgentErro
 
 mod bus;
 mod codec;
+mod constants;
 mod current;
 mod functions;
 mod helpers;
@@ -79,5 +80,15 @@ impl CompiledActors<'_> {
         artifact: &crate::artifact::Artifact,
     ) -> Result<()> {
         shell::check_artifact(model, artifact)
+    }
+}
+
+impl CompiledActors<'_> {
+    pub(in crate::compiler::codegen) fn check_constants(
+        &self,
+        model: &AppCompilationContext<'_>,
+        artifact: &crate::artifact::Artifact,
+    ) -> Result<()> {
+        constants::check(model, self, artifact)
     }
 }
