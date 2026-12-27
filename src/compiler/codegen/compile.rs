@@ -120,6 +120,9 @@ impl<'src> CompiledActors<'src> {
 }
 
 #[cfg(test)]
+mod validator;
+
+#[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
