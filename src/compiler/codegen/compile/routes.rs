@@ -95,7 +95,7 @@ pub(in crate::compiler::codegen) fn check(
             .collect(),
     };
     let reader = Reader::default();
-    routes::check(&reader, &reader, &model, &access::ArtifactRoutes::new(&artifact.argent)).map_err(|error| match error {
+    routes::check(&reader, &model, &access::ArtifactRoutes::new(&artifact.argent)).map_err(|error| match error {
         routes::Error::Read(error) => error,
         routes::Error::Invalid { owner, entry, reason } => {
             let owner = String::from_utf8_lossy(owner);

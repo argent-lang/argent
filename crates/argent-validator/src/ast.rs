@@ -248,7 +248,7 @@ fn body_reaches_next<A: Sil>(a: &A, body: &[A::S], protected: Option<&[u8]>) -> 
 
 /// Require one top-level initialized definition. A nested write or a return
 /// anywhere in the body invalidates the binding.
-#[expect(clippy::question_mark, reason = "The pinned Aeneas model has no implementation for Try::branch")]
+#[expect(clippy::question_mark, reason = "The pinned Aeneas model has no implementation for Option's Try::branch")]
 pub fn binding<'a, A: Sil>(a: &A, body: &'a [A::S], id: &[u8], ty: Ty) -> Option<(usize, &'a A::E)> {
     let Some(position) = binding_position(a, body, id, ty) else { return None };
     // Keep only the position in the scan and borrow the initializer from its stable view afterward.

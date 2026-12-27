@@ -226,13 +226,11 @@ struct SelectorTable<'state, 'field, 'slots> {
 }
 
 fn check_entry<
-    A: Source,
-    P: Program<S = A::S>,
-    M: RouteModel<A::Route, Declaration = A::Entry, Contract = P::Contract, Auth = A::Auth>,
+    A: Program,
+    M: RouteModel<A::Route, Declaration = A::Entry, Contract = A::Contract, Auth = A::Auth>,
     T: RouteArtifact,
 >(
     a: &A,
-    program: &P,
     model: &M,
     artifact: &T,
     owner: &[u8],
@@ -250,7 +248,7 @@ fn check_entry<
         Ok(contract) => contract,
         Err(error) => return Err(Read(error)),
     };
-    let Some(sil) = sil_entry(program, program.funcs(contract), name) else { return Err(Invalid(Reason::MissingSilEntry)) };
+    let Some(sil) = sil_entry(a, a.funcs(contract), name) else { return Err(Invalid(Reason::MissingSilEntry)) };
     let Some(emitted) = artifact.entry(owner, name) else { return Err(Invalid(Reason::MissingEntry)) };
     if artifact.selector_count(emitted) != selector_count {
         return Err(Invalid(Reason::SelectorCount));
@@ -266,7 +264,7 @@ fn check_entry<
     // Artifact consistency has already matched the role to its receipt.
     // Read the ordered actor names from the role and offsets from the receipt.
     let Some(slots) = table_slots(artifact, contracts, table.entries) else { return Err(Invalid(Reason::UnknownActor)) };
-    let body = program.body(sil);
+    let body = a.body(sil);
 
     let table = SelectorTable { state: family.state, field: table.field, byte_len: table.byte_len, slots: &slots };
     check_selectors(a, model, artifact, entry, entry_index, selector_count, emitted, table, body)
@@ -368,20 +366,18 @@ fn checked_actor_id<T: RouteArtifact>(artifact: &T, name: &[u8]) -> Option<usize
 }
 
 fn check_entries<
-    A: Source,
-    P: Program<S = A::S>,
-    M: RouteModel<A::Route, Declaration = A::Entry, Contract = P::Contract, Auth = A::Auth>,
+    A: Program,
+    M: RouteModel<A::Route, Declaration = A::Entry, Contract = A::Contract, Auth = A::Auth>,
     T: RouteArtifact,
 >(
     a: &A,
-    program: &P,
     model: &M,
     artifact: &T,
 ) -> Result<(), (usize, EntryError<M::ReadError>)> {
     let mut i = 0;
     while i < model.entry_count() {
         let (owner, entry) = model.entry_at(i);
-        if let Err(error) = check_entry(a, program, model, artifact, owner, entry, i) {
+        if let Err(error) = check_entry(a, model, artifact, owner, entry, i) {
             return Err((i, error));
         }
         i += 1;
@@ -393,13 +389,11 @@ fn check_entries<
 /// requires the table to start with the enum variants in declaration order.
 pub fn check<
     'a,
-    A: Source,
-    P: Program<S = A::S>,
-    M: RouteModel<A::Route, Declaration = A::Entry, Contract = P::Contract, Auth = A::Auth>,
+    A: Program,
+    M: RouteModel<A::Route, Declaration = A::Entry, Contract = A::Contract, Auth = A::Auth>,
     T: RouteArtifact,
 >(
     a: &A,
-    program: &P,
     model: &'a M,
     artifact: &T,
 ) -> Result<(), Error<'a, M::ReadError>>
@@ -407,7 +401,7 @@ where
     A::Entry: 'a,
     M::Entry: 'a,
 {
-    match check_entries(a, program, model, artifact) {
+    match check_entries(a, model, artifact) {
         Ok(()) => Ok(()),
         Err((_, EntryError::Read(error))) => Err(Error::Read(error)),
         Err((i, EntryError::Invalid(reason))) => {
