@@ -58,7 +58,7 @@ No proof helper has a separate extraction root.
 | `check::coverage::check` | Agreement between the selected app and the artifact, including actor and entry coverage, lineage and delegate lists. |
 | `check::frames::verify` | Traversal of the supplied frames, span bounds and pairwise disjointness. |
 | `check::fixed::check` | Every required fixed consume has a live binding to a checked P2SH constant in its own contract. See [FixedSpec.lean](verification/FixedSpec.lean) for the full actor and consume traversal. |
-| `check::routes::check` | The full pass extracts. Lean checks actor-name lookup, selector order, bounds and slot access. The outer walk and the mapping from Sil to these observations still need review. |
+| `check::routes::check` | The complete traversal checks selector coverage, variant order and table slots. [RouteSpec.lean](verification/RouteSpec.lean) lists the source and retained access scans. |
 
 ## Follow Rule 5 through the code
 

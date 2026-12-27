@@ -45,9 +45,10 @@ check_module Semantics
 check_module ReaderSpec
 check_module FixedSpec
 check_module FunctionSpec
+check_module RouteSpec
 check_module Review
 for module in ReaderProof Functions Gate Binding Matching Coverage Roles \
-    Frames FrameSpan ReaderFrames Routes Groups ReaderGroups Delegate \
+    Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \
     ReaderDelegate ReaderSuccessor ReaderPeers; do

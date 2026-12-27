@@ -1,3 +1,4 @@
+import RouteProgram
 import Functions
 import ReaderPeers
 import ReaderSuccessor
@@ -39,6 +40,7 @@ theorem Argent.verified : Argent.Guarantees where
   dispatchRole := Roles.busSound
   delegateRoles := Roles.delegateSound
   helpers := Functions.programCoverage
+  routeProgram := RouteProgram.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -145,7 +147,7 @@ run_cmd do
       `Roles.busSound,
       `Roles.delegateSound,
       `Functions.programCoverage, `Functions.blockCoverage,
-      `FixedProgram.sound, `Fixed.needsFixedScriptIff,
+      `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,
       `ReaderDelegate.verified,

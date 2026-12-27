@@ -1,3 +1,4 @@
+import RouteSpec
 import FunctionSpec
 import ReaderSpec
 import FixedSpec
@@ -128,6 +129,18 @@ structure Guarantees : Prop where
     (a : A) (model : M) (compiled : Compiled) (products : P)
     (h : check.fixed.check reader api contracts productsAPI a model compiled products = .ok (.Ok ())) :
     FixedProgram.Covers reader api contracts productsAPI a model compiled products
+
+  /-- Every source selector must refer to the right family and variant order.
+  RouteSpec describes what we check in the artifact and the two bodies. -/
+  routeProgram
+    {A F C Decl Input Output Auth Route Stmt Expr M Entry SrcName Err Id Binding
+      T ArtName Emitted RawSlot Role : Type*}
+    (reader : ast.Program A F C Decl Input Output Auth Route Stmt Expr)
+    (sourceReader : check.routes.RouteModel M Route Entry Decl C Auth SrcName Err Id Binding)
+    (artifactReader : check.routes.RouteArtifact T ArtName Emitted RawSlot Role)
+    (a : A) (model : M) (artifact : T)
+    (accepted : check.routes.check reader sourceReader artifactReader a model artifact =
+    .ok (.Ok ())) : RouteProgram.CoversRoutes reader sourceReader artifactReader a model artifact
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
