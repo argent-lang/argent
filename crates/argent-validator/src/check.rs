@@ -21,6 +21,7 @@ pub mod peers;
 pub mod roles;
 pub mod routes;
 pub mod rule5;
+pub mod spawn;
 pub mod successor;
 pub mod terms;
 

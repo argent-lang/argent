@@ -109,6 +109,7 @@ run_cmd do
       `Validator.check.check_entry,
       `Validator.check.actor,
       `Validator.check.functions.check,
+      `Validator.check.spawn.check,
       `Validator.check.program,
       `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
       `Validator.check.fixed.needs_fixed_script,

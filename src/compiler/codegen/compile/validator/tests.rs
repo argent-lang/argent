@@ -19,4 +19,5 @@ mod model;
 mod outputs;
 mod peers;
 mod rule5;
+mod spawn;
 mod successor;
