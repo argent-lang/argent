@@ -184,6 +184,8 @@ run_cmd do
       `Validator.check.structs.check,
       `Validator.check.witness.check,
       `Validator.check.destinations.check,
+      `Validator.check.transport.check,
+      `Validator.check.transport.authored_routes,
       `Validator.check.program,
       `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
       `Validator.check.fixed.needs_fixed_script,

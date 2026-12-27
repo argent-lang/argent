@@ -27,6 +27,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     }
     codec::check(model, actors).map_err(|error| diagnostic(model, error))?;
     prefix::check(model, actors)?;
+    transport::check(model)?;
     check::values::check(&Reader::default(), &Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
@@ -77,6 +78,7 @@ mod structs;
 mod successor;
 mod terms;
 mod transition;
+mod transport;
 mod values;
 mod witness;
 
