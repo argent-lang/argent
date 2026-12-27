@@ -3,7 +3,7 @@
 use argent_validator::outputs::{Emits, Guard, Slot, enforces, ordered};
 use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement};
 
-use super::{active, preserves, unary_call};
+use super::{active, mixed, preserves, unary_call};
 use crate::compiler::codegen::sil::hidden_output_idx_name;
 use crate::compiler::model::EntryModel;
 use crate::compiler::syntax::{Cardinality, EmitSpec, EntryKind};
@@ -68,24 +68,21 @@ pub(super) fn bounded(statements: &[Statement<'_>], opcode: &str, owner: fn(&Exp
 
 // Recover the single, stable binding for this declared handle. Reject writes
 // even inside loops and branches, and never use a nested definition as evidence.
-fn slot(target: &FunctionAst<'_>, handle: &str) -> Option<Slot> {
+fn slot(target: &FunctionAst<'_>, handle: &str, from_end: bool) -> Option<Slot> {
     let local = hidden_output_idx_name(handle);
     let mut writes = target.body.iter().filter(|stmt| !preserves(stmt, &local));
     let Statement::VariableDefinition { name, type_ref, expr: Some(expr), .. } = writes.next()? else { return None };
     if name != &local || type_ref.type_name() != "int" || writes.next().is_some() {
         return None;
     }
-    let ExprKind::Call { name, args, .. } = &expr.kind else { return None };
-    let [index, ordinal] = args.as_slice() else { return None };
-    let ExprKind::Int(n) = ordinal.kind else { return None };
-    (name == "OpAuthOutputIdx").then_some(Slot { active: active(index), ordinal: n.try_into().ok()? })
+    mixed::lookup(expr, from_end, "OpAuthOutputIdx", "OpAuthOutputCount", active)
 }
 
 fn slots(emits: &EmitSpec, target: &FunctionAst<'_>) -> Option<Vec<Slot>> {
     match emits {
         EmitSpec::None => Some(Vec::new()),
-        EmitSpec::DynamicScript { name } => Some(vec![slot(target, name)?]),
-        EmitSpec::Outputs(handles) => handles.iter().map(|h| slot(target, &h.name)).collect(),
+        EmitSpec::DynamicScript { name } => Some(vec![slot(target, name, false)?]),
+        EmitSpec::Outputs(handles) => handles.iter().map(|h| slot(target, &h.name, false)).collect(),
     }
 }
 
@@ -104,7 +101,14 @@ pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
             ordered(count, &bindings) && target.body.iter().filter_map(exact).any(|guard| enforces(&source, &guard))
         }
         Emits::Range { .. } => {
-            target.body.windows(3).filter_map(|w| bounded(w, "OpAuthOutputCount", active)).any(|guard| enforces(&source, &guard))
+            let EmitSpec::Outputs(handles) = &entry.source().emits else { return false };
+            let Some(range) = handles.iter().position(|h| matches!(h.cardinality, Cardinality::Range { .. })) else { return false };
+            mixed::check(handles, range, false, |h, from_end| slot(target, &h.name, from_end))
+                && target
+                    .body
+                    .windows(3)
+                    .filter_map(|w| bounded(w, "OpAuthOutputCount", active))
+                    .any(|guard| enforces(&source, &guard))
         }
     }
 }
@@ -217,5 +221,46 @@ mod tests {
         );
         // A dynamic script is a single authorized output, too.
         verify_fixture(include_str!("../../../../../examples/open_lineage/vault_v1.ag"), &[]);
+    }
+
+    #[test]
+    fn mixed_slots() {
+        let source = r#"
+            actor Batch {
+                entry distribute() emits {
+                    first: Note, left: Note, notes: Note[0..=2], right: Note, last: Note
+                } {
+                    unrestricted(first.value);
+                    unrestricted(left.value);
+                    for (i, 0, notes.length, 2) { unrestricted(notes[i].value); }
+                    unrestricted(right.value);
+                    unrestricted(last.value);
+                    become {
+                        first <- Note(), left <- Note(), notes <- Note[](), right <- Note(), last <- Note()
+                    };
+                }
+            }
+            actor Note { entry close() emits none { require(self.value > 0); } }
+            app Payments { actor Batch; actor Note; }
+        "#;
+        let left = "int gen__left_output_idx = OpAuthOutputIdx(this.activeInputIndex, 1);";
+        let right = "OpAuthOutputCount(this.activeInputIndex) - 2";
+        let last = "int gen__last_output_idx = OpAuthOutputIdx(";
+        verify_fixture(
+            source,
+            &[
+                ("distribute", left, ""),
+                ("distribute", left, "int gen__left_output_idx = OpAuthOutputIdx(this.activeInputIndex, 0);"),
+                ("distribute", left, "int gen__left_output_idx = OpAuthOutputIdx(0, 1);"),
+                ("distribute", right, "2"),
+                ("distribute", right, "OpAuthOutputCount(this.activeInputIndex) - 1"),
+                ("distribute", right, "OpAuthOutputCount(0) - 2"),
+                ("distribute", right, "OpAuthOutputCount(this.activeInputIndex) + 2"),
+                ("distribute", right, "OpCovOutputCount(owner) - 2"),
+                ("distribute", last, "int unrelated = OpAuthOutputIdx("),
+                ("distribute", last, "int gen__last_output_idx = OpCovInputIdx("),
+                ("distribute", last, "gen__right_output_idx = 0; int gen__last_output_idx = OpAuthOutputIdx("),
+            ],
+        );
     }
 }

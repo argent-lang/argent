@@ -7,6 +7,7 @@ import Groups
 import Delegate
 import Frames
 import Outputs
+import Mixed
 import Delegation
 
 /-- The complete set of claims in Review.lean, with the proof of each
@@ -21,6 +22,7 @@ theorem Argent.verified : Argent.Guarantees where
   peerRange := Peers.rangedSound
   outputCount := Outputs.sound
   outputSlots := Outputs.orderedSound
+  aroundRange := Mixed.sound
   ownership := Rule5.onlyLeader
   noOrdinarySubstitute := Delegation.noOrdinarySubstitute
   expressionValue := Expressions.sound
@@ -42,7 +44,7 @@ run_cmd do
       `Validator.frames.different_loop, `Validator.frames.first_conflict,
       `Validator.frames.pairwise_loop, `Validator.frames.conflict_after_loop,
       `Validator.outputs.enforces, `Validator.outputs.ordered, `Validator.outputs.ordered_at,
-      `Validator.outputs.ordered_at_loop
+      `Validator.outputs.ordered_at_loop, `Validator.mixed.ordered
     ] do
     unless env.getModuleIdxFor? fn == some id && env.hasExposedBody fn do
       throwError m!"Missing generated body for {fn}"
@@ -51,7 +53,7 @@ run_cmd do
       `Bus.selectorSound, `Routes.sound, `Routes.selected, `Peers.orderedSound,
       `Peers.rangedSound, `Groups.sound, `Delegation.zeroMustLead,
       `Delegation.noOrdinarySubstitute, `Delegate.sound, `Frames.sound, `Frames.app,
-      `Outputs.sound, `Outputs.orderedAtSound, `Outputs.orderedSound
+      `Outputs.sound, `Outputs.orderedAtSound, `Outputs.orderedSound, `Mixed.sound
     ] do
     let axioms ← collectAxioms decl
     for ax in axioms do

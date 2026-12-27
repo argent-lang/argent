@@ -383,3 +383,34 @@ def selected (bus : List U8) (method : Slice U8) : Prop :=
   method.val.length = 32 ∧ ∃ rest, bus = method.val ++ rest
 
 end Bus
+
+namespace Mixed
+open Validator.outputs (Slot)
+
+/-!
+## Singleton positions on both sides of a range
+
+Take a declaration `a, items[], b, c`. With n ranged outputs the slots are
+`a = 0`, `b = n + 1`, `c = n + 2`. The compiler can name b and c even before
+it knows n, using `total - 2` and `total - 1`. Peer inputs follow the same
+rule with one additional slot at the start reserved for the leader.
+
+The adapter matches each handle to a stable top-level binding. It projects
+the front in declaration order, and the back in reverse order (c then b).
+`active` requires the right group on both the lookup and any count operand.
+-/
+
+-- In the last clause, ∀ n j means “for any range length n and any index j
+-- from the end”. A valid distance is positive and cannot exceed the group
+-- size. Subtracting it must reach the exact position after the range.
+def positions (before after : Nat) (front back : List Slot) (leader : Bool) : Prop :=
+  let start := if leader then 1 else 0
+  front.length = before ∧ back.length = after ∧
+  (∀ (j : Nat) (_ : j < front.length), front[j].active = true ∧ front[j].ordinal.val = j + start) ∧
+  ∀ (n j : Nat) (_ : j < back.length),
+    let total := start + before + n + after
+    let distance := back[j].ordinal.val
+    back[j].active = true ∧ 0 < distance ∧ distance ≤ total ∧
+      total - distance = start + before + n + (after - j - 1)
+
+end Mixed

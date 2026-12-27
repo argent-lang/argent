@@ -8,6 +8,7 @@ pub mod delegate;
 pub mod expression;
 pub mod frames;
 pub mod groups;
+pub mod mixed;
 pub mod outputs;
 pub mod peers;
 pub mod routes;

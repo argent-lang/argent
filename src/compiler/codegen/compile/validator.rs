@@ -21,6 +21,7 @@ mod bus;
 mod delegate;
 mod expression;
 mod groups;
+mod mixed;
 mod outputs;
 mod peers;
 

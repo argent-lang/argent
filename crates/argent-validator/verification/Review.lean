@@ -81,6 +81,13 @@ structure Guarantees : Prop where
   outputSlots (n : Usize) (xs : Slice outputs.Slot) :
     outputs.ordered n xs ⦃ yes => yes = true → Outputs.covers n.val xs.val ⦄
 
+  /-- Singleton handles before and after a range select their intended
+  positions for any number of items in the range. The leader flag adds
+  one slot at the front for peers. -/
+  aroundRange (before after : Usize) (front back : Slice outputs.Slot) (leader : Bool) :
+      mixed.ordered before after front back leader ⦃ yes => yes = true →
+        Mixed.positions before.val after.val front.val back.val leader ⦄
+
   /-- A coordinated leader owns every continuation of this covenant.
   The list has one authorizing input per continuation, including repeats. -/
   ownership (body : Slice Statement) (owners : List Nat) (leader : Nat) :

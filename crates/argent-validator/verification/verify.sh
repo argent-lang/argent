@@ -18,7 +18,7 @@ export LEAN_PATH="$out:$(<"$home/leanpath")"
 
 charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::validate --start-from crate::expression::equivalent --start-from crate::outputs::enforces --start-from crate::outputs::ordered \
-    --start-from crate::frames::first_conflict \
+    --start-from crate::mixed::ordered --start-from crate::frames::first_conflict \
     --start-from crate::delegate::validate \
     --start-from crate::groups::enforces --start-from crate::groups::batchable \
     --start-from crate::peers::ordered --start-from crate::peers::ranged \
@@ -40,7 +40,7 @@ check_module() {
 # a fresh directory so old .olean files cannot provide missing definitions.
 check_module Semantics
 check_module Review
-for module in Frames Routes Groups Delegate Outputs Peers Rule5 Delegation Expressions Bus; do
+for module in Frames Routes Groups Delegate Outputs Mixed Peers Rule5 Delegation Expressions Bus; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
