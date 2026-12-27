@@ -1,9 +1,12 @@
-//! Translation checks on projections of authored Argent and generated Sil.
+//! Translation checks on borrowed Argent, SilverScript, and artifact data.
+//! See [ast] for the reader contract and [check::program] for the checks.
 #![no_std]
 
 extern crate alloc;
 
+pub mod ast;
 pub mod bus;
+pub mod check;
 pub mod delegate;
 pub mod expression;
 pub mod frames;
