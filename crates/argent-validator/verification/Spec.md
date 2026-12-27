@@ -19,6 +19,7 @@ including its premises. **Open** marks work still needed for the full rule.
 | Keep constructor, generated fields and storage fields in their declared order. Include physical structs when their field layouts differ from source. | `shell`, `schema` |
 | In Sil and the artifact, pass the optional bus first, then authored parameters, then the hidden witnesses in order. | `signatures` |
 | The artifact must describe the selected actors, entries, delegate roles, inputs, outputs, observations and launches, with the same names, targets and bounds. | `artifactCoverage`, `interactions`, `delegateRoles` |
+| Preserve dependency identities in order. Include each required imported actor exactly once with its interface, state and fingerprint. | `links`, `importKeys` |
 | Publish the backend result for that very contract and context, with the same ABI, state span, witness requirements and dependency identities. | **Open** for the complete artifact. |
 
 ## Assumptions

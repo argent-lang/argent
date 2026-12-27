@@ -1,3 +1,4 @@
+import LinksSpec
 import OperandSpec
 import BodyRouteSpec
 import ObservedSpec
@@ -320,6 +321,15 @@ structure Guarantees : Prop where
   /-- A top-level bind compares the index and any dynamic hash operands.
   The service result uses the scope after evaluating its lambda prefix. -/
   bodyOperands : Operand.Sound
+
+  /-- Success preserves dependency identities. With faithful key lookups and
+  group counts, the imported interfaces are exactly those the app needs. -/
+  links (source : check.linked.Source) (artifact : check.linked.Artifact) :
+    check.linked.check source artifact = .ok (.Ok ()) → Links.ReaderCoverage source artifact
+  importKeys {App Name : Type*} (source : check.linked.Source) (artifact : check.linked.Artifact)
+    (h : check.linked.check source artifact = .ok (.Ok ()))
+    {keys : List (App × Name)} {groups : List (App × List (Name × check.linked.Interface))} :
+    Links.ReadsImports source artifact keys groups → Links.ExactImports source keys groups
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

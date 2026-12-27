@@ -1,3 +1,4 @@
+import Links
 import Operand
 import BodyRoute
 import Observed
@@ -79,6 +80,8 @@ theorem Argent.verified : Argent.Guarantees where
   observations := Observed.sound
   bodyRoutes := @BodyRoute.sound
   bodyOperands := @Operand.sound
+  links := Links.sound
+  importKeys := @Links.soundKeys
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -227,6 +230,7 @@ run_cmd do
       `Observed.sound,
       `BodyRoute.sound,
       `Operand.sound,
+      `Links.sound, `Links.soundKeys,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,
