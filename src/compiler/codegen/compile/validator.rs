@@ -20,6 +20,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     check::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     spawn::check(model, actors)?;
     helpers::check(model, actors)?;
+    signature::check(model, actors)?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -46,6 +47,7 @@ mod functions;
 mod helpers;
 mod model;
 pub(crate) mod reader;
+mod signature;
 mod spawn;
 mod successor;
 mod terms;
