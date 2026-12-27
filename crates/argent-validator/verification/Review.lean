@@ -1,3 +1,4 @@
+import AssignSpec
 import PathsSpec
 import TransportSpec
 import StructsSpec
@@ -388,6 +389,14 @@ structure Guarantees : Prop where
 
   /-- Enumerate typed routes in both branches, preserving order and duplicates. -/
   paths : Paths.Sound
+
+  /-- Each routing assignment has the right field name and uses the
+  operation and providers required by its destination's field role. -/
+  assignment {app : check.transport.App} {entry : check.transport.Entry}
+    {input : check.transport.Actor} {field : check.transport.PhysicalField}
+    {value : check.transition.Field} {wrapped : Bool} :
+    check.transport.establishes_field app entry input field value wrapped = .ok true →
+    Assign.Established app entry input field value wrapped
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

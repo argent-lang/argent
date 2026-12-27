@@ -1,3 +1,4 @@
+import Assign
 import Paths
 import Transport
 import Structs
@@ -100,6 +101,7 @@ theorem Argent.verified : Argent.Guarantees where
   abi := Structs.sound
   transport := Transport.sound
   paths := Paths.sound
+  assignment := @Assign.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -261,6 +263,7 @@ run_cmd do
       `Structs.sound,
       `Transport.sound,
       `Paths.sound, `Paths.authoredRoutesIff,
+      `Assign.sound, `Assign.Assigned.checked_recipe,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

@@ -12,7 +12,7 @@ resolve to that app's template for the named actor.
 | Check the source destination of each route, including both arms of each conditional. Keep the selected group, offset, actor and selector ordinal. | `destinations` |
 | A constructed successor must use the declared actor. Reuse its template only from a guaranteed, authenticated input with the same identity. For a runtime observation the group and binding must both match. | `bodyRoutes`, `proofSource`, `transition`, `readerSuccessor` |
 | Enumerate all typed continuations in source order, including both branch arms and repeated destinations. Check all possible selector variants and each target field. | `paths`, `transport` |
-| Every closed continuation must carry the target actor's routing fields. Copy a matching field, open a commitment against its digest, select a slot, or rebuild a table or digest from the correct templates in order. | **Open** for preservation across every transition. |
+| Every closed continuation must carry the target actor's routing fields. Copy a matching field, open a commitment against its digest, select a slot, or rebuild a table or digest from the correct templates in order. | `assignment`. **Open** for the connection between emitted assignments and the induction. |
 | From correct genesis, each checked step preserves the identities and routing fields of all live outputs. An authorized migration establishes a fresh root. | `lineage` assumes the executed operations meet the checked recipes. |
 
 ## Induction boundary

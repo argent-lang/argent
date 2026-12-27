@@ -250,7 +250,7 @@ private theorem routesFromComplete (authored : Slice RawRoute) {suffix : List Ra
 end
 
 section
-variable {A R Entry Input Output Node RawRoute S E Err : Type*}
+variable {A R Entry Input Output Node RawRoute S E Err : Type}
 variable (sourceApi : ast.Source A Entry Input Output Node RawRoute S E)
   (routeApi : RouteReader R RawRoute Err) (source : A) (reader : R)
 
