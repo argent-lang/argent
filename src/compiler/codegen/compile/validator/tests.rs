@@ -10,6 +10,7 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
     check::actor(&Reader::default(), model, id, sil).map_err(|error| diagnostic(model, error))
 }
 
+mod access;
 mod bus;
 mod codec;
 mod constants;

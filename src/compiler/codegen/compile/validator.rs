@@ -52,6 +52,7 @@ fn diagnostic(model: &AppCompilationContext<'_>, error: Error<DeclId, ArgentErro
     }
 }
 
+mod access;
 mod bus;
 mod codec;
 mod constants;

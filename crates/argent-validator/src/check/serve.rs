@@ -10,6 +10,7 @@ use super::{
 use crate::ast;
 
 pub struct Lambda<'a, S, E> {
+    pub environment: super::access::Environment,
     pub method: &'a codec::Serve,
     pub prefix: &'a [S],
     pub answer: &'a E,
@@ -29,7 +30,7 @@ pub fn check<A: Syntax, V: Values<S = A::S, E = A::E>, C: codec::Syntax<S = A::S
     let body = c.body(target);
     let Some(i) = codec::serve_position(c, body, serve, bus) else { return false };
     let Some(retained) = codec::serve_block(c, &body[i], serve, bus) else { return false };
-    let mut scope = Scope::new();
+    let mut scope = Scope::entry(source.environment);
     if !values::block(a, v, model, key, &mut scope, source.prefix, retained.statements) {
         return false;
     }

@@ -2,8 +2,8 @@
 //! target declarations as they come into scope.
 use alloc::vec::Vec;
 
+use super::access;
 use super::functions::{Command, Functions, Syntax};
-use super::terms::Tree;
 use super::{Contracts, Error};
 
 mod statements;
@@ -69,7 +69,7 @@ pub struct Binder<'a> {
 
 /// Supplemental payloads of individual nodes. Statement structure comes
 /// from Syntax and the expression constructor and children come from Tree.
-pub trait Terms: Tree {
+pub trait Terms: access::Syntax {
     fn term_site(&self, expression: &Self::E) -> Site;
     fn type_base<'a>(&self, ty: &'a Self::Type) -> TypeBase<'a>;
     fn type_dimension<'a>(&self, ty: &'a Self::Type, index: usize) -> Option<Dimension<'a>>;
@@ -96,13 +96,20 @@ struct Local {
 /// In-scope pairs of source identities and target names. Slots discarded
 /// when leaving a block can be reused by later declarations.
 pub struct Scope {
+    environment: Option<access::Environment>,
     locals: Vec<Local>,
     used: usize,
 }
 
 impl Scope {
+    /// A helper has no transaction handles. Entry code can also access
+    /// resolved input and output slots and names from its declarations.
+    pub fn entry(environment: access::Environment) -> Self {
+        Self { environment: Some(environment), ..Self::new() }
+    }
+
     pub fn new() -> Self {
-        Self { locals: Vec::new(), used: 0 }
+        Self { environment: None, locals: Vec::new(), used: 0 }
     }
 
     /// Map a source binding identity to its corresponding target declaration.

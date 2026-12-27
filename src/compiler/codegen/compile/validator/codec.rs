@@ -180,7 +180,12 @@ pub(super) fn actor(
             let method = serve(model, entry_id, position, statement).ok_or(Error::Entry(id, index, "missing serve declaration"))?;
             let ordinal =
                 matching::unique(&reader, contract, entry.name.as_bytes()).ok_or(Error::Entry(id, index, "missing service entry"))?;
-            let source = Lambda { method: &method, prefix, answer: answer.as_ref() };
+            let source = Lambda {
+                environment: super::access::environment(model, entry_id).map_err(Error::Lookup)?,
+                method: &method,
+                prefix,
+                answer: answer.as_ref(),
+            };
             if !serve::check(
                 &reader,
                 &reader,

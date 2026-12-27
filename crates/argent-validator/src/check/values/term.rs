@@ -1,6 +1,7 @@
 //! Recursive comparison of regular authored terms and their retained Sil.
 use super::super::terms::{Head, Kind};
 use super::{BYTE32, Binding, COV_ID, Names, Role, Scope, Site, Terms, nominal, same_name, same_reference, types};
+use crate::check::access;
 
 const SELF: &[u8] = b"self";
 const CO_SPENT: &[u8] = b"co_spent";
@@ -26,6 +27,13 @@ pub(super) fn nominal_call<M: Names>(model: &M, key: M::Key, site: Site, name: &
 }
 
 pub fn equivalent<A: Terms, M: Names>(a: &A, model: &M, key: M::Key, scope: &Scope, source: &A::E, target: &A::E) -> bool {
+    if let Some(env) = &scope.environment {
+        match access::check(a, env, source, target) {
+            Ok(None) => {}
+            Ok(Some(hit)) => return access_children(a, model, key, scope, source, target, hit),
+            Err(_) => return false,
+        }
+    }
     let l = a.head(source);
     let r = a.head(target);
     let site = a.term_site(source);
@@ -159,4 +167,29 @@ fn cov_input_count<A: Terms>(a: &A, expression: &A::E) -> bool {
 fn int_zero<A: Terms>(a: &A, expression: &A::E) -> bool {
     let head = a.head(expression);
     matches!(head.kind, Kind::Int) && head.arity == 0 && head.number == 0
+}
+
+fn access_children<A: Terms, M: Names>(
+    a: &A,
+    model: &M,
+    key: M::Key,
+    scope: &Scope,
+    source: &A::E,
+    target: &A::E,
+    hit: access::Matched<'_, A::E>,
+) -> bool {
+    if let Some((x, y)) = hit.pair
+        && !equivalent(a, model, key, scope, x, y)
+    {
+        return false;
+    }
+    let mut i = 0;
+    while i < hit.child_pairs.len() {
+        let Some((x, y)) = access::child_pair(a, source, target, hit.child_pairs[i]) else { return false };
+        if !equivalent(a, model, key, scope, x, y) {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
