@@ -26,7 +26,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
         inventory::check_actor(model, id, actors.contract(id)?)?;
     }
     codec::check(model, actors).map_err(|error| diagnostic(model, error))?;
-    prefix::check(model, actors)?;
+    complete::check(model, actors)?;
     transport::check(model)?;
     check::values::check(&Reader::default(), &Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
@@ -56,6 +56,7 @@ mod bind;
 mod body;
 mod bus;
 mod codec;
+mod complete;
 mod constants;
 mod current;
 mod destinations;

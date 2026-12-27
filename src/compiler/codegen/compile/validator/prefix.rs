@@ -1,23 +1,19 @@
 //! Project source facts for the mandatory entry prologue.
 
-use argent_validator::check::{
-    Error, matching,
-    prefix::{self, Plan},
-    prelude::{Expansion, Family},
-};
-use silverscript_lang::ast::{ContractAst, FunctionAst};
+use argent_validator::check::{complete::Prelude, prelude::Family};
+use silverscript_lang::ast::ContractAst;
 
 use crate::compiler::model::{AppCompilationContext, ConstResolver, EntryModel};
 use crate::compiler::syntax::node::DeclId;
 use crate::error::{ArgentError, Result};
 
 use super::{
-    CompiledActors, Reader, current, diagnostic, observe,
+    current, observe,
     prelude::{self, expansion, templates},
 };
 
 pub(super) struct AppFacts {
-    families: Vec<Family>,
+    pub(super) families: Vec<Family>,
     consts: ConstResolver,
 }
 
@@ -29,62 +25,73 @@ impl AppFacts {
         })
     }
 
-    pub(super) fn actor<'a>(
-        &'a self,
-        model: &AppCompilationContext<'_>,
-        id: DeclId,
-        contract: &ContractAst<'_>,
-    ) -> Result<ActorFacts<'a>> {
+    pub(super) fn check_routes(&self, model: &AppCompilationContext<'_>, id: DeclId, contract: &ContractAst<'_>) -> Result<()> {
         let name = model.app_actors.name(id).ok_or_else(|| ArgentError::new("missing selected actor"))?;
-        prelude::check_routes(model, id, name, contract, &self.families)?;
-        Ok(ActorFacts { app: self, expansions: expansion::source(model, id)? })
+        prelude::check_routes(model, id, name, contract, &self.families)
+    }
+
+    pub(super) fn entry(&self, model: &AppCompilationContext<'_>, entry: &EntryModel<'_>) -> Result<Prelude> {
+        Ok(Prelude {
+            templates: templates::read(model, entry.id)?,
+            current: current::facts(model, entry)?,
+            observations: observe::groups(model, entry, &self.consts)?,
+            witnesses: expansion::witnesses(model.witness_plan_by_id(entry.id)?),
+        })
     }
 }
 
-pub(super) struct ActorFacts<'a> {
-    app: &'a AppFacts,
-    expansions: Vec<Expansion>,
-}
+#[cfg(test)]
+pub(super) use super::complete::tests::check_actor;
+#[cfg(test)]
+pub(super) use tests::entry_end;
 
-/// Return the first retained statement after the prologue of the matched entry.
-pub(super) fn entry_end(
-    model: &AppCompilationContext<'_>,
-    entry: &EntryModel<'_>,
-    target: &FunctionAst<'_>,
-    contract: &ContractAst<'_>,
-    facts: &ActorFacts<'_>,
-) -> Result<usize> {
-    let plan = Plan {
-        families: &facts.app.families,
-        templates: &templates::read(model, entry.id)?,
-        current: &current::facts(model, entry)?,
-        observations: &observe::groups(model, entry, &facts.app.consts)?,
-        expansions: &facts.expansions,
-        witnesses: &expansion::witnesses(model.witness_plan_by_id(entry.id)?),
+#[cfg(test)]
+mod tests {
+    use argent_validator::check::{
+        prefix::{self, Plan},
+        prelude::Expansion,
     };
-    let reader = Reader::default();
-    prefix::check(&reader, &reader, &reader, &reader, model, entry, target, contract, &plan).map_err(|error| diagnostic(model, error))
-}
+    use silverscript_lang::ast::FunctionAst;
 
-pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
-    let facts = AppFacts::new(model)?;
-    for (id, _) in model.app_actors.iter_with_ids() {
-        check_actor(model, id, actors.contract(id)?, &facts)?;
-    }
-    Ok(())
-}
+    use super::*;
+    use crate::compiler::codegen::compile::validator::{Reader, diagnostic};
 
-pub(super) fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, contract: &ContractAst<'_>, facts: &AppFacts) -> Result<()> {
-    let facts = facts.actor(model, id, contract)?;
-    let reader = Reader::default();
-    for entry in model.actor_models[&id].entries() {
-        let index = matching::unique(&reader, contract, entry.source().name.as_bytes())
-            .ok_or_else(|| diagnostic(model, Error::Entry(id, entry.id.index, "expected exactly one matching Sil entry")))?;
-        let target = &contract.functions[index];
-        let start = entry_end(model, entry, target, contract, &facts)?;
-        if !super::body::entry_at(model, entry, target, start)? {
-            return Err(diagnostic(model, Error::Entry(id, entry.id.index, "authored entry body differs from retained Sil")));
+    impl AppFacts {
+        pub(in crate::compiler::codegen::compile::validator) fn actor<'a>(
+            &'a self,
+            model: &AppCompilationContext<'_>,
+            id: DeclId,
+            contract: &ContractAst<'_>,
+        ) -> Result<ActorFacts<'a>> {
+            self.check_routes(model, id, contract)?;
+            Ok(ActorFacts { app: self, expansions: expansion::source(model, id)? })
         }
     }
-    Ok(())
+
+    pub(in crate::compiler::codegen::compile::validator) struct ActorFacts<'a> {
+        app: &'a AppFacts,
+        expansions: Vec<Expansion>,
+    }
+
+    /// Return the first retained statement after the prologue of the matched entry.
+    pub(in crate::compiler::codegen::compile::validator) fn entry_end(
+        model: &AppCompilationContext<'_>,
+        entry: &EntryModel<'_>,
+        target: &FunctionAst<'_>,
+        contract: &ContractAst<'_>,
+        facts: &ActorFacts<'_>,
+    ) -> Result<usize> {
+        let prelude = facts.app.entry(model, entry)?;
+        let plan = Plan {
+            families: &facts.app.families,
+            templates: &prelude.templates,
+            current: &prelude.current,
+            observations: &prelude.observations,
+            expansions: &facts.expansions,
+            witnesses: &prelude.witnesses,
+        };
+        let reader = Reader::default();
+        prefix::check(&reader, &reader, &reader, &reader, model, entry, target, contract, &plan)
+            .map_err(|error| diagnostic(model, error))
+    }
 }

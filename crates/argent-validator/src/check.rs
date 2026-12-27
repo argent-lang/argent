@@ -11,6 +11,7 @@ pub mod bind;
 pub mod body;
 pub mod bus;
 pub mod codec;
+pub mod complete;
 pub mod constants;
 pub mod coverage;
 pub mod current;

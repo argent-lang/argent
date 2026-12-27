@@ -5,10 +5,10 @@ use argent_validator::{
     check::{
         body::{self, Authored, Route, Source},
         codec::Serve,
-        values::Scope,
+        complete::Body,
     },
 };
-use silverscript_lang::ast::{Expr, FunctionAst, Statement};
+use silverscript_lang::ast::{Expr, Statement};
 
 use crate::compiler::{
     model::{AppCompilationContext, EntryModel},
@@ -18,7 +18,7 @@ use crate::error::Result;
 
 use super::{Reader, bind::BindingReader, codec, transition, values::BodyKey};
 
-struct EntrySource<'m, 'i> {
+pub(super) struct EntrySource<'m, 'i> {
     model: &'m AppCompilationContext<'i>,
     entry: &'m EntryModel<'i>,
 }
@@ -62,16 +62,10 @@ impl<'i> Source<Statement<'i>, Expr<'i>> for EntrySource<'_, 'i> {
     }
 }
 
-pub(super) fn entry_at<'i>(
-    model: &AppCompilationContext<'i>,
-    entry: &EntryModel<'i>,
-    target: &FunctionAst<'i>,
-    start: usize,
-) -> Result<bool> {
-    if !super::destinations::entry(model, entry)? {
-        return Ok(false);
-    }
-    let mut scope = Scope::entry(super::access::environment(model, entry.id)?);
+pub(super) type EntryBody<'m, 'i> =
+    Body<Reader<'i>, Reader<'i>, Reader<'i>, BindingReader<'m, 'i>, Reader<'i>, EntrySource<'m, 'i>, BodyKey>;
+
+pub(super) fn facts<'m, 'i>(model: &'m AppCompilationContext<'i>, entry: &'m EntryModel<'i>) -> Result<EntryBody<'m, 'i>> {
     let readers = body::Readers {
         syntax: Reader::default(),
         values: Reader::default(),
@@ -80,5 +74,20 @@ pub(super) fn entry_at<'i>(
         codec: Reader::default(),
         source: EntrySource { model, entry },
     };
-    Ok(body::check(&readers, model, BodyKey::entry(entry.id), &mut scope, model.resolution.entry_body(entry.id)?, target, start))
+    Ok(Body { readers, key: BodyKey::entry(entry.id), environment: super::access::environment(model, entry.id)? })
+}
+
+#[cfg(test)]
+pub(super) fn entry_at<'i>(
+    model: &AppCompilationContext<'i>,
+    entry: &EntryModel<'i>,
+    target: &silverscript_lang::ast::FunctionAst<'i>,
+    start: usize,
+) -> Result<bool> {
+    if !super::destinations::entry(model, entry)? {
+        return Ok(false);
+    }
+    let facts = facts(model, entry)?;
+    let mut scope = argent_validator::check::values::Scope::entry(facts.environment);
+    Ok(body::check(&facts.readers, model, facts.key, &mut scope, model.resolution.entry_body(entry.id)?, target, start))
 }
