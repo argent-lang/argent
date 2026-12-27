@@ -45,6 +45,7 @@ theorem Argent.verified : Argent.Guarantees where
   frameReader := ReaderFrames.sound
   frameSpan bytecode offset len := FrameSpan.checkedSpanEnd bytecode.len offset len
   frameIdentity := Frames.app
+  routeActor := Routes.actorName
   routeOrder := Routes.sound
   routeSelection := Routes.selected
   delegatePosition := Delegate.sound
@@ -92,7 +93,7 @@ run_cmd do
       `Validator.check.check_entry,
       `Validator.check.actor,
       `Validator.check.program,
-      `Validator.check.routes.check,
+      `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
       `Validator.check.fixed.needs_fixed_script,
       `Validator.check.fixed.valid_constant,
       `Validator.check.fixed.valid_binding,
@@ -130,7 +131,7 @@ run_cmd do
       `ReaderExpression.verified,
       `ReaderFrames.sound, `Coverage.sound,
       `Matching.countSpec, `Matching.uniqueSpec, `Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound,
-      `Bus.selectorSound, `Routes.sound, `Routes.selected, `Peers.orderedSound,
+      `Bus.selectorSound, `Routes.actorName, `Routes.sound, `Routes.selected, `Peers.orderedSound,
       `Peers.rangedSound, `Peers.traversalSound, `Groups.sound, `Delegation.zeroMustLead,
       `Transition.leaderIntegrity, `Transition.examplePasses,
       `Delegation.noOrdinarySubstitute, `Delegate.sound, `Frames.sound, `Frames.app,

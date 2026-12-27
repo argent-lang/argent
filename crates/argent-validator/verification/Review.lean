@@ -58,6 +58,14 @@ structure Guarantees : Prop where
           ∀ j : Usize, j.val < entries.val.length →
             Gate.EntryVerified syntaxApi dispatch bounds routes a model id sil entries j
 
+  /-- A route actor ordinal refers to the requested actor name in the
+  artifact. The compiler's search result is only a hint. -/
+  routeActor {T Name Entry SlotType Role : Type*}
+    (api : Validator.check.routes.RouteArtifact T Name Entry SlotType Role)
+    (artifact : T) (requested : Slice U8) (i : Usize)
+    (accepted : Validator.check.routes.checked_actor_id api artifact requested = .ok (some i)) :
+    ∃ names, api.actor_names artifact = .ok names ∧ names.val[i.val]? = some requested
+
   /-- An accepted app uses a dispatch bus exactly when some selected actor
   implements an interface. -/
   dispatchRole {A M Entry Input Output Auth Route S E Id Err EntryModel : Type}

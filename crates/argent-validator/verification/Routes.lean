@@ -1,8 +1,30 @@
+import ReaderProof
 import Semantics
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator.routes
 
 namespace Routes
+
+/-- The adapter can suggest a slot. It cannot cause two different names
+to be accepted at the same ordinal in the same table. -/
+theorem actorName {T Name Entry SlotType Role : Type*}
+    (api : Validator.check.routes.RouteArtifact T Name Entry SlotType Role)
+    (artifact : T) (requested : Slice U8) (i : Usize)
+    (accepted : Validator.check.routes.checked_actor_id api artifact requested = .ok (some i)) :
+    ∃ names, api.actor_names artifact = .ok names ∧ names.val[i.val]? = some requested := by
+  unfold Validator.check.routes.checked_actor_id at accepted
+  obtain ⟨index, _, accepted⟩ := ReaderProof.bindOk accepted
+  obtain ⟨names, readNames, accepted⟩ := ReaderProof.bindOk accepted
+  dsimp only at accepted
+  split at accepted
+  · obtain ⟨actor, readActor, accepted⟩ := ReaderProof.bindOk accepted
+    obtain ⟨eq, compared, accepted⟩ := ReaderProof.bindOk accepted
+    cases eq
+    · simp at accepted
+    · have same := ReaderProof.byteEq _ _ compared
+      have pos : index = i := by simpa using accepted
+      exact ⟨names, readNames, by simpa [pos, same] using ReaderProof.sliceIndex readActor⟩
+  · simp at accepted
 
 -- Scan the remaining enum positions. Every accepted position has both a
 -- matching actor and the expected offset. The initial size checks bound
