@@ -20,6 +20,7 @@ use {
 mod delegate;
 #[cfg(test)]
 mod expression;
+mod groups;
 mod outputs;
 
 const COV: &str = "gen__cov_id";
@@ -34,8 +35,12 @@ fn active(expr: &Expr<'_>) -> bool {
     matches!(expr.kind, ExprKind::Introspection(IntrospectionKind::ActiveInputIndex))
 }
 
+fn covenant(expr: &Expr<'_>) -> bool {
+    matches!(&expr.kind, ExprKind::Identifier(name) if name == COV)
+}
+
 fn count(expr: &Expr<'_>) -> Count {
-    if unary_call(expr, "OpCovOutputCount").is_some_and(|e| matches!(&e.kind, ExprKind::Identifier(name) if name == COV)) {
+    if unary_call(expr, "OpCovOutputCount").is_some_and(covenant) {
         Count::Covenant
     } else if unary_call(expr, "OpAuthOutputCount").is_some_and(active) {
         Count::Authorized
@@ -46,8 +51,9 @@ fn count(expr: &Expr<'_>) -> Count {
 
 fn project(stmt: &Sil<'_>) -> Statement {
     match stmt {
-        Sil::VariableDefinition { name, expr, .. } if name == COV => Statement::BindCovenant {
-            active_input: expr.as_ref().and_then(|e| unary_call(e, "OpInputCovenantId")).is_some_and(active),
+        Sil::VariableDefinition { name, type_ref, expr, .. } if name == COV => Statement::BindCovenant {
+            active_input: type_ref.type_name() == "byte[32]"
+                && expr.as_ref().and_then(|e| unary_call(e, "OpInputCovenantId")).is_some_and(active),
         },
 
         Sil::Require { expr, .. } => match &expr.kind {
@@ -109,6 +115,9 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
             return Err(error("expected exactly one matching Sil entry"));
         };
         let resolved = model.entry_model_by_id(EntryId { actor: id, index })?;
+        if !groups::check(model, actor, resolved, target) {
+            return Err(error("could not establish covenant input position or fixed group size (Rules 3 and 6)"));
+        }
         if !delegate::check(resolved, target) {
             return Err(error("could not establish delegate position and output exclusion (Rule 2)"));
         }
