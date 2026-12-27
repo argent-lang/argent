@@ -1,4 +1,4 @@
-import Validator
+import PreservationSpec
 
 open Aeneas Aeneas.Std Validator
 
@@ -38,7 +38,7 @@ abbrev BodyState := Scope × Selectors
 
 variable {A V T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Route
   CodecContract CodecEntry CodecInput CodecOutput CodecAuth CodecRoute
-  S E Authored SourceRoute Key : Type*}
+  S E Authored SourceRoute Key : Type}
 variable (functionsApi : check.functions.Syntax A F Contract Entry Input Output Auth Route S E)
   (values : check.values.Values V VF TypeId S E)
   (transitions : check.transition.Syntax T Ty S E)
@@ -227,6 +227,10 @@ def SilControlCoverage (source target : S) (before after : Scope) : Prop :=
   ∃ headScope inner,
     check.values.statements.statement_head functionsApi values namesApi readers.syntax readers.values
       names key before source target = .ok (true, headScope) ∧
+    (∃ l r, functionsApi.command readers.syntax source = .ok l ∧
+      functionsApi.command readers.syntax target = .ok r ∧
+      Statements.Head (Preservation.view functionsApi values namesApi readers.syntax readers.values
+        names key) source target l r before headScope) ∧
     SilChildrenCoverage functionsApi values transitions bindings codec namesApi sourceApi readers names key
       source target headScope inner ∧
     after = { inner with used := before.used }
@@ -285,8 +289,10 @@ def SilCase (target : Slice S) (node : S) (before : Scope) (cursor : Usize)
   (BindingCoverage functionsApi values transitions bindings codec namesApi sourceApi readers names key
     target node before cursor after next ∧ next.val = cursor.val + 4 ∧ next.val ≤ target.val.length) ∨
   (∃ retained, target.val[cursor.val]? = some retained ∧ next.val = cursor.val + 1 ∧
-    (check.values.statements.statement functionsApi values namesApi readers.syntax readers.values
-      names key before node retained = .ok (true, after) ∨
+    ((check.values.statements.statement functionsApi values namesApi readers.syntax readers.values
+      names key before node retained = .ok (true, after) ∧
+      Statements.Walk (Preservation.view functionsApi values namesApi readers.syntax readers.values
+        names key) (.statement node retained) before after) ∨
       SilControlCoverage functionsApi values transitions bindings codec namesApi sourceApi readers names key
         node retained before after))
 

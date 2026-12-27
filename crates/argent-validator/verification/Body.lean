@@ -1,3 +1,4 @@
+import Preservation
 import BodySpec
 import ReaderProof
 import BodyRange
@@ -14,7 +15,7 @@ private theorem rejected {State : Type*} {before after : State}
 
 variable {A V T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Route
   CodecContract CodecEntry CodecInput CodecOutput CodecAuth CodecRoute
-  S E Authored SourceRoute Key : Type*}
+  S E Authored SourceRoute Key : Type}
 variable {functionsApi : check.functions.Syntax A F Contract Entry Input Output Auth Route S E}
   {values : check.values.Values V VF TypeId S E}
   {transitions : check.transition.Syntax T Ty S E}
@@ -492,7 +493,10 @@ theorem silControlSound {source target : S} {scope finalScope : Scope}
   case false => exact (rejected h).elim
   obtain ⟨⟨validChildren, inner⟩, checkedChildren, h⟩ := bindOk h
   obtain ⟨rfl, restored⟩ := Prod.mk.inj (Result.ok_injective h)
-  exact ⟨headScope, inner, checkedHead, silChildrenSound checkedChildren, restored.symm⟩
+  have checked := Preservation.sound functionsApi values namesApi readers.syntax readers.values
+    names key
+  exact ⟨headScope, inner, checkedHead, checked.head checkedHead, silChildrenSound checkedChildren,
+    restored.symm⟩
 
 private theorem getSliceNode {target : Slice S} {cursor : Usize} {node : S}
     (h : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice S) target cursor =
@@ -674,7 +678,9 @@ theorem silStepSound {target : Slice S} {node : S} {position cursor next : Usize
   cases isControl
   · obtain ⟨⟨valid, returned⟩, compared, results⟩ := bindOk checked
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective results)
-    exact .inl compared
+    have proof := Preservation.sound functionsApi values namesApi readers.syntax readers.values
+      names key
+    exact .inl ⟨compared, proof.statement compared⟩
   · obtain ⟨⟨valid, returned⟩, compared, results⟩ := bindOk checked
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective results)
     exact .inr (silControlSound compared)
