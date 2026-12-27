@@ -24,6 +24,7 @@ pub mod groups;
 pub mod helpers;
 mod identity;
 pub mod interactions;
+pub mod inventory;
 pub mod leader;
 pub mod linked;
 pub mod matching;

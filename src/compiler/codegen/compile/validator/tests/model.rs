@@ -41,10 +41,15 @@ fn a_source_entry_must_have_one_matching_entrypoint() {
             let mut helper = functions[discard].clone();
             helper.entrypoint = false;
             functions.push(helper);
-            super::check(&model, &compiled)?;
+            // An ordinary function is invisible to entry matching. The separate
+            // function inventory must still reject the unclaimed declaration.
+            super::check_actor(&model, id, compiled.contract(id)?)?;
+            let failure = super::check(&model, &compiled).unwrap_err().to_string();
+            assert!(failure.contains("unexpected or missing Sil function"), "{failure}");
 
             // Same number of entrypoints. The first match alone would be ambiguous.
             let functions = &mut compiled.contracts.get_mut(&id).unwrap().contract.functions;
+            functions.pop();
             functions[other] = functions[discard].clone();
             let failure = super::check(&model, &compiled).unwrap_err().to_string();
             assert!(failure.contains("Child::discard") && failure.contains("exactly one matching"), "{failure}");
