@@ -112,14 +112,15 @@ structure Guarantees : Prop where
 
   /-- The accepted body restricts the executing input to the count derived
   from its ordinary entry. Execution must respect the actual Sil guards. -/
-  readerOutputs {A B Decl Input Output Auth Route S E : Type*}
-    (a : A) (api : ast.Source A Decl Input Output Auth Route S E)
+  readerOutputs {A B Decl Input Output Auth Route S E Func Contract : Type*}
+    (a : A) (api : ast.Program A Func Contract Decl Input Output Auth Route S E)
     (boundsApi : ast.Bounds B)
-    (entry : Decl) (bounds : B) (body : Slice S) (mine : Nat)
-    (ordinary : api.kind a entry = .ok .Leader)
-    (accepted : check.outputs.check_body api boundsApi a entry bounds body = .ok true)
-    (run : ReaderOutputs.Execution api.SilInst a body mine) :
-    ∃ source, check.outputs.declared api boundsApi a entry bounds = .ok (some source) ∧
+    (entry : Decl) (bounds : B) (target : Func) (body : Slice S) (mine : Nat)
+    (ordinary : api.SourceInst.kind a entry = .ok .Leader)
+    (readBody : api.body a target = .ok body)
+    (accepted : check.outputs.check api boundsApi a entry bounds target = .ok true)
+    (run : ReaderOutputs.Execution api.SourceInst.SilInst a body mine) :
+    ∃ source, check.outputs.declared api.SourceInst boundsApi a entry bounds = .ok (some source) ∧
       Outputs.allowed mine source
 
   /-- The accepted delegate checks a leader identity and position, differs
@@ -152,23 +153,27 @@ structure Guarantees : Prop where
 
   /-- For an accepted ordinary entry, the position and size observed during
   execution satisfy the obligation computed from the source declarations. -/
-  readerGroup {A S E Decl Input Output Auth Route B : Type*} (api : ast.Source A Decl Input Output Auth Route S E)
+  readerGroup {A S E Decl Input Output Auth Route B Func Contract : Type*}
+    (api : ast.Program A Func Contract Decl Input Output Auth Route S E)
     (boundsApi : ast.Bounds B) (a : A) (entry : Decl) (bounds : B)
-    (entries : Slice Decl) (leader : Bool) (body : Slice S) (position size : Nat)
-    (ordinary : api.kind a entry = .ok .Leader)
-    (accepted : check.groups.check_body api boundsApi a entry bounds entries leader body = .ok true)
-    (run : ReaderGroups.Runs api.SilInst a position size false body.val) :
-    ∃ source, check.groups.required api boundsApi a entry bounds entries leader =
+    (entries : Slice Decl) (leader : Bool) (target : Func) (body : Slice S) (position size : Nat)
+    (ordinary : api.SourceInst.kind a entry = .ok .Leader)
+    (readBody : api.body a target = .ok body)
+    (accepted : check.groups.check api boundsApi a entry bounds entries leader target = .ok true)
+    (run : ReaderGroups.Runs api.SourceInst.SilInst a position size false body.val) :
+    ∃ source, check.groups.required api.SourceInst boundsApi a entry bounds entries leader =
       .ok (some source) ∧ Groups.allowed position size source
 
   /-- A leader with no declared inputs must be alone in its group. -/
-  soloLeader {A S E Decl Input Output Auth Route B : Type*} (api : ast.Source A Decl Input Output Auth Route S E)
+  soloLeader {A S E Decl Input Output Auth Route B Func Contract : Type*}
+    (api : ast.Program A Func Contract Decl Input Output Auth Route S E)
     (boundsApi : ast.Bounds B) (a : A) (entry : Decl) (bounds : B)
-    (entries : Slice Decl) (body : Slice S) (position size : Nat) (inputs : Slice Input)
-    (ordinary : api.kind a entry = .ok .Leader)
-    (reads : api.inputs a entry = .ok inputs) (empty : inputs.val = [])
-    (accepted : check.groups.check_body api boundsApi a entry bounds entries true body = .ok true)
-    (run : ReaderGroups.Runs api.SilInst a position size false body.val) :
+    (entries : Slice Decl) (target : Func) (body : Slice S) (position size : Nat) (inputs : Slice Input)
+    (ordinary : api.SourceInst.kind a entry = .ok .Leader)
+    (reads : api.SourceInst.inputs a entry = .ok inputs) (empty : inputs.val = [])
+    (readBody : api.body a target = .ok body)
+    (accepted : check.groups.check api boundsApi a entry bounds entries true target = .ok true)
+    (run : ReaderGroups.Runs api.SourceInst.SilInst a position size false body.val) :
     size = 1
 
   /-- Count entrypoints only. Ordinary helper functions do not add entries. -/

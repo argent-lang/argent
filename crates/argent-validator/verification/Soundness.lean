@@ -28,6 +28,8 @@ import ReaderRule5
 import Delegation
 import Transition
 
+open Aeneas Aeneas.Std Validator
+
 /-- The complete set of claims in Review.lean, with the proof of each
 field checked against its stated type. Adding a claim requires a proof. -/
 theorem Argent.verified : Argent.Guarantees where
@@ -36,15 +38,21 @@ theorem Argent.verified : Argent.Guarantees where
   delegateRoles := Roles.delegateSound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
-  readerOutputs := ReaderOutputs.allowedOfExecution
+  readerOutputs a api boundsApi entry bounds target body mine ordinary readBody accepted run := by
+    rw [check.outputs.check, readBody, bind_ok] at accepted
+    exact ReaderOutputs.allowedOfExecution a api.SourceInst boundsApi entry bounds body mine ordinary accepted run
   readerDelegate := ReaderDelegate.verified
   readerSuccessor := ReaderSuccessor.verified
   readerPeers := ReaderPeers.verified
   readerDispatch := ReaderBus.verified
   readerRequirements := ReaderExpression.verified
   binding := Binding.sound
-  readerGroup := ReaderGroups.acceptedOrdinary
-  soloLeader := ReaderGroups.onlyInput
+  readerGroup api boundsApi a entry bounds entries leader target body position size ordinary readBody accepted run := by
+    rw [check.groups.check, readBody, bind_ok] at accepted
+    exact ReaderGroups.acceptedOrdinary api.SourceInst boundsApi a entry bounds entries leader body position size ordinary accepted run
+  soloLeader api boundsApi a entry bounds entries target body position size inputs ordinary reads empty readBody accepted run := by
+    rw [check.groups.check, readBody, bind_ok] at accepted
+    exact ReaderGroups.onlyInput api.SourceInst boundsApi a entry bounds entries body position size inputs ordinary reads empty accepted run
   entryCount := Matching.countSpec
   entryMatch := Matching.uniqueSpec
   artifactCoverage := Coverage.sound

@@ -583,7 +583,8 @@ def Sound : Prop :=
     (sourceValue : E → Expressions.Value),
     (∀ e lhs, check.expression.project program.SourceInst a entry e true = .ok (some lhs) →
       Expressions.eval (execution.env initial) lhs = sourceValue e) →
-    check.expression.check_body program a entry authored target body hasBus = .ok true →
+    program.body a target = .ok body →
+    check.expression.check program a entry authored target hasBus = .ok true →
     execution.succeeds body.val initial →
     ∃ reqs, Leading program.SourceInst a entry authored.val reqs ∧
       ∀ pair ∈ reqs, sourceValue pair.1 = .flag true

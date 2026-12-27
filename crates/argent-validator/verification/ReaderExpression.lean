@@ -384,10 +384,6 @@ theorem acceptedSound {Func Contract State : Type*}
   exact (sourceProjection e lhs (leading.projected program.SourceInst a entry member)).symm.trans
     (ordered.sound program.SourceInst a entry execution ran (e, lhs) member)
 
-theorem verified : Sound := by
-  intro A Entry Input Output Auth Route S E Func Contract State a entry
-  exact acceptedSound a entry
-
 /-- The public checker obtains the same target body from the program reader. -/
 theorem acceptedCheckSound {Func Contract State : Type*}
     (program : ast.Program A Func Contract Entry Input Output Auth Route S E) (target : Func)
@@ -405,5 +401,9 @@ theorem acceptedCheckSound {Func Contract State : Type*}
   rw [check.expression.check, readBody, bind_ok] at accepted
   exact acceptedSound a entry program target authored body hasBus execution initial
     sourceValue sourceProjection accepted ran
+
+theorem verified : Sound := by
+  intro A Entry Input Output Auth Route S E Func Contract State a entry
+  exact acceptedCheckSound a entry
 
 end ReaderExpression
