@@ -188,7 +188,7 @@ fn operands<A: Values, M: Names>(a: &A, model: &M, key: M::Key, scope: &Scope, s
 fn bind<A: Values, M: Names>(a: &A, model: &M, key: M::Key, scope: &mut Scope, source: &A::S, target: &A::S, index: usize) -> bool {
     let Some(l) = a.binder(source, index) else { return false };
     let Some(r) = a.binder(target, index) else { return false };
-    let Binding::Local(id) = model.binding(key, l.site, Role::Binder) else { return false };
+    let binding = model.binding(key, l.site, Role::Binder);
     if l.field != r.field {
         return false;
     }
@@ -198,7 +198,12 @@ fn bind<A: Values, M: Names>(a: &A, model: &M, key: M::Key, scope: &mut Scope, s
     } else {
         a.binder_type(target, index).is_none()
     };
-    valid && declare(model, key, scope, id, r.name)
+    valid
+        && match binding {
+            Binding::Local(id) => declare(model, key, scope, id, r.name),
+            Binding::Entry(name) => name == l.name && name == r.name,
+            _ => false,
+        }
 }
 
 fn nominal_binding<A: Values, M: Names>(a: &A, model: &M, key: M::Key, source: &A::S) -> bool {

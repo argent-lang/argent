@@ -190,6 +190,21 @@ fn dispatch_codec_checks_serve_binders_and_result_around_authored_code() {
                 assert!(bridge::actor(&model, actor, &altered).is_err(), "accepted {description}");
             };
             altered("reordered binders", |b| b.swap(0, 1));
+            altered("changed comparison against captured local", |b| {
+                let Statement::Require { expr, .. } = &mut b[5] else { panic!() };
+                let ExprKind::Binary { left, .. } = &mut expr.kind else { panic!() };
+                let ExprKind::Binary { right, .. } = &mut left.kind else { panic!() };
+                let ExprKind::Binary { right: captured, .. } = &mut right.kind else { panic!() };
+                assert!(matches!(&captured.kind, ExprKind::Identifier(name) if name == "before"));
+                **captured = Expr::identifier("count");
+            });
+            altered("omitted lambda check", |b| {
+                b.remove(5);
+            });
+            altered("same type, wrong returned packet", |b| {
+                let Statement::VariableDefinition { expr, .. } = &mut b[7] else { panic!() };
+                *expr = Some(Expr::identifier("packet"));
+            });
             altered("wrong binder initializer", |b| {
                 let Statement::VariableDefinition { expr, .. } = &mut b[1] else { panic!() };
                 *expr = Some(Expr::bool(true));

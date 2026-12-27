@@ -30,6 +30,8 @@ pub enum Role {
 
 pub enum Binding<'a> {
     Local(usize),
+    /// Entry bindings retain their exact source names. Only helpers may rename locals.
+    Entry(&'a [u8]),
     Named(&'a [u8]),
     Linked(Vec<u8>),
     EnumVariant(i64),
@@ -168,6 +170,7 @@ fn same_reference(binding: Binding<'_>, source: &[u8], target: &[u8], scope: &Sc
             Some(found) => id == found,
             None => false,
         },
+        Binding::Entry(name) => source == name && target == name,
         Binding::Named(name) => name == target && local(scope, target).is_none(),
         Binding::Linked(name) => same_name(&name, target) && local(scope, target).is_none(),
         Binding::Builtin => source == target && local(scope, target).is_none(),

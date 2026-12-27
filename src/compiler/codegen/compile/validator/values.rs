@@ -1,4 +1,5 @@
 mod names;
+pub(super) use names::BodyKey;
 
 use argent_validator::check::values::types::{Dimension, TypeBase};
 use argent_validator::check::values::{Binder, Site, Terms, Values};

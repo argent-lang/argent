@@ -551,7 +551,7 @@ pub fn serve_block<'a, A: Syntax>(a: &A, block: &'a A::S, serve: &Serve, bus: &[
     Some(ServeBody { statements: &body[binders..at], answer })
 }
 
-fn serve_position<A: Syntax>(a: &A, body: &[A::S], serve: &Serve, bus: &[u8]) -> Option<usize> {
+pub(super) fn serve_position<A: Syntax>(a: &A, body: &[A::S], serve: &Serve, bus: &[u8]) -> Option<usize> {
     let mut found = None;
     let mut i = 0;
     while i < body.len() {
