@@ -1,22 +1,14 @@
 //! Verify ordinary peer selection against the source consumes clause.
 
 use argent_validator::peers::{Traversal, ordered, ranged, traverses};
-use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement};
+use silverscript_lang::ast::{BinaryOp, ExprKind, FunctionAst, Statement};
 
 use super::identity::Identity;
-use super::{COV, active, covenant, mixed, outputs::bounded, preserves, unary_call};
+use super::{COV, active, binding, covenant, mixed, outputs::bounded, preserves, unary_call};
 use crate::compiler::codegen::sil::hidden_consumed_input_state_name;
 use crate::compiler::codegen::sil::{hidden_input_count_name, hidden_input_idx_name, hidden_input_position_name};
 use crate::compiler::model::{AppCompilationContext, EntryModel};
 use crate::compiler::syntax::{Cardinality, EntryKind};
-
-// Require exactly one write, a top-level definition. In particular an
-// assignment in a branch cannot substitute for or invalidate the binding.
-fn binding<'a, 'i>(body: &'a [Statement<'i>], local: &str, ty: &str) -> Option<(usize, &'a Expr<'i>)> {
-    let mut writes = body.iter().enumerate().filter(|(_, stmt)| !preserves(stmt, local));
-    let (position, Statement::VariableDefinition { name, type_ref, expr: Some(expr), .. }) = writes.next()? else { return None };
-    (name == local && type_ref.type_name() == ty && writes.next().is_none()).then_some((position, expr))
-}
 
 // Between the bounds check and the mandatory loop there can be uninitialized
 // cache declarations. Its first two statements must select and authenticate

@@ -3,9 +3,9 @@
 
 use argent_artifact::dispatch::{BUS_PARAMETER, DispatchLayout, bus_parameter_name};
 use argent_validator::bus;
-use silverscript_lang::ast::{ArrayDim, BinaryOp, Expr, ExprKind, FunctionAst, Statement as Sil, TypeBase};
+use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement as Sil};
 
-use super::{active, unary_call};
+use super::{active, bytes, unary_call};
 use crate::compiler::model::{AppCompilationContext, EntryModel};
 use crate::compiler::resolve::Binding;
 use crate::compiler::syntax::AuthoredEntryStatement;
@@ -39,20 +39,6 @@ fn source(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>) -> Option<S
     let layout = model.types.dispatch_methods.get(&key)?.schema.layout().ok()?;
     let parameter = bus_parameter_name(model.dispatch.method_ordinal(&model.types, key));
     Some(Source { parameter, layout: Some(layout) })
-}
-
-fn bytes(expr: &Expr<'_>) -> Option<Vec<u8>> {
-    let ExprKind::Array { type_ref, values, .. } = &expr.kind else { return None };
-    if type_ref.base != TypeBase::Byte || type_ref.array_dims.as_slice() != [ArrayDim::Fixed(values.len())] {
-        return None;
-    }
-    values
-        .iter()
-        .map(|value| match value.kind {
-            ExprKind::Byte(byte) => Some(byte),
-            _ => None,
-        })
-        .collect()
 }
 
 fn equality<'a, 'i>(stmt: &'a Sil<'i>) -> Option<(&'a Expr<'i>, &'a Expr<'i>)> {

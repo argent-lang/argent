@@ -1,6 +1,6 @@
 //! Trusted projection from the authored program and retained Sil AST.
 use argent_validator::{Count, Entry, Statement, validate};
-use silverscript_lang::ast::{BinaryOp, ContractAst, Expr, ExprKind, IntrospectionKind, Statement as Sil};
+use silverscript_lang::ast::{ArrayDim, BinaryOp, ContractAst, Expr, ExprKind, IntrospectionKind, Statement as Sil, TypeBase};
 
 use super::CompiledActors;
 use crate::compiler::model::AppCompilationContext;
@@ -27,6 +27,28 @@ mod outputs;
 mod peers;
 
 const COV: &str = "gen__cov_id";
+
+pub(super) fn bytes(expr: &Expr<'_>) -> Option<Vec<u8>> {
+    let ExprKind::Array { type_ref, values, .. } = &expr.kind else { return None };
+    if type_ref.base != TypeBase::Byte || type_ref.array_dims.as_slice() != [ArrayDim::Fixed(values.len())] {
+        return None;
+    }
+    values
+        .iter()
+        .map(|value| match value.kind {
+            ExprKind::Byte(byte) => Some(byte),
+            _ => None,
+        })
+        .collect()
+}
+
+// Require exactly one write, a top-level definition. In particular an
+// assignment in a branch cannot substitute for or invalidate the binding.
+pub(super) fn binding<'a, 'i>(body: &'a [Sil<'i>], local: &str, ty: &str) -> Option<(usize, &'a Expr<'i>)> {
+    let mut writes = body.iter().enumerate().filter(|(_, stmt)| !preserves(stmt, local));
+    let (position, Sil::VariableDefinition { name, type_ref, expr: Some(expr), .. }) = writes.next()? else { return None };
+    (name == local && type_ref.type_name() == ty && writes.next().is_none()).then_some((position, expr))
+}
 
 fn unary_call<'a, 'i>(expr: &'a Expr<'i>, op: &str) -> Option<&'a Expr<'i>> {
     let ExprKind::Call { name, args, .. } = &expr.kind else { return None };

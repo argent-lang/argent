@@ -3,7 +3,7 @@
 use argent_validator::outputs::{Emits, Guard, Slot, enforces, ordered};
 use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement};
 
-use super::{active, mixed, preserves, unary_call};
+use super::{active, binding, mixed, unary_call};
 use crate::compiler::codegen::sil::hidden_output_idx_name;
 use crate::compiler::model::EntryModel;
 use crate::compiler::syntax::{Cardinality, EmitSpec, EntryKind};
@@ -70,11 +70,7 @@ pub(super) fn bounded(statements: &[Statement<'_>], opcode: &str, owner: fn(&Exp
 // even inside loops and branches, and never use a nested definition as evidence.
 fn slot(target: &FunctionAst<'_>, handle: &str, from_end: bool) -> Option<Slot> {
     let local = hidden_output_idx_name(handle);
-    let mut writes = target.body.iter().filter(|stmt| !preserves(stmt, &local));
-    let Statement::VariableDefinition { name, type_ref, expr: Some(expr), .. } = writes.next()? else { return None };
-    if name != &local || type_ref.type_name() != "int" || writes.next().is_some() {
-        return None;
-    }
+    let (_, expr) = binding(&target.body, &local, "int")?;
     mixed::lookup(expr, from_end, "OpAuthOutputIdx", "OpAuthOutputCount", active)
 }
 
