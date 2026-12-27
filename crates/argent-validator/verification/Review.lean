@@ -1,3 +1,4 @@
+import WitnessSpec
 import BackendSpec
 import LineageSpec
 import LinksSpec
@@ -344,6 +345,11 @@ structure Guarantees : Prop where
     (api : check.backend.Products P Id Err E) (a : A) (model : M) (products : P) :
     check.backend.check sil modelApi api a model products = .ok (.Ok ()) →
     Backend.Verified sil modelApi api a model products
+
+  /-- Every hidden argument is bound to a suitable recipe and every recipe
+  has a corresponding use. Sharing a recipe across arguments is allowed. -/
+  witnesses (entries : Slice check.witness.Entry) (recipes : Slice check.witness.Recipe) :
+    check.witness.check entries recipes = .ok (.Ok ()) → Witness.Verified entries recipes
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
