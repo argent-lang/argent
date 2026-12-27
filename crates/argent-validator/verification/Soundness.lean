@@ -1,3 +1,4 @@
+import RouteOutput
 import Providers
 import ValueGate
 import Complete
@@ -109,6 +110,7 @@ theorem Argent.verified : Argent.Guarantees where
   complete := @Complete.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
+  routeOutput := RouteOutput.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -275,6 +277,7 @@ run_cmd do
       `Complete.sound,
       `ValueGate.sound,
       `Providers.Request.sound,
+      `RouteOutput.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

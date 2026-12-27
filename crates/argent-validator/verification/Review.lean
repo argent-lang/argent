@@ -1,3 +1,4 @@
+import RouteOutputSpec
 import ProvidersSpec
 import ValueGateSpec
 import CompleteSpec
@@ -428,6 +429,11 @@ structure Guarantees : Prop where
   providers {app : check.transport.App} {entry : check.transport.Entry}
     {input : check.transport.Actor} {request : Providers.Request} :
     request.Accepted app entry input → request.Checked app entry input
+
+  /-- A checked route projects to a valid lineage operation for each
+  static or selected destination. This requires the layout, provider
+  bindings and fixed script identities to match the retained code. -/
+  routeOutput : RouteOutput.Sound
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
