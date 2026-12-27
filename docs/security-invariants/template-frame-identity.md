@@ -162,10 +162,12 @@ scripts(F_A) intersect scripts(F_B) = empty
 The accepted frame sets are pairwise disjoint.
 
 [Frames.lean](../../crates/argent-validator/verification/Frames.lean) states
-the matching rule as `Fits` and proves the [Rust frame checker](../../crates/argent-validator/src/frames.rs)
-can only separate actors whose complete scripts are disjoint. The proof
-allows arbitrary bytes in the state span. It says nothing about the legality
-of the pushes inside that span.
+the matching rule as `Fits` and the app property as `Unique`. Its `app`
+theorem proves that when the [Rust checker](../../crates/argent-validator/src/frames.rs)
+returns no conflict, every pair in the supplied list has disjoint frames.
+The artifact adapter supplies one frame per local actor. The proof allows
+arbitrary bytes in the state span. It says nothing about the legality of
+the pushes inside that span.
 
 ### Conservative false positives
 

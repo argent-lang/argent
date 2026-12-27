@@ -18,7 +18,7 @@ export LEAN_PATH="$out:$(<"$home/leanpath")"
 
 charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::validate --start-from crate::expression::equivalent --start-from crate::outputs::enforces \
-    --start-from crate::frames::separated \
+    --start-from crate::frames::first_conflict \
     --start-from crate::delegate::validate \
     --dest-file "$out/validator.llbc" -- \
     "$crate/src/lib.rs" --crate-name validator --crate-type lib --edition 2024 \

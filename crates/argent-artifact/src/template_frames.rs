@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use argent_validator::frames::{Frame, separated};
+use argent_validator::frames::{Frame, first_conflict};
 use thiserror::Error;
 
 use crate::{ActorArtifact, Artifact, SilContractArtifact};
@@ -39,14 +39,8 @@ pub enum TemplateFrameVerificationError {
     Ambiguous { first_actor: String, first_frame: TemplateFrameLengths, second_actor: String, second_frame: TemplateFrameLengths },
 }
 
-struct ActorFrame<'a> {
-    actor: &'a str,
-    frame: Frame<'a>,
-}
-
-impl ActorFrame<'_> {
-    fn lengths(&self) -> TemplateFrameLengths {
-        let frame = &self.frame;
+impl From<&Frame<'_>> for TemplateFrameLengths {
+    fn from(frame: &Frame<'_>) -> Self {
         TemplateFrameLengths {
             prefix: frame.state_start,
             state: frame.state_end - frame.state_start,
@@ -69,27 +63,24 @@ pub(crate) fn verify(artifact: &Artifact) -> Result<(), TemplateFrameVerificatio
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    for (index, first) in frames.iter().enumerate() {
-        for second in &frames[index + 1..] {
-            if !separated(&first.frame, &second.frame) {
-                return Err(TemplateFrameVerificationError::Ambiguous {
-                    first_actor: first.actor.to_string(),
-                    first_frame: first.lengths(),
-                    second_actor: second.actor.to_string(),
-                    second_frame: second.lengths(),
-                });
-            }
-        }
+    if let Some((i, j)) = first_conflict(&frames) {
+        // The same ordered actor map supplied one frame per key.
+        let names = artifact.argent.actors.keys().collect::<Vec<_>>();
+        return Err(TemplateFrameVerificationError::Ambiguous {
+            first_actor: names[i].clone(),
+            first_frame: (&frames[i]).into(),
+            second_actor: names[j].clone(),
+            second_frame: (&frames[j]).into(),
+        });
     }
-
     Ok(())
 }
 
 fn extract_frame<'a>(
-    actor_name: &'a str,
-    actor: &'a ActorArtifact,
+    actor_name: &str,
+    actor: &ActorArtifact,
     contract: &'a SilContractArtifact,
-) -> Result<ActorFrame<'a>, TemplateFrameVerificationError> {
+) -> Result<Frame<'a>, TemplateFrameVerificationError> {
     let compiled = &contract.compiled;
     let offset = compiled.state_span.offset;
     let state_len = compiled.state_span.len;
@@ -104,7 +95,7 @@ fn extract_frame<'a>(
         });
     };
 
-    Ok(ActorFrame { actor: actor_name, frame: Frame { bytecode: &compiled.bytecode, state_start: offset, state_end } })
+    Ok(Frame { bytecode: &compiled.bytecode, state_start: offset, state_end })
 }
 
 #[cfg(test)]

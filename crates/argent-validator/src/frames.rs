@@ -34,3 +34,42 @@ fn different(a: &[u8], b: &[u8], mut i: usize, end: usize) -> bool {
     }
     false
 }
+
+/// Return the first conflicting pair of actor indices in the supplied order.
+/// None means no complete script can fit two actors in this app.
+pub fn first_conflict(actors: &[Frame<'_>]) -> Option<(usize, usize)> {
+    pairwise(actors)
+}
+
+// Keep the iteration generic to avoid nested borrowed slices in extracted loops.
+trait Separate {
+    fn distinct(&self, other: &Self) -> bool;
+}
+
+impl Separate for Frame<'_> {
+    fn distinct(&self, other: &Self) -> bool {
+        separated(self, other)
+    }
+}
+
+fn pairwise<T: Separate>(actors: &[T]) -> Option<(usize, usize)> {
+    let mut i = 0;
+    while i < actors.len() {
+        let next = i + 1;
+        if let Some(j) = conflict_after(&actors[i], actors, next) {
+            return Some((i, j));
+        }
+        i = next;
+    }
+    None
+}
+
+fn conflict_after<T: Separate>(first: &T, actors: &[T], mut j: usize) -> Option<usize> {
+    while j < actors.len() {
+        if !first.distinct(&actors[j]) {
+            return Some(j);
+        }
+        j += 1;
+    }
+    None
+}

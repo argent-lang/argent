@@ -9,7 +9,7 @@ outside the state span agrees. No assumption about the bytes *inside* the
 span is needed here. This includes every correctly initialized actor state.
 
 Read `∀ j` as "for every byte position j" and `∨` as "or". A position before
-the state is in the prefix. A position at or beyond the end is in the suffix.
+the state is in the prefix. Positions from the end of the span onward are in the suffix.
 The question mark makes indexing total, returning none beyond the list. -/
 def Fits (actor : Frame) (script : List U8) : Prop :=
   script.length = actor.bytecode.val.length ∧
@@ -19,6 +19,13 @@ def Fits (actor : Frame) (script : List U8) : Prop :=
 /-- No single redeem script fits both actors. -/
 def Disjoint (a b : Frame) : Prop :=
   ∀ script, Fits a script → Fits b script → False
+
+/-- Check all distinct actor positions in the input list. Only i < j is
+needed because exchanging the two actors cannot change a shared script.
+The two `<` proofs let Lean read the list safely at i and j. -/
+def Unique (actors : Slice Frame) : Prop :=
+  ∀ (i j : Nat) (hi : i < actors.val.length) (hj : j < actors.val.length),
+    i < j → Disjoint actors.val[i] actors.val[j]
 
 -- Each successful scan reports a witness byte. The induction measure is
 -- the number of remaining indices. This also proves every Rust read and
@@ -95,5 +102,105 @@ theorem sound (a b : Frame) :
     intro _ script ha hb
     obtain ⟨j, _, hj, differs⟩ := prefixDiff rfl
     exact differs ((ha.2 j (.inl (by omega))).symm.trans (hb.2 j (.inl (by omega))))
+
+
+private theorem nextIndex (actors : Slice Frame) (i : Usize)
+    (hi : i.val < actors.val.length) :
+    i + 1#usize ⦃ next => next.val = i.val + 1 ⦄ := by
+  have max : actors.val.length ≤ Usize.max := by scalar_tac
+  apply spec_mono (Usize.add_spec (by simp; omega))
+  intro next heq
+  simpa using heq
+
+-- Compare the first actor with all later ones. A reported index is in bounds.
+private theorem row (a : Frame) (actors : Slice Frame) (j : Usize)
+    (n : Nat) (remaining : actors.val.length - j.val = n) :
+    conflict_after_loop Frame.Insts.ValidatorFramesSeparate a actors j
+      ⦃ found => match found with
+        | some k => j.val ≤ k.val ∧ k.val < actors.val.length
+        | none => ∀ (k : Nat) (hk : k < actors.val.length),
+            j.val ≤ k → Disjoint a actors.val[k] ⦄ := by
+  induction n generalizing j with
+  | zero =>
+    have done : ¬ j < actors.len := by
+      change ¬ j.val < actors.val.length
+      omega
+    rw [conflict_after_loop.eq_1, ite_eq_right done, spec_ok]
+    intro k hk
+    omega
+  | succ n ih =>
+    have hj : j.val < actors.val.length := by omega
+    rw [conflict_after_loop.eq_1, ite_eq_left (show j < actors.len from hj)]
+    apply spec_bind (Slice.index_usize_spec actors j hj)
+    intro b hb
+    subst b
+    apply spec_bind (sound a actors.val[j.val])
+    intro distinct head
+    cases distinct
+    · simp [spec_ok, hj]
+    apply spec_bind (nextIndex actors j hj)
+    intro next hn
+    apply spec_mono (ih next (by omega))
+    intro found tail
+    cases found
+    · intro k hk le
+      by_cases eq : j.val = k
+      · subst k; exact head rfl
+      · exact tail k hk (by omega)
+    · simp only at *
+      omega
+
+-- At each position, check one row and advance. If both scans succeed, every
+-- pair starting at or after this position has been checked.
+private theorem rows (actors : Slice Frame) (start : Usize)
+    (n : Nat) (remaining : actors.val.length - start.val = n) :
+    pairwise_loop Frame.Insts.ValidatorFramesSeparate actors start
+      ⦃ found => match found with
+        | some (i, j) => start.val ≤ i.val ∧ i.val < j.val ∧ j.val < actors.val.length
+        | none => ∀ (i j : Nat) (hi : i < actors.val.length) (hj : j < actors.val.length),
+            start.val ≤ i → i < j → Disjoint actors.val[i] actors.val[j] ⦄ := by
+  induction n generalizing start with
+  | zero =>
+    have done : ¬ start < actors.len := by
+      change ¬ start.val < actors.val.length
+      omega
+    rw [pairwise_loop.eq_1, ite_eq_right done, spec_ok]
+    intro i j hi hj
+    omega
+  | succ n ih =>
+    have hs : start.val < actors.val.length := by omega
+    rw [pairwise_loop.eq_1, ite_eq_left (show start < actors.len from hs)]
+    apply spec_bind (nextIndex actors start hs)
+    intro next hn
+    apply spec_bind (Slice.index_usize_spec actors start hs)
+    intro a ha
+    subst a
+    apply spec_bind (row actors.val[start.val] actors next _ rfl)
+    intro found head
+    cases found
+    · apply spec_mono (ih next (by omega))
+      intro later tail
+      cases later
+      · intro i j hi hj le lt
+        by_cases eq : start.val = i
+        · subst i; exact head j hj (by omega)
+        · exact tail i j hi hj (by omega) lt
+      · simp only at *
+        omega
+    · rw [spec_ok]
+      simp only at *
+      omega
+
+/-- On success (`none`) every pair of app actors has disjoint frames.
+On rejection the two indices used for diagnostics exist and are distinct. -/
+theorem app (actors : Slice Frame) :
+    first_conflict actors ⦃ found => match found with
+      | none => Unique actors
+      | some (i, j) => i.val < j.val ∧ j.val < actors.val.length ⦄ := by
+  apply spec_mono (rows actors 0#usize _ rfl)
+  intro found result
+  cases found
+  · exact fun i j hi hj lt => result i j hi hj (Nat.zero_le i) lt
+  · exact result.2
 
 end Frames
