@@ -1,6 +1,6 @@
 use super::{AppCompilationContext, PathBuf, Reader, Result, SourceSet, default_route_planner, parse_contract_ast};
 use crate::compiler::codegen::compile::validator::access::environment;
-use crate::compiler::model::EntryModel;
+use crate::compiler::model::{EntryModel, InteractionId};
 use crate::compiler::syntax::AuthoredEntryStatement;
 use argent_validator::check::access::{self, Environment, Error};
 use argent_validator::check::terms::Tree;
@@ -46,6 +46,82 @@ fn expression(env: &Environment, source: &Expr<'_>, valid: &str, invalid: &str, 
     target(invalid, |target| {
         assert_eq!(access::check(&Reader::default(), env, source, target).err(), Some(reason), "{invalid}");
     });
+}
+
+#[test]
+fn entry_access_rejects_peer_substitution_with_a_poisoned_emitter_use_map() {
+    let source = r#"
+        state BatchState { cov_id first_id; cov_id second_id; }
+        state ItemState { int amount; }
+        actor Batch owns BatchState {
+            entry verify(ItemState snapshot)
+            consumes { a: Item, b: Item, }
+            observes first by self.first_id {
+                inputs { head: Item, tail: Item, }
+            }
+            observes second by self.second_id {
+                inputs { head: Item, }
+            }
+            emits none {
+                int active = self.value;
+                int consumed = a.value;
+                int observed_member = first . inputs . head.value;
+                int observed_group = first.inputs.head.value;
+                int ordinary = snapshot.amount;
+                require(active + consumed + observed_member + observed_group + ordinary > 0);
+            }
+        }
+        actor Item owns ItemState {
+            entry hold() emits none { require(amount >= 0); }
+        }
+        app Test { actor Batch; actor Item; }
+    "#;
+    SourceSet::discover_inline(PathBuf::from("peer-substitution.ag"), source.to_owned())
+        .unwrap()
+        .with_resolved(|program| {
+            let mut model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+            let (_, entry) = model.entries_in_app_order().find(|(_, entry)| entry.source().name == "verify").unwrap();
+            let entry = entry.id;
+            let body = program.entry_body(entry)?;
+            let plan = model.input_plans.get_mut(&entry).unwrap();
+            let a = plan.consumed(InteractionId::CurrentInput(0))?.id;
+            let b = plan.consumed(InteractionId::CurrentInput(1))?.id;
+            let first_head = plan.observed(InteractionId::ObservedInput { observe: 0, input: 0 })?.id;
+            let first_tail = plan.observed(InteractionId::ObservedInput { observe: 0, input: 1 })?.id;
+            let second_head = plan.observed(InteractionId::ObservedInput { observe: 1, input: 0 })?.id;
+            let cases = [
+                ("active", plan.active().id, b, "this.activeInputIndex", "gen__b_input_idx"),
+                ("consumed", a, b, "gen__a_input_idx", "gen__b_input_idx"),
+                ("observed_member", first_head, first_tail, "gen__first_head_input_idx", "gen__first_tail_input_idx"),
+                ("observed_group", first_head, second_head, "gen__first_head_input_idx", "gen__second_head_input_idx"),
+            ];
+            for (name, original, replacement, _, _) in cases {
+                let ExprKind::FieldAccess { source: handle, .. } = &initializer(body, name).kind else {
+                    panic!("missing input access")
+                };
+                let site = (handle.span.start(), handle.span.end());
+                assert_eq!(plan.reference_uses.insert(site, replacement), Some(original));
+            }
+            let ordinary = initializer(body, "ordinary");
+            let ExprKind::FieldAccess { source: local, .. } = &ordinary.kind else { panic!("missing ordinary field access") };
+            let local_site = (local.span.start(), local.span.end());
+            assert_eq!(plan.reference_uses.insert(local_site, a), None);
+
+            let env = environment(&model, entry)?;
+            assert!(access::check(&Reader::default(), &env, ordinary, ordinary).unwrap().is_none());
+            for (name, _, _, valid, invalid) in cases {
+                expression(
+                    &env,
+                    initializer(body, name),
+                    &format!("tx.inputs[{valid}].value"),
+                    &format!("tx.inputs[{invalid}].value"),
+                    Error::Input,
+                    0,
+                );
+            }
+            Ok(())
+        })
+        .unwrap();
 }
 
 #[test]

@@ -7,7 +7,7 @@ use crate::compiler::codegen::sil::{
     hidden_spawn_output_idx_name, hidden_state_expansion_field_name, render_sil_state_type,
 };
 use crate::compiler::model::{
-    AppCompilationContext, EntryInteraction, InputAuthentication, InputFieldAvailability, InputReferenceOrigin,
+    AppCompilationContext, CovenantGroupId, EntryInteraction, InputAuthentication, InputFieldAvailability, InputReferenceOrigin,
     InputReferenceRequirement, InteractionId, InteractionLocation, InteractionSource, SourceStateId,
 };
 use crate::compiler::resolve::{Binding, ResolvedName};
@@ -22,6 +22,10 @@ use argent_validator::check::access::{
     Packing, Parameter, Range, Site, Slot, State, StateField, Syntax,
 };
 use silverscript_lang::ast::{self as sil, ExprKind};
+
+mod inputs;
+
+use inputs::Declaration;
 
 impl Syntax for Reader<'_> {
     fn site(&self, e: &Self::E) -> Site {
@@ -89,7 +93,7 @@ impl<'i> Helpers for Reader<'i> {
     }
 }
 
-pub(crate) fn environment(model: &AppCompilationContext<'_>, entry: EntryId) -> Result<Environment> {
+pub(crate) fn environment<'a>(model: &AppCompilationContext<'a>, entry: EntryId) -> Result<Environment> {
     let mut env = Environment::default();
     let layout = model.state_lowering_by_id(entry.actor)?;
     let sources = layout.source_representations().keys().collect::<Vec<_>>();
@@ -122,11 +126,26 @@ pub(crate) fn environment(model: &AppCompilationContext<'_>, entry: EntryId) -> 
 
     let input_plan = model.input_plan_by_id(entry)?;
     let resolved = model.entry_model_by_id(entry)?;
+    let source = resolved.source();
+    let bindings = model.resolution.bindings(entry.actor);
     let expansion = model.state_expansion_witnesses_by_id(entry.actor)?;
-    let mut references = Vec::new();
-    let mut read_input = |requirement: &InputReferenceRequirement, interaction: Option<&EntryInteraction<'_>>| -> Result<()> {
+    let mut input_bindings = inputs::Bindings::default();
+    let mut read_input = |declaration: Declaration<'a>,
+                          requirement: &InputReferenceRequirement,
+                          interaction: Option<&EntryInteraction<'_>>|
+     -> Result<()> {
+        let (expected_origin, location) = match (declaration, interaction) {
+            (Declaration::Active, None) => (InputReferenceOrigin::Active, None),
+            (Declaration::Consumed { .. }, Some(input)) => (InputReferenceOrigin::Consumed(input.id()), Some(input.location())),
+            (Declaration::Observed { .. }, Some(input)) => (InputReferenceOrigin::Observed(input.id()), Some(input.location())),
+            _ => return Err(missing("input interaction")),
+        };
+        if requirement.origin != expected_origin || requirement.root_binding != declaration.local() || requirement.location != location
+        {
+            return Err(missing("matching input requirement"));
+        }
         let target = layout.target(&requirement.target).ok_or_else(|| missing("input physical layout"))?;
-        let (origin, range, stem) = input_location(requirement, interaction, &requirement.origin.source_path(resolved.source())?)?;
+        let (origin, range, stem) = input_location(declaration, requirement, interaction)?;
         let fields = target
             .source_fields()?
             .into_iter()
@@ -154,31 +173,51 @@ pub(crate) fn environment(model: &AppCompilationContext<'_>, entry: EntryId) -> 
                 Ok(InputField { name: name.as_bytes().to_vec(), access, cache })
             })
             .collect::<Result<Vec<_>>>()?;
-        references.push((
-            requirement.id,
-            Input { state: state_index(target.source())?, authored: !model.is_implicit_state(target.source()), origin, fields, range },
-        ));
+        input_bindings.add(declaration, env.inputs.len())?;
+        env.inputs.push(Input {
+            state: state_index(target.source())?,
+            authored: !model.is_implicit_state(target.source()),
+            origin,
+            fields,
+            range,
+        });
         Ok(())
     };
-    read_input(input_plan.active(), None)?;
-    for interaction in resolved.current().inputs() {
-        read_input(input_plan.consumed(interaction.id())?, Some(interaction))?;
+    read_input(Declaration::Active, input_plan.active(), None)?;
+    let current_inputs = resolved.current().inputs();
+    if source.consumes.len() != current_inputs.len() {
+        return Err(missing("consumed input declarations"));
     }
-    for group in resolved.existing_groups() {
-        for interaction in group.inputs() {
-            read_input(input_plan.observed(interaction.id())?, Some(interaction))?;
+    for (index, (consume, interaction)) in source.consumes.iter().zip(current_inputs).enumerate() {
+        let id = InteractionId::CurrentInput(index);
+        if interaction.id() != id || !matches!(interaction.source(), InteractionSource::Consume(decl) if std::ptr::eq(decl, consume)) {
+            return Err(missing("consumed input declaration"));
+        }
+        let local = *bindings.entry_consumes.get(&(entry.index, index)).ok_or_else(|| missing("consumed input binding"))?;
+        read_input(Declaration::Consumed { local, handle: &consume.name }, input_plan.consumed(id)?, Some(interaction))?;
+    }
+    for (observe, clause) in source.observes.iter().enumerate() {
+        let group = resolved.group(CovenantGroupId::Existing(observe)).ok_or_else(|| missing("observed input group"))?;
+        if !group.observe().is_some_and(|decl| std::ptr::eq(decl, clause)) || group.inputs().len() != clause.inputs.len() {
+            return Err(missing("observed input declarations"));
+        }
+        let local = *bindings.entry_observes.get(&(entry.index, observe)).ok_or_else(|| missing("observed input root binding"))?;
+        for (input, (member, interaction)) in clause.inputs.iter().zip(group.inputs()).enumerate() {
+            let id = InteractionId::ObservedInput { observe, input };
+            if interaction.id() != id
+                || !matches!(interaction.source(), InteractionSource::ObserveInput(decl) if std::ptr::eq(decl, member))
+            {
+                return Err(missing("observed input declaration"));
+            }
+            read_input(
+                Declaration::Observed { local, group: &clause.name, member: &member.name },
+                input_plan.observed(id)?,
+                Some(interaction),
+            )?;
         }
     }
-    references.sort_by_key(|(id, _)| *id);
-    for (index, (id, input)) in references.into_iter().enumerate() {
-        if id.0 != index {
-            return Err(missing("input identity"));
-        }
-        env.inputs.push(input);
-    }
-    env.input_sites.extend(input_plan.reference_uses.iter().map(|(site, id)| (*site, id.0)));
+    env.input_sites = input_bindings.sites(model.resolution, entry);
 
-    let bindings = model.resolution.bindings(entry.actor);
     let nodes = model.resolution.nodes();
     let position = |site| {
         let node = nodes.node(site);
@@ -246,36 +285,32 @@ pub(crate) fn environment(model: &AppCompilationContext<'_>, entry: EntryId) -> 
 }
 
 fn input_location(
+    declaration: Declaration<'_>,
     requirement: &InputReferenceRequirement,
     interaction: Option<&EntryInteraction<'_>>,
-    path: &[&str],
 ) -> Result<(InputOrigin, Option<InputRange>, String)> {
-    let (stem, binding, index) = match (requirement.origin, path) {
-        (InputReferenceOrigin::Active, ["self"]) => return Ok((InputOrigin::Active, None, String::new())),
-        (InputReferenceOrigin::Consumed(_), [handle]) => {
-            (handle.to_string(), hidden_consumed_input_state_name(handle), hidden_input_idx_name(handle))
-        }
-        (InputReferenceOrigin::Observed(InteractionId::ObservedInput { observe, input }), [group, "inputs", handle]) => {
-            if requirement.location.is_some_and(InteractionLocation::is_range) {
-                let stem = format!("{observe}_observed_{input}_{handle}");
-                let binding = hidden_consumed_input_state_name(&stem);
+    let location = interaction.map(EntryInteraction::location);
+    let (stem, index) = match (declaration, interaction.map(EntryInteraction::id)) {
+        (Declaration::Active, _) => return Ok((InputOrigin::Active, None, String::new())),
+        (Declaration::Consumed { handle, .. }, _) => (handle.to_string(), hidden_input_idx_name(handle)),
+        (Declaration::Observed { group, member, .. }, Some(InteractionId::ObservedInput { observe, input })) => {
+            if location.is_some_and(InteractionLocation::is_range) {
+                let stem = format!("{observe}_observed_{input}_{member}");
                 let index = hidden_input_idx_name(&stem);
-                (stem, binding, index)
+                (stem, index)
             } else {
-                let stem = format!("{group}_{handle}");
-                let binding = hidden_consumed_input_state_name(&stem);
-                (stem, binding, hidden_observed_input_idx_name(group, handle))
+                (format!("{group}_{member}"), hidden_observed_input_idx_name(group, member))
             }
         }
         _ => return Err(missing("input path")),
     };
-    let range = match requirement.location {
+    let range = match location {
         Some(InteractionLocation::Range { start, .. }) => {
             let (minimum, _) =
                 interaction.and_then(|i| i.cardinality().range_bounds()).ok_or_else(|| missing("input range bounds"))?;
-            let (current, covenant) = match path {
-                [_] => (true, hidden_cov_id_name()),
-                [group, "inputs", _] => (false, hidden_observe_cov_id_name(group)),
+            let (current, covenant) = match declaration {
+                Declaration::Consumed { .. } => (true, hidden_cov_id_name()),
+                Declaration::Observed { group, .. } => (false, hidden_observe_cov_id_name(group)),
                 _ => return Err(missing("input range path")),
             };
             Some(InputRange {
@@ -289,7 +324,7 @@ fn input_location(
     };
     let origin = InputOrigin::External {
         index: index.into_bytes(),
-        binding: binding.into_bytes(),
+        binding: hidden_consumed_input_state_name(&stem).into_bytes(),
         reads_state: !matches!(requirement.authentication, InputAuthentication::FixedScript(_)),
         direct_type: requirement.direct_authored_state,
     };
