@@ -1,3 +1,4 @@
+import Functions
 import ReaderPeers
 import ReaderSuccessor
 import ReaderDelegate
@@ -37,6 +38,7 @@ theorem Argent.verified : Argent.Guarantees where
   program := Gate.programVerification
   dispatchRole := Roles.busSound
   delegateRoles := Roles.delegateSound
+  helpers := Functions.programCoverage
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -142,6 +144,7 @@ run_cmd do
       `Argent.verified, `Gate.programVerification, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
       `Roles.busSound,
       `Roles.delegateSound,
+      `Functions.programCoverage, `Functions.blockCoverage,
       `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

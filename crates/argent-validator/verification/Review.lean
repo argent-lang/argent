@@ -1,3 +1,4 @@
+import FunctionSpec
 import ReaderSpec
 import FixedSpec
 
@@ -69,6 +70,23 @@ structure Guarantees : Prop where
           Gate.ActorHeaderMatches syntaxApi dispatch a model id sil entries ∧
           ∀ j : Usize, j.val < entries.val.length →
             Gate.EntryVerified syntaxApi dispatch bounds routes a model id sil entries j
+
+  /-- Every authored function has the declared arity and a unique name.
+  The body check compares statements in order, including nested blocks. -/
+  helpers
+    {A F C Entry Input Output Auth Route S E : Type*}
+    (syntaxApi : check.functions.Syntax A F C Entry Input Output Auth Route S E)
+    {M Id Err SourceEntry EntryModel : Type*}
+    (view : check.functions.Functions M S Id Err SourceEntry EntryModel)
+    {Compiled : Type*}
+    (contracts : check.Contracts Compiled C Id Err)
+    (a : A) (model : M) (compiled : Compiled)
+    (accepted : check.functions.check syntaxApi view contracts a model compiled = .ok (.Ok ())) :
+    ∃ app, view.ModelInst.app model = .ok app ∧
+      ∀ i : Usize, i.val < app.actor_count.val →
+        ∃ id label sil, view.ModelInst.actor model i = .ok (some (id, label)) ∧
+          contracts.contract compiled id = .ok (.Ok sil) ∧
+          Functions.ActorVerified syntaxApi view a model id sil
 
   /-- A route actor ordinal refers to the requested actor name in the
   artifact. The compiler's search result is only a hint. -/
