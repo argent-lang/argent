@@ -22,7 +22,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::delegate::validate \
     --start-from crate::groups::enforces --start-from crate::groups::batchable \
     --start-from crate::peers::ordered --start-from crate::peers::ranged \
-    --start-from crate::routes::selector_fits \
+    --start-from crate::routes::selector_fits --start-from crate::routes::slot_access \
     --start-from crate::bus::frame --start-from crate::bus::selector \
     --dest-file "$out/validator.llbc" -- \
     "$crate/src/lib.rs" --crate-name validator --crate-type lib --edition 2024 \

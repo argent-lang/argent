@@ -4,13 +4,20 @@ use std::collections::BTreeMap;
 
 use argent_validator::routes::{Slot, selector_fits};
 
+use super::CompiledActors;
 use crate::artifact::{Artifact, RuntimeFieldRoleArtifact};
 use crate::compiler::model::AppCompilationContext;
 use crate::error::{ArgentError, Result};
 
+mod access;
+
 /// Family membership is a set. A selector also requires the table to start
 /// with the enum variants in declaration order, including for a fixed choice.
-pub(in crate::compiler::codegen) fn check(model: &AppCompilationContext<'_>, artifact: &Artifact) -> Result<()> {
+pub(in crate::compiler::codegen) fn check(
+    model: &AppCompilationContext<'_>,
+    compiled: &CompiledActors<'_>,
+    artifact: &Artifact,
+) -> Result<()> {
     let app = &artifact.argent;
     let plan = &app.template_plan;
     let ids = app.actors.keys().enumerate().map(|(i, name)| (name, i)).collect::<BTreeMap<_, _>>();
@@ -22,6 +29,8 @@ pub(in crate::compiler::codegen) fn check(model: &AppCompilationContext<'_>, art
         let owner = &actor.name;
         let name = &entry.source().name;
         let error = |reason: &str| ArgentError::new(format!("route selector validation failed for `{owner}::{name}`: {reason}"));
+        let contract = compiled.contract(entry.id.actor)?;
+        let sil = contract.functions.iter().find(|f| f.entrypoint && f.name == *name).ok_or_else(|| error("missing Sil entry"))?;
         let emitted = app.actors.get(owner).and_then(|actor| actor.entry(name)).ok_or_else(|| error("missing entry"))?;
         if emitted.template_selectors.len() != selectors.len() {
             return Err(error("selector count differs from source"));
@@ -53,12 +62,16 @@ pub(in crate::compiler::codegen) fn check(model: &AppCompilationContext<'_>, art
             if source.state != family.state
                 || source.state != declaration.state
                 || source.state != emitted.state
+                || source.variants != selector.variants
                 || source.variants != declaration.variants
                 || source.variants != emitted.variants
                 || selector.actor_enum != emitted.actor_enum
                 || selector.fixed_actor != emitted.fixed_actor
             {
                 return Err(error("selector metadata differs from the source declaration"));
+            }
+            if !access::check(entry, selector, &table.field, &sil.body) {
+                return Err(error("invalid Sil selector bounds, table slice or output binding"));
             }
             let variants = source.variants.iter().map(id).collect::<Result<Vec<_>>>()?;
             if !selector_fits(&variants, &slots, table.byte_len) {
@@ -87,12 +100,52 @@ mod tests {
         sources
             .with_resolved(|program| {
                 let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
-                check(&model, &normal)?;
-                assert!(check(&model, &swapped).unwrap_err().to_string().contains("metadata"));
+                let compiled = CompiledActors::from_model(&model)?;
+                check(&model, &compiled, &normal)?;
+                assert!(check(&model, &compiled, &swapped).unwrap_err().to_string().contains("metadata"));
                 // Keep all receipts and proofs from a valid build. Only the source
                 // and selector metadata now disagree with the actual table prefix.
                 normal.argent.template_plan = swapped.argent.template_plan.clone();
-                assert!(check(&model, &normal).unwrap_err().to_string().contains("declaration order"));
+                assert!(check(&model, &compiled, &normal).unwrap_err().to_string().contains("declaration order"));
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn selector_requires_the_guarded_slice_to_reach_the_declared_output() {
+        use silverscript_lang::ast::parse_contract_ast;
+
+        let source = include_str!("../../../../examples/route_state_bodies.ag");
+        let artifact = crate::compile_inline("board.ag", source).unwrap();
+        let sources = SourceSet::discover_inline(PathBuf::from("board.ag"), source.to_string()).unwrap();
+        sources
+            .with_resolved(|program| {
+                let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+                let mux = model.types.names["Mux"];
+                let sil = CompiledActors::from_model(&model)?.format_actor(mux)?;
+                let validate = |text: &str| {
+                    let mut compiled = CompiledActors::from_model(&model)?;
+                    compiled.contracts.get_mut(&mux).unwrap().contract = parse_contract_ast(text).unwrap();
+                    check(&model, &compiled, &artifact)
+                };
+                validate(&sil)?;
+                for (from, to) in [
+                    ("gen__target_selector = target", "gen__target_selector = 1"),
+                    ("require(gen__target_selector >= 0);", ""),
+                    ("gen__target_selector < 2", "gen__target_selector < 3"),
+                    ("gen__target_selector < 2", "gen__target_selector <= 2"),
+                    ("gen__mux_routes.slice", "gen__other_routes.slice"),
+                    ("gen__target_selector * 32,", "gen__target_selector * 16,"),
+                    ("gen__target_selector * 32 + 32", "gen__target_selector * 32 + 31"),
+                    ("gen__next_output_idx,", "gen__other_output_idx,"),
+                    ("gen__target_suffix,", "gen__other_suffix,"),
+                    ("gen__target_template\n", "gen__mux_template\n"),
+                ] {
+                    let changed = sil.replacen(from, to, 1);
+                    assert_ne!(sil, changed);
+                    assert!(validate(&changed).is_err(), "accepted {from} changed to {to}");
+                }
                 Ok(())
             })
             .unwrap();

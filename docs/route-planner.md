@@ -202,6 +202,15 @@ the enum variants. [Routes.Prefix](../crates/argent-validator/verification/Route
 defines this property. The adapter maps actors by name and trusts the
 runtime role to describe the actual order of template bytes.
 
+The compiler also checks the retained Sil entry. Each selector use must
+pass the checked template to the expected output validation in its scope.
+The adapter recognizes the index binding, two guards, table field and
+slice. `Routes.selected` proves that if both extracted checks succeed,
+the guards admit exactly the enum ordinals and the slice selects their
+slots. The proof assumes the AST projection and successful Sil arithmetic.
+Source branch conditions and the computation of the ordinal are outside
+this check.
+
 ## Current limits and reference cases
 
 The current heuristic is coarse and creates only one-level families. Each

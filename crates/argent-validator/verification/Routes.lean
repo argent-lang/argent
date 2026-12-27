@@ -4,7 +4,7 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Validator.routes
 
 namespace Routes
 
-/-- The selected actor's runtime table starts with the enum declaration in
+/-- The selecting actor's runtime table starts with the enum declaration in
 order. A selector value i picks bytes [32*i, 32*i + 32). Additional actors
 may follow this prefix, but they are outside the enum's domain.
 
@@ -16,6 +16,19 @@ def Prefix (variants : Slice Usize) (table : Slice Slot) (bytes : Usize) : Prop 
   ∀ (i : Nat) (hi : i < variants.val.length),
     ∃ slot, table.val[i]? = some slot ∧
       slot.actor = variants.val[i] ∧ slot.offset.val = i * 32 ∧ slot.offset.val + 32 ≤ bytes.val
+
+/-- The emitted bounds admit exactly the declared signed selector values
+(`↔` means "if and only if"). For any such ordinal i, the generated slice
+starts at the expected actor's slot and ends 32 bytes later, within the
+table. We model the arithmetic of a successful Sil execution. -/
+def Selects (variants : Slice Usize) (table : Slice Slot) (bytes : Usize) (code : Access) : Prop :=
+  (∀ i : Int, ((code.lower.val : Int) ≤ i ∧ i < code.upper.val) ↔
+    (0 ≤ i ∧ i < variants.val.length)) ∧
+  ∀ (i : Nat) (hi : i < variants.val.length),
+    ∃ slot, table.val[i]? = some slot ∧ slot.actor = variants.val[i] ∧
+      i * code.start_stride.val = slot.offset.val ∧
+      i * code.end_stride.val + code.width.val = slot.offset.val + 32 ∧
+      slot.offset.val + 32 ≤ bytes.val
 
 -- Scan the remaining enum positions. Every accepted position has both a
 -- matching actor and the expected offset. The initial size checks bound
@@ -91,5 +104,35 @@ theorem sound (variants : Slice Usize) (table : Slice Slot) (bytes : Usize) :
   apply spec_mono (scan variants table bytes (by omega) fit 0#usize _ rfl)
   intro _ post yes
   exact ⟨by omega, fun i hi => post yes i hi (Nat.zero_le i)⟩
+
+/-- Compose the actual selector constants with the prefix property already
+established by the table checker. -/
+private theorem accessSound (variants : Slice Usize) (table : Slice Slot) (bytes : Usize) (code : Access) :
+    slot_access code variants.len
+      ⦃ yes => yes = true → Prefix variants table bytes → Selects variants table bytes code ⦄ := by
+  unfold slot_access
+  split <;> try simp [spec_ok]
+  split <;> try simp [spec_ok]
+  split <;> try simp [spec_ok]
+  split <;> simp [spec_ok]
+  rename_i lower upper start finish
+  intro width layout
+  constructor
+  · simp [lower, upper]
+  · intro i hi
+    obtain ⟨slot, present, actor, offset, bound⟩ := layout.2 i hi
+    exact ⟨slot, present, actor, by simp [start, offset], by simp [finish, width, offset], bound⟩
+
+/-- Read each parenthesized premise as "the extracted Rust function returned
+true". Together the two successes establish the selector property. -/
+theorem selected (variants : Slice Usize) (table : Slice Slot) (bytes : Usize) (code : Access)
+    (bounds : slot_access code variants.len = .ok true)
+    (layout : selector_fits variants table bytes = .ok true) :
+    Selects variants table bytes code := by
+  have access := accessSound variants table bytes code
+  have fit := sound variants table bytes
+  rw [bounds, spec_ok] at access
+  rw [layout, spec_ok] at fit
+  exact access rfl (fit rfl)
 
 end Routes

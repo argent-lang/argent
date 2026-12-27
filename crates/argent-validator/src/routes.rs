@@ -23,3 +23,19 @@ pub fn selector_fits(variants: &[usize], table: &[Slot], byte_len: usize) -> boo
     }
     true
 }
+
+/// Constants read from the two selector bounds and the generated table slice.
+/// The AST adapter checks operators, operand identities and statement order.
+pub struct Access {
+    pub lower: usize,
+    pub upper: usize,
+    pub start_stride: usize,
+    pub end_stride: usize,
+    pub width: usize,
+}
+
+/// The bounds must exclude unselectable family members, even if the table
+/// is larger than the enum. Both endpoints use the same ordinal.
+pub fn slot_access(access: &Access, variants: usize) -> bool {
+    access.lower == 0 && access.upper == variants && access.start_stride == 32 && access.end_stride == 32 && access.width == 32
+}

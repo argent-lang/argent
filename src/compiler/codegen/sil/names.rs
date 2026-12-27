@@ -614,7 +614,7 @@ pub(super) fn hidden_template_selector_index_name(selector: &str) -> String {
     format!("{RESERVED_GENERATED_PREFIX}{selector}_selector")
 }
 
-pub(super) fn hidden_template_selector_template_name(selector: &str) -> String {
+pub(in crate::compiler::codegen) fn hidden_template_selector_template_name(selector: &str) -> String {
     format!("{RESERVED_GENERATED_PREFIX}{selector}_template")
 }
 
