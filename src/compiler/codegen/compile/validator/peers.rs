@@ -1,10 +1,13 @@
 //! Verify ordinary peer selection against the source consumes clause.
 
-use argent_validator::{outputs::Slot, peers::ordered};
+use argent_validator::{
+    outputs::Slot,
+    peers::{ordered, ranged},
+};
 use silverscript_lang::ast::{Expr, ExprKind, FunctionAst, Statement};
 
-use super::{COV, active, covenant, preserves, unary_call};
-use crate::compiler::codegen::sil::hidden_input_idx_name;
+use super::{COV, active, covenant, outputs::bounded, preserves, unary_call};
+use crate::compiler::codegen::sil::{hidden_input_count_name, hidden_input_idx_name};
 use crate::compiler::model::EntryModel;
 use crate::compiler::syntax::{Cardinality, EntryKind};
 
@@ -24,16 +27,35 @@ fn slot(body: &[Statement<'_>], handle: &str, bound_at: usize) -> Option<Slot> {
     (position > bound_at && name == "OpCovInputIdx").then_some(Slot { active: covenant(id), ordinal: n.try_into().ok()? })
 }
 
+// Source cardinality comes from the resolved clause (including constants),
+// never from the code generator's group plan. Require one stable length local.
+fn ranged_group(entry: &EntryModel<'_>, target: &FunctionAst<'_>, index: usize, bound_at: usize, bound: bool) -> Option<bool> {
+    let handles = &entry.source().consumes;
+    let name = &handles.get(index)?.name;
+    let input = entry.current().inputs().get(index)?;
+    if input.handle() != name {
+        return None;
+    }
+    let (minimum, maximum) = input.cardinality().range_bounds()?;
+    let (position, _) = binding(&target.body, &hidden_input_count_name(name), "int")?;
+    if position <= bound_at {
+        return None;
+    }
+    let guard = bounded(target.body[position..].get(..3)?, "OpCovInputCount", covenant)?;
+    Some(ranged(bound, handles.len().try_into().ok()?, minimum, maximum, &guard))
+}
+
 pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
     let source = entry.source();
     if source.kind == EntryKind::Delegate || source.consumes.is_empty() {
         return true;
     }
-    if source.consumes.iter().any(|h| matches!(h.cardinality, Cardinality::Range { .. })) {
-        return true; // Fixed groups only.
-    }
     let Some((bound_at, id)) = binding(&target.body, COV, "byte[32]") else { return false };
     let bound = unary_call(id, "OpInputCovenantId").is_some_and(active);
+    let mut ranges = source.consumes.iter().enumerate().filter(|(_, h)| matches!(h.cardinality, Cardinality::Range { .. }));
+    if let Some((index, _)) = ranges.next() {
+        return ranges.next().is_none() && ranged_group(entry, target, index, bound_at, bound).unwrap_or(false);
+    }
     let slots = source.consumes.iter().map(|peer| slot(&target.body, &peer.name, bound_at));
     let Some(slots) = slots.collect::<Option<Vec<_>>>() else { return false };
     ordered(source.consumes.len(), bound, &slots)
@@ -104,5 +126,34 @@ mod tests {
                 (second, "int gen__second_input_idx = OpCovInputIdx(gen__cov_id, 2); if (true) { gen__second_input_idx = 0; }"),
             ],
         );
+    }
+
+    #[test]
+    fn ranged_peers() {
+        let source = include_str!("../../../../../tests/fixtures/emit/entry_range_inputs_outputs/app.ag");
+        let count = "OpCovInputCount(gen__cov_id) - 1";
+        let lo = "require(gen__accounts_count >= 0);";
+        let hi = "require(gen__accounts_count <= 2);";
+        verify(
+            source,
+            "rebalance",
+            &[
+                ("OpInputCovenantId(this.activeInputIndex)", "OpInputCovenantId(0)"),
+                (count, "OpCovInputCount(other) - 1"),
+                (count, "OpAuthOutputCount(this.activeInputIndex) - 1"),
+                (count, "OpCovInputCount(gen__cov_id)"),
+                (lo, ""),
+                (lo, "require(gen__accounts_count >= 1);"),
+                (hi, "require(gen__accounts_count <= 3);"),
+                (hi, "if (false) { require(gen__accounts_count <= 2); }"),
+                (hi, "require(gen__accounts_count <= 2); gen__accounts_count = 0;"),
+            ],
+        );
+        // The group also contains the leader and two fixed peers.
+        let mixed = source.replace(
+            "accounts: Account[0..=MAX_INPUT_ACCOUNTS],",
+            "left: Account, accounts: Account[0..=MAX_INPUT_ACCOUNTS], right: Account,",
+        );
+        verify(&mixed, "rebalance", &[("OpCovInputCount(gen__cov_id) - 3", "OpCovInputCount(gen__cov_id) - 2")]);
     }
 }

@@ -1,7 +1,7 @@
 import Outputs
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator.peers
-open Validator.outputs (Slot)
+open Validator.outputs (Slot Guard)
 
 namespace Peers
 
@@ -30,5 +30,32 @@ theorem orderedSound (declared : Usize) (bound : Bool) (peers : Slice Slot) :
   cases bound
   · simp [ordered, spec_ok]
   · simpa [ordered, selects] using Outputs.orderedAtSound declared peers true
+
+/-!
+## Rule 3, one range of consumed peers
+
+`handles` counts all declared consumes handles. Exactly one is a range. Read
+`∃ n` as “there is a length n”. A valid group consists of one leader,
+one peer per singleton handle and n more peers within the declared bounds.
+-/
+
+def groupSize (handles lo hi : I64) (total : Nat) : Prop :=
+  ∃ n : Nat, lo.val ≤ n ∧ (n : Int) ≤ hi.val ∧ total = 1 + (handles.val.toNat - 1) + n
+
+/-- The guard here uses OpCovInputCount on the covenant local. The arithmetic
+is identical to an output range, so we reuse the guard semantics and proof.
+The claim covers cardinality, leaving the loop that reads the peers separate. -/
+theorem rangedSound (bound : Bool) (handles lo hi : I64) (guard : Guard) (total : Nat) :
+    ranged bound handles lo hi guard ⦃ yes => yes = true → bound = true ∧
+      (Outputs.passes total guard → groupSize handles lo hi total) ⦄ := by
+  cases bound
+  · simp [ranged, spec_ok]
+  simp [ranged]
+  split
+  · apply spec_mono (Outputs.sound (.Range handles lo hi) guard total)
+    intro _ sound accepted passes
+    obtain ⟨_, _, n, lower, upper, count⟩ := sound accepted passes
+    exact ⟨n, lower, upper, by omega⟩
+  · simp [spec_ok]
 
 end Peers

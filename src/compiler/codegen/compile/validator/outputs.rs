@@ -1,7 +1,7 @@
 //! Compare authorized output counts independently of the output planner.
 
 use argent_validator::outputs::{Emits, Guard, Slot, enforces, ordered};
-use silverscript_lang::ast::{BinaryOp, ExprKind, FunctionAst, Statement};
+use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement};
 
 use super::{active, preserves, unary_call};
 use crate::compiler::codegen::sil::hidden_output_idx_name;
@@ -45,7 +45,7 @@ fn bound(statement: &Statement<'_>, name: &str, expected: BinaryOp) -> Option<i6
 
 // Require contiguous statements so the tested value can't be reassigned
 // between the declaration and either bound.
-fn bounded(statements: &[Statement<'_>]) -> Option<Guard> {
+pub(super) fn bounded(statements: &[Statement<'_>], opcode: &str, owner: fn(&Expr<'_>) -> bool) -> Option<Guard> {
     let [Statement::VariableDefinition { name, type_ref, expr: Some(value), .. }, lo, hi] = statements else { return None };
     let (count, subtract) = match &value.kind {
         ExprKind::Binary { op: BinaryOp::Sub, left, right } => {
@@ -54,12 +54,12 @@ fn bounded(statements: &[Statement<'_>]) -> Option<Guard> {
         }
         _ => (value, 0),
     };
-    let index = unary_call(count, "OpAuthOutputCount")?;
+    let index = unary_call(count, opcode)?;
     if type_ref.type_name() != "int" {
         return None;
     }
     Some(Guard::Bounded {
-        active: active(index),
+        active: owner(index),
         subtract,
         lower: bound(lo, name, BinaryOp::Ge)?,
         upper: bound(hi, name, BinaryOp::Le)?,
@@ -103,7 +103,9 @@ pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
             let Some(bindings) = slots(&entry.source().emits, target) else { return false };
             ordered(count, &bindings) && target.body.iter().filter_map(exact).any(|guard| enforces(&source, &guard))
         }
-        Emits::Range { .. } => target.body.windows(3).filter_map(bounded).any(|guard| enforces(&source, &guard)),
+        Emits::Range { .. } => {
+            target.body.windows(3).filter_map(|w| bounded(w, "OpAuthOutputCount", active)).any(|guard| enforces(&source, &guard))
+        }
     }
 }
 
