@@ -81,6 +81,15 @@ Regenerate tracked example outputs and run the full check loop:
 ./check.sh --full
 ```
 
+To review the [translation checks and their trust assumptions](crates/argent-validator/README.md),
+start with the [Lean claims](crates/argent-validator/verification/Review.lean).
+On a Linux machine with the proof toolchain installed, run the full checks
+and replay the proofs together.
+
+```sh
+./check.sh --verify
+```
+
 Build the tracked examples manually:
 
 ```sh
