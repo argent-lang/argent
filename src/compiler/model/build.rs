@@ -325,12 +325,15 @@ fn build_actor_enums(
                 state = Some(*actor_state);
             }
         }
+        // Artifacts and route selectors refer to the same declaration names.
+        // A source qualifier such as pieces:: is local to the importing file.
+        let name = &types.display_names[enum_id];
         out.insert(
-            actor_enum.name.clone(),
+            name.clone(),
             ActorEnumInfo {
-                name: actor_enum.name.clone(),
+                name: name.clone(),
                 state: types.display_names[&state.expect("non-empty actor enum has a state")].clone(),
-                variants: actor_enum.variants.clone(),
+                variants: variants.iter().map(|id| types.display_names[id].clone()).collect(),
             },
         );
     }

@@ -119,3 +119,36 @@ fn coordinated_entries_accept_independent_peer_and_successor_shapes() {
         }
     }
 }
+
+#[test]
+fn qualified_variants_use_their_resolved_actor_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let app = dir.path().join("main.ag");
+    std::fs::write(
+        dir.path().join("pieces.ag"),
+        r#"
+state BoardState { int ply; }
+actor Pawn owns BoardState { entry inspect() emits none { require(ply >= 0); } }
+actor Knight owns BoardState { entry inspect() emits none { require(ply >= 1); } }
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        &app,
+        r#"
+import "./pieces.ag" as pieces;
+actor enum MoveActor { pieces::Pawn; pieces::Knight; }
+actor Mux owns pieces::BoardState {
+    entry choose(MoveActor target) emits next: MoveActor {
+        pieces::BoardState next_board = { ply: ply + 1 };
+        unrestricted(next.value);
+        become next <- target(next_board);
+    }
+}
+app Test { actor Mux; actor pieces::Pawn; actor pieces::Knight; }
+"#,
+    )
+    .unwrap();
+    let artifact = argent::build_file(&app, dir.path().join("build")).unwrap();
+    assert_eq!(artifact.argent.actor_enums["MoveActor"].variants, ["Pawn", "Knight"]);
+}
