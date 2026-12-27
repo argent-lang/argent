@@ -44,7 +44,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::check::prelude::check \
     --start-from crate::check::prelude::route_prefix \
     --start-from crate::check::prelude::dispatch_end \
-    --start-from crate::check::serve::check \
+    --start-from crate::check::body::check \
     --start-from crate::check::constants::check \
     --start-from crate::check::prefix::check \
     --dest-file "$out/validator.llbc" -- \

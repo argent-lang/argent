@@ -1,11 +1,8 @@
 //! Read the resolver's dispatch schemas and the retained Sil codec syntax.
 
 use argent_artifact::dispatch::DispatchType;
+use argent_validator::check::Error;
 use argent_validator::check::codec::{self, Field, Helper, Method, Schema, Serve, ServeSource, Syntax, Target, Type};
-use argent_validator::check::{
-    Error, matching,
-    serve::{self, Lambda},
-};
 use silverscript_lang::ast::{ArrayDim, ContractAst, Expr, ExprKind, FunctionAst, StateFieldExpr, Statement, TypeBase, TypeRef};
 
 use crate::compiler::model::dispatch::{DispatchTarget, MethodKey};
@@ -174,29 +171,6 @@ pub(super) fn actor(
         let authored = model.resolution.entry_body(entry_id).map_err(Error::Lookup)?;
         if !codec::check_serve(&reader, model, entry, resolved, authored, contract) {
             return Err(Error::Entry(id, index, "dispatch serve codec"));
-        }
-        for (position, statement) in authored.iter().enumerate() {
-            let AuthoredEntryStatement::Serve { prefix, answer, .. } = statement else { continue };
-            let method = serve(model, entry_id, position, statement).ok_or(Error::Entry(id, index, "missing serve declaration"))?;
-            let ordinal =
-                matching::unique(&reader, contract, entry.name.as_bytes()).ok_or(Error::Entry(id, index, "missing service entry"))?;
-            let source = Lambda {
-                environment: super::access::environment(model, entry_id).map_err(Error::Lookup)?,
-                method: &method,
-                prefix,
-                answer: answer.as_ref(),
-            };
-            if !serve::check(
-                &reader,
-                &reader,
-                &reader,
-                model,
-                super::values::BodyKey::entry(entry_id),
-                source,
-                &contract.functions[ordinal],
-            ) {
-                return Err(Error::Entry(id, index, "authored serve body or return value"));
-            }
         }
     }
     Ok(())

@@ -73,7 +73,7 @@ fn literal<A: Terms>(a: &A, target: &A::E, index: usize, value: bool) -> bool {
 
 /// A fixed byte string argument is emitted as literal bytes, never as a
 /// string with a different spelling or an implicit padding operation.
-pub(super) fn argument<A: Terms, M: Names>(
+pub(in crate::check) fn argument<A: Terms, M: Names>(
     a: &A,
     model: &M,
     key: M::Key,

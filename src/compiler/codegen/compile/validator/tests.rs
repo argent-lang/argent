@@ -11,6 +11,8 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
 }
 
 mod access;
+mod bind;
+mod body;
 mod bus;
 mod codec;
 mod constants;
@@ -32,4 +34,5 @@ mod schema;
 mod signature;
 mod spawn;
 mod successor;
+mod transition;
 mod values;

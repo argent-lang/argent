@@ -141,7 +141,7 @@ run_cmd do
       `Validator.check.prelude.check,
       `Validator.check.prelude.route_prefix,
       `Validator.check.prelude.dispatch_end,
-      `Validator.check.serve.check,
+      `Validator.check.body.check,
       `Validator.check.constants.check,
       `Validator.check.prefix.check,
       `Validator.check.program,

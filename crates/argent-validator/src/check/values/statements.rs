@@ -66,7 +66,30 @@ fn shape<S>(command: Command<'_, S>) -> (KindOfStatement, usize, usize) {
     }
 }
 
-fn statement<A: Syntax, V: Values<S = A::S, E = A::E>, M: Names>(
+pub fn statement<A: Syntax, V: Values<S = A::S, E = A::E>, M: Names>(
+    a: &A,
+    v: &V,
+    model: &M,
+    key: M::Key,
+    scope: &mut Scope,
+    source: &A::S,
+    target: &A::S,
+) -> bool {
+    let saved = scope.used;
+    let (kind, _, _) = shape(a.command(source));
+    if !statement_head(a, v, model, key, scope, source, target) {
+        return false;
+    }
+    let valid = branches(a, v, model, key, scope, source, target);
+    if matches!(kind, KindOfStatement::For) {
+        scope.used = saved;
+    }
+    valid
+}
+
+/// Check the immediate operands and binders. The caller checks child bodies
+/// and removes the loop binder when leaving a loop.
+pub(crate) fn statement_head<A: Syntax, V: Values<S = A::S, E = A::E>, M: Names>(
     a: &A,
     v: &V,
     model: &M,
@@ -94,19 +117,11 @@ fn statement<A: Syntax, V: Values<S = A::S, E = A::E>, M: Names>(
         return false;
     }
 
-    let saved = scope.used;
     let mut i = 0;
     while i < binders && bind(v, model, key, scope, source, target, i) {
         i += 1;
     }
-    if i != binders {
-        return false;
-    }
-    let valid = branches(a, v, model, key, scope, source, target);
-    if matches!(l, KindOfStatement::For) {
-        scope.used = saved;
-    }
-    valid
+    i == binders
 }
 
 fn branches<A: Syntax, V: Values<S = A::S, E = A::E>, M: Names>(
@@ -198,12 +213,22 @@ fn bind<A: Values, M: Names>(a: &A, model: &M, key: M::Key, scope: &mut Scope, s
     } else {
         a.binder_type(target, index).is_none()
     };
-    valid
-        && match binding {
-            Binding::Local(id) => declare(model, key, scope, id, r.name),
-            Binding::Entry(name) => name == l.name && name == r.name,
-            _ => false,
-        }
+    valid && binder_name(model, key, scope, binding, l.name, r.name)
+}
+
+pub(crate) fn binder_name<M: Names>(
+    model: &M,
+    key: M::Key,
+    scope: &mut Scope,
+    binding: Binding<'_>,
+    left: &[u8],
+    right: &[u8],
+) -> bool {
+    match binding {
+        Binding::Local(id) => declare(model, key, scope, id, right),
+        Binding::Entry(name) => name == left && name == right,
+        _ => false,
+    }
 }
 
 fn nominal_binding<A: Values, M: Names>(a: &A, model: &M, key: M::Key, source: &A::S) -> bool {

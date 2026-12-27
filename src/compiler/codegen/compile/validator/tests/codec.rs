@@ -184,10 +184,12 @@ fn dispatch_codec_checks_serve_binders_and_result_around_authored_code() {
             assert_eq!(parts.statements.len(), 2);
             assert!(matches!(&parts.answer.kind, ExprKind::Identifier(name) if name == "reply"));
 
+            let facts = super::super::prefix::AppFacts::new(&model)?;
+            super::super::prefix::check_actor(&model, actor, contract, &facts)?;
             let altered = |description, edit: fn(&mut Vec<Statement<'_>>)| {
                 let mut altered = contract.clone();
                 edit(serve_block(&mut altered));
-                assert!(bridge::actor(&model, actor, &altered).is_err(), "accepted {description}");
+                assert!(super::super::prefix::check_actor(&model, actor, &altered, &facts).is_err(), "accepted {description}");
             };
             altered("reordered binders", |b| b.swap(0, 1));
             altered("changed comparison against captured local", |b| {

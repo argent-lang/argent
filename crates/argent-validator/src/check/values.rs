@@ -11,7 +11,8 @@ mod statements;
 pub mod term;
 pub mod types;
 
-pub use statements::block;
+pub(super) use statements::{binder_name, statement_head};
+pub use statements::{block, statement};
 use types::{DeclaredType, Dimension, TypeBase};
 
 #[derive(Clone, Copy)]
@@ -103,7 +104,7 @@ struct Local {
 pub struct Scope {
     environment: Option<access::Environment>,
     locals: Vec<Local>,
-    used: usize,
+    pub(super) used: usize,
 }
 
 impl Scope {

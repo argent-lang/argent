@@ -49,6 +49,8 @@ fn diagnostic(model: &AppCompilationContext<'_>, error: Error<DeclId, ArgentErro
 }
 
 mod access;
+mod bind;
+mod body;
 mod bus;
 mod codec;
 mod constants;
@@ -67,6 +69,7 @@ mod signature;
 mod spawn;
 mod successor;
 mod terms;
+mod transition;
 mod values;
 
 #[cfg(test)]

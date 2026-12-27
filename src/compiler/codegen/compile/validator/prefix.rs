@@ -80,7 +80,11 @@ pub(super) fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, contrac
     for entry in model.actor_models[&id].entries() {
         let index = matching::unique(&reader, contract, entry.source().name.as_bytes())
             .ok_or_else(|| diagnostic(model, Error::Entry(id, entry.id.index, "expected exactly one matching Sil entry")))?;
-        entry_end(model, entry, &contract.functions[index], contract, &facts)?;
+        let target = &contract.functions[index];
+        let start = entry_end(model, entry, target, contract, &facts)?;
+        if !super::body::entry_at(model, entry, target, start)? {
+            return Err(diagnostic(model, Error::Entry(id, entry.id.index, "authored entry body differs from retained Sil")));
+        }
     }
     Ok(())
 }
