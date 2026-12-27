@@ -17,6 +17,13 @@ resolve to that app's template for the named actor.
 
 ## Induction boundary
 
+Let L be the live outputs, S the spent outpoints and O the continuations.
+For a [typed step](LineageSpec.lean), every spend identifies a live actor.
+Every authorized output, including each iteration of a range, must pass
+the operation checked for its slot. If L satisfies the routing invariant,
+then removing S from L and adding O preserves it. **Open** is the derivation
+of this step premise from execution of the retained Sil.
+
 Genesis establishes the actor identities, routing fields and state encoding.
 A successful closed transition must preserve them for each successor. This is
 why an authenticated in-covenant read may rely on the state area's encoding
@@ -24,5 +31,5 @@ without rechecking every push opcode.
 
 A spawn starts a new covenant. An authorized open continuation may choose
 an arbitrary script. Whoever authorizes the handoff must establish the next
-app's starting conditions, including any assumptions about other live outputs.
+app's starting conditions for the entire resulting live set, including survivors.
 The receiving app may be closed. It need not trace the old lineage.

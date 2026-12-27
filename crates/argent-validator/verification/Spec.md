@@ -1,15 +1,17 @@
 # Argent translation specification
 
-For a resolved app, an accepted build must preserve the source program in
-the SilverScript AST handed to the backend and in the artifact handed to
-the runtime. A failed check fails the build. The compiler may reject a
-valid program. It may never silently drop a source obligation.
+**Required property.** For a resolved app, each successful execution of
+an accepted translation must satisfy the source entry on the same inputs
+and produce only the permitted effects. The public artifact must describe
+the checked program. Any failed check must fail the build. Rejecting a
+valid program is a separate availability defect.
 
-Read the rules below, [entry execution](Entries.md), [dispatch](Dispatch.md)
-and [routing](Routing.md). These are the requirements. The names in the
-right column identify the corresponding fields of
-[`Argent.Guarantees`](Review.lean). A field states exactly what Lean proves,
-including its premises. **Open** marks work still needed for the full rule.
+Read [entry execution](Entries.md), [statements and expressions](Expressions.md),
+[dispatch](Dispatch.md) and [routing](Routing.md). The tables state the
+required rules. The right column names fields of
+[Argent.Guarantees](Review.lean). Each Lean implication is limited to its
+stated premises. [Plan.md](Plan.md) lists the remaining proof obligations.
+The full property above is open.
 
 ## What counts as acceptance
 
@@ -31,7 +33,7 @@ of the extracted checks. The call sites are still trusted.
 | Each selected actor has a contract under its own name. Each source entry has one matching entrypoint. The counts agree. The validator applies the entry checks to that same function. | `program`, `complete`, `entryCount`, `entryMatch` |
 | Retain the declared constants and the template sizes and linked script identities the contract needs. | `constants` |
 | Justify every retained function. Each entry digest call takes one operand and resolves to a unique helper. | `inventory` |
-| Keep each helper's parameters, results, nested statement order and values. Renaming a local must preserve which declaration each use refers to. | `helpers`, `helperValues` cover structure, types and initial scope. **Open** for full value preservation. |
+| For every authored helper, match its parameters and results, then compare the entire body in the scope of those parameters using the statement and expression rules. | `helpers`, `helperValues`, `preservation` |
 | Keep constructor, generated fields and storage fields in their declared order. Include physical structs when their field layouts differ from source. | `shell`, `schema` |
 | In Sil and the artifact, pass the optional bus first, then authored parameters, then the hidden witnesses in order. | `signatures` |
 | The artifact must describe the selected actors, entries, delegate roles, inputs, outputs, observations and launches, with the same names, targets and bounds. | `artifactCoverage`, `interactions`, `delegateRoles` |
@@ -44,7 +46,9 @@ of the extracted checks. The call sites are still trusted.
 
 * Parsing and name resolution supply the intended declarations. Readers
   report actual nodes, bindings and backend results. Any layout or plan
-  supplied to a theorem is a premise until independently checked.
+  supplied to a theorem is a premise until independently checked. Generated
+  names locate declarations. The relevant check must also establish their
+  identity, shape and scope.
 * SilverScript and the VM implement the stated operations. The backend
   compiles the checked AST faithfully. The formatted Sil listing is for
   inspection. This specification ends before opcode translation.

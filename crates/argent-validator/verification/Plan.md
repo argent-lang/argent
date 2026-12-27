@@ -1,0 +1,80 @@
+# Translation validation plan
+
+**Release criterion.** Derive the [required property](Spec.md) from one
+successful build and one successful transaction, under an explicit list of
+external assumptions. A rejected translation cannot be published by that
+build. This criterion is still open.
+
+## Current result
+
+[Review.lean](Review.lean) states the claims. [Soundness.lean](Soundness.lean)
+constructs `Argent.verified` from the extracted checkers. Read a rule in
+the tables, then its named field and the linked Lean predicate. Each field
+has its own hypotheses. Their conjunction does not yet prove that a single
+compiler invocation satisfies all of them.
+
+* **[Build](Spec.md).** The compiler invokes checks over the resolved app,
+  retained contracts and artifact. The proofs cover entry matching, the
+  exact prologue/body boundary, signatures, schemas, helper coverage,
+  witnesses, imports and agreement with supplied backend results.
+* **[Entries](Entries.md).** The proofs cover group and delegate guards,
+  continuation ownership, counts, positions and body coverage. Execution
+  results apply to the modeled guards and supported leading requirements.
+* **[Authored code](Expressions.md).** Statement, expression, field, state
+  and digest proofs share [one relation](PreservationSpec.lean). Accepted
+  helper bodies satisfy the recursive walk. Ordinary entry steps use it
+  directly. Control steps use its head rule and a separate child traversal.
+* **[Dispatch](Dispatch.md).** The proofs cover receiver selection, frame
+  checks, decoding and answer placement. Given matching frame observations,
+  both sides select the same result bytes.
+* **[Routing](Routing.md).** The proofs cover actor separation, selectors,
+  destination fields and provider recipes. The live-set induction holds
+  given a checked operation for every executed output and fresh roots for
+  authorized migrations.
+
+## Remaining work in dependency order
+
+1. **Close generated helper proofs.** Derive the range guard and digest
+   results from the declarations accepted by the production
+   [helper checker](../src/check/helpers.rs). Link each call to that
+   declaration. The separate test-only digest matcher cannot establish this.
+2. **Prove execution preserves values.** Relate source locals and state
+   to their Sil bindings. Show that related operands evaluate alike on
+   every successful path. Lift this to assignments, branches, loops,
+   returns, requirements and the captured serve body. Derive the frame
+   observations from the same transaction.
+3. **Discharge the routing step.** For each authorized slot, derive
+   [TypedStep](LineageSpec.lean) from the actual selector, authenticated
+   inputs, retained assignments and executed output checks. Include every
+   iteration of a range. Keep genesis and authorized handoffs explicit.
+4. **Join the build.** Quantify once over the app, selected contracts,
+   backend results and artifact. Account for every reader and layout
+   premise. Verify the selection and order of checks or identify the
+   precise call sites that remain trusted. Publish one top-level theorem
+   and its external assumptions for review. Sil-to-opcode compilation
+   remains outside this target.
+
+## How to spend the next verification effort
+
+* Start with one complete path through those obligations. A branch that
+  reads a field, calls a helper and constructs a successor exercises all
+  three boundaries. Record each missing premise before adding more cases.
+* Prove shared relations once. A new access rule should return its operand
+  obligations to the existing traversal. Avoid duplicating the traversal
+  or proving a second, test-only implementation.
+* Use one production extraction for parallel work. Cache it by Rust inputs,
+  extraction roots, flags and toolchain. Rebuild changed Lean modules and
+  their dependents locally. Require a clean replay for release.
+
+From the repository root run `./check.sh --full` and
+`bash crates/argent-validator/verification/verify.sh` with the pinned
+toolchain. Review the generated-body and axiom checks in
+[Soundness.lean](Soundness.lean). The proof applies to the extracted Rust.
+The compiler adapters, extraction tools and the [external assumptions](Spec.md#assumptions)
+remain review boundaries.
+
+Keep [mutation tests](../../../src/compiler/codegen/compile/validator/tests)
+for rejection of bad translations. Separately build a corpus of valid apps
+to detect unexpected rejections. Preserve full combinations and seeds.
+Minimize only a copy of a failing case. Corpus coverage measures compiler
+usability and is independent of the soundness criterion.
