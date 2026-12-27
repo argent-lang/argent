@@ -1,3 +1,5 @@
+import Paths
+import Transport
 import Structs
 import Inventory
 import Destinations
@@ -96,6 +98,8 @@ theorem Argent.verified : Argent.Guarantees where
   destinations := Destinations.sound
   inventory := Inventory.sound
   abi := Structs.sound
+  transport := Transport.sound
+  paths := Paths.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -255,6 +259,8 @@ run_cmd do
       `Destinations.sound,
       `Inventory.sound,
       `Structs.sound,
+      `Transport.sound,
+      `Paths.sound, `Paths.authoredRoutesIff,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

@@ -1,3 +1,5 @@
+import PathsSpec
+import TransportSpec
 import StructsSpec
 import InventorySpec
 import DestinationsSpec
@@ -378,6 +380,14 @@ structure Guarantees : Prop where
     check.structs.check sources contracts sil argent = .ok (.Ok ()) →
     StructsSpec.ArgentCoverage sources.val argent.val ∧
     StructsSpec.SilCoverage sources.val contracts.val sil.val
+
+  /-- Check every entry's typed routes, including every possible destination
+  of a selector and every physical field at each such destination. -/
+  transport (app : check.transport.App) (entries : Slice check.transport.Entry) :
+    check.transport.check app entries = .ok (.Ok ()) → Transport.Covers app entries
+
+  /-- Enumerate typed routes in both branches, preserving order and duplicates. -/
+  paths : Paths.Sound
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
