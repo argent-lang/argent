@@ -21,6 +21,7 @@ pub mod interactions;
 pub mod leader;
 pub mod matching;
 pub mod mixed;
+pub mod observe;
 pub mod outputs;
 pub mod peers;
 pub mod roles;

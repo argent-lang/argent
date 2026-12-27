@@ -27,6 +27,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     codec::check(model, actors).map_err(|error| diagnostic(model, error))?;
     check::leader::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     current::check(model, actors)?;
+    observe::validate(model, actors)?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -55,6 +56,7 @@ mod functions;
 mod helpers;
 mod leader;
 mod model;
+mod observe;
 pub(crate) mod reader;
 mod shell;
 mod signature;

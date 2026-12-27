@@ -20,6 +20,7 @@ mod groups;
 mod helpers;
 mod leader;
 mod model;
+mod observe;
 mod outputs;
 mod peers;
 mod rule5;
