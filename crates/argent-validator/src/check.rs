@@ -17,6 +17,7 @@ pub mod groups;
 pub mod helpers;
 mod identity;
 pub mod interactions;
+pub mod leader;
 pub mod matching;
 pub mod mixed;
 pub mod outputs;

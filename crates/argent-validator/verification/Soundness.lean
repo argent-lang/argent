@@ -1,3 +1,4 @@
+import Leader
 import Helpers
 import RouteProgram
 import Functions
@@ -124,6 +125,7 @@ run_cmd do
       `Validator.check.interactions.check,
       `Validator.check.codec.check,
       `Validator.check.codec.check_serve,
+      `Validator.check.leader.program,
       `Validator.check.program,
       `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
       `Validator.check.fixed.needs_fixed_script,
@@ -157,6 +159,7 @@ run_cmd do
       `Roles.busSound,
       `Roles.delegateSound,
       `Helpers.required_range_checked, `Helpers.range_function_sound, `Helpers.range_body_sound,
+      `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,
       `Functions.programCoverage, `Functions.blockCoverage,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,

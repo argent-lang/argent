@@ -25,6 +25,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
         shell::check(model, id, actors.contract(id)?)?;
     }
     codec::check(model, actors).map_err(|error| diagnostic(model, error))?;
+    check::leader::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -50,6 +51,7 @@ mod bus;
 mod codec;
 mod functions;
 mod helpers;
+mod leader;
 mod model;
 pub(crate) mod reader;
 mod shell;

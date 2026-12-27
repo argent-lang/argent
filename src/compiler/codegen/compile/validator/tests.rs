@@ -17,6 +17,7 @@ mod expression;
 mod functions;
 mod groups;
 mod helpers;
+mod leader;
 mod model;
 mod outputs;
 mod peers;
