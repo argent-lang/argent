@@ -1,3 +1,4 @@
+import StructsSpec
 import InventorySpec
 import DestinationsSpec
 import BodySpec
@@ -369,6 +370,14 @@ structure Guarantees : Prop where
     (a : A) (contract : C) (entries : Slice Entry) (authored dispatch : Slice (alloc.vec.Vec U8)) :
     check.inventory.check api a contract entries authored dispatch = .ok true →
     Inventory.Verified api a contract entries authored dispatch
+
+  /-- Preserve every Argent and Sil schema, including aliases introduced
+  when merging contracts. Each published row must have a known origin. -/
+  abi (sources : Slice check.structs.SourceRow) (contracts : Slice check.structs.Contract)
+    (sil : Slice check.structs.WireRow) (argent : Slice check.structs.ArgentRow) :
+    check.structs.check sources contracts sil argent = .ok (.Ok ()) →
+    StructsSpec.ArgentCoverage sources.val argent.val ∧
+    StructsSpec.SilCoverage sources.val contracts.val sil.val
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

@@ -23,7 +23,7 @@ including its premises. **Open** marks work still needed for the full rule.
 | Preserve dependency identities in order. Include each required imported actor exactly once with its interface, state and fingerprint. | `links`, `importKeys` |
 | Publish exactly the backend script and state span of each selected actor. Account for concrete contexts and their generated field prefixes. | `backend` |
 | Bind each hidden parameter to a recipe with the required purpose, subject and usage. Every recipe must serve a parameter. | `witnesses` |
-| Preserve the complete ABI schema. | **Open** for the complete artifact. |
+| Account for each source struct, each retained struct and each required merge alias. Every ABI row has a matching origin. | `abi` |
 
 ## Assumptions
 

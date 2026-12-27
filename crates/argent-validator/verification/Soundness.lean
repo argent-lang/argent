@@ -1,3 +1,4 @@
+import Structs
 import Inventory
 import Destinations
 import Body
@@ -94,6 +95,7 @@ theorem Argent.verified : Argent.Guarantees where
   bodyPartition := @Body.sound
   destinations := Destinations.sound
   inventory := Inventory.sound
+  abi := Structs.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -251,6 +253,7 @@ run_cmd do
       `Body.sound, `Body.authoredStepSound, `Body.silStepSound, `Body.visitRetained, `Body.visitSource,
       `Destinations.sound,
       `Inventory.sound,
+      `Structs.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,
