@@ -128,6 +128,7 @@ run_cmd do
       `Validator.check.leader.program,
       `Validator.check.current.check,
       `Validator.check.observe.locate,
+      `Validator.check.schema.check,
       `Validator.check.program,
       `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
       `Validator.check.fixed.needs_fixed_script,

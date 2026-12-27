@@ -24,6 +24,7 @@ mod observe;
 mod outputs;
 mod peers;
 mod rule5;
+mod schema;
 mod signature;
 mod spawn;
 mod successor;

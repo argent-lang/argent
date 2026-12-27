@@ -27,6 +27,7 @@ pub mod peers;
 pub mod roles;
 pub mod routes;
 pub mod rule5;
+pub mod schema;
 pub mod shell;
 pub mod signature;
 pub mod spawn;

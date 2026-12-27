@@ -23,6 +23,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     signature::check(model, actors)?;
     for (id, _) in model.app_actors.iter_with_ids() {
         shell::check(model, id, actors.contract(id)?)?;
+        schema::check(model, id, actors.contract(id)?)?;
     }
     codec::check(model, actors).map_err(|error| diagnostic(model, error))?;
     check::leader::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
@@ -58,6 +59,7 @@ mod leader;
 mod model;
 mod observe;
 pub(crate) mod reader;
+mod schema;
 mod shell;
 mod signature;
 mod spawn;
