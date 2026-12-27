@@ -18,7 +18,6 @@ use {
 };
 
 mod delegate;
-#[cfg(test)]
 mod expression;
 mod groups;
 mod outputs;
@@ -115,6 +114,9 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
             return Err(error("expected exactly one matching Sil entry"));
         };
         let resolved = model.entry_model_by_id(EntryId { actor: id, index })?;
+        if !expression::check(entry, model.resolution.entry_body(resolved.id)?, target, model.dispatch.has_bus) {
+            return Err(error("could not preserve parameter slots or leading requirements"));
+        }
         if !groups::check(model, actor, resolved, target) {
             return Err(error("could not establish covenant input position or fixed group size (Rules 3 and 6)"));
         }
