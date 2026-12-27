@@ -1,0 +1,25 @@
+# Routing and lineage
+
+For every live output of a correctly launched covenant, its script must
+identify one actor unambiguously. Every routing field it carries must
+resolve to that app's template for the named actor.
+
+| Rule | Review.lean |
+| --- | --- |
+| Two different actors must never match the same complete script, even allowing arbitrary bytes in each state span. Every span fits in its script. | `frameReader`, `frameSpan`, `frameIdentity` |
+| A selector value `i` picks variant `i` of its declared enum. Require a valid index and the declared order in the corresponding table prefix. Extra family slots are outside the selector's domain. | `routeActor`, `routeProgram`, `routeOrder`, `routeSelection` |
+| A different actor with no physical fields has a fixed script. Authenticate it by the P2SH of the completed script. An actor carrying routing fields is stateful for this purpose. | `fixedProgram`, `fixedPeer`, `fixedLocal` |
+| A constructed successor must use the declared actor. Reuse its template only from a guaranteed, authenticated input with the same identity. For a runtime observation the group and binding must both match. | `proofSource`, `readerSuccessor` |
+| Every closed continuation must carry the target actor's routing fields. Copy a matching field, open a commitment against its digest, select a slot, or rebuild a table or digest from the correct templates in order. | **Open** for preservation across every transition. |
+
+## Induction boundary
+
+Genesis establishes the actor identities, routing fields and state encoding.
+A successful closed transition must preserve them for each successor. This is
+why an authenticated in-covenant read may rely on the state area's encoding
+without rechecking every push opcode.
+
+A spawn starts a new covenant. An authorized open continuation may choose
+an arbitrary script. Whoever authorizes the handoff must establish the next
+app's starting conditions, including any assumptions about other live outputs.
+The receiving app may be closed. It need not trace the old lineage.

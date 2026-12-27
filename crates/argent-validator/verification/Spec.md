@@ -1,0 +1,36 @@
+# Argent translation specification
+
+For a resolved app, an accepted build must preserve the source program in
+the SilverScript AST handed to the backend and in the artifact handed to
+the runtime. A failed check fails the build. The compiler may reject a
+valid program. It may never silently drop a source obligation.
+
+Read the rules below, [entry execution](Entries.md), [dispatch](Dispatch.md)
+and [routing](Routing.md). These are the requirements. The names in the
+right column identify the corresponding fields of
+[`Argent.Guarantees`](Review.lean). A field states exactly what Lean proves,
+including its premises. **Open** marks work still needed for the full rule.
+
+| Build rule | Review.lean |
+| --- | --- |
+| Each selected actor has a contract under its own name. Each source entry has one matching entrypoint. The counts agree. The validator applies the entry checks to that same function. | `program`, `entryCount`, `entryMatch` |
+| Keep each helper's parameters, results, nested statement order and values. Renaming a local must preserve which declaration each use refers to. | `helpers` covers structure. **Open** for full value preservation. |
+| Keep constructor, generated fields and storage fields in their declared order. Include physical structs when their field layouts differ from source. | `shell`, `schema` |
+| In Sil and the artifact, pass the optional bus first, then authored parameters, then the hidden witnesses in order. | `signatures` |
+| The artifact must describe the selected actors, entries, delegate roles, inputs, outputs, observations and launches, with the same names, targets and bounds. | `artifactCoverage`, `interactions`, `delegateRoles` |
+| Publish the backend result for that very contract and context, with the same ABI, state span, witness requirements and dependency identities. | **Open** for the complete artifact. |
+
+## Assumptions
+
+* Parsing and name resolution supply the intended declarations. Readers
+  report actual nodes, bindings and backend results. Any layout or plan
+  supplied to a theorem is a premise until independently checked.
+* SilverScript and the VM implement the stated operations. The backend
+  compiles the checked AST faithfully. The formatted Sil listing is for
+  inspection. This specification ends before opcode translation.
+* The ledger enforces input identity, ordering and authorization. Hashes
+  bind the bytes they commit to. Genesis and authorized migrations establish
+  the starting conditions in [routing](Routing.md).
+
+[Soundness.lean](Soundness.lean) assembles the proofs of all listed Lean
+claims. A successful extraction alone establishes no semantic property.
