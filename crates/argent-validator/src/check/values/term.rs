@@ -39,6 +39,7 @@ pub fn equivalent<A: Terms, M: Names>(a: &A, model: &M, key: M::Key, scope: &Sco
     let site = a.term_site(source);
 
     match l.kind {
+        Kind::And | Kind::Or => return super::dispatch::logical(a, model, key, scope, source, target),
         Kind::Ident => {
             let binding = model.binding(key, site, Role::Value);
             return match binding {
@@ -56,6 +57,11 @@ pub fn equivalent<A: Terms, M: Names>(a: &A, model: &M, key: M::Key, scope: &Sco
             return l.arity == 1 && approved_co_spent(model, key, site) && co_spent(a, model, key, scope, source, target);
         }
         _ => {}
+    }
+    if matches!(l.kind, Kind::Call)
+        && let Some(method) = model.method(key, site)
+    {
+        return super::dispatch::call(a, model, key, scope, source, target, &method);
     }
     if l.kind as u8 != r.kind as u8 || l.arity != r.arity || l.number != r.number {
         return false;
@@ -167,6 +173,12 @@ fn cov_input_count<A: Terms>(a: &A, expression: &A::E) -> bool {
 fn int_zero<A: Terms>(a: &A, expression: &A::E) -> bool {
     let head = a.head(expression);
     matches!(head.kind, Kind::Int) && head.arity == 0 && head.number == 0
+}
+
+pub(super) fn consumed<A: Terms, M: Names>(a: &A, model: &M, key: M::Key, scope: &Scope, source: &A::E, target: &A::E) -> bool {
+    let Some(env) = &scope.environment else { return false };
+    let Ok(Some(hit)) = access::check_dispatch_input(a, env, source, target) else { return false };
+    access_children(a, model, key, scope, source, target, hit)
 }
 
 fn access_children<A: Terms, M: Names>(

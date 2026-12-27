@@ -6,6 +6,7 @@ use super::access;
 use super::functions::{Command, Functions, Syntax};
 use super::{Contracts, Error};
 
+pub mod dispatch;
 mod statements;
 pub mod term;
 pub mod types;
@@ -43,6 +44,8 @@ pub enum Binding<'a> {
 /// the callable and the actor whose contract is being checked.
 pub trait Names {
     type Key: Copy;
+    fn method(&self, key: Self::Key, site: Site) -> Option<dispatch::Method>;
+    fn receiver(&self, key: Self::Key, site: Site) -> dispatch::Receiver;
     fn binding(&self, key: Self::Key, site: Site, role: Role) -> Binding<'_>;
     fn local_name(&self, key: Self::Key, id: usize) -> Option<&[u8]>;
     fn co_spent(&self, key: Self::Key, site: Site) -> bool;
