@@ -553,7 +553,7 @@ pub(in crate::compiler::codegen) fn hidden_template_name(actor: &str) -> String 
     format!("{RESERVED_GENERATED_PREFIX}{}_template", hidden_actor_suffix(actor))
 }
 
-pub(super) fn fixed_actor_spk_name(actor: &str) -> String {
+pub(in crate::compiler::codegen) fn fixed_actor_spk_name(actor: &str) -> String {
     if let Some((app, name)) = actor.split_once("::") {
         // A leading length separates imported names from local ones and preserves the app boundary.
         return format!("{RESERVED_GENERATED_PREFIX}{}_{app}_{name}_fixed_spk", app.len());
@@ -763,7 +763,7 @@ pub(super) fn hidden_observed_input_state_name(observe: &str, handle: &str) -> S
     format!("{RESERVED_GENERATED_PREFIX}{observe}_{handle}_state")
 }
 
-pub(super) fn hidden_consumed_input_state_name(handle: &str) -> String {
+pub(in crate::compiler::codegen) fn hidden_consumed_input_state_name(handle: &str) -> String {
     format!("{RESERVED_GENERATED_PREFIX}{handle}_state")
 }
 

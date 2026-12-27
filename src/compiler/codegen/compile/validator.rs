@@ -21,6 +21,7 @@ mod bus;
 mod delegate;
 mod expression;
 mod groups;
+mod identity;
 mod mixed;
 mod outputs;
 mod peers;
@@ -158,7 +159,7 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
         if !groups::check(model, actor, resolved, target) {
             return Err(error("could not establish covenant input position or fixed group size (Rules 3 and 6)"));
         }
-        if !delegate::check(resolved, target) {
+        if !delegate::check(model, resolved, target) {
             return Err(error("could not establish delegate position and output exclusion (Rule 2)"));
         }
         if !outputs::check(resolved, target) {

@@ -2,10 +2,12 @@
 //! directly or the tracked local whose binding the validator checks.
 
 use argent_validator::delegate::{Guard, validate};
-use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, IndexedIntrospectionKind, Statement as Sil};
+use silverscript_lang::ast::{BinaryOp, Expr, ExprKind, FunctionAst, Statement as Sil};
 
+use super::identity::Identity;
 use super::{COV, active, preserves, unary_call};
-use crate::compiler::model::EntryModel;
+use crate::compiler::codegen::sil::{hidden_consumed_input_state_name, hidden_input_idx_name};
+use crate::compiler::model::{AppCompilationContext, EntryModel};
 use crate::compiler::syntax::EntryKind;
 
 fn local(expr: &Expr<'_>, expected: &str) -> bool {
@@ -19,27 +21,10 @@ fn slot(expr: &Expr<'_>) -> Option<i64> {
     (name == "OpCovInputIdx" && local(id, COV)).then_some(i)
 }
 
-// We check which input is used. The choice of template and expected script
-// bytes are separate obligations, including for a fixed-script leader.
-fn reads(expr: &Expr<'_>, index: &str) -> bool {
-    let ExprKind::Call { name, args, .. } = &expr.kind else { return false };
-    matches!((name.as_str(), args.len()), ("readInputState", 1) | ("readInputStateWithTemplate", 4)) && local(&args[0], index)
-}
-
-fn fixed_check(left: &Expr<'_>, right: &Expr<'_>, leader: &str) -> bool {
-    let ExprKind::IndexedIntrospection { kind: IndexedIntrospectionKind::InputScriptPubKey, index, .. } = &left.kind else {
-        return false;
-    };
-    local(index, leader)
-        && match &right.kind {
-            ExprKind::IndexedIntrospection { kind: IndexedIntrospectionKind::InputScriptPubKey, index, .. } => active(index),
-            _ => unary_call(right, "byte[]").is_some_and(
-                |e| matches!(&e.kind, ExprKind::Identifier(name) if name.starts_with("gen__") && name.ends_with("_fixed_spk")),
-            ),
-        }
-}
-
-fn project(stmt: &Sil<'_>, index: &str, state: &str) -> Guard {
+fn project(stmt: &Sil<'_>, index: &str, state: &str, actor: &Identity<'_>) -> Guard {
+    if actor.matches(stmt, index, state) {
+        return Guard::UseLeader;
+    }
     match stmt {
         Sil::VariableDefinition { type_ref, name, expr: Some(expr), .. } if name == COV => {
             if type_ref.type_name() == "byte[32]" && unary_call(expr, "OpInputCovenantId").is_some_and(active) {
@@ -51,7 +36,6 @@ fn project(stmt: &Sil<'_>, index: &str, state: &str) -> Guard {
         Sil::VariableDefinition { type_ref, name, expr: Some(expr), .. } if name == index && type_ref.type_name() == "int" => {
             slot(expr).map_or(Guard::Unsupported, Guard::BindLeaderSlot)
         }
-        Sil::VariableDefinition { name, expr: Some(expr), .. } if name == state && reads(expr, index) => Guard::UseLeader,
         Sil::Require { expr, .. } => {
             let ExprKind::Binary { op, left, right } = &expr.kind else { return Guard::Unrelated };
             match (op, &right.kind) {
@@ -62,7 +46,6 @@ fn project(stmt: &Sil<'_>, index: &str, state: &str) -> Guard {
                     Guard::AuthorizedCount(*n)
                 }
                 (BinaryOp::Ne, _) if active(right) => slot(left).map_or(Guard::Unrelated, Guard::ActiveDiffersFromSlot),
-                (BinaryOp::Eq, _) if fixed_check(left, right, index) => Guard::UseLeader,
                 _ => Guard::Unrelated,
             }
         }
@@ -71,14 +54,15 @@ fn project(stmt: &Sil<'_>, index: &str, state: &str) -> Guard {
     }
 }
 
-pub(super) fn check(entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
+pub(super) fn check(model: &AppCompilationContext<'_>, entry: &EntryModel<'_>, target: &FunctionAst<'_>) -> bool {
     if entry.source().kind != EntryKind::Delegate {
         return true;
     }
     let [leader] = entry.source().consumes.as_slice() else { return false };
-    let index = format!("gen__{}_input_idx", leader.name);
-    let state = format!("gen__{}_state", leader.name);
-    validate(&target.body.iter().map(|s| project(s, &index, &state)).collect::<Vec<_>>())
+    let Some(actor) = Identity::expected(model, entry, 0) else { return false };
+    let index = hidden_input_idx_name(&leader.name);
+    let state = hidden_consumed_input_state_name(&leader.name);
+    validate(&target.body.iter().map(|s| project(s, &index, &state, &actor)).collect::<Vec<_>>())
 }
 
 #[cfg(test)]
@@ -98,7 +82,7 @@ fn check_variants(source: &str, changes: &[(&str, &str)]) {
             let (_, entry) = model.entries_in_app_order().find(|(_, e)| e.source().kind == EntryKind::Delegate).unwrap();
             let accepts = |contract: &ContractAst<'_>| {
                 let target = contract.functions.iter().find(|f| f.name == entry.source().name).unwrap();
-                check(entry, target)
+                check(&model, entry, target)
             };
             let original = compiled.format_actor(entry.id.actor)?;
             assert!(accepts(compiled.contract(entry.id.actor)?));
@@ -130,7 +114,10 @@ fn delegate_translation_read_shapes() {
         actor Worker { delegate assist() consumes { lead: Master, } {} }
         app Test { actor Master; actor Worker; }
     "#;
-    check_variants(fixed, &[("tx.inputs[gen__lead_input_idx]", "tx.inputs[this.activeInputIndex]")]);
+    check_variants(
+        fixed,
+        &[("gen__master_fixed_spk)", "gen__wrong_fixed_spk)"), ("tx.inputs[gen__lead_input_idx]", "tx.inputs[this.activeInputIndex]")],
+    );
     let fixed_self = r#"
         actor Batch {
             entry merge() consumes { item: Batch, } emits none {}
@@ -165,6 +152,8 @@ fn delegate_translation() {
             ("gen__launcher_input_idx,", "this.activeInputIndex,"),
             ("gen__launcher_state =", "gen__wrong_state ="),
             ("readInputStateWithTemplate(", "unknownRead("),
+            ("gen__launcher_template\n", "gen__child_template\n"),
+            ("gen__launcher_prefix_len,\n", "gen__wrong_prefix_len,\n"),
             ("Gen__LauncherState gen__launcher_state", "gen__launcher_input_idx = 0; Gen__LauncherState gen__launcher_state"),
             (zero, ""),
             (zero, "require(OpAuthOutputCount(0) == 0);"),
