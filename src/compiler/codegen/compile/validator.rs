@@ -126,7 +126,7 @@ fn falls_through(stmt: &Sil<'_>, can_write: &impl Fn(&str) -> bool) -> bool {
 pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
     // Two planner decisions change the guards required of other entries.
     // Reconstruct both from declarations and binding IDs before using them.
-    let mut leaders = std::collections::BTreeSet::new();
+    let mut leaders = std::collections::BTreeMap::<_, Vec<crate::artifact::EntryRefArtifact>>::new();
     let mut bus = false;
     for (id, _) in model.app_actors.iter_with_ids() {
         let actor = model.actor_by_decl(id)?;
@@ -142,19 +142,25 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
                     actor.name, entry.name
                 )));
             };
-            leaders.insert(*leader);
+            leaders
+                .entry(*leader)
+                .or_default()
+                .push(crate::artifact::EntryRefArtifact { actor: actor.name.clone(), entry: entry.name.clone() });
         }
     }
     if bus != model.dispatch.has_bus {
         return Err(ArgentError::new("translation validation failed: dispatch bus disagrees with implements clauses"));
     }
     for (id, name) in model.app_actors.iter_with_ids() {
-        if leaders.contains(&id) != model.is_leader_actor(id) {
+        if leaders.remove(&id).unwrap_or_default() != model.leader_for(id) {
             return Err(ArgentError::new(format!(
                 "translation validation failed for `{name}`: leader role disagrees with delegate bindings"
             )));
         }
         check_actor(model, id, actors.contract(id)?)?;
+    }
+    if !leaders.is_empty() {
+        return Err(ArgentError::new("delegate leader outside selected app"));
     }
     Ok(())
 }
