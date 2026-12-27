@@ -16,38 +16,15 @@ trap 'rm -rf -- "$out"' EXIT
 cd "$out"
 export LEAN_PATH="$out:$(<"$home/leanpath")"
 
+# Start only at the five production entry points called by the compiler
+# and artifact loader. A helper used by a proof must be reachable from one
+# of them. Soundness.lean also checks for each expected generated body.
 charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
-    --start-from crate::rule5::validate --start-from crate::expression::equivalent --start-from crate::outputs::enforces --start-from crate::outputs::ordered \
-    --start-from crate::check::frames::verify \
-    --start-from crate::check::coverage::check \
-    --start-from crate::check::roles::check \
-    --start-from crate::check::matching::unique \
-    --start-from crate::check::matching::count \
-    --start-from crate::check::check_entry \
-    --start-from crate::check::actor \
     --start-from crate::check::program \
+    --start-from crate::check::coverage::check \
     --start-from crate::check::routes::check \
-    --start-from crate::check::fixed::needs_fixed_script \
-    --start-from crate::check::fixed::valid_constant \
-    --start-from crate::check::fixed::valid_binding \
-    --start-from crate::check::successor::check \
-    --start-from crate::check::delegate::check \
-    --start-from crate::check::peers::check \
-    --start-from crate::check::outputs::check \
-    --start-from crate::check::expression::check \
-    --start-from crate::check::groups::check \
-    --start-from crate::check::bus::check \
-    --start-from crate::ast::binding \
     --start-from crate::check::fixed::check \
-    --start-from crate::check::outputs::exact \
-    --start-from crate::check::frames::checked_span_end \
-    --start-from crate::check::rule5::check \
-    --start-from crate::mixed::ordered --start-from crate::frames::first_conflict \
-    --start-from crate::delegate::validate \
-    --start-from crate::groups::enforces --start-from crate::groups::batchable \
-    --start-from crate::peers::ordered --start-from crate::peers::ranged --start-from crate::peers::traverses \
-    --start-from crate::routes::selector_fits --start-from crate::routes::slot_access \
-    --start-from crate::bus::frame --start-from crate::bus::selector \
+    --start-from crate::check::frames::verify \
     --dest-file "$out/validator.llbc" -- \
     "$crate/src/lib.rs" --crate-name validator --crate-type lib --edition 2024 \
     --target x86_64-unknown-linux-gnu -C overflow-checks=yes --out-dir "$out"
