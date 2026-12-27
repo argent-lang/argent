@@ -1,3 +1,4 @@
+import Lineage
 import Links
 import Operand
 import BodyRoute
@@ -82,6 +83,7 @@ theorem Argent.verified : Argent.Guarantees where
   bodyOperands := @Operand.sound
   links := Links.sound
   importKeys := @Links.soundKeys
+  lineage := Lineage.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -231,6 +233,7 @@ run_cmd do
       `BodyRoute.sound,
       `Operand.sound,
       `Links.sound, `Links.soundKeys,
+      `Lineage.sound,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,

@@ -11,6 +11,7 @@ resolve to that app's template for the named actor.
 | A different actor with no physical fields has a fixed script. Authenticate it by the P2SH of the completed script. An actor carrying routing fields is stateful for this purpose. | `fixedProgram`, `fixedPeer`, `fixedLocal` |
 | A constructed successor must use the declared actor. Reuse its template only from a guaranteed, authenticated input with the same identity. For a runtime observation the group and binding must both match. | `bodyRoutes`, `proofSource`, `transition`, `readerSuccessor` |
 | Every closed continuation must carry the target actor's routing fields. Copy a matching field, open a commitment against its digest, select a slot, or rebuild a table or digest from the correct templates in order. | **Open** for preservation across every transition. |
+| From correct genesis, each checked step preserves the identities and routing fields of all live outputs. An authorized migration establishes a fresh root. | `lineage` assumes the executed operations meet the checked recipes. |
 
 ## Induction boundary
 

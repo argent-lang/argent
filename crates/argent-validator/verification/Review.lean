@@ -1,3 +1,4 @@
+import LineageSpec
 import LinksSpec
 import OperandSpec
 import BodyRouteSpec
@@ -330,6 +331,10 @@ structure Guarantees : Prop where
     (h : check.linked.check source artifact = .ok (.Ok ()))
     {keys : List (App × Name)} {groups : List (App × List (Name × check.linked.Interface))} :
     Links.ReadsImports source artifact keys groups → Links.ExactImports source keys groups
+
+  /-- The route invariant holds for the whole live set after any number
+  of checked transitions. An authorized migration supplies a fresh root. -/
+  lineage : Lineage.Sound
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/
