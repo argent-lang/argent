@@ -108,12 +108,13 @@ check_module CompleteSpec
 check_module ValueGateSpec
 check_module ProvidersSpec
 check_module RouteOutputSpec
+check_module ProviderMapSpec
 check_module Review
 for module in ReaderProof Providers ValueGate Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute Observed Constants Transitions Access Current Prefix Evidence Wire Schema ReaderBind Operand Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \
-    ReaderDelegate ReaderSuccessor ReaderPeers Complete RouteOutput; do
+    ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

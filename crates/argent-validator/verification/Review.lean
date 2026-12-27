@@ -1,3 +1,4 @@
+import ProviderMapSpec
 import RouteOutputSpec
 import ProvidersSpec
 import ValueGateSpec
@@ -434,6 +435,15 @@ structure Guarantees : Prop where
   static or selected destination. This requires the layout, provider
   bindings and fixed script identities to match the retained code. -/
   routeOutput : RouteOutput.Sound
+
+  /-- A faithful lookup of the physical inputs and authenticated prefix
+  declarations supplies exactly the reads used in the routing proof. -/
+  providerMap {app : check.transport.App} {entry : check.transport.Entry}
+    {input : check.transport.Actor} {p : Lineage.Plan} {caller : Lineage.Actor}
+    {familyId : List U8 → List U8 → Lineage.Family} {lookup : ProviderMap.Lookup} :
+    ProviderMap.CallerLayout app entry input p caller familyId →
+    ProviderMap.SourceResolution app p familyId → ProviderMap.Faithful app entry input lookup →
+    Assign.CheckedBindings app entry input p caller familyId (ProviderMap.bindings input lookup)
 
   /-- A consume requires a fixed script exactly for a different actor with
   zero physical fields, according to the layout and identity readers. -/

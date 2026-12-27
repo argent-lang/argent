@@ -1,3 +1,4 @@
+import ProviderMap
 import RouteOutput
 import Providers
 import ValueGate
@@ -111,6 +112,7 @@ theorem Argent.verified : Argent.Guarantees where
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
   routeOutput := RouteOutput.sound
+  providerMap := @ProviderMap.sound
   fixedProgram := FixedProgram.sound
   fixedPeer := Fixed.needsFixedScriptIff
   fixedLocal := Fixed.validDeclaredBinding
@@ -278,6 +280,7 @@ run_cmd do
       `ValueGate.sound,
       `Providers.Request.sound,
       `RouteOutput.sound,
+      `ProviderMap.sound, `ProviderMap.assigned_recipe,
       `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
       `Fixed.validDeclaredBinding,
       `ReaderOutputs.allowedOfExecution,
