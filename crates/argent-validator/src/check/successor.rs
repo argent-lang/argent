@@ -4,7 +4,7 @@
 
 use alloc::vec::Vec;
 
-use crate::ast::{Authored, Expr, Op, Program, Read, Sil, Source, Stmt, Ty, active, binding, generated, named, preserves, unary};
+use crate::ast::{Authored, Expr, Op, Program, Read, Sil, Stmt, Ty, active, binding, generated, named, preserves, unary};
 
 /// Authored route syntax. The output path is kept as segments so the check can
 /// distinguish a local output name from a qualified path.
@@ -28,15 +28,36 @@ pub struct ResolvedRoute<'a, Actor, Binding> {
 }
 
 pub trait ResolvedRoutes<R> {
-    type Actor: Copy + Eq;
+    type Actor;
     type Binding: Copy + Eq;
     fn owner(&self) -> Self::Actor;
     fn resolved(&self, route: &R) -> Option<ResolvedRoute<'_, Self::Actor, Self::Binding>>;
 }
 
+enum DirectTarget<Actor> {
+    SelfRef,
+    Fixed(Actor),
+    Indirect,
+}
+
+fn direct_target<A: Syntax, R: ResolvedRoutes<A::Route>>(a: &A, entry: &R, route: &A::Route) -> Option<DirectTarget<R::Actor>> {
+    match a.successor(route) {
+        Successor::SelfRef => Some(DirectTarget::SelfRef),
+        Successor::Constructed { many: true } => Some(DirectTarget::Indirect),
+        Successor::Constructed { many: false } => {
+            let Some(resolved) = entry.resolved(route) else { return None };
+            match resolved.target {
+                Some(Target::Fixed(id)) => Some(DirectTarget::Fixed(id)),
+                Some(Target::Local(_) | Target::Other) => Some(DirectTarget::Indirect),
+                None => None,
+            }
+        }
+    }
+}
+
 use super::{Model, fixed_stem};
 
-pub trait Syntax: Source + Program {
+pub trait Syntax: Program {
     type Segment: AsRef<[u8]>;
     fn output_path<'a>(&self, route: &'a Self::Route) -> &'a [Self::Segment];
     fn successor(&self, route: &Self::Route) -> Successor;
@@ -54,38 +75,48 @@ enum Proof {
     Template(Vec<u8>),
 }
 
-impl Proof {
-    fn matches<A: Sil>(&self, a: &A, stmt: &A::S, index: &[u8]) -> bool {
-        match a.stmt(stmt) {
-            Stmt::Require(expr) => {
-                let Expr::Binary(Op::Eq, left, right) = a.expr(expr) else { return false };
-                let Expr::Indexed(Read::OutputScriptPubKey, out) = a.expr(left) else { return false };
-                named(a, out, index)
-                    && match self {
-                        Self::SameScript => {
-                            matches!(a.expr(right), Expr::Indexed(Read::InputScriptPubKey, input) if active(a, input))
-                        }
-                        Self::Fixed(stem) => unary(a, right, b"byte[]").is_some_and(|e| named(a, e, &generated(stem, b"_fixed_spk"))),
-                        _ => false,
-                    }
-            }
-            Stmt::Call(name, args) => match (self, name, args) {
-                (Self::CurrentState, b"validateOutputState", [out, _]) => named(a, out, index),
-                (Self::Template(stem), b"validateOutputStateWithTemplate", [out, _, prefix, suffix, template]) => {
-                    named(a, out, index)
-                        && named(a, prefix, &generated(stem, b"_prefix"))
-                        && named(a, suffix, &generated(stem, b"_suffix"))
-                        && named(a, template, &generated(stem, b"_template"))
-                }
-                (Self::Template(stem), b"validateOutputStateWithInputTemplate", [out, _, _, prefix, suffix, template]) => {
-                    named(a, out, index)
-                        && named(a, prefix, &generated(stem, b"_prefix_len"))
-                        && named(a, suffix, &generated(stem, b"_suffix_len"))
-                        && named(a, template, &generated(stem, b"_template"))
-                }
-                _ => false,
-            },
-            _ => false,
+fn output_script_rhs<'a, A: Sil>(a: &A, stmt: &'a A::S, index: &[u8]) -> Option<&'a A::E> {
+    let Stmt::Require(expr) = a.stmt(stmt) else { return None };
+    let Expr::Binary(Op::Eq, left, right) = a.expr(expr) else { return None };
+    let Expr::Indexed(Read::OutputScriptPubKey, out) = a.expr(left) else { return None };
+    if named(a, out, index) { Some(right) } else { None }
+}
+
+fn template_call<A: Sil>(a: &A, name: &[u8], args: &[A::E], index: &[u8], stem: &[u8]) -> bool {
+    let witness: &[u8] = b"validateOutputStateWithTemplate";
+    let from_input: &[u8] = b"validateOutputStateWithInputTemplate";
+    let (prefix, prefix_suffix, suffix_suffix): (usize, &[u8], &[u8]) = if name == witness && args.len() == 5 {
+        (2, b"_prefix", b"_suffix")
+    } else if name == from_input && args.len() == 6 {
+        (3, b"_prefix_len", b"_suffix_len")
+    } else {
+        return false;
+    };
+    named(a, &args[0], index)
+        && named(a, &args[prefix], &generated(stem, prefix_suffix))
+        && named(a, &args[prefix + 1], &generated(stem, suffix_suffix))
+        && named(a, &args[prefix + 2], &generated(stem, b"_template"))
+}
+
+fn matches_proof<A: Sil>(a: &A, stmt: &A::S, index: &[u8], proof: &Proof) -> bool {
+    match proof {
+        Proof::SameScript => {
+            let Some(right) = output_script_rhs(a, stmt, index) else { return false };
+            matches!(a.expr(right), Expr::Indexed(Read::InputScriptPubKey, input) if active(a, input))
+        }
+        Proof::Fixed(stem) => {
+            let Some(right) = output_script_rhs(a, stmt, index) else { return false };
+            let Some(value) = unary(a, right, b"byte[]") else { return false };
+            named(a, value, &generated(stem, b"_fixed_spk"))
+        }
+        Proof::CurrentState => {
+            let Stmt::Call(name, args) = a.stmt(stmt) else { return false };
+            let expected: &[u8] = b"validateOutputState";
+            name == expected && args.len() == 2 && named(a, &args[0], index)
+        }
+        Proof::Template(stem) => {
+            let Stmt::Call(name, args) = a.stmt(stmt) else { return false };
+            template_call(a, name, args, index, stem)
         }
     }
 }
@@ -94,56 +125,151 @@ fn fixed_script_binding<A: Syntax>(a: &A, sil: &A::Contract, body: &[A::S], stem
     // The completed artifact check compares the constant bytes to the target
     // bytecode. Here we check that the entry uses that constant.
     let key = generated(stem, b"_fixed_spk_const");
-    let constant = (0..a.constants_len(sil)).find(|&i| a.constant(sil, i).is_some_and(|(name, _, _)| name == key))?;
+    let Some(constant) = fixed_script_constant(a, sil, &key) else { return None };
     let local = generated(stem, b"_fixed_spk");
-    let mut writes = body.iter().enumerate().filter(|(_, stmt)| !preserves(a, stmt, &local));
-    let (at, stmt) = writes.next()?;
-    let Stmt::Let(name, _, Some(value)) = a.stmt(stmt) else { return None };
-    (name == local
-        && a.local_type(stmt)? == a.constant_type(sil, constant)?
-        && writes.next().is_none()
-        && at < before
-        && named(a, value, &key)
-        && body.iter().all(|s| preserves(a, s, &key)))
-    .then_some(())
+    let mut found = false;
+    let mut i = 0;
+    while i < body.len() {
+        let stmt = &body[i];
+        if !preserves(a, stmt, &key) {
+            break;
+        }
+        if !preserves(a, stmt, &local) {
+            if found || i >= before || !fixed_script_local(a, sil, stmt, constant, &local, &key) {
+                break;
+            }
+            found = true;
+        }
+        i += 1;
+    }
+    if i == body.len() && found { Some(()) } else { None }
 }
 
-pub fn check<A: Syntax, R: ResolvedRoutes<A::Route>>(
+fn fixed_script_local<A: Syntax>(a: &A, sil: &A::Contract, stmt: &A::S, constant: usize, local: &[u8], key: &[u8]) -> bool {
+    let Stmt::Let(name, _, Some(value)) = a.stmt(stmt) else { return false };
+    if name != local {
+        return false;
+    }
+    let Some(local_type) = a.local_type(stmt) else { return false };
+    let Some(constant_type) = a.constant_type(sil, constant) else { return false };
+    let local_type: &[u8] = &local_type;
+    let constant_type: &[u8] = &constant_type;
+    local_type == constant_type && named(a, value, key)
+}
+
+fn fixed_script_constant<A: Program>(a: &A, sil: &A::Contract, key: &[u8]) -> Option<usize> {
+    let mut i = 0;
+    while i < a.constants_len(sil) {
+        if let Some((name, _, _)) = a.constant(sil, i)
+            && name == key
+        {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+pub fn check<A: Syntax, M: Model, R: ResolvedRoutes<A::Route, Actor = M::Id>>(
     a: &A,
-    actors: &impl Model<Id = R::Actor>,
+    actors: &M,
     entry: &R,
     authored: &[A::Auth],
     sil: &A::Contract,
     target: &A::Func,
 ) -> Option<()> {
-    let body = a.body(target);
-    for stmt in authored {
-        let Authored::Become(routes) = a.authored(stmt) else { continue };
-        for route in routes {
-            let [output] = a.output_path(route) else { return None };
-            let proof = match a.successor(route) {
-                Successor::SelfRef => Proof::SameScript,
-                Successor::Constructed { many: true } => continue,
-                Successor::Constructed { many: false } => {
-                    let Target::Fixed(id) = entry.resolved(route)?.target? else { continue };
-                    let actor = actors.actor_name(id)?;
-                    match (id == entry.owner(), actors.physical_fields(id).ok()? == 0) {
-                        (true, true) => Proof::SameScript,
-                        (true, false) => Proof::CurrentState,
-                        (false, true) => Proof::Fixed(fixed_stem(actors, actor)),
-                        (false, false) => Proof::Template(actors.actor_suffix(actor)),
-                    }
-                }
-            };
-            let index = generated(output.as_ref(), b"_output_idx");
-            let (bound, _) = binding(a, body, &index, Ty::Int)?;
-            if let Proof::Fixed(stem) = &proof {
-                fixed_script_binding(a, sil, body, stem, bound)?;
-            }
-            if !body[bound + 1..].iter().any(|s| proof.matches(a, s, &index)) {
-                return None;
+    check_body(a, actors, entry, authored, sil, a.body(target))
+}
+
+fn check_body<A: Syntax, R: ResolvedRoutes<A::Route, Actor: Copy + Ord>>(
+    a: &A,
+    actors: &impl Model<Id = R::Actor>,
+    entry: &R,
+    authored: &[A::Auth],
+    sil: &A::Contract,
+    body: &[A::S],
+) -> Option<()> {
+    let mut i = 0;
+    while i < authored.len() {
+        if let Authored::Become(routes) = a.authored(&authored[i])
+            && check_routes(a, actors, entry, routes, sil, body).is_none()
+        {
+            break;
+        }
+        i += 1;
+    }
+    if i == authored.len() { Some(()) } else { None }
+}
+
+fn check_routes<A: Syntax, R: ResolvedRoutes<A::Route, Actor: Copy + Ord>>(
+    a: &A,
+    actors: &impl Model<Id = R::Actor>,
+    entry: &R,
+    routes: &[A::Route],
+    sil: &A::Contract,
+    body: &[A::S],
+) -> Option<()> {
+    let mut i = 0;
+    while i < routes.len() {
+        if check_route(a, actors, entry, &routes[i], sil, body).is_none() {
+            break;
+        }
+        i += 1;
+    }
+    if i == routes.len() { Some(()) } else { None }
+}
+
+fn check_route<A: Syntax, R: ResolvedRoutes<A::Route, Actor: Copy + Ord>>(
+    a: &A,
+    actors: &impl Model<Id = R::Actor>,
+    entry: &R,
+    route: &A::Route,
+    sil: &A::Contract,
+    body: &[A::S],
+) -> Option<()> {
+    let outputs = a.output_path(route);
+    if outputs.len() != 1 {
+        return None;
+    }
+    let Some(target) = direct_target(a, entry, route) else { return None };
+    let proof = match target {
+        DirectTarget::SelfRef => Proof::SameScript,
+        DirectTarget::Indirect => return Some(()),
+        DirectTarget::Fixed(id) => {
+            let Some(actor) = actors.actor_name(id) else { return None };
+            let Ok(fields) = actors.physical_fields(id) else { return None };
+            let is_owner = id == entry.owner();
+            let stateless = fields == 0;
+            match (is_owner, stateless) {
+                (true, true) => Proof::SameScript,
+                (true, false) => Proof::CurrentState,
+                (false, true) => Proof::Fixed(fixed_stem(actors, actor)),
+                (false, false) => Proof::Template(actors.actor_suffix(actor)),
             }
         }
+    };
+    check_proof(a, sil, body, outputs[0].as_ref(), &proof)
+}
+
+fn check_proof<A: Syntax>(a: &A, sil: &A::Contract, body: &[A::S], output: &[u8], proof: &Proof) -> Option<()> {
+    let index = generated(output, b"_output_idx");
+    let Some((bound, _)) = binding(a, body, &index, Ty::Int) else { return None };
+    check_bound_proof(a, sil, body, &index, bound, proof)
+}
+
+fn check_bound_proof<A: Syntax>(a: &A, sil: &A::Contract, body: &[A::S], index: &[u8], bound: usize, proof: &Proof) -> Option<()> {
+    if let Proof::Fixed(stem) = proof
+        && fixed_script_binding(a, sil, body, stem, bound).is_none()
+    {
+        return None;
     }
-    Some(())
+    if proof_after(a, body, index, bound, proof) { Some(()) } else { None }
+}
+
+fn proof_after<A: Sil>(a: &A, body: &[A::S], index: &[u8], after: usize, proof: &Proof) -> bool {
+    let mut i = after + 1;
+    while i < body.len() && !matches_proof(a, &body[i], index, proof) {
+        i += 1;
+    }
+    i < body.len()
 }

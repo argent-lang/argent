@@ -6,6 +6,8 @@ extern crate alloc;
 
 pub mod ast;
 pub mod bus;
+// Keep failure paths explicit in the readers. The pinned extractor cannot translate Try::branch.
+#[allow(clippy::question_mark)]
 pub mod check;
 pub mod delegate;
 pub mod expression;

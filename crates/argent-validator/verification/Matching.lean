@@ -5,6 +5,7 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 namespace Matching
 
 universe u v w x y
+variable {D I O Auth Route : Type*}
 variable {A : Type u} {F : Type v} {C : Type w} {S : Type x} {E : Type y}
 
 -- Before a duplicate is found, the accumulator describes the whole prefix.
@@ -53,7 +54,7 @@ private theorem sameBytes (a b : Slice U8) :
   intro x y
   simp [spec_ok]
 
-private theorem scanUnique (api : ast.Program A F C S E) (a : A)
+private theorem scanUnique (api : ast.Program A F C D I O Auth Route S E) (a : A)
     (isEntry : F → Bool) (funcName : F → Slice U8)
     (hEntry : ∀ f, api.entrypoint a f = .ok (isEntry f))
     (hName : ∀ f, api.func_name a f = .ok (funcName f))
@@ -136,7 +137,7 @@ private theorem scanUnique (api : ast.Program A F C S E) (a : A)
 that index identifies the sole entrypoint with the requested name. The
 postcondition also characterizes rejection when there are zero or multiple
 matches. -/
-theorem uniqueSpec (api : ast.Program A F C S E) (a : A) (contract : C)
+theorem uniqueSpec (api : ast.Program A F C D I O Auth Route S E) (a : A) (contract : C)
     (funcs : Slice F) (isEntry : F → Bool) (funcName : F → Slice U8)
     (hFuncs : api.funcs a contract = .ok funcs)
     (hEntry : ∀ f, api.entrypoint a f = .ok (isEntry f))
@@ -151,7 +152,7 @@ theorem uniqueSpec (api : ast.Program A F C S E) (a : A) (contract : C)
   intro j
   simp
 
-private theorem scanCount (api : ast.Program A F C S E) (a : A) (isEntry : F → Bool)
+private theorem scanCount (api : ast.Program A F C D I O Auth Route S E) (a : A) (isEntry : F → Bool)
     (hEntry : ∀ f, api.entrypoint a f = .ok (isEntry f))
     (funcs : Slice F) (total i : Usize) (bounded : total.val ≤ i.val) :
     check.matching.count_loop api a funcs total i ⦃ result =>
@@ -192,7 +193,7 @@ private theorem scanCount (api : ast.Program A F C S E) (a : A) (isEntry : F →
     omega
 
 /-- The generated counter equals the number of entrypoint declarations. -/
-theorem countSpec (api : ast.Program A F C S E) (a : A) (contract : C)
+theorem countSpec (api : ast.Program A F C D I O Auth Route S E) (a : A) (contract : C)
     (funcs : Slice F) (isEntry : F → Bool)
     (hFuncs : api.funcs a contract = .ok funcs)
     (hEntry : ∀ f, api.entrypoint a f = .ok (isEntry f)) :

@@ -25,9 +25,10 @@ fn spk<'a, A: Sil>(a: &A, expr: &'a A::E) -> Option<&'a A::E> {
 impl Identity {
     pub(super) fn expected<M: Model>(model: &M, entry: &M::EntryModel, ordinal: usize) -> Option<Self> {
         let (owner, index) = model.entry_id(entry);
-        let target = model.consume_target(owner, index, ordinal)?;
-        let name = model.actor_name(target)?;
-        Some(if model.physical_fields(target).ok()? == 0 {
+        let Some(target) = model.consume_target(owner, index, ordinal) else { return None };
+        let Some(name) = model.actor_name(target) else { return None };
+        let Ok(fields) = model.physical_fields(target) else { return None };
+        Some(if fields == 0 {
             if target == owner { Self::FixedSelf } else { Self::Fixed(generated(&fixed_stem(model, name), b"_fixed_spk")) }
         } else if target == owner && model.app().actor_count == 1 {
             Self::Singleton
@@ -44,25 +45,36 @@ impl Identity {
         match a.stmt(stmt) {
             Stmt::Let(name, _, Some(expr)) if name == state => {
                 let Expr::Call(name, args) = a.expr(expr) else { return false };
-                match (self, name, args) {
-                    (Self::Singleton, b"readInputState", [i]) => named(a, i, index),
-                    (Self::Template(stem), b"readInputStateWithTemplate", [i, prefix, suffix, template]) => {
+                match self {
+                    Self::Singleton if name == (b"readInputState" as &[u8]) && args.len() == 1 => named(a, &args[0], index),
+                    Self::Template(stem) if name == (b"readInputStateWithTemplate" as &[u8]) && args.len() == 4 => {
+                        let prefix = &args[1];
+                        let suffix = &args[2];
                         let named_lengths =
                             named(a, prefix, &generated(stem, b"_prefix_len")) && named(a, suffix, &generated(stem, b"_suffix_len"));
                         let direct_lengths = optional
                             && length_of(a, prefix, &generated(stem, b"_prefix"))
                             && length_of(a, suffix, &generated(stem, b"_suffix"));
-                        named(a, i, index) && named(a, template, &generated(stem, b"_template")) && (named_lengths || direct_lengths)
+                        named(a, &args[0], index)
+                            && named(a, &args[3], &generated(stem, b"_template"))
+                            && (named_lengths || direct_lengths)
                     }
                     _ => false,
                 }
             }
             Stmt::Require(expr) => {
                 let Expr::Binary(Op::Eq, left, right) = a.expr(expr) else { return false };
-                spk(a, left).is_some_and(|i| named(a, i, index))
+                let Some(input) = spk(a, left) else { return false };
+                named(a, input, index)
                     && match self {
-                        Self::FixedSelf => spk(a, right).is_some_and(|i| active(a, i)),
-                        Self::Fixed(name) => unary(a, right, b"byte[]").is_some_and(|e| named(a, e, name)),
+                        Self::FixedSelf => match spk(a, right) {
+                            Some(i) => active(a, i),
+                            None => false,
+                        },
+                        Self::Fixed(name) => match unary(a, right, b"byte[]") {
+                            Some(e) => named(a, e, name),
+                            None => false,
+                        },
                         _ => false,
                     }
             }

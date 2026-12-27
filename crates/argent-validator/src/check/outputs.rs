@@ -1,10 +1,10 @@
 //! Check the output count and singleton positions against the authored declaration.
 
-use alloc::{vec, vec::Vec};
+use alloc::vec::Vec;
 
 use crate::ast::{
-    Bounds, COV, Cardinality, Emits as SourceEmits, Expr, Kind, Op, Program, Sil, Source, Stmt, Ty, active, binding, falls_through,
-    generated, named, unary,
+    Bounds, Cardinality, Emits as SourceEmits, Expr, Kind, Op, Program, Sil, Source, Stmt, Ty, binding, falls_through, generated,
+    named,
 };
 use crate::outputs::{Emits, Guard, Slot, enforces, ordered};
 
@@ -44,16 +44,37 @@ pub fn declared<A: Source, B: Bounds>(a: &A, entry: &A::Entry, bounds: &B) -> Op
         SourceEmits::Dynamic(_) => return Some(Emits::Exact(1)),
         SourceEmits::Outputs(handles) => handles,
     };
-    let count = i64::try_from(handles.len()).ok()?;
-    let mut ranges = handles.iter().map(|handle| a.output(handle)).enumerate().filter(|(_, (_, card))| *card == Cardinality::Range);
-    let Some((i, (handle, _))) = ranges.next() else {
+    let count = handles.len() as i64;
+    if count < 0 || count as usize != handles.len() {
+        return None;
+    }
+    let Some(range) = range_position(a, handles) else { return None };
+    if range == handles.len() {
         return Some(Emits::Exact(count));
-    };
-    let (resolved, minimum, maximum) = bounds.output_bounds(i)?;
-    if ranges.next().is_some() || resolved != handle {
+    }
+    let (handle, _) = a.output(&handles[range]);
+    let Some((resolved, minimum, maximum)) = bounds.output_bounds(range) else { return None };
+    if !equal(resolved, handle) {
         return None;
     }
     Some(Emits::Range { fixed: count - 1, minimum, maximum })
+}
+
+// The length denotes an all-singleton declaration.
+fn range_position<A: Source>(a: &A, handles: &[A::Output]) -> Option<usize> {
+    let mut range = handles.len();
+    let mut i = 0;
+    while i < handles.len() {
+        let (_, cardinality) = a.output(&handles[i]);
+        if cardinality == Cardinality::Range {
+            if range != handles.len() {
+                return None;
+            }
+            range = i;
+        }
+        i += 1;
+    }
+    Some(range)
 }
 
 fn bound<A: Sil>(a: &A, s: &A::S, local: &[u8], expected: Op) -> Option<i64> {
@@ -66,7 +87,7 @@ fn bound<A: Sil>(a: &A, s: &A::S, local: &[u8], expected: Op) -> Option<i64> {
     let Expr::Int(literal) = a.expr(right) else {
         return None;
     };
-    (op == expected && named(a, left, local)).then_some(literal)
+    if op == expected && named(a, left, local) { Some(literal) } else { None }
 }
 
 /// Read a count binding and its two contiguous guards. The caller establishes
@@ -76,51 +97,91 @@ pub fn bounded<A: Sil>(a: &A, code: &[A::S], input: bool) -> Option<Guard> {
     if code.len() != 3 {
         return None;
     }
-    let Stmt::Let(local, Ty::Int, Some(value)) = a.stmt(&code[0]) else {
+    bounded_at(a, code, 0, input)
+}
+
+fn bounded_at<A: Sil>(a: &A, code: &[A::S], position: usize, input: bool) -> Option<Guard> {
+    if position >= code.len() || code.len() - position < 3 {
+        return None;
+    }
+    let binding = &code[position];
+    let Stmt::Let(local, Ty::Int, Some(value)) = a.stmt(binding) else {
         return None;
     };
-    let (count, subtract) = match a.expr(value) {
-        Expr::Binary(Op::Sub, left, right) => {
-            let Expr::Int(n) = a.expr(right) else {
-                return None;
-            };
-            (left, n)
-        }
-        _ => (value, 0),
-    };
-    let opcode: &[u8] = if input { b"OpCovInputCount" } else { b"OpAuthOutputCount" };
-    let index = unary(a, count, opcode)?;
-    let active = if input { named(a, index, COV) } else { active(a, index) };
-    Some(Guard::Bounded { active, subtract, lower: bound(a, &code[1], local, Op::Ge)?, upper: bound(a, &code[2], local, Op::Le)? })
+    let Some((active, subtract)) = count_binding(a, value, input) else { return None };
+    let lower_stmt = &code[position + 1];
+    let Some(lower) = bound(a, lower_stmt, local, Op::Ge) else { return None };
+    let upper_stmt = &code[position + 2];
+    let Some(upper) = bound(a, upper_stmt, local, Op::Le) else { return None };
+    Some(Guard::Bounded { active, subtract, lower, upper })
+}
+
+fn count_binding<A: Sil>(a: &A, value: &A::E, input: bool) -> Option<(bool, i64)> {
+    if let Expr::Binary(Op::Sub, left, right) = a.expr(value) {
+        let Expr::Int(subtract) = a.expr(right) else { return None };
+        let Some(active) = mixed::count_owner(a, left, input) else { return None };
+        Some((active, subtract))
+    } else {
+        let Some(active) = mixed::count_owner(a, value, input) else { return None };
+        Some((active, 0))
+    }
 }
 
 // Recover the single stable top-level binding for this handle. A nested
 // definition cannot establish it, and a nested write can invalidate it.
 fn slot<A: Sil>(a: &A, body: &[A::S], handle: &[u8], from_end: bool) -> Option<Slot> {
     let local = generated(handle, b"_output_idx");
-    let (_, expr) = binding(a, body, &local, Ty::Int)?;
+    let Some((_, expr)) = binding(a, body, &local, Ty::Int) else { return None };
     mixed::lookup(a, expr, from_end, false)
 }
 
 fn slots<A: Source>(a: &A, entry: &A::Entry, body: &[A::S]) -> Option<Vec<Slot>> {
+    let mut slots = Vec::new();
     match a.emits(entry) {
-        SourceEmits::None => Some(Vec::new()),
-        SourceEmits::Dynamic(handle) => Some(vec![slot(a, body, handle, false)?]),
-        SourceEmits::Outputs(handles) => handles.iter().map(|h| slot(a, body, a.output(h).0, false)).collect(),
+        SourceEmits::None => {}
+        SourceEmits::Dynamic(handle) => {
+            let Some(slot) = slot(a, body, handle, false) else { return None };
+            slots.push(slot);
+        }
+        SourceEmits::Outputs(handles) => {
+            let reader = OutputSlots { a, body, handles };
+            let slots = mixed::collect(&reader, handles.len(), handles.len(), false);
+            if slots.len() != handles.len() {
+                return None;
+            }
+            return Some(slots);
+        }
+    }
+    Some(slots)
+}
+
+struct OutputSlots<'a, A: Source> {
+    a: &'a A,
+    body: &'a [A::S],
+    handles: &'a [A::Output],
+}
+
+impl<A: Source> mixed::ReadSlot for OutputSlots<'_, A> {
+    fn slot(&self, index: usize, from_end: bool) -> Option<Slot> {
+        let (handle, _) = self.a.output(&self.handles[index]);
+        slot(self.a, self.body, handle, from_end)
     }
 }
 
-pub fn check<A: Source + Program, B: Bounds>(a: &A, entry: &A::Entry, bounds: &B, target: &A::Func) -> bool {
+pub fn check<A: Program, B: Bounds>(a: &A, entry: &A::Entry, bounds: &B, target: &A::Func) -> bool {
+    check_body(a, entry, bounds, a.body(target))
+}
+
+fn check_body<A: Source, B: Bounds>(a: &A, entry: &A::Entry, bounds: &B, body: &[A::S]) -> bool {
     if a.kind(entry) == Kind::Delegate {
         return true; // Rule 2 governs delegates.
     }
     let Some(source) = declared(a, entry, bounds) else {
         return false;
     };
-    let body = a.body(target);
     match source {
         Emits::Exact(count) => {
-            let Ok(count) = usize::try_from(count) else {
+            let Some(count) = mixed::nonnegative_usize(count) else {
                 return false;
             };
             let Some(bindings) = slots(a, entry, body) else {
@@ -128,25 +189,44 @@ pub fn check<A: Source + Program, B: Bounds>(a: &A, entry: &A::Entry, bounds: &B
             };
             // With zero outputs there is no handle binding to rule out an
             // early return. Count guards only before a possible exit.
-            ordered(count, &bindings)
-                && body.iter().take_while(|s| falls_through(a, s)).filter_map(|s| exact(a, s)).any(|guard| enforces(&source, &guard))
+            ordered(count, &bindings) && exact_guard(a, body, &source)
         }
         Emits::Range { .. } => {
             let SourceEmits::Outputs(handles) = a.emits(entry) else {
                 return false;
             };
-            let Some(range) = handles.iter().position(|h| a.output(h).1 == Cardinality::Range) else {
+            let Some(range) = range_position(a, handles) else {
                 return false;
             };
-            let local = generated(a.output(&handles[range]).0, b"_output_count");
+            if range == handles.len() {
+                return false;
+            }
+            let (handle, _) = a.output(&handles[range]);
+            let local = generated(handle, b"_output_count");
             let Some((position, _)) = binding(a, body, &local, Ty::Int) else {
                 return false;
             };
-            let Some(code) = body[position..].get(..3) else {
+            let Some(guard) = bounded_at(a, body, position, false) else {
                 return false;
             };
-            bounded(a, code, false).is_some_and(|guard| enforces(&source, &guard))
-                && mixed::check(handles.len(), range, false, |i, from_end| slot(a, body, a.output(&handles[i]).0, from_end))
+            enforces(&source, &guard) && mixed::check(handles.len(), range, false, OutputSlots { a, body, handles })
         }
     }
+}
+
+fn exact_guard<A: Sil>(a: &A, body: &[A::S], source: &Emits) -> bool {
+    let mut i = 0;
+    while i < body.len() {
+        let stmt = &body[i];
+        if !falls_through(a, stmt) {
+            return false;
+        }
+        if let Some(guard) = exact(a, stmt)
+            && enforces(source, &guard)
+        {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }

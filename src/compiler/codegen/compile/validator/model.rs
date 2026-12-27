@@ -21,8 +21,8 @@ impl<'i> Model for AppCompilationContext<'i> {
         self.app_actors.iter_with_ids().nth(index)
     }
 
-    fn actor_name(&self, id: DeclId) -> Option<&str> {
-        self.app_actors.name(id)
+    fn actor_name(&self, id: DeclId) -> Option<&[u8]> {
+        self.app_actors.name(id).map(str::as_bytes)
     }
 
     fn display_name(&self, id: DeclId) -> Option<&[u8]> {
@@ -54,8 +54,8 @@ impl<'i> Model for AppCompilationContext<'i> {
         Ok(self.state_lowering_by_id(id)?.active().physical().fields().len())
     }
 
-    fn actor_suffix(&self, name: &str) -> Vec<u8> {
-        hidden_actor_suffix(name).into_bytes()
+    fn actor_suffix(&self, name: &[u8]) -> Vec<u8> {
+        hidden_actor_suffix(str::from_utf8(name).expect("actor name from the declaration table")).into_bytes()
     }
 
     fn has_bus(&self) -> bool {

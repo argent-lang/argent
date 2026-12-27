@@ -32,7 +32,7 @@ namespace Argent
 
 structure Guarantees : Prop where
   /-- Count entrypoints only. Ordinary helper functions do not add entries. -/
-  entryCount {A F C S E : Type*} (api : ast.Program A F C S E) (a : A) (contract : C)
+  entryCount {A F C D I O Auth Route S E : Type*} (api : ast.Program A F C D I O Auth Route S E) (a : A) (contract : C)
     (funcs : Slice F) (isEntry : F → Bool)
     (hFuncs : api.funcs a contract = .ok funcs)
     (hEntry : ∀ f, api.entrypoint a f = .ok (isEntry f)) :
@@ -40,7 +40,7 @@ structure Guarantees : Prop where
 
   /-- The lookup returns index j exactly when the entrypoint at j is the
   only one with the source name. A duplicate or missing entry must fail. -/
-  entryMatch {A F C S E : Type*} (api : ast.Program A F C S E) (a : A) (contract : C)
+  entryMatch {A F C D I O Auth Route S E : Type*} (api : ast.Program A F C D I O Auth Route S E) (a : A) (contract : C)
     (funcs : Slice F) (isEntry : F → Bool) (funcName : F → Slice U8)
     (hFuncs : api.funcs a contract = .ok funcs)
     (hEntry : ∀ f, api.entrypoint a f = .ok (isEntry f))

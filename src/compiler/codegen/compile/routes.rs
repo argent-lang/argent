@@ -1,13 +1,14 @@
 //! Read the resolved model and retained Sil for the route selector check.
 
-use argent_validator::check::routes::{self, ActorEnum, RouteModel, Selector, SourceSelector};
+use argent_validator::check::routes::{self, ActorEnum, RouteBindings, RouteModel, RouteUse, Selector, SourceSelector};
+use argent_validator::check::successor::{ResolvedRoutes, Target};
 use silverscript_lang::ast::ContractAst;
 
 use super::{CompiledActors, validator::reader::Reader};
 use crate::artifact::Artifact;
-use crate::compiler::model::{AppCompilationContext, EntryModel};
+use crate::compiler::model::{AppCompilationContext, EntryModel, TemplateSelector};
 use crate::compiler::resolve::LocalId;
-use crate::compiler::syntax::{AuthoredEntryStatement, EntryDecl};
+use crate::compiler::syntax::{AuthoredEntryRoute, AuthoredEntryStatement, EntryDecl};
 use crate::error::{ArgentError, Result};
 
 mod access;
@@ -15,26 +16,56 @@ mod access;
 struct CompiledRoutes<'m> {
     model: &'m AppCompilationContext<'m>,
     compiled: &'m CompiledActors<'m>,
+    entries: Vec<CompiledEntry<'m>>,
 }
 
-impl<'a, 'm: 'a> RouteModel<'a, Reader<'a>> for CompiledRoutes<'m> {
+struct CompiledEntry<'m> {
+    owner: &'m [u8],
+    entry: &'m EntryModel<'m>,
+    selectors: Vec<&'m TemplateSelector>,
+}
+
+impl RouteBindings<AuthoredEntryRoute<'_>> for EntryModel<'_> {
+    type Binding = LocalId;
+
+    fn route_use(&self, route: &AuthoredEntryRoute<'_>) -> Option<RouteUse<'_, LocalId>> {
+        let resolved = self.resolved(route)?;
+        let binding = match resolved.target {
+            Some(Target::Local(id)) => Some(id),
+            _ => None,
+        };
+        Some(RouteUse { output: resolved.output, binding })
+    }
+}
+
+impl<'m> RouteModel<AuthoredEntryRoute<'m>> for CompiledRoutes<'m> {
     type Entry = EntryModel<'m>;
+    type Declaration = EntryDecl;
+    type Contract = ContractAst<'m>;
+    type Auth = AuthoredEntryStatement<'m>;
     type ReadError = ArgentError;
     type Name = String;
 
-    fn entries(&'a self) -> impl Iterator<Item = (&'a [u8], &'a Self::Entry)> {
-        self.model.entries_in_app_order().map(|(actor, entry)| (actor.name.as_bytes(), entry))
+    fn entry_count(&self) -> usize {
+        self.entries.len()
+    }
+
+    fn entry_at(&self, i: usize) -> (&[u8], &Self::Entry) {
+        let entry = &self.entries[i];
+        (entry.owner, entry.entry)
     }
 
     fn declaration<'e>(&self, entry: &'e Self::Entry) -> &'e EntryDecl {
         entry.source()
     }
 
-    fn selectors<'e>(&self, entry: &'e Self::Entry) -> impl ExactSizeIterator<Item = SourceSelector<'e, String, LocalId>>
-    where
-        Self::Name: 'e,
-    {
-        entry.template_selectors().values().map(|s| SourceSelector {
+    fn selector_count(&self, entry: usize) -> usize {
+        self.entries[entry].selectors.len()
+    }
+
+    fn selector(&self, entry: usize, i: usize) -> SourceSelector<'_, String, LocalId> {
+        let s = self.entries[entry].selectors[i];
+        SourceSelector {
             selector: Selector {
                 name: s.name.as_bytes(),
                 actor_enum: s.actor_enum.as_bytes(),
@@ -43,7 +74,7 @@ impl<'a, 'm: 'a> RouteModel<'a, Reader<'a>> for CompiledRoutes<'m> {
                 fixed_actor: s.fixed_actor.as_deref().map(str::as_bytes),
             },
             binding: s.binding,
-        })
+        }
     }
 
     fn actor_enum(&self, name: &[u8]) -> Option<ActorEnum<'_, String>> {
@@ -51,11 +82,11 @@ impl<'a, 'm: 'a> RouteModel<'a, Reader<'a>> for CompiledRoutes<'m> {
         Some(ActorEnum { state: enumeration.state.as_bytes(), variants: &enumeration.variants })
     }
 
-    fn contract(&'a self, entry: &Self::Entry) -> Result<&'a ContractAst<'a>> {
+    fn contract(&self, entry: &Self::Entry) -> Result<&ContractAst<'m>> {
         self.compiled.contract(entry.id.actor)
     }
 
-    fn authored_body(&'a self, entry: &Self::Entry) -> Result<&'a [AuthoredEntryStatement<'a>]> {
+    fn authored_body(&self, entry: &Self::Entry) -> Result<&[AuthoredEntryStatement<'m>]> {
         self.model.resolution.entry_body(entry.id)
     }
 }
@@ -65,8 +96,20 @@ pub(in crate::compiler::codegen) fn check(
     compiled: &CompiledActors<'_>,
     artifact: &Artifact,
 ) -> Result<()> {
-    let model = CompiledRoutes { model, compiled };
-    routes::check(&Reader::default(), &model, &access::ArtifactRoutes(&artifact.argent)).map_err(|error| match error {
+    let model = CompiledRoutes {
+        model,
+        compiled,
+        entries: model
+            .entries_in_app_order()
+            .map(|(actor, entry)| CompiledEntry {
+                owner: actor.name.as_bytes(),
+                entry,
+                selectors: entry.template_selectors().values().collect(),
+            })
+            .collect(),
+    };
+    let reader = Reader::default();
+    routes::check(&reader, &reader, &model, &access::ArtifactRoutes::new(&artifact.argent)).map_err(|error| match error {
         routes::Error::Read(error) => error,
         routes::Error::Invalid { owner, entry, reason } => {
             let owner = String::from_utf8_lossy(owner);

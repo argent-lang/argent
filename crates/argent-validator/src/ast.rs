@@ -16,6 +16,21 @@ pub enum Ty {
     FixedBytes(usize),
     Other,
 }
+
+// Keep the comparison outside `Ty`'s namespace, where extraction would
+// resolve Lean's `Bool` result type to the `Ty::Bool` constructor.
+fn same_type(left: Ty, right: Ty) -> bool {
+    match left {
+        Ty::Int => matches!(right, Ty::Int),
+        Ty::Bool => matches!(right, Ty::Bool),
+        Ty::CovId => matches!(right, Ty::CovId),
+        Ty::P2sh => matches!(right, Ty::P2sh),
+        Ty::Bytes => matches!(right, Ty::Bytes),
+        Ty::FixedBytes(left) => matches!(right, Ty::FixedBytes(right) if left == right),
+        Ty::Other => matches!(right, Ty::Other),
+    }
+}
+
 pub enum Read {
     InputValue,
     OutputValue,
@@ -68,8 +83,9 @@ pub trait Sil {
     fn write_name<'a>(&self, s: &'a Self::S, index: usize) -> Option<&'a [u8]>;
 }
 
-/// Declarations in the generated contract, in their original order.
-pub trait Program: Sil {
+/// The paired program reader adds generated declarations to the source reader.
+/// Both sides share one Sil node type, including authored inline expressions.
+pub trait Program: Source {
     type Func;
     type Contract;
     fn body<'a>(&self, f: &'a Self::Func) -> &'a [Self::S];
@@ -232,17 +248,25 @@ fn body_reaches_next<A: Sil>(a: &A, body: &[A::S], protected: Option<&[u8]>) -> 
 
 /// Require one top-level initialized definition. A nested write or a return
 /// anywhere in the body invalidates the binding.
+#[expect(clippy::question_mark, reason = "The pinned Aeneas model has no implementation for Try::branch")]
 pub fn binding<'a, A: Sil>(a: &A, body: &'a [A::S], id: &[u8], ty: Ty) -> Option<(usize, &'a A::E)> {
+    let Some(position) = binding_position(a, body, id, ty) else { return None };
+    // Keep only the position in the scan and borrow the initializer from its stable view afterward.
+    let Stmt::Let(_, _, Some(expr)) = a.stmt(&body[position]) else { return None };
+    Some((position, expr))
+}
+
+fn binding_position<A: Sil>(a: &A, body: &[A::S], id: &[u8], ty: Ty) -> Option<usize> {
     let mut found = None;
     let mut i = 0;
     while i < body.len() {
         let stmt = &body[i];
         if !preserves(a, stmt, id) {
-            let Stmt::Let(name, actual, Some(expr)) = a.stmt(stmt) else { return None };
-            if name != id || actual != ty || found.is_some() {
+            let Stmt::Let(name, actual, Some(_)) = a.stmt(stmt) else { return None };
+            if !(name == id && same_type(actual, ty)) || found.is_some() {
                 return None;
             }
-            found = Some((i, expr));
+            found = Some(i);
         }
         i += 1;
     }

@@ -86,7 +86,6 @@ fn read_frames<'a>(reader: &impl FrameReader<'a>) -> Result<Vec<Frame<'a>>, Fram
     Ok(collected)
 }
 
-#[expect(clippy::question_mark, reason = "The pinned Aeneas model cannot translate Result::branch")]
 pub fn verify<'a>(reader: &impl FrameReader<'a>) -> Result<(), FrameError> {
     // Check for conflicts only after all contracts and spans have been read.
     let collected = match read_frames(reader) {

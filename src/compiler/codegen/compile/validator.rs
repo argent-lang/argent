@@ -4,27 +4,37 @@
 
 use super::CompiledActors;
 use crate::compiler::model::AppCompilationContext;
+use crate::compiler::syntax::node::DeclId;
 use crate::error::{ArgentError, Result};
 use argent_validator::check::{self, Error};
 use reader::Reader;
+use silverscript_lang::ast::ContractAst;
 
-pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
-    check::program(&Reader::default(), model, |id| actors.contract(id)).map_err(|error| diagnostic(model, error))
+impl<'i> check::Contracts<ContractAst<'i>, DeclId, ArgentError> for CompiledActors<'i> {
+    fn contract(&self, id: DeclId) -> Result<&ContractAst<'i>> {
+        self.contract(id)
+    }
 }
 
-fn diagnostic(model: &AppCompilationContext<'_>, error: Error<'_, ArgentError>) -> ArgentError {
+pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
+    check::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
+}
+
+fn diagnostic(model: &AppCompilationContext<'_>, error: Error<DeclId, ArgentError>) -> ArgentError {
     match error {
         Error::Lookup(error) => error,
         Error::App(why) => ArgentError::new(format!("translation validation failed: {why}")),
         Error::Role(issue) => model::diagnostic(model, issue),
-        Error::Actor(actor, why) => {
-            ArgentError::new(format!("translation validation failed for actor `{}`: {why}", String::from_utf8_lossy(actor)))
+        Error::Actor(id, why) => {
+            let name = model.app_actors.name(id).unwrap_or("?");
+            ArgentError::new(format!("translation validation failed for actor `{name}`: {why}"))
         }
-        Error::Entry(actor, entry, why) => ArgentError::new(format!(
-            "translation validation failed for `{}::{}`: {why}",
-            String::from_utf8_lossy(actor),
-            String::from_utf8_lossy(entry)
-        )),
+        Error::Entry(id, index, why) => {
+            let name = model.app_actors.name(id).unwrap_or("?");
+            let entry =
+                model.actor_by_decl(id).ok().and_then(|actor| actor.entries.get(index)).map(|e| e.name.as_str()).unwrap_or("?");
+            ArgentError::new(format!("translation validation failed for `{name}::{entry}`: {why}"))
+        }
     }
 }
 
@@ -35,8 +45,8 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
 
 #[cfg(test)]
 use {
-    crate::compiler::{loader::SourceSet, model::default_route_planner, syntax::node::DeclId},
-    silverscript_lang::ast::{ContractAst, parse_contract_ast},
+    crate::compiler::{loader::SourceSet, model::default_route_planner},
+    silverscript_lang::ast::parse_contract_ast,
     std::path::PathBuf,
 };
 

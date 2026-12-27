@@ -1,6 +1,7 @@
 //! Validate the first dispatch argument and its unconditional frame and selector checks.
 
-use alloc::{collections::BTreeSet, vec::Vec};
+use alloc::vec::Vec;
+use core::cmp::Ordering;
 
 use crate::ast::{self, Authored, Expr, Op, Program, Sil, Source, Stmt, Ty};
 use crate::bus;
@@ -14,9 +15,9 @@ pub trait Dispatch: super::Model {
     fn authored(&self, entry: &Self::EntryModel) -> Option<&[Self::Auth]>;
     fn method_at(&self, entry: &Self::EntryModel, position: usize) -> Option<Method>;
 
-    /// Schema-derived IDs of all declared methods in the ABI table's domain.
-    /// Order is immaterial, aliases can repeat an ID, and `None` reports an invalid schema.
-    fn method_ids(&self) -> impl Iterator<Item = Option<[u8; 32]>>;
+    /// Schema-derived IDs of all declared methods in the ABI table's domain,
+    /// sorted lexicographically. Aliases can repeat an ID, and `None` reports an invalid schema.
+    fn method_ids(&self) -> Vec<Option<[u8; 32]>>;
 }
 
 /// Layout derived by the codec from a resolved method's schema.
@@ -29,111 +30,193 @@ pub struct Method {
 fn equality<'a, A: Sil>(a: &A, stmt: &'a A::S) -> Option<(&'a A::E, &'a A::E)> {
     let Stmt::Require(expr) = a.stmt(stmt) else { return None };
     let Expr::Binary(Op::Eq, left, right) = a.expr(expr) else { return None };
-    Some((ast::unary(a, left, b"byte[]")?, ast::unary(a, right, b"byte[]")?))
+    let Some(left) = ast::unary(a, left, b"byte[]") else { return None };
+    let Some(right) = ast::unary(a, right, b"byte[]") else { return None };
+    Some((left, right))
 }
 
 // A serving parameter appends the canonical decimal ordinal to the bus name.
 // Compare the digits from the end so no formatted name needs to be allocated.
 fn bus_name(name: &[u8], base: &[u8], ordinal: Option<usize>) -> bool {
     let Some(mut ordinal) = ordinal else { return name == base };
-    let Some(mut digits) = name.strip_prefix(base).and_then(|suffix| suffix.strip_prefix(b"_")) else { return false };
-    loop {
-        let Some((&digit, rest)) = digits.split_last() else { return false };
-        if digit != b'0' + (ordinal % 10) as u8 {
-            return false;
+    let prefix = base.len();
+    if prefix >= name.len() || &name[..prefix] != base || name[prefix] != b'_' {
+        return false;
+    }
+    let digits_start = prefix + 1;
+    let mut end = name.len();
+    let mut matched = false;
+    while end > digits_start {
+        end -= 1;
+        if name[end] != b'0' + (ordinal % 10) as u8 {
+            break;
         }
         ordinal /= 10;
         if ordinal == 0 {
-            return rest.is_empty();
+            matched = end == digits_start;
+            break;
         }
-        digits = rest;
     }
+    matched
 }
 
-fn frame<'a, A: Program>(a: &A, target: &'a A::Func, method: Option<(&Method, usize)>, base: &[u8]) -> Option<&'a [u8]> {
-    let (read, push) = equality(a, a.body(target).first()?)?;
-    let Expr::Call(name, [input, start, end]) = a.expr(read) else { return None };
-    if name != b"OpTxInputScriptSigSubstr" {
+fn unique_parameter<A: Program>(a: &A, target: &A::Func, name: &[u8]) -> bool {
+    let count = a.params_len(target);
+    let mut i = 1;
+    while i < count {
+        let Some((other, _)) = a.param(target, i) else { return false };
+        if other == name {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn frame_read<A: Sil>(a: &A, expr: &A::E) -> Option<(bool, i64, i64)> {
+    let Expr::Call(name, args) = a.expr(expr) else { return None };
+    let reader: &[u8] = b"OpTxInputScriptSigSubstr";
+    if name != reader || args.len() != 3 {
         return None;
     }
-    let (Expr::Int(start), Expr::Int(end)) = (a.expr(start), a.expr(end)) else { return None };
+    let Expr::Int(start) = a.expr(&args[1]) else { return None };
+    let Expr::Int(end) = a.expr(&args[2]) else { return None };
+    Some((ast::active(a, &args[0]), start, end))
+}
+
+fn check_frame<'a, A: Program>(a: &A, target: &'a A::Func, method: Option<(&Method, usize)>, base: &[u8]) -> Option<&'a [u8]> {
+    let body = a.body(target);
+    if body.is_empty() {
+        return None;
+    }
+    let Some((read, push)) = equality(a, &body[0]) else { return None };
+    let Some((active, start, end)) = frame_read(a, read) else { return None };
     let Expr::Binary(Op::Add, left, right) = a.expr(push) else { return None };
-    let literal = ast::bytes(a, left)?;
-    let (first, ty) = a.param(target, 0)?;
-    let bound = ty == Ty::Bytes
-        && bus_name(first, base, method.map(|(_, ordinal)| ordinal))
-        && (1..a.params_len(target)).all(|i| a.param(target, i).is_some_and(|(name, _)| name != first))
-        && ast::named(a, right, first);
-    let (header, width) = match method {
-        Some((method, _)) => (method.push_header.as_slice(), method.statement_len.try_into().ok()?),
-        None => (&[0][..], 0),
+    let Some(literal) = ast::bytes(a, left) else { return None };
+    let Some((first, Ty::Bytes)) = a.param(target, 0) else { return None };
+    let (header, width, ordinal): (&[u8], u32, _) = match method {
+        Some((method, ordinal)) => {
+            if method.statement_len > u32::MAX as usize {
+                return None;
+            }
+            (&method.push_header, method.statement_len as u32, Some(ordinal))
+        }
+        None => (&[0], 0, None),
     };
-    bus::frame(header, width, &literal, ast::active(a, input), bound, start, end).then_some(first)
+    let bound = bus_name(first, base, ordinal) && unique_parameter(a, target, first) && ast::named(a, right, first);
+    if bus::frame(header, width, &literal, active, bound, start, end) { Some(first) } else { None }
 }
 
 // The selector immediately follows the frame check or the service's two
 // leader-guard statements. Neither may write the bus before its slice is read.
-fn selector<A: Program>(a: &A, target: &A::Func, method: &Method, parameter: &[u8]) -> Option<bool> {
-    let guard = match a.body(target) {
-        [_, stmt, ..] if matches!(a.stmt(stmt), Stmt::Require(_)) => stmt,
-        [_, local, guard, stmt, ..]
-            if matches!(a.stmt(local), Stmt::Let(name, _, _) if name != parameter) && matches!(a.stmt(guard), Stmt::Require(_)) =>
-        {
-            stmt
-        }
-        _ => return None,
-    };
-    let (slice, expected) = equality(a, guard)?;
-    let Expr::Slice(bus, start, end) = a.expr(slice) else { return None };
-    let (Expr::Int(start), Expr::Int(end)) = (a.expr(start), a.expr(end)) else { return None };
-    let first = ast::named(a, bus, parameter);
-    Some(bus::selector(&method.method_id, &ast::bytes(a, expected)?, first, start, end))
-}
-
-// The ABI table sorts full method IDs and gives aliases of an ID the same slot.
-fn ordinal(dispatch: &impl Dispatch, method_id: &[u8; 32]) -> Option<usize> {
-    let mut preceding = BTreeSet::new();
-    for id in dispatch.method_ids() {
-        let id = id?;
-        if &id < method_id {
-            preceding.insert(id);
-        }
+fn selector_position<A: Sil>(a: &A, body: &[A::S], parameter: &[u8]) -> Option<usize> {
+    if body.len() < 2 {
+        return None;
     }
-    Some(preceding.len())
-}
-
-fn validate<A: Source + Program, M: Dispatch<Auth = A::Auth>>(
-    a: &A,
-    dispatch: &M,
-    entry: &M::EntryModel,
-    body: &[A::Auth],
-    target: &A::Func,
-) -> Option<bool> {
-    let base = b"gen__dispatch_bus";
-    // Only a unique top-level serve statement supplies a method layout.
-    let mut serves = body.iter().enumerate().filter(|(_, s)| matches!(a.authored(s), Authored::Serve));
-    let method = match (serves.next(), serves.next()) {
-        (None, _) => None,
-        (Some((position, _)), None) => Some(dispatch.method_at(entry, position)?),
-        _ => return None,
-    };
-
-    match method {
-        Some(method) => {
-            let ordinal = ordinal(dispatch, &method.method_id)?;
-            let parameter = frame(a, target, Some((&method, ordinal)), base)?;
-            selector(a, target, &method, parameter)
+    match a.stmt(&body[1]) {
+        Stmt::Require(_) => Some(1),
+        Stmt::Let(name, _, _) => {
+            if name == parameter || body.len() < 4 {
+                return None;
+            }
+            let Stmt::Require(_) = a.stmt(&body[2]) else { return None };
+            Some(3)
         }
-        None => Some(frame(a, target, None, base).is_some()),
+        _ => None,
     }
 }
 
-pub fn check<A: Source + Program, M: Dispatch<Auth = A::Auth>>(
+fn check_selector<A: Program>(a: &A, target: &A::Func, method: &Method, parameter: &[u8]) -> bool {
+    let body = a.body(target);
+    let Some(position) = selector_position(a, body, parameter) else { return false };
+    let Some((slice, expected)) = equality(a, &body[position]) else { return false };
+    let Expr::Slice(buffer, start, end) = a.expr(slice) else { return false };
+    let Expr::Int(start) = a.expr(start) else { return false };
+    let Expr::Int(end) = a.expr(end) else { return false };
+    let first = ast::named(a, buffer, parameter);
+    let Some(expected) = ast::bytes(a, expected) else { return false };
+    bus::selector(&method.method_id, &expected, first, start, end)
+}
+
+fn compare_ids(left: &[u8; 32], right: &[u8; 32]) -> Ordering {
+    let mut i = 0;
+    while i < 32 {
+        if left[i] < right[i] {
+            return Ordering::Less;
+        }
+        if left[i] > right[i] {
+            return Ordering::Greater;
+        }
+        i += 1;
+    }
+    Ordering::Equal
+}
+
+// In sorted order, every distinct ID precedes its aliases.
+fn ordinal(ids: &[Option<[u8; 32]>], method_id: &[u8; 32]) -> Option<usize> {
+    let mut preceding = 0;
+    let mut previous = None;
+    let mut i = 0;
+    while i < ids.len() {
+        let candidate = ids[i];
+        let Some(id) = candidate else { return None };
+        let distinct = match previous {
+            Some(prev) => match compare_ids(&prev, &id) {
+                Ordering::Greater => return None,
+                Ordering::Equal => false,
+                Ordering::Less => true,
+            },
+            None => true,
+        };
+        if distinct && matches!(compare_ids(&id, method_id), Ordering::Less) {
+            preceding += 1;
+        }
+        previous = Some(id);
+        i += 1;
+    }
+    Some(preceding)
+}
+
+fn is_serve<A: Source>(a: &A, statement: &A::Auth) -> bool {
+    let Authored::Serve = a.authored(statement) else { return false };
+    true
+}
+
+// Only a unique top-level serve statement supplies a method layout.
+fn serve_position<A: Source>(a: &A, body: &[A::Auth]) -> Option<Option<usize>> {
+    let mut serve = None;
+    let mut i = 0;
+    while i < body.len() {
+        if is_serve(a, &body[i]) {
+            if serve.is_some() {
+                return None;
+            }
+            serve = Some(i);
+        }
+        i += 1;
+    }
+    Some(serve)
+}
+
+pub fn check<A: Program, M: Dispatch<Auth = A::Auth>>(
     a: &A,
     dispatch: &M,
     entry: &M::EntryModel,
     body: &[A::Auth],
     target: &A::Func,
 ) -> bool {
-    !dispatch.has_bus() || validate(a, dispatch, entry, body, target) == Some(true)
+    if !dispatch.has_bus() {
+        return true;
+    }
+    let base = b"gen__dispatch_bus";
+    let Some(serve) = serve_position(a, body) else { return false };
+    match serve {
+        Some(position) => {
+            let Some(method) = dispatch.method_at(entry, position) else { return false };
+            let Some(ordinal) = ordinal(&dispatch.method_ids(), &method.method_id) else { return false };
+            let Some(parameter) = check_frame(a, target, Some((&method, ordinal)), base) else { return false };
+            check_selector(a, target, &method, parameter)
+        }
+        None => check_frame(a, target, None, base).is_some(),
+    }
 }

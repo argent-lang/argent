@@ -31,8 +31,11 @@ impl<'i> Dispatch for AppCompilationContext<'i> {
         Some(Method { method_id: layout.method_id, push_header: layout.push_header, statement_len: layout.statement_len })
     }
 
-    fn method_ids(&self) -> impl Iterator<Item = Option<[u8; 32]>> {
-        self.types.dispatch_methods.values().map(|method| method.schema.layout().ok().map(|layout| layout.method_id))
+    fn method_ids(&self) -> Vec<Option<[u8; 32]>> {
+        let mut ids: Vec<_> =
+            self.types.dispatch_methods.values().map(|method| method.schema.layout().ok().map(|layout| layout.method_id)).collect();
+        ids.sort_unstable();
+        ids
     }
 }
 
