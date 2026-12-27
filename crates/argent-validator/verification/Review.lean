@@ -35,11 +35,11 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 /-!
 # Argent translation checks
 
-Start here. Every field below is a claim someone has to prove. The Lean kernel
-checks a single proof of the entire list in Soundness.lean. Semantics.lean and
-ReaderSpec.lean define the words used here. Both are independent of the
-proofs and depend only on the fresh extraction. See the README for the
-assumptions about the compiler adapter.
+Start with Spec.md for the requirements and the trust boundary. Each
+field below is a separate implication. Soundness.lean proves the whole
+list. Follow a definition into the corresponding Spec file for the
+precise conditions. The production compiler must run the checks on the
+same build and propagate their errors.
 
 ## How to read these claims
 
@@ -66,7 +66,7 @@ the source entry, retained function and eight checks refer to one another.
 
 For example, read `outputCount` as “If the checker accepts a source emits
 clause and a generated guard, every count that passes that guard is allowed
-by the source clause.” No claim here covers the contents of those outputs.
+by the source clause.” Other claims cover the contents of those outputs.
 -/
 
 namespace Argent
