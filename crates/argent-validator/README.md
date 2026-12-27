@@ -21,7 +21,9 @@ below. Other code can still be mistranslated.
    called projections. It has no Cargo dependencies. For example, the Rule 5
    projection tracks which local holds the active covenant ID and whether
    the two counts below must agree. It forgets unrelated computations.
-3. Artifact checks compare the compiled actors' script frames. The compiler
+3. The [artifact check](../../src/compiler/codegen/compile/coverage.rs)
+   matches app membership, open lineage, entry roles and the delegate list
+   to the model. Artifact consistency checks compare all local script frames. The compiler
    also [checks enum selectors](../../src/compiler/codegen/compile/routes.rs)
    against the completed route tables and the Sil that selects a successor.
    For [fixed actors](../../src/compiler/codegen/compile/fixed.rs), it
@@ -63,12 +65,19 @@ coordinated entry, so Rule 5 applies. See `leaderIntegrity` and the
 | --- | --- | --- |
 | [Actor frames](../../docs/security-invariants/template-frame-identity.md) | No complete script fits two local actors, allowing any bytes in the state span. | Correct frame extraction, script authentication and well-formed state. |
 | Delegation and grouping | Leadership, position, size, stable singleton slots, ranged peer traversal, delegate exclusion and continuation ownership. | Truthful binding of actor identities, consensus grouping and one authorizer per continuation. |
-| Outputs | Permitted continuation count and singleton ordinals, including handles on either side of a range. | Every successor's actual state, value, script and authorization checks, including iteration over a range. |
-| Routing | Enum order, table offsets, bounds and slice width. The adapter checks which output receives the selection and in which branch. | Branch conditions, table contents, packing, openings and preservation across transitions. |
+| Outputs | Permitted continuation count and singleton ordinals, including handles on either side of a range. | State expressions, conditional and ranged successors, and full value and authorization semantics. |
+| Routing | Enum order, table offsets, bounds and slice width. The adapter checks the output local and then/else nesting for each selector. | Branch conditions, table contents, packing, openings and preservation across transitions. |
 | Dispatch | The first SigScript push matches the expected header and bus, including empty pushes. A serving entry checks the full method ID. | The codec's method ID and width, caller lookup, argument decoding, lambda and answer. |
-| Expressions | Scalar parameter slots and supported pure expressions in the initial run of top-level `require` statements, including `co_spent` and `.value` on self and singleton handles. | Requirements outside that fragment, user-defined functions and arbitrary control flow. |
+| Expressions | Scalar parameter slots and supported pure expressions in the initial run of top-level `require` statements, including `co_spent` and `.value` on `self` and the current covenant's singleton `consumes` and `emits` handles. | Requirements outside that fragment, user-defined functions and arbitrary control flow. |
 
-For example, the expression checker compares both trees in
+For a top-level `become` with a statically known local actor, the
+[successor adapter](../../src/compiler/codegen/compile/validator/successor.rs)
+also requires a matching check on the named singleton output. For example,
+`become next <- self` requires equality with the active input's script.
+This check is in the trusted adapter. It leaves the state argument of a
+constructed successor unverified.
+
+The expression checker compares both trees in
 `amount > 10 && (flag || guard.co_spent())` and the corresponding Sil with
 `OpCovInputCount(guard) > 0`. Changing the outer `&&` to `||` fails even
 if the count is correct. An unsupported **source** expression creates no

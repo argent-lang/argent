@@ -25,6 +25,7 @@ mod identity;
 mod mixed;
 mod outputs;
 mod peers;
+mod successor;
 
 pub(super) const COV: &str = "gen__cov_id";
 
@@ -184,7 +185,11 @@ fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<
         if !bus::check(model, resolved, target) {
             return Err(error("could not establish the first dispatch push or selector"));
         }
-        if !expression::check(entry, model.resolution.entry_body(resolved.id)?, target, model.dispatch.has_bus) {
+        let authored = model.resolution.entry_body(resolved.id)?;
+        if successor::check(model, resolved, authored, sil, target).is_none() {
+            return Err(error("could not establish direct successor script or template check (Rule 4)"));
+        }
+        if !expression::check(entry, authored, target, model.dispatch.has_bus) {
             return Err(error("could not preserve parameter slots or leading requirements"));
         }
         if !peers::check(model, resolved, target) {
