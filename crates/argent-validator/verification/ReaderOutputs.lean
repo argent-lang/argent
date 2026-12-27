@@ -1,20 +1,15 @@
+import ReaderProof
 import ReaderSpec
 import Exact
 import Mixed
 
+open ReaderProof
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 open Validator.outputs (Emits Guard)
 
 namespace ReaderOutputs
+
 variable {A B Decl Input Output Auth Route S E : Type*}
-
-private theorem bindOk {m : Result α} {f : α → Result β} {y : β}
-    (h : Aeneas.Std.bind m f = .ok y) : ∃ x, m = .ok x ∧ f x = .ok y := by
-  cases m <;> simp_all
-
-private theorem specReturn {m : Result α} {p : α → Prop} (h : m ⦃ x => p x ⦄) :
-    ∃ x, m = .ok x ∧ p x := by
-  cases m <;> simp_all
 
 private theorem indexed {body : Slice S} {i : Usize} {s : S}
     (hi : i.val < body.val.length) (h : Slice.index_usize body i = .ok s) :
@@ -210,14 +205,6 @@ theorem acceptedGuards (entry : Decl) (bounds : B) (body : Slice S)
           exact ⟨.Range fixed lo hi, g, declared, h, ⟨_, pos, value, readBinding, readGuard⟩,
             handles, range, readEmit, readRange, mixedSlots _ _ _ _ accepted⟩
         · simp at accepted
-
-private theorem byteEq (left right : Slice U8)
-    (compared : core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 left right = .ok true) :
-    left = right := by
-  have spec := core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 left right
-    (fun _ _ => by simp [spec_ok])
-  rw [compared] at spec
-  exact ((spec_ok _).mp spec).mp rfl
 
 private theorem soleArg {args : Slice E} {arg : E} (len : args.val.length = 1)
     (h : Slice.index_usize args 0#usize = .ok arg) : args.val = [arg] := by

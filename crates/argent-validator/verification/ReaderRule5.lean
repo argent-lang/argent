@@ -1,3 +1,4 @@
+import ReaderProof
 import Rule5
 
 /-!
@@ -11,6 +12,7 @@ stands for stable, faithful views of that declaration and body when this
 result is applied to compiler output.
 -/
 
+open ReaderProof
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
 namespace ReaderRule5
@@ -18,23 +20,7 @@ namespace ReaderRule5
 variable {A Decl Input Output Auth Route S E : Type*}
 variable (api : ast.Source A Decl Input Output Auth Route S E) (a : A)
 
-private theorem bindOk {m : Result α} {f : α → Result β} {y : β}
-    (h : Aeneas.Std.bind m f = .ok y) : ∃ x, m = .ok x ∧ f x = .ok y := by
-  cases m <;> simp_all
-
-private theorem specReturn {m : Result α} {p : α → Prop} (h : m ⦃ x => p x ⦄) :
-    ∃ x, m = .ok x ∧ p x := by
-  cases m <;> simp_all
-
 variable (sil : ast.Sil A S E)
-
-private theorem byteEq (left right : Slice U8)
-    (compared : core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 left right = .ok true) :
-    left = right := by
-  have spec := core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 left right
-    (fun _ _ => by simp [spec_ok])
-  rw [compared] at spec
-  exact ((spec_ok _).mp spec).mp rfl
 
 private theorem unaryShape (e arg : E) (bytes : Slice U8)
     (h : ast.unary sil a e bytes = .ok (some arg)) :

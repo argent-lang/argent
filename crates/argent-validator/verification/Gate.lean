@@ -1,5 +1,7 @@
+import ReaderProof
 import ReaderSpec
 
+open ReaderProof
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
 namespace Gate
@@ -11,13 +13,6 @@ claims, or `programVerification` for their composition. The proofs invert
 successful results and use the generated loop equations to cover every
 position in the adapter's declared range.
 -/
-
-private theorem bindAccepted {α β : Type*} {r : Result α} {f : α → Result β} {x : β}
-    (accepted : bind r f = .ok x) : ∃ y, r = .ok y ∧ f y = .ok x := by
-  cases r using Result.cases with
-  | ret y => exact ⟨y, rfl, by simpa only [bind_ok] using accepted⟩
-  | vis e k => simp at accepted
-  | div => simp at accepted
 
 private theorem guardTrue {ε : Type*} {b : Bool} {bad : ε}
     {rest : Result (core.result.Result Unit ε)}
@@ -58,14 +53,6 @@ private theorem coverRange (stop : Nat) (accepted : Usize → Prop) (covered : U
     obtain ⟨_, next, advance, rest⟩ := step i (by omega) ok
     exact ih next (by omega) rest (by omega)
 
-private theorem sliceIndex {α : Type*} {s : Slice α} {i : Usize} {x : α}
-    (read : Slice.index_usize s i = .ok x) : s.val[i.val]? = some x := by
-  unfold Slice.index_usize at read
-  change (match s.val[i.val]? with
-    | none => Result.fail .arrayOutOfBounds
-    | some value => Result.ok value) = .ok x at read
-  split at read <;> simp_all
-
 private theorem bytesEqual (left right : Slice U8) :
     core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 left right
       ⦃ b => b = true ↔ left = right ⦄ := by
@@ -80,7 +67,7 @@ private theorem contractNamesEqual (left right : Slice U8)
   change (do
     let same ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 left right
     Result.ok (!same)) = .ok false at compared
-  obtain ⟨same, read, negated⟩ := bindAccepted compared
+  obtain ⟨same, read, negated⟩ := bindOk compared
   exact (postOfOk read (bytesEqual left right)).mp (by simpa using negated)
 
 section
@@ -120,8 +107,8 @@ private theorem uniqueScan (a : A) (funcs : Slice F) (entryName : Slice U8)
   | succ n ih =>
     have hi : i.val < funcs.val.length := by omega
     rw [check.matching.unique_loop.eq_def, ite_eq_left (show i < funcs.len from hi)] at accepted
-    obtain ⟨target, readTarget, accepted⟩ := bindAccepted accepted
-    obtain ⟨entrypoint, readEntry, accepted⟩ := bindAccepted accepted
+    obtain ⟨target, readTarget, accepted⟩ := bindOk accepted
+    obtain ⟨entrypoint, readEntry, accepted⟩ := bindOk accepted
     have atIndex := sliceIndex readTarget
     have matchesHere :
         MatchesAt reader a funcs entryName i.val ↔
@@ -138,7 +125,7 @@ private theorem uniqueScan (a : A) (funcs : Slice F) (entryName : Slice U8)
           check.matching.unique_loop reader a entryName funcs nextFound next) =
             .ok (some position)) :
         ∀ j, MatchesAt reader a funcs entryName j ↔ j = position.val := by
-      obtain ⟨next, increment, rest⟩ := bindAccepted rest
+      obtain ⟨next, increment, rest⟩ := bindOk rest
       have advance := incrementValue increment
       apply ih next nextFound ?_ ?_ rest (by omega)
       · intro j hj
@@ -170,8 +157,8 @@ private theorem uniqueScan (a : A) (funcs : Slice F) (entryName : Slice U8)
     cases entrypoint with
     | false => exact skip (by simp [matchesHere]) accepted
     | true =>
-      obtain ⟨targetName, readName, accepted⟩ := bindAccepted accepted
-      obtain ⟨same, compared, accepted⟩ := bindAccepted accepted
+      obtain ⟨targetName, readName, accepted⟩ := bindOk accepted
+      obtain ⟨same, compared, accepted⟩ := bindOk accepted
       have comparison := postOfOk compared (bytesEqual targetName entryName)
       cases same with
       | false =>
@@ -197,7 +184,7 @@ theorem uniqueMatch (a : A) (sil : C) (entryName : Slice U8) (position : Usize)
     ∃ funcs target, reader.funcs a sil = .ok funcs ∧
       UniqueTarget reader a funcs entryName position target := by
   unfold check.matching.unique at accepted
-  obtain ⟨funcs, read, scan⟩ := bindAccepted accepted
+  obtain ⟨funcs, read, scan⟩ := bindOk accepted
   have unique := uniqueScan reader a funcs entryName position 0#usize none
     (by simp) (by simp) scan
   obtain ⟨target, atIndex, _, _⟩ := (unique position.val).mpr rfl
@@ -222,10 +209,10 @@ private theorem countScan (a : A) (funcs : Slice F) (i total count : Usize)
   | succ n ih =>
     have hi : i.val < funcs.val.length := by omega
     rw [check.matching.count_loop.eq_def, ite_eq_left (show i < funcs.len from hi)] at accepted
-    obtain ⟨f, readFunction, h⟩ := bindAccepted accepted
-    obtain ⟨entrypoint, readEntrypoint, h⟩ := bindAccepted h
-    obtain ⟨nextTotal, update, h⟩ := bindAccepted h
-    obtain ⟨next, increment, h⟩ := bindAccepted h
+    obtain ⟨f, readFunction, h⟩ := bindOk accepted
+    obtain ⟨entrypoint, readEntrypoint, h⟩ := bindOk h
+    obtain ⟨nextTotal, update, h⟩ := bindOk h
+    obtain ⟨next, increment, h⟩ := bindOk h
     have advanced := incrementValue increment
     have flag := reads f entrypoint readEntrypoint
     have added : nextTotal.val = total.val + (if flags f then 1 else 0) := by
@@ -248,7 +235,7 @@ theorem countEntrypoints (a : A) (sil : C) (count : Usize)
     (accepted : check.matching.count reader a sil = .ok count) :
     EntrypointCount reader a sil count.val := by
   unfold check.matching.count at accepted
-  obtain ⟨funcs, funcsRead, scan⟩ := bindAccepted accepted
+  obtain ⟨funcs, funcsRead, scan⟩ := bindOk accepted
   let flags (f : F) : Bool := match (reader.entrypoint a f).match with
     | .ok b => b
     | _ => false
@@ -278,12 +265,12 @@ theorem programCoverage (a : A) (model : M) (compiled : Compiled)
     ∃ app, dispatch.ModelInst.app model = .ok app ∧
       CoversActors syntaxApi dispatch bounds routes contracts a model compiled app := by
   unfold check.program at accepted
-  obtain ⟨roleResult, roles, rest⟩ := bindAccepted accepted
+  obtain ⟨roleResult, roles, rest⟩ := bindOk accepted
   cases roleResult with
   | Err issue => simp at rest
   | Ok success =>
     cases success
-    obtain ⟨app, appRead, loop⟩ := bindAccepted rest
+    obtain ⟨app, appRead, loop⟩ := bindOk rest
     refine ⟨roles, app, appRead, ?_⟩
     intro k hk
     apply coverRange app.actor_count.val
@@ -291,21 +278,21 @@ theorem programCoverage (a : A) (model : M) (compiled : Compiled)
         app.actor_count i = .ok (.Ok ())) _ ?_ 0#usize k (by simp) hk loop
     intro i hi h
     rw [check.program_loop.eq_1, ite_eq_left (show i < app.actor_count from hi)] at h
-    obtain ⟨selection, actorRead, h⟩ := bindAccepted h
+    obtain ⟨selection, actorRead, h⟩ := bindOk h
     cases selection with
     | none => simp at h
     | some pair =>
       obtain ⟨id, label⟩ := pair
-      obtain ⟨contractResult, contractRead, h⟩ := bindAccepted h
+      obtain ⟨contractResult, contractRead, h⟩ := bindOk h
       cases contractResult with
       | Err e => simp at h
       | Ok sil =>
-        obtain ⟨actorResult, actorCheck, h⟩ := bindAccepted h
+        obtain ⟨actorResult, actorCheck, h⟩ := bindOk h
         cases actorResult with
         | Err e => simp at h
         | Ok success =>
           cases success
-          obtain ⟨next, increment, h⟩ := bindAccepted h
+          obtain ⟨next, increment, h⟩ := bindOk h
           exact ⟨⟨id, label, sil, actorRead, contractRead, actorCheck⟩,
             next, incrementValue increment, h⟩
 
@@ -317,19 +304,19 @@ theorem actorCoverage (a : A) (model : M) (id : Id) (sil : C)
       ActorHeaderMatches syntaxApi dispatch a model id sil entries ∧
       CoversEntries syntaxApi dispatch bounds routes a model id sil entries := by
   unfold check.actor at accepted
-  obtain ⟨entryResult, entriesRead, rest⟩ := bindAccepted accepted
+  obtain ⟨entryResult, entriesRead, rest⟩ := bindOk accepted
   cases entryResult with
   | Err e => simp at rest
   | Ok entries =>
-    obtain ⟨display, displayRead, rest⟩ := bindAccepted rest
+    obtain ⟨display, displayRead, rest⟩ := bindOk rest
     cases display with
     | none => simp at rest
     | some display =>
-      obtain ⟨contractName, contractRead, rest⟩ := bindAccepted rest
-      obtain ⟨different, compared, rest⟩ := bindAccepted rest
+      obtain ⟨contractName, contractRead, rest⟩ := bindOk rest
+      obtain ⟨different, compared, rest⟩ := bindOk rest
       obtain ⟨equalNames, rest⟩ := guardFalse rest
       have nameEq := contractNamesEqual display contractName (equalNames ▸ compared)
-      obtain ⟨count, countRead, rest⟩ := bindAccepted rest
+      obtain ⟨count, countRead, rest⟩ := bindOk rest
       obtain ⟨sameCount, rest⟩ := guardFalse rest
       have countEq : entries.len = count := by simpa using sameCount
       refine ⟨entries, entriesRead, ⟨⟨display, displayRead, nameEq.symm ▸ contractRead⟩, ?_⟩, ?_⟩
@@ -341,12 +328,12 @@ theorem actorCoverage (a : A) (model : M) (id : Id) (sil : C)
           .ok (.Ok ())) _ ?_ 0#usize k (by simp) hk rest
       intro i hi h
       rw [check.actor_loop.eq_1, ite_eq_left (show i < entries.len from hi)] at h
-      obtain ⟨result, entryCheck, h⟩ := bindAccepted h
+      obtain ⟨result, entryCheck, h⟩ := bindOk h
       cases result with
       | Err e => simp at h
       | Ok success =>
         cases success
-        obtain ⟨next, increment, h⟩ := bindAccepted h
+        obtain ⟨next, increment, h⟩ := bindOk h
         exact ⟨entryCheck, next, incrementValue increment, h⟩
 
 /-- The accepted entry has one matching target position, a resolved entry
@@ -357,55 +344,55 @@ theorem entryVerification (a : A) (model : M) (id : Id) (sil : C)
       .ok (.Ok ())) :
     EntryVerified syntaxApi dispatch bounds routes a model id sil entries index := by
   unfold check.check_entry at accepted
-  obtain ⟨source, sourceRead, h⟩ := bindAccepted accepted
-  obtain ⟨entryName, nameRead, h⟩ := bindAccepted h
-  obtain ⟨matchResult, matchRead, h⟩ := bindAccepted h
+  obtain ⟨source, sourceRead, h⟩ := bindOk accepted
+  obtain ⟨entryName, nameRead, h⟩ := bindOk h
+  obtain ⟨matchResult, matchRead, h⟩ := bindOk h
   cases matchResult with
   | none => simp at h
   | some position =>
-    obtain ⟨funcs, funcsRead, h⟩ := bindAccepted h
-    obtain ⟨target, targetRead, h⟩ := bindAccepted h
+    obtain ⟨funcs, funcsRead, h⟩ := bindOk h
+    obtain ⟨target, targetRead, h⟩ := bindOk h
     obtain ⟨matchingFuncs, matchingTarget, matchingRead, unique, onlyMatch⟩ :=
       uniqueMatch syntaxApi.astProgramInst a sil entryName position matchRead
     have sameFuncs := Result.ok_injective (funcsRead.symm.trans matchingRead)
     subst matchingFuncs
     have sameTarget := Option.some.inj ((sliceIndex targetRead).symm.trans unique)
     subst matchingTarget
-    obtain ⟨resolvedResult, resolvedRead, h⟩ := bindAccepted h
+    obtain ⟨resolvedResult, resolvedRead, h⟩ := bindOk h
     cases resolvedResult with
     | Err e => simp at h
     | Ok resolved =>
-      obtain ⟨⟨owner, slot⟩, idRead, h⟩ := bindAccepted h
-      obtain ⟨differentOwner, ownerCompared, h⟩ := bindAccepted h
+      obtain ⟨⟨owner, slot⟩, idRead, h⟩ := bindOk h
+      obtain ⟨differentOwner, ownerCompared, h⟩ := bindOk h
       obtain ⟨sameOwner, h⟩ := guardFalse h
       obtain ⟨sameSlot, h⟩ := guardFalse h
       have slotEq : slot = index := by simpa using sameSlot
-      obtain ⟨authoredResult, authoredRead, h⟩ := bindAccepted h
+      obtain ⟨authoredResult, authoredRead, h⟩ := bindOk h
       cases authoredResult with
       | none => simp at h
       | some authored =>
-        obtain ⟨bus, busRead, h⟩ := bindAccepted h
+        obtain ⟨bus, busRead, h⟩ := bindOk h
         obtain ⟨busPass, h⟩ := guardTrue h
-        obtain ⟨successor, successorRead, h⟩ := bindAccepted h
+        obtain ⟨successor, successorRead, h⟩ := bindOk h
         obtain ⟨supported, h⟩ := guardFalse h
         have successorPass : successor = some () := by
           cases successor with
           | none => simp [core.option.Option.is_none] at supported
           | some value => cases value; rfl
-        obtain ⟨hasBus, hasBusRead, h⟩ := bindAccepted h
-        obtain ⟨expression, expressionRead, h⟩ := bindAccepted h
+        obtain ⟨hasBus, hasBusRead, h⟩ := bindOk h
+        obtain ⟨expression, expressionRead, h⟩ := bindOk h
         obtain ⟨expressionPass, h⟩ := guardTrue h
-        obtain ⟨peers, peersRead, h⟩ := bindAccepted h
+        obtain ⟨peers, peersRead, h⟩ := bindOk h
         obtain ⟨peersPass, h⟩ := guardTrue h
-        obtain ⟨firstDelegate, delegateRead, h⟩ := bindAccepted h
-        obtain ⟨groups, groupsRead, h⟩ := bindAccepted h
+        obtain ⟨firstDelegate, delegateRead, h⟩ := bindOk h
+        obtain ⟨groups, groupsRead, h⟩ := bindOk h
         obtain ⟨groupsPass, h⟩ := guardTrue h
-        obtain ⟨delegate, delegateCheck, h⟩ := bindAccepted h
+        obtain ⟨delegate, delegateCheck, h⟩ := bindOk h
         obtain ⟨delegatePass, h⟩ := guardTrue h
-        obtain ⟨outputs, outputsRead, h⟩ := bindAccepted h
+        obtain ⟨outputs, outputsRead, h⟩ := bindOk h
         obtain ⟨outputsPass, h⟩ := guardTrue h
-        obtain ⟨body, bodyRead, h⟩ := bindAccepted h
-        obtain ⟨rule5, rule5Read, h⟩ := bindAccepted h
+        obtain ⟨body, bodyRead, h⟩ := bindOk h
+        obtain ⟨rule5, rule5Read, h⟩ := bindOk h
         have rule5Pass := (guardTrue h).1
         refine ⟨source, entryName, funcs, position, target, resolved, owner, authored,
           sliceIndex sourceRead, nameRead, funcsRead, ⟨unique, onlyMatch⟩, resolvedRead,

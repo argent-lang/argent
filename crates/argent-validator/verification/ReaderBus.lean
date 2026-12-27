@@ -1,16 +1,11 @@
+import ReaderProof
 import ReaderSpec
 import Bus
 
+open ReaderProof
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator Validator.check.bus
 
 namespace ReaderBus
-private theorem bindOk {m : Result α} {f : α → Result β} {y : β}
-    (h : Aeneas.Std.bind m f = .ok y) : ∃ x, m = .ok x ∧ f x = .ok y := by
-  cases m <;> simp_all
-
-private theorem specReturn {m : Result α} {p : α → Prop} (h : m ⦃ x => p x ⦄) :
-    ∃ x, m = .ok x ∧ p x := by
-  cases m <;> simp_all
 
 private theorem acceptedSpec {m : Result Bool} {p : Prop}
     (correct : m ⦃ yes => yes = true → p ⦄) (accepted : m = .ok true) : p := by

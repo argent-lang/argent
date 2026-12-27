@@ -1,3 +1,4 @@
+import ReaderProof
 import Semantics
 
 /-!
@@ -5,6 +6,7 @@ Coverage relates the source, model, and artifact reader results used by the
 extracted validator. The delegate agreement includes the common end ordinal.
 -/
 
+open ReaderProof
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
 namespace Coverage
@@ -13,14 +15,6 @@ variable {A Entry Input Output Auth Route S E M Id Err EntryModel T Actor : Type
 variable (sourceApi : ast.Source A Entry Input Output Auth Route S E)
 variable (modelApi : check.Model M Id Err Entry EntryModel)
 variable (artifactApi : check.coverage.Artifact T Actor)
-
-private theorem bindOk {m : Result α} {f : α → Result β} {y : β}
-    (h : Aeneas.Std.bind m f = .ok y) : ∃ x, m = .ok x ∧ f x = .ok y := by
-  cases m <;> simp_all
-
-private theorem specReturn {m : Result α} {p : α → Prop} (h : m ⦃ x => p x ⦄) :
-    ∃ x, m = .ok x ∧ p x := by
-  cases m <;> simp_all
 
 private theorem addOne {i next : Usize} (h : (i + 1#usize : Result Usize) = .ok next) :
     next.val = i.val + 1 := by

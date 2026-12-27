@@ -1,6 +1,8 @@
+import ReaderProof
 import ReaderSpec
 import Binding
 
+open ReaderProof
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
 /-!
@@ -11,22 +13,12 @@ constant and entrypoint syntax. The claims below use those same reader values.
 -/
 
 namespace Fixed
-private theorem bindOk {m : Result α} {f : α → Result β} {y : β}
-    (h : Aeneas.Std.bind m f = .ok y) : ∃ x, m = .ok x ∧ f x = .ok y := by
-  cases m <;> simp_all
 
 private theorem byteSpec (left right : Slice U8) :
     core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 left right
       ⦃ yes => yes = true ↔ left = right ⦄ :=
   core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 left right
     (fun _ _ => by simp [spec_ok])
-
-private theorem byteEq (left right : Slice U8)
-    (compared : core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 left right = .ok true) :
-    left = right := by
-  have spec := byteSpec left right
-  rw [compared] at spec
-  exact ((spec_ok _).mp spec).mp rfl
 
 private theorem byteNe {left right : Slice U8}
     (compared : core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 left right = .ok false) :
@@ -139,10 +131,6 @@ theorem validBinding {A Func Contract Entry Input Output Auth Route S E : Type*}
         covBound, ordered, namedShape _ _ _ _ named, contractParams, functionParams, fields,
         bodyPreserved⟩
     · simp at h
-
-private theorem specReturn {m : Result α} {p : α → Prop} (h : m ⦃ x => p x ⦄) :
-    ∃ x, m = .ok x ∧ p x := by
-  cases m <;> simp_all
 
 private theorem nextIndex {i limit : Usize} (inside : i < limit) :
     ∃ next : Usize, (i + 1#usize) = Result.ok next ∧ next.val = i.val + 1 := by

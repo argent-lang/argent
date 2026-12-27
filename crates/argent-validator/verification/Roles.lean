@@ -1,5 +1,7 @@
+import ReaderProof
 import ReaderSpec
 
+open ReaderProof
 open Aeneas Aeneas.Std Validator
 
 /-!
@@ -9,17 +11,13 @@ The extracted role check establishes two source-level properties.
 -/
 
 namespace Roles
+
 variable {A M Entry Input Output Auth Route S E Id Err EntryModel : Type}
 variable (src : ast.Source A Entry Input Output Auth Route S E)
 variable (view : check.Model M Id Err Entry EntryModel) (a : A) (model : M)
 
 -- Both the translation and the Rust function have a result layer. A
 -- successful bind exposes the intermediate value in the translation layer.
-private theorem bindSuccess {X Y : Type} {r : Result X} {f : X → Result Y} {y : Y}
-    (h : Aeneas.Std.bind r f = .ok y) :
-    ∃ x, r = .ok x ∧ f x = .ok y := by
-  cases r <;> simp_all
-
 private theorem nextIndex {i j : Usize} (h : (i + 1#usize) = Result.ok j) :
     j.val = i.val + 1 := by
   have added := UScalar.add_equiv i 1#usize
@@ -38,13 +36,13 @@ private theorem actorLoopFlag (index : Usize) (seen : alloc.vec.Vec Usize)
   simp only at h
   split at h
   next inside =>
-    obtain ⟨entry, _, h⟩ := bindSuccess h
-    obtain ⟨observation, _, h⟩ := bindSuccess h
+    obtain ⟨entry, _, h⟩ := bindOk h
+    obtain ⟨observation, _, h⟩ := bindOk h
     cases observation with
     | Err e => simp at h
     | Ok slot =>
-      obtain ⟨updated, _, h⟩ := bindSuccess h
-      obtain ⟨j, added, h⟩ := bindSuccess h
+      obtain ⟨updated, _, h⟩ := bindOk h
+      obtain ⟨j, added, h⟩ := bindOk h
       have hj := nextIndex added
       exact actorLoopFlag index updated interfaces entries j flag next h
   next =>
@@ -63,17 +61,17 @@ private theorem actorFlag (index : Usize) (seen : alloc.vec.Vec Usize)
     (h : check.roles.actor src view a model index seen = .ok (.Ok (flag, next))) :
     flag = true ↔ ImplementsAt view model index := by
   unfold check.roles.actor at h
-  obtain ⟨actor, found, h⟩ := bindSuccess h
+  obtain ⟨actor, found, h⟩ := bindOk h
   cases actor with
   | none => simp at h
   | some actor =>
     obtain ⟨id, label⟩ := actor
-    obtain ⟨decl, declared, h⟩ := bindSuccess h
+    obtain ⟨decl, declared, h⟩ := bindOk h
     cases decl with
     | Err e => simp at h
     | Ok decl =>
       obtain ⟨declName, interfaces⟩ := decl
-      obtain ⟨entries, _, h⟩ := bindSuccess h
+      obtain ⟨entries, _, h⟩ := bindOk h
       cases entries with
       | Err e => simp at h
       | Ok entries =>
@@ -98,13 +96,13 @@ private theorem busLoop (count : Usize) (seen : alloc.vec.Vec Usize)
   rw [check.roles.check_loop.eq_def] at h
   split at h
   next inside =>
-    obtain ⟨result, observed, h⟩ := bindSuccess h
+    obtain ⟨result, observed, h⟩ := bindOk h
     cases result with
     | Err e => simp at h
     | Ok result =>
       obtain ⟨implements, next⟩ := result
       have flag := actorFlag src view a model index seen implements next observed
-      obtain ⟨j, added, h⟩ := bindSuccess h
+      obtain ⟨j, added, h⟩ := bindOk h
       have hj := nextIndex added
       obtain ⟨hasBus, readBus, rest⟩ := busLoop count next (bus || implements) j h
       refine ⟨hasBus, readBus, rest.trans ?_⟩
@@ -121,7 +119,7 @@ private theorem busLoop (count : Usize) (seen : alloc.vec.Vec Usize)
           · have different : i.val ≠ index.val := fun eq => same ((by scalar_tac))
             exact Or.inr ⟨i, by omega, upper, found⟩
   next done =>
-    obtain ⟨hasBus, readBus, h⟩ := bindSuccess h
+    obtain ⟨hasBus, readBus, h⟩ := bindOk h
     split at h
     next => simp at h
     next equal =>
@@ -142,8 +140,8 @@ theorem busSound (h : check.roles.check src view a model = .ok (.Ok ())) :
     ∃ app hasBus, view.app model = .ok app ∧ view.has_bus model = .ok hasBus ∧
       (hasBus = true ↔ ∃ i : Usize, i.val < app.actor_count.val ∧ ImplementsAt view model i) := by
   unfold check.roles.check at h
-  obtain ⟨app, readApp, h⟩ := bindSuccess h
-  obtain ⟨seen, _, h⟩ := bindSuccess h
+  obtain ⟨app, readApp, h⟩ := bindOk h
+  obtain ⟨seen, _, h⟩ := bindOk h
   obtain ⟨hasBus, readBus, bus⟩ := busLoop src view a model app.actor_count seen false 0#usize h
   exact ⟨app, hasBus, readApp, readBus, by simpa using bus⟩
 
@@ -152,22 +150,22 @@ private theorem positionLoop (idEq : SoundIdEquality view) (leader : Id)
     ∃ app label, view.app model = .ok app ∧ slot.val < app.actor_count.val ∧
       view.actor model slot = .ok (some (leader, label)) := by
   rw [check.roles.position_loop.eq_def] at h
-  obtain ⟨app, readApp, h⟩ := bindSuccess h
+  obtain ⟨app, readApp, h⟩ := bindOk h
   split at h
   next inside =>
-    obtain ⟨actor, found, h⟩ := bindSuccess h
+    obtain ⟨actor, found, h⟩ := bindOk h
     cases actor with
     | none => simp at h
     | some actor =>
       obtain ⟨id, label⟩ := actor
-      obtain ⟨equal, compared, h⟩ := bindSuccess h
+      obtain ⟨equal, compared, h⟩ := bindOk h
       split at h
       next yes =>
         have same := idEq id leader (by rwa [yes] at compared)
         have atSlot : i = slot := by simpa using h
         exact ⟨app, label, readApp, atSlot ▸ inside, atSlot ▸ (same ▸ found)⟩
       next =>
-        obtain ⟨j, added, h⟩ := bindSuccess h
+        obtain ⟨j, added, h⟩ := bindOk h
         have hj := nextIndex added
         exact positionLoop idEq leader j slot h
   next => simp at h
@@ -210,39 +208,39 @@ private theorem observeDelegate (idEq : SoundIdEquality view)
       ReferenceAt src view a model actorIndex entryIndex leaderSlot ordinal entry := by
   unfold check.roles.observe at h
   simp only [kind, bind_ok, compareKind, Bool.false_eq_true, ite_false] at h
-  obtain ⟨actor, found, h⟩ := bindSuccess h
+  obtain ⟨actor, found, h⟩ := bindOk h
   cases actor with
   | none => simp at h
   | some actor =>
     obtain ⟨id, label⟩ := actor
-    obtain ⟨decl, declared, h⟩ := bindSuccess h
+    obtain ⟨decl, declared, h⟩ := bindOk h
     cases decl with
     | Err e => simp at h
     | Ok decl =>
       obtain ⟨owner, interfaces⟩ := decl
-      obtain ⟨target, bound, h⟩ := bindSuccess h
+      obtain ⟨target, bound, h⟩ := bindOk h
       cases target with
       | none => simp at h
       | some leader =>
-        obtain ⟨inputs, readInputs, h⟩ := bindSuccess h
+        obtain ⟨inputs, readInputs, h⟩ := bindOk h
         split at h
         next one =>
-          obtain ⟨position, located, h⟩ := bindSuccess h
+          obtain ⟨position, located, h⟩ := bindOk h
           cases position with
           | none => simp at h
           | some leaderSlot =>
-            obtain ⟨ordinal, counted, h⟩ := bindSuccess h
-            obtain ⟨reference, readRef, h⟩ := bindSuccess h
+            obtain ⟨ordinal, counted, h⟩ := bindOk h
+            obtain ⟨reference, readRef, h⟩ := bindOk h
             cases reference with
             | none => simp at h
             | some reference =>
               obtain ⟨planOwner, planMethod⟩ := reference
-              obtain ⟨equal, compared, h⟩ := bindSuccess h
+              obtain ⟨equal, compared, h⟩ := bindOk h
               split at h
               next yes =>
                 have ownerEq := matchingBytes planOwner owner (by rwa [yes] at compared)
-                obtain ⟨method, readMethod, h⟩ := bindSuccess h
-                obtain ⟨equal, compared, h⟩ := bindSuccess h
+                obtain ⟨method, readMethod, h⟩ := bindOk h
+                obtain ⟨equal, compared, h⟩ := bindOk h
                 split at h
                 next yes =>
                   have methodEq := matchingBytes planMethod method (by rwa [yes] at compared)
@@ -282,10 +280,10 @@ private theorem initialCounters (count : Usize) (seen : alloc.vec.Vec Usize) (i 
       have ib : i.val < count.val := more
       rw [prev, List.length_replicate]
       scalar_tac
-    obtain ⟨next, pushed, h⟩ := bindSuccess h
+    obtain ⟨next, pushed, h⟩ := bindOk h
     have nextVal := alloc.vec.Vec.push_spec seen 0#usize pushBound
     rw [pushed, WP.spec_ok] at nextVal
-    obtain ⟨j, added, h⟩ := bindSuccess h
+    obtain ⟨j, added, h⟩ := bindOk h
     have hj := nextIndex added
     have prevNext : next.val = List.replicate j.val (0#usize) := by
       rw [nextVal, prev, hj, List.replicate_succ']
@@ -326,7 +324,7 @@ private theorem incrementCounts (count : Usize) (seen updated : alloc.vec.Vec Us
   have counted := prior.2 visit.slot inside
   rw [read, Option.map_some, Option.some.injEq] at counted
   simp only [alloc.vec.Vec.index_mut_slice_index] at mutated
-  obtain ⟨p, indexMut, mutated⟩ := bindSuccess mutated
+  obtain ⟨p, indexMut, mutated⟩ := bindOk mutated
   obtain ⟨old, back⟩ := p
   have indexSpec := alloc.vec.Vec.index_mut_usize_spec seen visit.slot
     (show visit.slot.val < seen.length from by simpa only [alloc.vec.Vec.length, prior.1] using inside)
@@ -336,7 +334,7 @@ private theorem incrementCounts (count : Usize) (seen updated : alloc.vec.Vec Us
   have same : old = visit.ordinal := by
     rw [List.getElem?_eq_getElem (by rw [prior.1]; exact inside)] at read
     exact oldEq.trans (Option.some.inj read)
-  obtain ⟨n, added, mutated⟩ := bindSuccess mutated
+  obtain ⟨n, added, mutated⟩ := bindOk mutated
   have hn := nextIndex added
   have updatedEq : updated = seen.set visit.slot n := by
     have equal := Result.ok_injective mutated
@@ -360,7 +358,7 @@ private theorem observePosition (actorIndex entryIndex : Usize)
       .ok (.Ok slot)) :
     (src.kind a entry = .ok .Leader ∧ slot = none) ∨ src.kind a entry = .ok .Delegate := by
   unfold check.roles.observe at h
-  obtain ⟨kind, readKind, h⟩ := bindSuccess h
+  obtain ⟨kind, readKind, h⟩ := bindOk h
   cases kind with
   | Delegate => exact Or.inr readKind
   | Leader =>
@@ -386,13 +384,13 @@ private theorem traceEntries (idEq : SoundIdEquality view) (count actorIndex : U
   simp only at h
   split at h
   next inside =>
-    obtain ⟨entry, readEntry, h⟩ := bindSuccess h
-    obtain ⟨result, observed, h⟩ := bindSuccess h
+    obtain ⟨entry, readEntry, h⟩ := bindOk h
+    obtain ⟨result, observed, h⟩ := bindOk h
     cases result with
     | Err e => simp at h
     | Ok slot =>
-      obtain ⟨updated, update, h⟩ := bindSuccess h
-      obtain ⟨j, added, h⟩ := bindSuccess h
+      obtain ⟨updated, update, h⟩ := bindOk h
+      obtain ⟨j, added, h⟩ := bindOk h
       have hj := nextIndex added
       have advance (v : Visit Entry) (earlier : v.Before actorIndex i) :
           v.Before actorIndex j := by
@@ -470,17 +468,17 @@ private theorem traceActor (idEq : SoundIdEquality view) (count actorIndex : Usi
       ∀ j entry, SourceDelegateAt src view a model actorIndex j entry →
         ContainsVisit final actorIndex j entry := by
   unfold check.roles.actor at h
-  obtain ⟨actor, found, h⟩ := bindSuccess h
+  obtain ⟨actor, found, h⟩ := bindOk h
   cases actor with
   | none => simp at h
   | some actor =>
     obtain ⟨id, label⟩ := actor
-    obtain ⟨decl, _, h⟩ := bindSuccess h
+    obtain ⟨decl, _, h⟩ := bindOk h
     cases decl with
     | Err e => simp at h
     | Ok decl =>
       obtain ⟨_, interfaces⟩ := decl
-      obtain ⟨entries, readEntries, h⟩ := bindSuccess h
+      obtain ⟨entries, readEntries, h⟩ := bindOk h
       cases entries with
       | Err e => simp at h
       | Ok entries =>
@@ -509,13 +507,13 @@ private theorem completeLookup (seen : Slice Usize) (i : Usize)
   simp only at h
   have inside : i < seen.len := show i.val < seen.val.length by omega
   rw [ite_eq_left inside] at h
-  obtain ⟨actor, readActor, h⟩ := bindSuccess h
+  obtain ⟨actor, readActor, h⟩ := bindOk h
   cases actor with
   | none => simp at h
   | some actor =>
     obtain ⟨id, tag⟩ := actor
-    obtain ⟨ordinal, counted, h⟩ := bindSuccess h
-    obtain ⟨reference, readRef, h⟩ := bindSuccess h
+    obtain ⟨ordinal, counted, h⟩ := bindOk h
+    obtain ⟨reference, readRef, h⟩ := bindOk h
     cases reference with
     | some reference => simp [core.option.Option.is_some] at h
     | none =>
@@ -526,7 +524,7 @@ private theorem completeLookup (seen : Slice Usize) (i : Usize)
           (found.symm.trans readActor)))
         change leader = id at equal
         exact ⟨ordinal, sliceRead counted, equal.symm ▸ readRef⟩
-      · obtain ⟨j, added, h⟩ := bindSuccess h
+      · obtain ⟨j, added, h⟩ := bindOk h
         have hj := nextIndex added
         have different : k.val ≠ i.val := fun eq => same (by scalar_tac)
         exact completeLookup seen j h k (by omega) upper leader label found
@@ -547,7 +545,7 @@ private theorem traceActors (idEq : SoundIdEquality view) (count : Usize)
   rw [check.roles.check_loop.eq_def] at h
   split at h
   next inside =>
-    obtain ⟨result, observed, h⟩ := bindSuccess h
+    obtain ⟨result, observed, h⟩ := bindOk h
     cases result with
     | Err e => simp at h
     | Ok result =>
@@ -555,7 +553,7 @@ private theorem traceActors (idEq : SoundIdEquality view) (count : Usize)
       obtain ⟨traced, order, chosen, kept, earlier, thisActor⟩ :=
         traceActor src view a model idEq count index seen visits ordered counts before
           implements next observed
-      obtain ⟨j, added, h⟩ := bindSuccess h
+      obtain ⟨j, added, h⟩ := bindOk h
       have hj := nextIndex added
       obtain ⟨final, order, exhausted, preserved, later⟩ :=
         traceActors idEq count next (bus || implements) j traced order chosen
@@ -569,7 +567,7 @@ private theorem traceActors (idEq : SoundIdEquality view) (count : Usize)
       · have different : i.val ≠ index.val := fun eq => same (by scalar_tac)
         exact later i (by omega) upper entryIndex entry source
   next done =>
-    obtain ⟨hasBus, _, h⟩ := bindSuccess h
+    obtain ⟨hasBus, _, h⟩ := bindOk h
     split at h
     next => simp at h
     next =>
@@ -603,8 +601,8 @@ theorem delegateSound (idEq : SoundIdEquality view)
       ∀ i : Usize, i.val < app.actor_count.val → ∀ j entry,
         SourceDelegateAt src view a model i j entry → ContainsVisit visits i j entry := by
   unfold check.roles.check at h
-  obtain ⟨app, readApp, h⟩ := bindSuccess h
-  obtain ⟨seen, initialized, h⟩ := bindSuccess h
+  obtain ⟨app, readApp, h⟩ := bindOk h
+  obtain ⟨seen, initialized, h⟩ := bindOk h
   obtain ⟨visits, ordered, exhausted, _, covers⟩ :=
     traceActors src view a model idEq app.actor_count seen false 0#usize [] .nil
       (zeroCounts app.actor_count seen initialized) (by simp) h

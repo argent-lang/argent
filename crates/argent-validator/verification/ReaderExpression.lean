@@ -1,3 +1,4 @@
+import ReaderProof
 import ReaderSpec
 import Expressions
 
@@ -13,19 +14,13 @@ are the authored statements of that entry and the body of that function.
 The execution assumptions below relate those views to runtime values.
 -/
 
+open ReaderProof
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
 namespace ReaderExpression
+
 variable {A Entry Input Output Auth Route S E : Type*}
 variable (api : ast.Source A Entry Input Output Auth Route S E) (a : A) (entry : Entry)
-
-private theorem bindOk {m : Result α} {f : α → Result β} {y : β}
-    (h : Aeneas.Std.bind m f = .ok y) : ∃ x, m = .ok x ∧ f x = .ok y := by
-  cases m <;> simp_all
-
-private theorem specReturn {m : Result α} {p : α → Prop} (h : m ⦃ x => p x ⦄) :
-    ∃ x, m = .ok x ∧ p x := by
-  cases m <;> simp_all
 
 private theorem headIndex (body : Slice α) (i : Usize) {s : α} {rest : List α}
     (suffix : body.val.drop i.val = s :: rest) :
@@ -206,14 +201,6 @@ section ParameterLayout
 
 variable {Func Contract : Type*}
 variable (program : ast.Program A Func Contract Entry Input Output Auth Route S E) (target : Func)
-
-private theorem byteEq (left right : Slice U8)
-    (compared : core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 left right = .ok true) :
-    left = right := by
-  have spec := core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 left right
-    (fun _ _ => by simp [spec_ok])
-  rw [compared] at spec
-  exact ((spec_ok _).mp spec).mp rfl
 
 private theorem layoutFrom (offset len i j : Usize) (paramName : Slice U8) (ty lowered : ast.Ty)
     (inRange : i ≤ j) (declared : j < len)
