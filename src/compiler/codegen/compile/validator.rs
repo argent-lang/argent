@@ -1,18 +1,22 @@
-//! Test-only adapter. The Lean proof starts at the projected entry and statements.
-use std::path::PathBuf;
-
+//! Trusted projection from the authored program and retained Sil AST.
 use argent_validator::{Count, Entry, Statement, validate};
-use silverscript_lang::ast::{BinaryOp, ContractAst, Expr, ExprKind, IntrospectionKind, Statement as Sil, parse_contract_ast};
+use silverscript_lang::ast::{BinaryOp, ContractAst, Expr, ExprKind, IntrospectionKind, Statement as Sil};
 
 use super::CompiledActors;
-use crate::compiler::loader::SourceSet;
-use crate::compiler::model::{AppCompilationContext, default_route_planner};
-use crate::compiler::syntax::{ActorDecl, EntryKind};
+use crate::compiler::model::AppCompilationContext;
+use crate::compiler::syntax::{EntryKind, node::DeclId};
+use crate::error::{ArgentError, Result};
 
+#[cfg(test)]
+use {
+    crate::compiler::{loader::SourceSet, model::default_route_planner},
+    silverscript_lang::ast::parse_contract_ast,
+    std::path::PathBuf,
+};
+
+#[cfg(test)]
 mod expression;
 
-// This first projection tracks one generated local. Only top-level, straight-line
-// statements are admissible before the guard. Never search inside a branch.
 const COV: &str = "gen__cov_id";
 
 fn unary_call<'a, 'i>(expr: &'a Expr<'i>, op: &str) -> Option<&'a Expr<'i>> {
@@ -40,30 +44,75 @@ fn project(stmt: &Sil<'_>) -> Statement {
         Sil::VariableDefinition { name, expr, .. } if name == COV => Statement::BindCovenant {
             active_input: expr.as_ref().and_then(|e| unary_call(e, "OpInputCovenantId")).is_some_and(active),
         },
-        Sil::VariableDefinition { .. } => Statement::Unrelated,
+
         Sil::Require { expr, .. } => match &expr.kind {
             ExprKind::Binary { op: BinaryOp::Eq, left, right } => Statement::RequireEq(count(left), count(right)),
             _ => Statement::Unrelated,
         },
+        _ if preserves(stmt, COV) => Statement::Unrelated,
         _ => Statement::Unsupported,
     }
 }
 
-fn check(actor: &ActorDecl, sil: &ContractAst<'_>) -> bool {
-    let entries = || sil.functions.iter().filter(|f| f.entrypoint);
-    if actor.name != sil.name || actor.entries.len() != entries().count() {
-        return false;
+// A successful execution reaches the following statement with this local
+// untouched. Never use a conditional or loop body as evidence of a guard.
+// Sil calls pass values. A failing call cannot skip a check and still succeed.
+fn preserves(stmt: &Sil<'_>, local: &str) -> bool {
+    let all = |body: &[Sil<'_>]| body.iter().all(|s| preserves(s, local));
+    match stmt {
+        Sil::VariableDefinition { name, .. } | Sil::Assign { name, .. } => name != local,
+        Sil::TupleAssignment { left_name, right_name, .. } => left_name != local && right_name != local,
+        Sil::FunctionCallAssign { bindings, .. } => bindings.iter().all(|b| b.name != local),
+        Sil::StateFunctionCallAssign { bindings, .. } | Sil::StructDestructure { bindings, .. } => {
+            bindings.iter().all(|b| b.name != local)
+        }
+        Sil::Block { body, .. } => all(body),
+        Sil::If { then_branch, else_branch, .. } => all(then_branch) && else_branch.as_deref().is_none_or(all),
+        Sil::For { ident, body, .. } => ident != local && all(body),
+        Sil::Return { .. } => false,
+        Sil::Require { .. }
+        | Sil::FunctionCall { .. }
+        | Sil::Console { .. }
+        | Sil::RequireAgeDaa { .. }
+        | Sil::RequireTxDaa { .. }
+        | Sil::RequireTxTime { .. } => true,
     }
-    actor.entries.iter().all(|entry| {
+}
+
+/// Check the final retained Sil tree before it can be returned for compilation
+/// or formatting. Obligations come from the declarations, never the emitter.
+pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
+    for (id, _) in model.app_actors.iter_with_ids() {
+        check_actor(model, id, actors.contract(id)?)?;
+    }
+    Ok(())
+}
+
+fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<'_>) -> Result<()> {
+    let actor = model.actor_by_decl(id)?;
+    let entries = || sil.functions.iter().filter(|f| f.entrypoint);
+    if model.types.display_names.get(&id) != Some(&sil.name) || actor.entries.len() != entries().count() {
+        return Err(ArgentError::new(format!(
+            "translation validation failed for actor `{}`: contract or entry count mismatch",
+            actor.name
+        )));
+    }
+    for entry in &actor.entries {
+        let error = |why: &str| ArgentError::new(format!("translation validation failed for `{}::{}`: {why}", actor.name, entry.name));
+        let mut matches = entries().filter(|f| f.name == entry.name);
+        let (Some(target), None) = (matches.next(), matches.next()) else {
+            return Err(error("expected exactly one matching Sil entry"));
+        };
         let source = match entry.kind {
             EntryKind::Leader => Entry::Ordinary { consumes: !entry.consumes.is_empty() },
             EntryKind::Delegate => Entry::Delegate,
         };
-        let mut matches = entries().filter(|f| f.name == entry.name);
-        let (Some(target), None) = (matches.next(), matches.next()) else { return false };
         let body = target.body.iter().map(project).collect::<Vec<_>>();
-        validate(source, &body)
-    })
+        if !validate(source, &body) {
+            return Err(error("could not establish continuation closure (Rule 5)"));
+        }
+    }
+    Ok(())
 }
 
 #[test]
@@ -75,15 +124,16 @@ fn rule_5_translation() {
             let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
             let compiled = CompiledActors::from_model(&model)?;
             let id = model.types.names["Counter"];
-            let actor = model.actor_by_decl(id)?;
             // Check the exact AST handed to SilverScript, including the independent hold entry.
-            assert!(check(actor, compiled.contract(id)?));
+            check_actor(&model, id, compiled.contract(id)?)?;
             let original = compiled.format_actor(id)?;
-            assert!(check(actor, &parse_contract_ast(&original).unwrap()));
+            check_actor(&model, id, &parse_contract_ast(&original).unwrap())?;
             println!("accepted Counter (merge and hold), both retained and reparsed Sil");
             let guard = "require(OpCovOutputCount(gen__cov_id) == OpAuthOutputCount(this.activeInputIndex));";
             for (label, from, to) in [
                 ("missing", guard, ""),
+                ("reassigned", guard, "if (true) { gen__cov_id = OpInputCovenantId(0); } require(OpCovOutputCount(gen__cov_id) == OpAuthOutputCount(this.activeInputIndex));"),
+                ("missing entry", "entry hold", "function hold"),
                 ("wrong binding", "OpInputCovenantId(this.activeInputIndex)", "OpInputCovenantId(0)"),
                 ("wrong authorizer", guard, "require(OpCovOutputCount(gen__cov_id) == OpAuthOutputCount(0));"),
                 (
@@ -96,7 +146,7 @@ fn rule_5_translation() {
                 let changed = original.replacen(from, to, 1);
                 assert_ne!(original, changed);
                 let target = parse_contract_ast(&changed).unwrap();
-                assert!(!check(actor, &target), "accepted {label}");
+                assert!(check_actor(&model, id, &target).is_err(), "accepted {label}");
                 println!("rejected {label}");
             }
             Ok(())

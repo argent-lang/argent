@@ -11,6 +11,8 @@ use silverscript_lang::compiler::{CompileOptions, CompiledContract, compile_cont
 
 use super::sil::{AnnotatedContractAst, ContractLowerer};
 
+mod validator;
+
 /// Complete versioned P2SH scripts for already lowered and compiled actors.
 pub(super) type FixedActorScripts = BTreeMap<DeclId, Vec<u8>>;
 
@@ -60,7 +62,9 @@ impl<'src> CompiledActors<'src> {
             let lowerer = ContractLowerer::new(actor, model)?;
             contracts.insert(actor, lowerer.annotate_actor(lowerer.lower_actor(&fixed_scripts)?)?);
         }
-        Self::from_contracts(contracts, &model.types.display_names)
+        let actors = Self::from_contracts(contracts, &model.types.display_names)?;
+        validator::check(model, &actors)?;
+        Ok(actors)
     }
 
     pub(super) fn format_actor(&self, actor: DeclId) -> Result<String> {
@@ -118,9 +122,6 @@ impl<'src> CompiledActors<'src> {
             .ok_or_else(|| ArgentError::new(format!("missing generated Silverscript for actor identity `{actor:?}`")))
     }
 }
-
-#[cfg(test)]
-mod validator;
 
 #[cfg(test)]
 mod tests {

@@ -51,6 +51,7 @@ name = "argentc"
 path = "src/main.rs"
 
 [dependencies]
+argent-validator = { path = "crates/argent-validator" }
 argent-artifact = { workspace = true }
 argent-genesis = { workspace = true }
 argent-runtime = { workspace = true }
@@ -68,7 +69,6 @@ tempfile = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-argent-validator = { path = "crates/argent-validator" }
 blake3 = { workspace = true }
 kaspa-txscript-errors = { workspace = true }
 secp256k1 = { workspace = true }

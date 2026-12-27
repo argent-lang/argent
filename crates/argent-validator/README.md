@@ -5,7 +5,7 @@ covenant's continuation group. The declaration matters even when the actual
 number consumed is zero.
 
 Start with [the Rust checker](src/lib.rs). It is a dependency-free crate. The
-compiler uses it only in tests. Normal builds behave exactly as before.
+compiler checks Rule 5 on every lowered app. The expression example is test-only.
 
 ## Rule 5 in one entry
 
@@ -32,7 +32,7 @@ Ordinary { consumes: true }
 
 The Rust loop remembers whether the local denotes the active input's covenant.
 It accepts when the equality is reached with that binding intact. A different
-input, an unsupported statement before the check, or a missing check leads to
+input, an possible rebind or early return before the check, or a missing check leads to
 rejection unless another supported guard already establishes the property.
 The pilot deliberately accepts only one spelling and operand order. A false
 result can mean unsupported. For delegates and ordinary entries without
