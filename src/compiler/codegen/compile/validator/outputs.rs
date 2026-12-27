@@ -19,7 +19,7 @@ fn exact(statement: &Statement<'_>) -> Option<Guard> {
 // A valid entry has at most one range. Read its bounds from the resolved
 // declaration so named constants work. Count the singleton handles from the
 // source instead of reusing the planner's computed offset.
-fn declared(entry: &EntryModel<'_>) -> Option<Emits> {
+pub(super) fn declared(entry: &EntryModel<'_>) -> Option<Emits> {
     let handles = match &entry.source().emits {
         EmitSpec::None => return Some(Emits::Exact(0)),
         EmitSpec::DynamicScript { .. } => return Some(Emits::Exact(1)),

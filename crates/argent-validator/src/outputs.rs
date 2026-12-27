@@ -28,7 +28,7 @@ pub fn enforces(source: &Emits, guard: &Guard) -> bool {
     match (source, guard) {
         (Emits::Exact(n), Guard::Equal { active, literal }) => *active && *literal == *n,
         (Emits::Range { fixed, minimum, maximum }, Guard::Bounded { active, subtract, lower, upper }) => {
-            *active && *minimum >= 0 && *subtract == *fixed && *lower == *minimum && *upper == *maximum
+            *active && *fixed >= 0 && *minimum >= 0 && *subtract == *fixed && *lower == *minimum && *upper == *maximum
         }
         _ => false,
     }

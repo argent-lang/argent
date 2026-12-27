@@ -25,6 +25,7 @@ integer, so a malformed negative literal cannot wrap into a valid count.
 def allowed (mine : Nat) : Emits → Prop
   | .Exact n => (mine : Int) = n.val
   | .Range fixed lo hi =>
+    0 ≤ fixed.val ∧ 0 ≤ lo.val ∧
     ∃ n : Nat, lo.val ≤ n ∧ (n : Int) ≤ hi.val ∧ (mine : Int) = fixed.val + n
 
 def passes (mine : Nat) : Guard → Prop

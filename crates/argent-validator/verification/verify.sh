@@ -20,7 +20,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::validate --start-from crate::expression::equivalent --start-from crate::outputs::enforces --start-from crate::outputs::ordered \
     --start-from crate::frames::first_conflict \
     --start-from crate::delegate::validate \
-    --start-from crate::groups::enforces \
+    --start-from crate::groups::enforces --start-from crate::groups::batchable \
     --start-from crate::peers::ordered \
     --dest-file "$out/validator.llbc" -- \
     "$crate/src/lib.rs" --crate-name validator --crate-type lib --edition 2024 \
@@ -34,4 +34,6 @@ aeneas -backend lean -namespace Validator -dest "$out" -no-progress-bar \
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Frames.olean "$crate/verification/Frames.lean"
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Outputs.olean "$crate/verification/Outputs.lean"
 "$lean" -DwarningAsError=true --root="$crate/verification" -o Peers.olean "$crate/verification/Peers.lean"
+"$lean" -DwarningAsError=true --root="$crate/verification" -o Rule5.olean "$crate/verification/Rule5.lean"
+"$lean" -DwarningAsError=true --root="$crate/verification" -o Delegation.olean "$crate/verification/Delegation.lean"
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

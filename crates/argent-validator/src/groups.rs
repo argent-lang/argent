@@ -1,6 +1,7 @@
 //! Positions and cardinalities of ordinary entries (Rules 3 and 6).
 //! The caller resolves declared ranges. Only exact groups have a fixed size.
 
+use crate::outputs::Emits;
 pub enum Inputs {
     /// No consumes clause, and nobody delegates to the actor.
     Batchable { has_delegate: bool, permits_zero: bool },
@@ -26,4 +27,14 @@ pub fn enforces(source: &Inputs, guards: &Guards) -> bool {
         Inputs::Coordinated { size: None } => first,
         Inputs::Coordinated { size: Some(n) } => first && matches!(guards.count, Some(k) if k == *n),
     }
+}
+
+/// Classify the same output declaration that Rule 4 checks. If a range is
+/// optional, the entry can still be required to emit singleton handles.
+pub fn batchable(has_delegate: bool, emits: &Emits) -> Inputs {
+    let permits_zero = match emits {
+        Emits::Exact(n) => *n == 0,
+        Emits::Range { fixed, minimum, .. } => *fixed == 0 && *minimum == 0,
+    };
+    Inputs::Batchable { has_delegate, permits_zero }
 }

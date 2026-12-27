@@ -61,8 +61,8 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actor: &ActorDecl, entry:
         Inputs::Alone
     } else {
         let has_delegate = actor.entries.iter().any(|other| other.kind == EntryKind::Delegate);
-        let permits_zero = entry.current().outputs().iter().all(|out| matches!(out.cardinality().range_bounds(), Some((0, _))));
-        Inputs::Batchable { has_delegate, permits_zero }
+        let Some(outputs) = super::outputs::declared(entry) else { return false };
+        argent_validator::groups::batchable(has_delegate, &outputs)
     };
     enforces(&inputs, &observe(target))
 }
