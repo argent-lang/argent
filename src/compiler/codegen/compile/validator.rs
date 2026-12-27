@@ -9,23 +9,28 @@ use argent_validator::check::{self, Error};
 use reader::Reader;
 
 pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
-    check::program(&Reader::default(), model, |id| actors.contract(id)).map_err(diagnostic)
+    check::program(&Reader::default(), model, |id| actors.contract(id)).map_err(|error| diagnostic(model, error))
 }
 
-fn diagnostic(error: Error<'_, ArgentError>) -> ArgentError {
+fn diagnostic(model: &AppCompilationContext<'_>, error: Error<'_, ArgentError>) -> ArgentError {
     match error {
         Error::Lookup(error) => error,
         Error::App(why) => ArgentError::new(format!("translation validation failed: {why}")),
-        Error::Actor(actor, why) => ArgentError::new(format!("translation validation failed for actor `{actor}`: {why}")),
-        Error::Entry(actor, entry, why) => {
-            ArgentError::new(format!("translation validation failed for `{actor}::{}`: {why}", String::from_utf8_lossy(entry)))
+        Error::Role(issue) => model::diagnostic(model, issue),
+        Error::Actor(actor, why) => {
+            ArgentError::new(format!("translation validation failed for actor `{}`: {why}", String::from_utf8_lossy(actor)))
         }
+        Error::Entry(actor, entry, why) => ArgentError::new(format!(
+            "translation validation failed for `{}::{}`: {why}",
+            String::from_utf8_lossy(actor),
+            String::from_utf8_lossy(entry)
+        )),
     }
 }
 
 #[cfg(test)]
 fn check_actor(model: &AppCompilationContext<'_>, id: DeclId, sil: &ContractAst<'_>) -> Result<()> {
-    check::actor(&Reader::default(), model, id, sil).map_err(diagnostic)
+    check::actor(&Reader::default(), model, id, sil).map_err(|error| diagnostic(model, error))
 }
 
 #[cfg(test)]

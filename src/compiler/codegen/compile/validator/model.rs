@@ -6,7 +6,7 @@ use crate::compiler::syntax::{
     node::{DeclId, EntryId},
 };
 use crate::error::{ArgentError, Result};
-use argent_validator::check::{App, Model};
+use argent_validator::check::{App, Model, roles::Issue};
 
 impl<'i> Model for AppCompilationContext<'i> {
     type Id = DeclId;
@@ -29,9 +29,9 @@ impl<'i> Model for AppCompilationContext<'i> {
         self.types.display_names.get(&id).map(String::as_bytes)
     }
 
-    fn declaration(&self, id: DeclId) -> Result<(&str, usize)> {
+    fn declaration(&self, id: DeclId) -> Result<(&[u8], usize)> {
         let actor = self.actor_by_decl(id)?;
-        Ok((&actor.name, actor.implements.len()))
+        Ok((actor.name.as_bytes(), actor.implements.len()))
     }
 
     fn entries(&self, id: DeclId) -> Result<&[EntryDecl]> {
@@ -67,6 +67,27 @@ impl<'i> Model for AppCompilationContext<'i> {
         Some((entry.actor.as_bytes(), entry.entry.as_bytes()))
     }
 }
+pub(super) fn diagnostic(model: &AppCompilationContext<'_>, issue: Issue<ArgentError>) -> ArgentError {
+    match issue {
+        Issue::Lookup(error) => error,
+        Issue::MissingActor => ArgentError::new("translation validation failed: missing selected actor"),
+        Issue::Outside => ArgentError::new("delegate leader outside selected app"),
+        Issue::Bus => ArgentError::new("translation validation failed: dispatch bus disagrees with implements clauses"),
+        Issue::References(i) => {
+            let name = model.app_actors.iter().nth(i).map(String::as_str).unwrap_or("?");
+            ArgentError::new(format!("translation validation failed for `{name}`: leader role disagrees with delegate bindings"))
+        }
+        Issue::Leader(i, index) => {
+            let Some((id, name)) = model.app_actors.iter_with_ids().nth(i) else {
+                return ArgentError::new("missing selected actor");
+            };
+            let entry =
+                model.actor_by_decl(id).ok().and_then(|actor| actor.entries.get(index)).map(|e| e.name.as_str()).unwrap_or("?");
+            ArgentError::new(format!("translation validation failed for `{name}::{entry}`: expected one bound leader"))
+        }
+    }
+}
+
 #[cfg(test)]
 use super::{CompiledActors, SourceSet, default_route_planner};
 

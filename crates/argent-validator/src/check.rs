@@ -2,8 +2,8 @@
 //! The compiler supplies borrowed nodes, resolver lookups and generated spellings.
 //! This module decides which obligations apply and which syntax discharges them.
 
-use crate::ast::{Bounds, Kind};
-use alloc::{collections::BTreeMap, string::ToString, vec::Vec};
+use crate::ast::Bounds;
+use alloc::{string::ToString, vec::Vec};
 
 pub mod bus;
 pub mod coverage;
@@ -13,9 +13,11 @@ pub mod fixed;
 pub mod frames;
 pub mod groups;
 mod identity;
+pub mod matching;
 pub mod mixed;
 pub mod outputs;
 pub mod peers;
+pub mod roles;
 pub mod routes;
 pub mod rule5;
 pub mod successor;
@@ -39,7 +41,7 @@ pub trait Model {
     fn actor_name(&self, actor: Self::Id) -> Option<&str>;
     fn display_name(&self, actor: Self::Id) -> Option<&[u8]>;
     /// Source name and number of implemented interfaces, before planning.
-    fn declaration(&self, actor: Self::Id) -> Result<(&str, usize), Self::Error>;
+    fn declaration(&self, actor: Self::Id) -> Result<(&[u8], usize), Self::Error>;
     fn entries(&self, actor: Self::Id) -> Result<&[Self::Entry], Self::Error>;
     fn resolved(&self, actor: Self::Id, index: usize) -> Result<&Self::EntryModel, Self::Error>;
     fn entry_id(&self, entry: &Self::EntryModel) -> (Self::Id, usize);
@@ -67,8 +69,9 @@ fn fixed_stem(model: &impl Model, name: &str) -> Vec<u8> {
 pub enum Error<'a, E> {
     Lookup(E),
     App(&'static str),
-    Actor(&'a str, &'static str),
-    Entry(&'a str, &'a [u8], &'static str),
+    Role(roles::Issue<E>),
+    Actor(&'a [u8], &'static str),
+    Entry(&'a [u8], &'a [u8], &'static str),
 }
 
 /// Reconstruct leader roles and dispatch requirements from declarations, then
@@ -85,38 +88,10 @@ where
     M: bus::Dispatch<Auth = A::Auth, Entry = A::Entry>,
     M::EntryModel: Bounds + successor::ResolvedRoutes<A::Route, Actor = M::Id>,
 {
-    let mut leaders = BTreeMap::<_, Vec<(&[u8], &[u8])>>::new();
-    let mut bus = false;
-    let count = model.app().actor_count;
-    for i in 0..count {
+    roles::check(a, model).map_err(Error::Role)?;
+    for i in 0..model.app().actor_count {
         let (id, _) = model.actor(i).ok_or(Error::App("missing selected actor"))?;
-        let (name, interfaces) = model.declaration(id).map_err(Error::Lookup)?;
-        bus |= interfaces != 0;
-        for (index, entry) in model.entries(id).map_err(Error::Lookup)?.iter().enumerate() {
-            if a.kind(entry) != Kind::Delegate {
-                continue;
-            }
-            let Some(leader) = model.consume_target(id, index, 0).filter(|_| a.inputs(entry).len() == 1) else {
-                return Err(Error::Entry(name, a.entry_name(entry), "expected one bound leader"));
-            };
-            leaders.entry(leader).or_default().push((name.as_bytes(), a.entry_name(entry)));
-        }
-    }
-    if bus != model.has_bus() {
-        return Err(Error::App("dispatch bus disagrees with implements clauses"));
-    }
-    for i in 0..count {
-        let (id, name) = model.actor(i).ok_or(Error::App("missing selected actor"))?;
-        let expected = leaders.remove(&id).unwrap_or_default();
-        if expected.iter().enumerate().any(|(i, entry)| model.delegate(id, i) != Some(*entry))
-            || model.delegate(id, expected.len()).is_some()
-        {
-            return Err(Error::Actor(name, "leader role disagrees with delegate bindings"));
-        }
         actor(a, model, id, contract(id).map_err(Error::Lookup)?)?;
-    }
-    if !leaders.is_empty() {
-        return Err(Error::App("delegate leader outside selected app"));
     }
     Ok(())
 }
@@ -132,16 +107,15 @@ where
 {
     let (name, _) = model.declaration(id).map_err(Error::Lookup)?;
     let entries = model.entries(id).map_err(Error::Lookup)?;
-    let functions = || a.funcs(sil).iter().filter(|f| a.entrypoint(f));
-    if model.display_name(id) != Some(a.contract_name(sil)) || entries.len() != functions().count() {
+    if model.display_name(id) != Some(a.contract_name(sil)) || entries.len() != matching::count(a, sil) {
         return Err(Error::Actor(name, "contract or entry count mismatch"));
     }
     for (index, entry) in entries.iter().enumerate() {
         let error = |why| Error::Entry(name, a.entry_name(entry), why);
-        let mut matches = functions().filter(|f| a.func_name(f) == a.entry_name(entry));
-        let (Some(target), None) = (matches.next(), matches.next()) else {
+        let Some(position) = matching::unique(a, sil, a.entry_name(entry)) else {
             return Err(error("expected exactly one matching Sil entry"));
         };
+        let target = &a.funcs(sil)[position];
         let resolved = model.resolved(id, index).map_err(Error::Lookup)?;
         if model.entry_id(resolved) != (id, index) {
             return Err(error("wrong resolved entry"));
