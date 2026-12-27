@@ -62,7 +62,7 @@ coordinated entry, so Rule 5 applies. See `leaderIntegrity` and the
 | Outputs | Permitted continuation count and singleton ordinals, including handles on either side of a range. | Every successor's actual state, value, script and authorization checks, including iteration over a range. |
 | Routing | Enum order, table offsets, bounds and slice width. The adapter checks which output receives the selection and in which branch. | Branch conditions, table contents, packing, openings and preservation across transitions. |
 | Dispatch | The first SigScript push matches the expected header and bus, including empty pushes. A serving entry checks the full method ID. | The codec's method ID and width, caller lookup, argument decoding, lambda and answer. |
-| Expressions | Scalar parameter slots and supported pure expressions in the initial run of top-level `require` statements, including `co_spent`. | Requirements outside that fragment, user-defined functions and arbitrary control flow. |
+| Expressions | Scalar parameter slots and supported pure expressions in the initial run of top-level `require` statements, including `co_spent` and `.value` on self and singleton handles. | Requirements outside that fragment, user-defined functions and arbitrary control flow. |
 
 For example, the expression checker compares both trees in
 `amount > 10 && (flag || guard.co_spent())` and the corresponding Sil with

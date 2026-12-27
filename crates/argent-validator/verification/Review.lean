@@ -132,7 +132,9 @@ structure Guarantees : Prop where
       False
 
   /-- A matched expression has the same value in every shared environment.
-  This includes the replacement of co_spent by an input count above zero. -/
+  This includes the replacement of co_spent by an input count above zero.
+  A read of self.value or a singleton handle's value must select the same
+  handle on both sides. Env supplies the amount assigned to each handle. -/
   expressionValue (env : Expressions.Env) (a b : expression.Expr) :
     expression.equivalent a b ⦃ yes => yes = true → Expressions.eval env a = Expressions.eval env b ⦄
 

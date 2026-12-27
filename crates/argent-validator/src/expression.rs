@@ -24,6 +24,10 @@ pub enum Op {
 
 pub enum Expr {
     Param(u32),
+    /// Slot zero means self. A consumed handle at declaration index i uses i+1.
+    InputValue(u32),
+    /// A singleton output identified by its declaration index.
+    OutputValue(u32),
     Int(i64),
     Bool(bool),
     Not(Box<Expr>),
@@ -37,6 +41,8 @@ pub fn equivalent(source: &Expr, target: &Expr) -> bool {
     use Expr::*;
     match (source, target) {
         (Param(a), Param(b)) => a == b,
+        (InputValue(a), InputValue(b)) => a == b,
+        (OutputValue(a), OutputValue(b)) => a == b,
         (Int(a), Int(b)) => a == b,
         (Bool(a), Bool(b)) => a == b,
         (Not(a), Not(b)) => equivalent(a, b),

@@ -336,6 +336,12 @@ inductive Value where
 
 structure Env where
   param : U32 → Value
+  -- Amounts use source handles, not absolute transaction indices. Input
+  -- slot zero is self. Input k + 1 names consumes declaration k. Output k
+  -- names emits declaration k. The adapter must check the index bindings
+  -- separately. Distinct functions keep the two namespaces disjoint.
+  inputValue : U32 → Value
+  outputValue : U32 → Value
   inputs : Nat → List Nat
   negate : Value → Value
   binary : Op → Value → Value → Value
@@ -360,6 +366,8 @@ def inputCount (e : Env) : Value → Value
 -- operation the shared function receives the left and right values in order.
 def eval (e : Env) : Expr → Value
   | .Param p => e.param p
+  | .InputValue i => e.inputValue i
+  | .OutputValue i => e.outputValue i
   | .Int i => .num i.val
   | .Bool b => .flag b
   | .Not a => e.negate (eval e a)

@@ -19,7 +19,7 @@ theorem sound (e : Env) (source target : Expr) :
     equivalent source target ⦃ yes => yes = true → eval e source = eval e target ⦄ := by
   induction source generalizing target <;> cases target <;>
     try simp only [equivalent, spec_ok, Bool.false_eq_true, false_implies]
-  case Param.Param =>
+  case Param.Param | InputValue.InputValue | OutputValue.OutputValue =>
     simp only [lift, core.cmp.impls.PartialEqU32.eq, spec_ok, decide_eq_true_eq]
     rintro rfl; rfl
   case Int.Int =>

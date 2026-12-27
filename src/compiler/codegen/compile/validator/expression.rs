@@ -1,11 +1,12 @@
-//! Preservation of leading, pure requirements on entry parameters.
+//! Preservation of leading, pure requirements on parameters and handle values.
 //! Decide scope from the authored AST only. A missing or unrecognized target
 //! can never remove a source obligation.
 use argent_validator::expression::{Expr as Tree, Op, equivalent};
-use silverscript_lang::ast::{FunctionAst, UnaryOp};
+use silverscript_lang::ast::{FunctionAst, IndexedIntrospectionKind as Read, UnaryOp};
 
-use super::{BinaryOp, Expr, ExprKind, Sil, preserves};
-use crate::compiler::syntax::{AuthoredEntryStatement, EntryDecl, ParamDecl};
+use super::{BinaryOp, Expr, ExprKind, Sil, active, preserves};
+use crate::compiler::codegen::sil::{hidden_input_idx_name, hidden_output_idx_name};
+use crate::compiler::syntax::{AuthoredEntryStatement, Cardinality, EmitSpec, EntryDecl, ParamDecl, word};
 
 fn scalar(p: &ParamDecl) -> Option<&str> {
     if p.ty.array.is_some() {
@@ -18,11 +19,54 @@ fn scalar(p: &ParamDecl) -> Option<&str> {
     }
 }
 
-fn project(expr: &Expr<'_>, params: &[ParamDecl], source: bool) -> Option<Tree> {
-    let child = |e| project(e, params, source).map(Box::new);
+// Use declaration slots even after a range. The peers and outputs checks
+// establish where these handles point, independently of the expression.
+fn amount(entry: &EntryDecl, name: &str, read: Option<Read>) -> Option<Tree> {
+    let matches = |handle: &str, kind: Read| match read {
+        None => name == handle,
+        Some(actual) if actual == kind => {
+            if kind == Read::InputValue {
+                name == hidden_input_idx_name(handle)
+            } else {
+                name == hidden_output_idx_name(handle)
+            }
+        }
+        _ => false,
+    };
+    if read.is_none() && name == word::SELF {
+        return Some(Tree::InputValue(0));
+    }
+    if let Some(i) = entry.consumes.iter().position(|h| h.cardinality == Cardinality::One && matches(&h.name, Read::InputValue)) {
+        return Some(Tree::InputValue((i + 1).try_into().ok()?));
+    }
+    let i = match &entry.emits {
+        EmitSpec::DynamicScript { name } if matches(name, Read::OutputValue) => 0,
+        EmitSpec::Outputs(outputs) => {
+            outputs.iter().position(|h| h.cardinality == Cardinality::One && matches(&h.name, Read::OutputValue))?
+        }
+        _ => return None,
+    };
+    Some(Tree::OutputValue(i.try_into().ok()?))
+}
+
+fn project(expr: &Expr<'_>, entry: &EntryDecl, source: bool) -> Option<Tree> {
+    let params = &entry.params;
+    let child = |e| project(e, entry, source).map(Box::new);
     Some(match &expr.kind {
         ExprKind::Identifier(name) => {
             Tree::Param(params.iter().position(|p| p.name == *name && scalar(p).is_some())?.try_into().ok()?)
+        }
+        ExprKind::FieldAccess { source: object, field, .. } if source && field == word::VALUE => {
+            let ExprKind::Identifier(name) = &object.kind else { return None };
+            amount(entry, name, None)?
+        }
+        ExprKind::IndexedIntrospection { kind, index, .. } if !source => {
+            if *kind == Read::InputValue && active(index) {
+                Tree::InputValue(0)
+            } else {
+                let ExprKind::Identifier(name) = &index.kind else { return None };
+                amount(entry, name, Some(*kind))?
+            }
         }
         ExprKind::Int(n) => Tree::Int(*n),
         ExprKind::Bool(b) => Tree::Bool(*b),
@@ -76,14 +120,14 @@ pub(super) fn check(entry: &EntryDecl, authored: &[AuthoredEntryStatement<'_>], 
     for source in authored {
         let AuthoredEntryStatement::Sil(stmt) = source else { break };
         let Sil::Require { expr, .. } = stmt.as_ref() else { break };
-        let Some(lhs) = project(expr, params, true) else { continue };
+        let Some(lhs) = project(expr, entry, true) else { continue };
         loop {
             let Some(stmt) = statements.next() else { return false };
             if !preserves(stmt, "") || params.iter().any(|p| !preserves(stmt, &p.name)) {
                 return false;
             }
             if let Sil::Require { expr, .. } = stmt
-                && let Some(rhs) = project(expr, params, false)
+                && let Some(rhs) = project(expr, entry, false)
                 && equivalent(&lhs, &rhs)
             {
                 break;
@@ -95,7 +139,6 @@ pub(super) fn check(entry: &EntryDecl, authored: &[AuthoredEntryStatement<'_>], 
 
 #[test]
 fn co_spent_translation() {
-    use super::{AppCompilationContext, CompiledActors, ContractAst, PathBuf, SourceSet, default_route_planner, parse_contract_ast};
     let source = r#"
         actor Gate {
             entry check(int amount, bool flag, cov_id guard, cov_id other) emits none {
@@ -106,14 +149,68 @@ fn co_spent_translation() {
         }
         app Test { actor Gate; }
     "#;
+    verify(
+        source,
+        "check",
+        &[
+            ("&&", "||"),
+            ("require(amount", "amount = 20; require(amount"),
+            ("require(amount", "if (false) require(amount"),
+            ("require(amount", "require(unknown(amount) && amount"),
+            ("amount > 10", "amount > 11"),
+            ("amount - 3", "amount + 3"),
+            ("<= 5", "< 5"),
+            ("amount / 2", "amount * 2"),
+            ("amount % 7", "amount / 7"),
+            ("amount > 10", "amount < 10"),
+            ("flag ||", "!flag ||"),
+            ("byte[32] guard, byte[32] other", "byte[32] other, byte[32] guard"),
+            ("OpCovInputCount(guard)", "OpCovInputCount(other)"),
+            ("OpCovInputCount(guard) > 0", "OpCovInputCount(guard) > 1"),
+            ("OpCovInputCount(guard) > 0", "true"),
+            ("OpCovInputCount(guard) > 0", "OpCovInputCount(guard) != 0"),
+        ],
+    );
+}
+
+#[test]
+fn value_reads_use_the_same_handles() {
+    let vault = include_str!("../../../../../examples/open_lineage/vault_v1.ag");
+    for entry in ["rotate", "upgrade"] {
+        verify(
+            vault,
+            entry,
+            &[
+                ("tx.inputs[this.activeInputIndex].value", "tx.inputs[0].value"),
+                ("tx.outputs[gen__next_output_idx].value", "tx.inputs[gen__next_output_idx].value"),
+                ("tx.outputs[gen__next_output_idx].value", "tx.outputs[0].value"),
+            ],
+        );
+    }
+    let counter = include_str!("../../../../../tests/fixtures/emit/single_actor_self_consume/app.ag")
+        .replace("CounterState copied =", "require(next.value == self.value + other.value); CounterState copied =")
+        .replace("unrestricted(next.value);", "");
+    verify(
+        &counter,
+        "merge",
+        &[
+            ("tx.inputs[gen__other_input_idx].value", "tx.inputs[this.activeInputIndex].value"),
+            ("tx.inputs[this.activeInputIndex].value", "tx.inputs[gen__other_input_idx].value"),
+        ],
+    );
+}
+
+#[cfg(test)]
+fn verify(source: &str, name: &str, edits: &[(&str, &str)]) {
+    use super::{AppCompilationContext, CompiledActors, ContractAst, PathBuf, SourceSet, default_route_planner, parse_contract_ast};
     let sources = SourceSet::discover_inline(PathBuf::from("gate.ag"), source.to_owned()).unwrap();
     sources
         .with_resolved(|program| {
             let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
-            let (_, entry) = model.entries_in_app_order().next().unwrap();
+            let (_, entry) = model.entries_in_app_order().find(|(_, e)| e.source().name == name).unwrap();
             let authored = model.resolution.entry_body(entry.id)?;
             let accepts = |contract: &ContractAst<'_>| {
-                let target = contract.functions.iter().find(|f| f.entrypoint).unwrap();
+                let target = contract.functions.iter().find(|f| f.entrypoint && f.name == name).unwrap();
                 check(entry.source(), authored, target, model.dispatch.has_bus)
             };
             let compiled = CompiledActors::from_model(&model)?;
@@ -121,25 +218,9 @@ fn co_spent_translation() {
             println!("{original}");
             assert!(accepts(compiled.contract(entry.id.actor)?));
             assert!(accepts(&parse_contract_ast(&original).unwrap()));
-            for (from, to) in [
-                ("&&", "||"),
-                ("require(amount", "amount = 20; require(amount"),
-                ("require(amount", "if (false) require(amount"),
-                ("require(amount", "require(unknown(amount) && amount"),
-                ("amount > 10", "amount > 11"),
-                ("amount - 3", "amount + 3"),
-                ("<= 5", "< 5"),
-                ("amount / 2", "amount * 2"),
-                ("amount % 7", "amount / 7"),
-                ("amount > 10", "amount < 10"),
-                ("flag ||", "!flag ||"),
-                ("byte[32] guard, byte[32] other", "byte[32] other, byte[32] guard"),
-                ("OpCovInputCount(guard)", "OpCovInputCount(other)"),
-                ("OpCovInputCount(guard) > 0", "OpCovInputCount(guard) > 1"),
-                ("OpCovInputCount(guard) > 0", "true"),
-                ("OpCovInputCount(guard) > 0", "OpCovInputCount(guard) != 0"),
-            ] {
-                let changed = original.replacen(from, to, 1);
+            let (head, body) = original.split_at(original.find(&format!("entry {name}(")).unwrap());
+            for &(from, to) in edits {
+                let changed = format!("{head}{}", body.replacen(from, to, 1));
                 assert_ne!(original, changed);
                 assert!(!accepts(&parse_contract_ast(&changed).unwrap()), "accepted {changed}");
                 println!("rejected {from} -> {to}");
