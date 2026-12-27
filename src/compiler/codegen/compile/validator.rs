@@ -24,6 +24,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     for (id, _) in model.app_actors.iter_with_ids() {
         shell::check(model, id, actors.contract(id)?)?;
     }
+    codec::check(model, actors).map_err(|error| diagnostic(model, error))?;
     check::functions::check(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))
 }
 
@@ -46,6 +47,7 @@ fn diagnostic(model: &AppCompilationContext<'_>, error: Error<DeclId, ArgentErro
 }
 
 mod bus;
+mod codec;
 mod functions;
 mod helpers;
 mod model;

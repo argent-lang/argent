@@ -6,6 +6,7 @@ use crate::ast::Bounds;
 use alloc::vec::Vec;
 
 pub mod bus;
+pub mod codec;
 pub mod coverage;
 pub mod delegate;
 pub mod expression;
