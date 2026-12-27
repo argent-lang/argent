@@ -183,6 +183,7 @@ fn project_compiled_artifact(
     super::compile::interactions::check(model, &artifact)?;
     CompiledActors::check_artifact_signatures(model, &artifact)?;
     CompiledActors::check_artifact_layout(model, &artifact)?;
+    CompiledActors::check_artifact_links(model, &artifact)?;
     compiled_actors.check_constants(model, &artifact)?;
     super::compile::fixed::check(model, compiled_actors, &artifact)?;
     super::compile::routes::check(model, compiled_actors, &artifact)?;
