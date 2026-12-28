@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import SuffixScopeSpec
 import AliasGuardSpec
 import AliasScanSpec
 import FixedEnvSpec
@@ -651,6 +652,9 @@ structure Guarantees : Prop where
 
   /-- Both singleton runs and the range binding cover the mixed list. -/
   scannedRange : OutputScans.Mixed
+
+  /-- The suffix model marks exactly the stores reached after the prelude. -/
+  suffixScope : SuffixScope.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

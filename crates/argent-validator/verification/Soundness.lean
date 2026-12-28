@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import SuffixScope
 import Evaluation
 import Store
 import RangeUse
@@ -230,6 +231,7 @@ theorem Argent.verified : Argent.Guarantees where
   routeCoin := RouteCoin.sound
   scannedSingletons := OutputScans.fixed
   scannedRange := OutputScans.mixed
+  suffixScope := SuffixScope.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -439,6 +441,7 @@ run_cmd do
       `OutputEnv.sound, `PreludeLet.stable, `PreludeLet.sound, `CurrentValue.singleton, `CurrentValue.bounds,
       `ScanSlots.sound, `ScanSlots.outputBinding, `Current.generatedShape,
       `AliasGuard.sound, `AliasScan.sound, `FixedEnv.sound,
+      `SuffixScope.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
