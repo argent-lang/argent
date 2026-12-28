@@ -1,6 +1,7 @@
 import EntryFixedSpec
 import BackendRootSpec
 import FixedSpec
+import RouteGuardSpec
 
 open Aeneas Aeneas.Std Validator
 open Selection (Build)
@@ -51,6 +52,31 @@ def Initializes (t : Invoked.Target b) (d : PathRun.Context b) : Prop :=
     literal.val = bytes raw →
     d.initial.frame.globals key = some (d.effects.world.script raw)
 
+/-- The local is available at every reached statement of this suffix. -/
+def Live (k : EntryPath.Cut b) (d : PathRun.Context b)
+    (script : check.current.Local) (lock : Lineage.Bytes) : Prop :=
+  ∀ s rt, (PathRun.call k d).runtime.valid s rt →
+    rt.frame.globals script.name.deref = some (d.effects.world.script lock)
+
+/-- A checked direct route that uses this local compares the actual
+output lock. This applies to a singleton or one executed iteration.
+The route-to-actor association is still a premise. -/
+def Enforces (k : EntryPath.Cut b) (d : PathRun.Context b)
+    (script : check.current.Local) (lock : Lineage.Bytes) : Prop :=
+  let m := (PathRun.call k d).runtime
+  let a := k.bodyFacts.readers.transitions
+  let w := d.effects.world
+  ∀ {route : check.transition.Route} {actor ys i array visible result st out},
+    route.output = .Current actor → TransitionsSpec.Strategy route actor = some .Fixed →
+    actor.fixed = some script.name →
+    RouteGuard.Readers b.transitions a (PathRun.view k) →
+    (∀ {s}, m.valid s st → RouteGuard.Laws b.transitions a m d.call.domain w st (m.dst s st)) →
+    TransitionsSpec.Body b.transitions a route ys i array visible result →
+    ControlRun.Run (PathRun.view k) m.entry (ControlRun.right (PathRun.view k) m)
+      (.sequence (RouteGuard.code ys i result.next.val)) st out →
+    ∃ j coin, RouteSlot.Slot d.call.domain w st.frame.globals route.location j ∧
+      w.outputs[j]? = some coin ∧ coin.lockingScript = lock
+
 /-- At every reached statement of this matched suffix, the generated local
 holds the lock of the selected target's actual empty-state redeem script.
 Linked actors and caller-supplied dynamic hashes are outside this claim. -/
@@ -67,8 +93,7 @@ def Sound : Prop :=
     Identifies b z p script.constant.deref target → Initializes t d →
     FixedEnv.Lookup b.api.SourceInst.SilInst b.reader
       (EntryWindow.prefixModel (PathRun.site k d tx t.fn)) script →
-    ∀ s rt, (PathRun.call k d).runtime.valid s rt →
-      rt.frame.globals script.name.deref =
-        some (d.effects.world.script (h.lock ((p.frame target.val).redeem [])))
+    let lock := h.lock ((p.frame target.val).redeem [])
+    Live k d script lock ∧ Enforces k d script lock
 
 end ArtifactLock

@@ -120,9 +120,9 @@ and VM premises in Lean remains open.
    generated fields and stable fixed aliases. [Terminal coverage](TerminalGateSpec.lean)
    and [entry fallthrough](NoWriteRunSpec.lean) follow from acceptance.
    For a uniquely named in-app target, [the fixed local](ArtifactLockSpec.lean)
-   holds its artifact lock at reached sites under the stated reader and
-   interpreter laws. Supply the target identity and connect the actual
-   consuming operand to that local.
+   holds its artifact lock. A direct check using that local enforces
+   this lock on its indexed coin. Tie each such use to the corresponding
+   source route, target identity and transport row.
 4. **Join the build.** Quantify once over the app, selected contracts,
    backend results and artifact. Account for every reader and layout
    premise. Verify the selection and order of checks or identify the

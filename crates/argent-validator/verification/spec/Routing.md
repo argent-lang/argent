@@ -102,10 +102,19 @@ $$
 
 This uses agreement of the two artifact readers on bytecode and span
 length, versioned P2SH encoding, and Sil initialization and lookup of
-literal constants. Identifying the script use with the intended target
-and proving that the consuming operation reads that local remain
-separate obligations. Linked actors and dynamic hashes are outside
-this result.
+literal constants. For an executed [direct check](../RouteGuardSpec.lean)
+of a fixed route naming $l$, the same proof gives
+
+$$
+\exists j,u,\quad \mathrm{Slot}(G_s,r,j) \land T.\mathrm{outputs}[j]=u
+\land u.\mathrm{lockingScript}=K(p_t\Vert q_t).
+$$
+
+Here $r$ is the checked location for a singleton or one range iteration.
+The result assumes the usual Sil expression laws and the matched check
+at this execution site. Relating every authored route to this case and
+its resolved target remains open. Linked actors and dynamic hashes are
+outside this result.
 
 ## Selectors
 

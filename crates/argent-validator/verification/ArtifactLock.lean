@@ -2,6 +2,7 @@ import ArtifactLockSpec
 import BackendRoot
 import EntryFixed
 import FixedProgram
+import RouteGuard
 
 open Aeneas Aeneas.Std Validator
 open Selection (Build)
@@ -53,11 +54,30 @@ private theorem constant {t : Invoked.Target b} {key target ty value}
     subst i
     exact ⟨_, label, nameRead, checked⟩
 
+private theorem enforces {k : EntryPath.Cut b} {d : PathRun.Context b} {script lock}
+    (live : Live k d script lock) : Enforces k d script lock := by
+  unfold Enforces
+  intro m a w route actor ys i array visible result st out current strategy localKey
+    syntaxView ops checked run
+  unfold TransitionsSpec.Body at checked
+  rw [current] at checked
+  simp only [strategy] at checked
+  obtain ⟨ident, key, guard⟩ := checked
+  cases Option.some.inj (localKey.symm.trans key)
+  obtain ⟨_, j, coin, position, read, same⟩ :=
+    RouteGuard.sound (m := m) syntaxView ops guard run
+  obtain ⟨width, _, _, _, _, _, ⟨s, atS, _⟩, _⟩ := guard
+  rw [RouteGuard.atOne atS width] at run
+  have present := live s st (SilHead.live (RouteGuard.single run))
+  change st.frame.globals script.name.deref = some (w.script coin.lockingScript) at same
+  exact ⟨j, coin, position, read, w.script_inj (Option.some.inj (same.symm.trans present))⟩
+
 /-- With a zero-width span the prefix and suffix concatenate to the
 entire artifact bytecode. No state decoding or template witness is used. -/
 theorem sound : Sound := by
   intro b x z p h t entries resolved k d tx j script target selection checked backend compiled
-    views fixed chosen origin readers mode scriptAt identity init lookup
+    views fixed chosen origin readers mode scriptAt identity init lookup expectedLock
+  suffices established : Live k d script expectedLock from ⟨established, enforces established⟩
   refine EntryFixed.sound (d := d) (tx := tx) chosen origin readers mode scriptAt lookup ?_
   intro ty value decl
   obtain ⟨_, label, nameRead, item, encoded, actual, code, _, empty, lock, _, literal, equal⟩ :=
