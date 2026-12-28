@@ -14,6 +14,13 @@ def header (method : Method) : check.bus.Method where
   push_header := method.push_header
   statement_len := method.statement_len
 
+/-- A frame is a fact about bytes. In particular, the rest of the input
+script need not be empty. -/
+structure Frame (method : Method) (script data : List U8) : Prop where
+  length : data.length = method.statement_len.val
+  first : ∃ rest, script = method.push_header.val ++ data ++ rest
+  selected : Bus.selected data (Array.to_slice method.method_id)
+
 /-- Both calls see one complete input script. The server sees its first
 push as the bus. A source serve position determines the method used by
 the prelude reader in this entry. -/
