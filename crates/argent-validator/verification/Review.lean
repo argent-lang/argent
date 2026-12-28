@@ -26,6 +26,7 @@ import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import RouteCoinSpec
+import OutputEnvSpec
 import GroupOrderSpec
 import IndexMapSpec
 import EntryRunSpec
@@ -634,6 +635,10 @@ structure Guarantees : Prop where
   /-- The spent input's own row and the demanded arguments identify the
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
+
+  /-- On reaching the authored body, every aligned current-output handle
+  has the index or range count for its own checked group. -/
+  outputBindings : OutputEnv.Sound
 
   /-- Each group uses the declared front, range or back ordinals. -/
   orderedGroups : GroupOrder.Sound

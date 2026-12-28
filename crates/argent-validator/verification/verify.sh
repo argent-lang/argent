@@ -203,6 +203,9 @@ check_module IndexMapSpec
 check_module RouteStepSpec
 check_module ChoiceDigestSpec
 check_module EntryRunSpec
+check_module CurrentValueSpec
+check_module PreludeLetSpec
+check_module OutputEnvSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -224,7 +227,8 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair WireAlias Reply ReaderExpression \
     ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput \
-    RouteCoin AuthTrace Terminal TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun; do
+    RouteCoin AuthTrace Terminal TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
+    CurrentValue PreludeLet OutputEnv; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

@@ -139,7 +139,16 @@ obtained by mapping `OpAuthOutputIdx(i, ·)` over its ordinals. Every
 lookup is defined by the ledger. The [mapping](../IndexMapSpec.lean)
 therefore preserves group lengths and offsets, including an empty range.
 
-**Lean correspondence** · `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
+At the authored boundary, a singleton's generated index must hold
+the absolute ledger position. A range's generated count must hold
+$N-(m-1)$, where $m$ is the declaration count. The
+[prelude proof](../OutputEnvSpec.lean) executes the checked initializer,
+uses the stable binding scan to rule out intervening writes and derives
+both values. It assumes the matching output scans, handle names, reader
+agreement, group order and primitive evaluations. Carrying those bindings
+from this boundary to each use remains a separate obligation.
+
+**Lean correspondence** · `outputBindings`, `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
 `readerOutputs`, `outputCount`, `exactOutputGuard`,
 `outputSlots`, `readerSuccessor`. [Count and direct guards](../ReaderSpec.lean) ·
 [Output slots](../Semantics.lean) · [Route traversal](../BodyRouteSpec.lean)
