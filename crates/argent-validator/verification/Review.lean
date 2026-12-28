@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import BuildStepSpec
 import InvokedSpec
 import CheckedPathsSpec
 import PathRunSpec
@@ -711,6 +712,9 @@ structure Guarantees : Prop where
 
   /-- Each selected target has a fixed source path for all qualifying transactions. -/
   invokedEntry : Invoked.Sound
+
+  /-- Use the same checked build, invoked entry and transport row to preserve a typed lineage. -/
+  buildLineage : BuildStep.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

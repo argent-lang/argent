@@ -14,17 +14,14 @@ table of local output indices is taken from the caller of the theorem. -/
 structure Context (b : Build) where
   V : Type
   D : Type
-  Err : Type
   call : CheckedRun.Invocation b.Stmt b.Expr b.TypeId V D
   scripts : BindRun.Scripts V
   initial : State Bytes V
   final : State Bytes V
   source : State Usize V
-  effects : AuthRun.Effects b.Stmt b.Expr b.Auth b.SourceRoute V
+  effects : AuthRun.Effects b.Stmt b.Expr b.Auth b.Route V
   range : Nat
-  group : b.SourceRoute → Nat
-  read : b.Auth → Result (ast.Authored b.Auth b.Stmt b.SourceRoute)
-  project : b.SourceRoute → Result (core.result.Result check.transport.Route Err)
+  group : b.Route → Nat
   codec : RouteCoin.Codec V
   env : Lineage.Env
   ordinal : Nat
@@ -50,15 +47,16 @@ target partition is recovered later by EntryLineage.sound. -/
 def invocation : RouteStep.Invocation :=
   let eff := SourceSlots.canonical d.effects d.group (count d tx)
     k.prefixFacts.current.outputs.val.length d.range
-  { S := b.Stmt, E := b.Expr, X := b.Auth, R := b.SourceRoute, Q := b.Q
-    Ty := b.TypeId, V := d.V, Err := d.Err
+  { S := b.Stmt, E := b.Expr, X := b.Auth, R := b.Route, Q := b.Q
+    Ty := b.TypeId, V := d.V, Err := b.Err
     api := b.source, q := k.bodyFacts.readers.source, view := view k
     sil := EntryTree.machine b.functions b.values b.bindings b.names k.bodyFacts.readers
       b.model k.bodyFacts.key (call k d) d.scripts
     flag := d.call.runtime.ops.flag, effects := eff
     serve := AuthRun.Service b.functions b.values b.bindings b.names k.bodyFacts.readers
       b.model k.bodyFacts.key (call k d) d.scripts eff
-    nodes := k.xs.val, st := d.source, read := d.read, project := d.project
+    nodes := k.xs.val, st := d.source, read := b.api.SourceInst.authored b.reader
+    project := b.projection.route (b.projector d.ordinal)
     groups := [], group := d.group, codec := d.codec, env := d.env
     e := d.ordinal, entry := d.transport }
 

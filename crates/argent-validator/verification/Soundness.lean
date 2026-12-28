@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import BuildStep
 import Invoked
 import CheckedPaths
 import PathRun
@@ -260,6 +261,7 @@ theorem Argent.verified : Argent.Guarantees where
   pathExecution := PathRun.sound
   checkedPaths := CheckedPaths.sound
   invokedEntry := Invoked.sound
+  buildLineage := BuildStep.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -486,6 +488,7 @@ run_cmd do
       `CheckedPaths.lookup,
       `CheckedPaths.sound,
       `Invoked.sound,
+      `BuildStep.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

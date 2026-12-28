@@ -51,7 +51,7 @@ structure Build where
   CodecOutput : Type
   CodecAuth : Type
   CodecRoute : Type
-  SourceRoute : Type
+  Projector : Type
   gate : check.successor.Syntax A Segment F Contract Decl Input Output Auth Route Stmt Expr
   routes : check.successor.ResolvedRoutes Resolved Route Id Binding
   prelude : check.prelude.Syntax A F Contract Decl Input Output Auth Route Stmt Expr
@@ -70,7 +70,10 @@ structure Build where
   bindings : check.bind.Syntax B Stmt Expr
   codec : check.codec.Syntax L Field F CodecContract CodecDecl CodecInput CodecOutput
     CodecAuth CodecRoute Stmt Expr
-  source : check.body.Source Q Stmt Expr Auth SourceRoute
+  source : check.body.Source Q Stmt Expr Auth Route
+  /-- The transport adapter constructs one route reader for each app entry, in order. -/
+  projection : check.transport.RouteReader Projector Route Err
+  projector : Nat → Projector
   factsApi : check.complete.Facts Facts Id Resolved Err (check.complete.Body H V T B L Q Key)
   contracts : check.Contracts Compiled Contract Id Err
   reader : A
