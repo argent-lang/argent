@@ -22,10 +22,12 @@ hostile witnesses while caller and server still see the same bytes.
 
 **Translation correctness for one step.** For entry $e$ at input $i$,
 consider each covenant $C$ whose lineage $e$ trusts. Let $L_C$ be its
-live outputs before $T$ and $R_C$ its current trust root.
-Write $\mathrm{ValidInputs}_e(T,i)$ when every such covenant satisfies
-the [lineage invariant](Routing.md#live-outputs) $I_{R_C}(L_C)$ and all
-its spent coins belong to $L_C$. This assumes nothing about the new outputs.
+live outputs before $T$ and $R_C$ its current trust root. The
+[lineage invariant](Routing.md#live-outputs) $I_{R_C}(L_C)$ must hold,
+and every coin spent from $C$ must belong to $L_C$.
+
+Write $\mathrm{ValidInputs}_e(T,i)$ when these conditions hold for every
+such covenant. This assumes nothing about the new outputs.
 
 For entry $e$ and its matching Sil entrypoint $f_e$, define
 
