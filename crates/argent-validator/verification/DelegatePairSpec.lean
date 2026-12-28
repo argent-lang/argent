@@ -20,9 +20,18 @@ structure Input (b : Build) where
 
 variable {b : Build}
 
-structure Valid (x : BackendRoot.Products b) (vm : ScriptRun.VM b)
+/-- A site obligation for the exact statement and target ordinal
+selected by the consume check. It is shared by all three input paths. -/
+abbrev Requirement (e : Input b) :=
+  EntryPath.Cut b → InputHandle.Site b e.d → Usize → Prop
+
+def operands (h : Hashes) (p : Plan) (layouts : Actor → List PhysicalSpan.Field)
+    (e : Input b) : Requirement e := fun _ a slot =>
+  DelegateTarget.Live h p layouts e.t e.d e.world e.width a slot.val
+
+structure ValidWith (x : BackendRoot.Products b) (vm : ScriptRun.VM b)
     (layouts : Actor → List PhysicalSpan.Field) (h : Hashes) (p : Plan) (seen : Presented)
-    (tx : vm.Transaction) (i : Nat) (e : Input b) : Prop where
+    (tx : vm.Transaction) (i : Nat) (e : Input b) (needs : Requirement e) : Prop where
   spend : GroupRules.Spend x vm layouts h seen tx i e.t e.d e.script e.covenant
   unequal : DelegateSite.Unequal b.api.SourceInst.SilInst b.reader e.d.call.runtime
   ops : LeaderOperand.Primitives b.api.SourceInst.SilInst b.reader e.d.call.runtime
@@ -33,7 +42,12 @@ structure Valid (x : BackendRoot.Products b) (vm : ScriptRun.VM b)
     b.api.SourceInst.kind b.reader k.decl = .ok .Delegate →
     DelegateRules.Access e.t resolved k e.d e.world i peer target a →
     b.dispatch.ModelInst.actor b.model slot = .ok (some (target, label)) →
-    slot.val ∈ p.actors → DelegateTarget.Live h p layouts e.t e.d e.world e.width a slot.val
+    slot.val ∈ p.actors → needs k a slot
+
+abbrev Valid (x : BackendRoot.Products b) (vm : ScriptRun.VM b)
+    (layouts : Actor → List PhysicalSpan.Field) (h : Hashes) (p : Plan) (seen : Presented)
+    (tx : vm.Transaction) (i : Nat) (e : Input b) :=
+  ValidWith x vm layouts h p seen tx i e (operands h p layouts e)
 
 /-- Rule 2 in the same transaction. The resolved handle names the actor
 actually executing at the first covenant input. That execution matches a

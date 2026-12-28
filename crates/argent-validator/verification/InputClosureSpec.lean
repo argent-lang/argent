@@ -14,10 +14,9 @@ variable {b : Build}
 /-- Additional target semantics and live physical operands for consumes.
 These refer only to the coordinating execution and the actor table.
 They do not assume which actors or entries the other inputs execute. -/
-structure Laws (h : Lineage.Hashes) (p : Lineage.Plan)
-    (layouts : Lineage.Actor → List PhysicalSpan.Field) (i : Nat) (e : Input b)
-    (k : EntryPath.Cut b) (xs : Slice b.Input) : Prop where
-  single : SingletonPairs.Live h p layouts i e k xs
+structure LawsWith (p : Lineage.Plan) (i : Nat) (e : Input b)
+    (k : EntryPath.Cut b) (xs : Slice b.Input) (needs : DelegatePair.Requirement e) : Prop where
+  single : SingletonPairs.LiveWith p i e k xs needs
   schedule : PeerSchedule.Primitives b.api.SourceInst.SilInst b.reader
     (PathRun.view k) e.d.call.runtime e.d.call.domain
   add : RangeItems.Addition b.api.SourceInst.SilInst b.reader e.d.call.runtime e.d.call.domain
@@ -25,7 +24,12 @@ structure Laws (h : Lineage.Hashes) (p : Lineage.Plan)
     xs.val[r.val]? = some input → SingletonGroup.NamesFor e.d input .Range a →
     InputHandle.Check e.t k r e.d e.world i peer target a optional →
     b.dispatch.ModelInst.actor b.model slot = .ok (some (target, label)) →
-    slot.val ∈ p.actors → DelegateTarget.Live h p layouts e.t e.d e.world e.width a slot.val
+    slot.val ∈ p.actors → needs k a slot
+
+abbrev Laws (h : Lineage.Hashes) (p : Lineage.Plan)
+    (layouts : Lineage.Actor → List PhysicalSpan.Field) (i : Nat) (e : Input b)
+    (k : EntryPath.Cut b) (xs : Slice b.Input) :=
+  LawsWith p i e k xs (DelegatePair.operands h p layouts e)
 
 /-- A variable group. With m declarations and n inputs in the range,
 the size is 1 + (m−1) + n. The slot formulation also covers n = 0.

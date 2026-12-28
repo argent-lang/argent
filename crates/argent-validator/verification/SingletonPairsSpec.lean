@@ -20,13 +20,17 @@ def LocalNames (b : Build) : Prop :=
 
 /-- The remaining fixed-alias and template operand facts at these
 specific source handles. The peer's execution is absent from this law. -/
-def Live (h : Lineage.Hashes) (p : Lineage.Plan) (layouts : Lineage.Actor → List PhysicalSpan.Field)
-    (i : Nat) (e : Input b) (k : EntryPath.Cut b) (xs : Slice b.Input) : Prop :=
+def LiveWith (p : Lineage.Plan) (i : Nat) (e : Input b) (k : EntryPath.Cut b)
+    (xs : Slice b.Input) (needs : DelegatePair.Requirement e) : Prop :=
   ∀ {j : Usize} {input peer target a} {slot : Usize} {label}, xs.val[j.val]? = some input →
     SingletonGroup.Names e.d input a →
     InputHandle.Check e.t k j e.d e.world i peer target a false →
     b.dispatch.ModelInst.actor b.model slot = .ok (some (target, label)) →
-    slot.val ∈ p.actors → DelegateTarget.Live h p layouts e.t e.d e.world e.width a slot.val
+    slot.val ∈ p.actors → needs k a slot
+
+abbrev Live (h : Lineage.Hashes) (p : Lineage.Plan) (layouts : Lineage.Actor → List PhysicalSpan.Field)
+    (i : Nat) (e : Input b) (k : EntryPath.Cut b) (xs : Slice b.Input) :=
+  LiveWith p i e k xs (DelegatePair.operands h p layouts e)
 
 /-- The actor at covenant position q is the resolved target of handle j.
 Its actual entry has no continuations. If that actor declares delegates,
