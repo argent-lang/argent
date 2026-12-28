@@ -2,6 +2,7 @@ import AuthLifetimeSpec
 import EntryTreeSpec
 import EntryValueSpec
 import ServeRunSpec
+import RouteCoverSpec
 
 open Aeneas Aeneas.Std Validator ControlRun Statements
 open check.values (Scope)
@@ -17,10 +18,22 @@ The route flag distinguishes a foreign continuation from a local one.
 Only private scratch names can end at a route's enclosing boundary. -/
 structure Effects (S E Authored SourceRoute V : Type) where
   eval : State Usize V → TermRun.Eval E V
-  route : Bool → SourceRoute → State Usize V → State Usize V → Prop
+  world : RouteSlot.World V
+  validation : RouteCall.Builtins V
+  size : V → Option Nat
+  demand : Bool → SourceRoute → State Usize V → RouteDemand.Demand V
   wire : WireValue.Codec V
   payload : Authored → check.codec.Serve → List U8 → Prop
   scratch : Bytes → Prop
+
+/-- Source output semantics. The source chooses the exact indices and
+the checks to apply at each position. Only private temporaries may
+change during validation. -/
+def Effects.route {S E X R V : Type} (eff : Effects S E X R V)
+    (external : Bool) (x : R) (l post : State Usize V) : Prop :=
+  RouteDemand.Holds eff.world eff.validation (eff.demand external x l) ∧
+  post.keys = l.keys ∧ post.frame.slots = l.frame.slots ∧
+  ∀ label, ¬ eff.scratch label → post.frame.globals label = l.frame.globals label
 
 def advance {X V : Type} (action : X → State Usize V → State Usize V → Prop) :
     SpanRun.Action X V :=
@@ -90,20 +103,32 @@ def Service (x : Authored) (stmts : Slice S) (answer : E) (l post : State Usize 
     ServeRun.Source functionsApi values bindings namesApi readers names key call scripts eff.eval
       method stmts answer l received provided post
 
-/-- Only one matched route span must be justified at a time. In
-particular, the caller need not assume that the generated selector
-sequence or the entire route list runs to completion. -/
+/-- Interpret the prelude bindings and the physical data sent to a
+validation primitive at a reached route site. The source operand pair
+is supplied by the checker. These laws do not assume that a validation
+call succeeds or that even one output satisfies the source check. -/
 def Routes (external : Bool) (routes : Slice SourceRoute) (ys : Slice S)
     (before : BodyState) (cursor : Usize) : Prop :=
-  ∀ {x i ids a ids' b},
+  RouteBody.Context transitions readers.transitions view call.runtime call.domain eff.world eff.validation ∧
+  RouteLoop.Schedule call.domain call.runtime ∧
+  ∀ {x i ids a plan visible result},
     SpanRun.At routes.val ys.val.length (checkedRoute before.1 ys)
       0#usize before.2 cursor i ids a →
     routes.val[i.val]? = some x →
-    BodySpec.RouteChecked functionsApi values transitions bindings codec namesApi sourceApi readers names key
-      before.1 ys x ids a ids' b →
-    BodySpec.Span ys.val.length a b →
-    SpanRun.Replay view call.runtime.entry rhs before.1 before.1
-      (advance (eff.route external) x) (part ys.val a b)
+    sourceApi.route readers.source x = .ok (some plan) →
+    (match plan.selector with
+     | none => visible = false
+     | some id => check.body.Selectors.contains ids id = .ok visible) →
+    check.transition.check transitions readers.transitions plan.facts ys a visible = .ok (some result) →
+    (match result.source with
+     | none => True
+     | some actual => ∃ authored, plan.state = some authored ∧
+        Values.Fidelity values.TermsInst namesApi readers.values names key before.1
+          (ValuesSpec.Access values.TermsInst.accessSyntaxInst readers.values) authored actual) →
+    ∀ {l r s}, ys.val[a.val]? = some s → Related before.1 l r → call.runtime.valid s r →
+      RouteCount.Length transitions readers.transitions call.runtime call.domain r eff.size ∧
+      RouteCover.Ready transitions readers.transitions call.runtime call.domain eff.world
+        eff.scratch plan.facts r visible (eff.demand external x l) ys a.val result
 
 /-- Local semantics for an if and its else-if chain. The then arm
 restores the incoming scope before the checker visits the else arm. -/
@@ -174,7 +199,8 @@ end
 
 /-- For the exact checked suffix, every successful run replays in the
 authored program. Service execution uses the payload at the live input.
-The effect of a single matched route remains an explicit obligation. -/
+Each reached output declaration uses its own indices and expected
+data, supplied by the prelude and the interpretation of route operands. -/
 def Sound : Prop :=
   ∀ {A R T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Route
     CodecContract CodecEntry CodecInput CodecOutput CodecAuth CodecRoute

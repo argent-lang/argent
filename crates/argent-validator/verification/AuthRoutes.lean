@@ -1,4 +1,7 @@
 import AuthRunSpec
+import RouteCover
+import RouteExec
+import EntryValue
 import SpanRun
 import Body
 
@@ -46,6 +49,30 @@ private theorem noReturn {X : Type} {action : X → State Usize V → State Usiz
   | more _ _ ih => exact ih
   | early hit => obtain ⟨_, impossible, _⟩ := hit; contradiction
 
+private theorem firstLive {ys : Slice S} {a b : Usize} {r exit}
+    (inc : a.val < b.val) (bound : b.val ≤ ys.val.length)
+    (run : Exec (.sequence (part ys.val a b)) r exit) :
+    ∃ s, ys.val[a.val]? = some s ∧ call.runtime.valid s r := by
+  have inside := inc.trans_le bound
+  refine ⟨_, List.getElem?_eq_getElem inside, ?_⟩
+  rw [part, List.drop_eq_getElem_cons inside, show b.val - a.val = b.val - a.val - 1 + 1 by omega,
+    List.take_succ_cons] at run
+  cases run with
+  | step hit _ | early hit => exact SilHead.live hit
+
+private theorem advanceStore {V : Type} {l : State Usize V} {r post : State Bytes V}
+    {scope : Scope} {scratch : Bytes → Prop}
+    (aligned : Related scope l r) (kept : RouteStore.Kept scratch r post) :
+    ∃ result, Related scope result post ∧ result.keys = l.keys ∧
+      result.frame.slots = l.frame.slots ∧
+      ∀ label, ¬ scratch label → result.frame.globals label = l.frame.globals label := by
+  let result := { l with frame := { l.frame with globals := post.frame.globals } }
+  refine ⟨result, ?_, rfl, rfl, fun label h => (kept.globals label h).trans (aligned.stores.globals label).symm⟩
+  refine ⟨aligned.ids, kept.keys.trans aligned.labels, aligned.stores.active,
+    aligned.stores.leftLength, by rw [kept.slots]; exact aligned.stores.rightLength, ?_, fun _ => rfl⟩
+  intro i hi
+  exact (aligned.stores.slots i hi).trans (List.getElem_of_eq kept.slots.symm (by rwa [aligned.stores.rightLength]))
+
 /-- Every route in a become must run. Recover its own checked transition
 and matched source operand from the production walk, in order. -/
 theorem routes {external : Bool} {xs : Slice SourceRoute} {ys : Slice S}
@@ -61,8 +88,27 @@ theorem routes {external : Bool} {xs : Slice SourceRoute} {ys : Slice S}
       Same before.1 (.next post) exit := by
   have steps : SpanRun.Steps view call.runtime.entry rhs (advance (eff.route external))
       (fun _ => before.1) (checkedRoute before.1 ys) xs.val ys.val 0#usize before.2 a := by
-    intro x i ids u ids' v loc atIndex accepted span
-    exact laws loc atIndex (Body.routeStepSound accepted) span
+    intro x i ids u ids' v loc atIndex accepted span st rt out related executed
+    obtain ⟨plan, visible, matched, projection, selected, checked, rfl, compared, _⟩ :=
+      Body.routeStepSound accepted
+    have operand : match matched.source with
+        | none => True
+        | some actual => ∃ authored, plan.state = some authored ∧
+          Values.Fidelity values.TermsInst namesApi readers.values names key before.1
+            (ValuesSpec.Access values.TermsInst.accessSyntaxInst readers.values) authored actual := by
+      cases tag : matched.source
+      · trivial
+      · rw [tag] at compared
+        obtain ⟨_, state, term⟩ := compared
+        exact ⟨_, state, EntryValue.termFidelity term⟩
+    obtain ⟨_, atStart, live⟩ := firstLive (ys := ys) (Body.routeStepRange accepted).1 span.2 executed
+    obtain ⟨size, ready⟩ := laws.2.2 loc atIndex projection selected checked operand atStart related live
+    obtain ⟨post, rfl, delivered⟩ := RouteExec.sound laws.1 laws.2.1 size checked executed
+    have sized : rt.frame.slots.length = rt.keys.length := by
+      rw [related.labels, LayoutRun.labels_length related.stores.active, related.stores.rightLength]
+    obtain ⟨kept, holds⟩ := RouteCover.sound ready sized delivered
+    obtain ⟨result, same, writes⟩ := advanceStore related kept
+    exact ⟨.next result, ⟨result, rfl, holds, writes⟩, .next same⟩
   have transfer := @(SpanRun.partition (scope := fun _ => before.1)
     (step := advance (eff.route external)) steps .here (Body.routePartition bound walk).1).2.2
   rw [SpanRun.full] at transfer

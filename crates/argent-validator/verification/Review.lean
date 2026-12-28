@@ -542,8 +542,8 @@ structure Guarantees : Prop where
   entryStatements : EntryTree.Sound
 
   /-- Replay the exact suffix of an accepted entry. The proof composes
-  service blocks and route lists in the chosen arms. Individual route
-  effects and the execution invariant remain explicit obligations. -/
+  service blocks and route lists in the chosen arms. It needs live
+  prelude bindings and agreement of the supplied state operands. -/
   authoredBody : AuthRun.Sound
 
   /-- An output operand selects its prelude index or its actual slot

@@ -24,8 +24,9 @@ compiler invocation satisfies all of them.
   and digest proofs share [one relation](PreservationSpec.lean). Accepted
   helper bodies satisfy the recursive walk. Ordinary entry steps use it
   directly. [Whole suffix replay](AuthRunSpec.lean) combines branches,
-  scopes, services and route lists. It requires the local effect of each
-  matched transition, including its effect on the store.
+  scopes, services and output checks. Its route proof preserves the
+  store outside private temporaries and supplies each prescribed coin
+  check given the live index bindings and physical operand semantics.
 * **[Dispatch](spec/Dispatch.md).** The proofs cover receiver selection, frame
   checks, decoding and answer placement. [Service execution](ServeRunSpec.lean) replays
   the lambda and proves fallthrough to the answer check. The [reply proof](ReplySpec.lean)

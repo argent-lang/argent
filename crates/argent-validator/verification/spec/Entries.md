@@ -263,8 +263,10 @@ no effects. A reached `become` executes every listed route in order.
 
 A reached service uses the payload at its own input. Its
 [lambda](Dispatch.md) supplies both the answer and the store for
-subsequent statements. The effect of a single matched route remains
-a local obligation.
+subsequent statements. Each reached route supplies its [ordered output
+checks](Routing.md#retained-checks) from the executed span. This needs
+the prelude's live bindings and the interpretation of the physical
+state and template arguments.
 [Scope restoration](../AuthLifetimeSpec.lean) assumes that declarations
 inside route expansions introduce only private scratch names.
 
