@@ -32,7 +32,7 @@ import Shell
 import Interactions
 import Signature
 import Leader
-import Helpers
+import RangeUse
 import RouteProgram
 import Functions
 import ReaderPeers
@@ -91,6 +91,7 @@ theorem Argent.verified : Argent.Guarantees where
   currentInputs := Current.inputsSound
   currentOutputs := Current.outputsSound
   rangeHelper a source := Helpers.range_checked a source
+  rangeUse := RangeUse.sound
   rangedDispatch := Access.sound
   transition := Transitions.sound
   constants := Constants.sound
@@ -261,7 +262,7 @@ run_cmd do
       `Argent.verified, `Gate.programVerification, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
       `Roles.busSound,
       `Roles.delegateSound,
-      `Helpers.range_checked, `Helpers.invocation, `Helpers.range_function_sound, `Helpers.range_body_sound,
+      `Helpers.range_checked, `RangeUse.sound, `Helpers.invocation, `Helpers.range_function_sound, `Helpers.range_body_sound,
       `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,
       `Functions.programCoverage, `Functions.blockCoverage,
       `Signature.sound, `Interactions.sound, `Shell.sound, `Spawn.matchAt_sound,

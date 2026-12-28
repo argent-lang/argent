@@ -1,4 +1,4 @@
-import HelperSpec
+import RangeUseSpec
 import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
@@ -305,6 +305,10 @@ structure Guarantees : Prop where
     check.helpers.needs_range source a entries = .ok true →
     check.helpers.check source a entries contract = .ok true →
     HelperSpec.RangeContract source.SyntaxInst a contract
+
+  /-- Every successful relative index equals the retained operand and is
+  in bounds. This includes literal, field, state and dispatch uses. -/
+  rangeUse : RangeUse.Sound
 
   /-- A call through an indexed consume uses the declared range and
   selects the corresponding input, including its checked index operand. -/

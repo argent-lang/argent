@@ -160,6 +160,13 @@ The first case requires $j$ to be the same literal. It is safe whenever
 the count meets the minimum. The second calls `gen__checked_range_index`.
 Apply offsets **after** the guard, omitting addition of zero.
 
+**Proved.** If $c \ge m$ and the relative index evaluates to $q$, then
+$j$ evaluates to $q$ and $0 \le q \lt c$. The [call rules](../RangeUseSpec.lean)
+assume the count binding holds $c$ and calls execute a declaration of
+the same name in this contract. [The proof](../RangeUse.lean) identifies
+that declaration and evaluates its body. Relating $j$ to the source
+operand $i$ is the parent expression's obligation.
+
 * A singleton input uses the active index or its bound external index.
   A range uses `OpCovInputIdx` with its covenant and ordinal $(s+\delta)+r$,
   where $s$ is the start and $\delta=1$ for the current covenant, $0$
@@ -174,7 +181,7 @@ Apply offsets **after** the guard, omitting addition of zero.
   component bindings in order. A selected opened member uses its binding
   directly. Unqualified fields resolve against input zero.
 
-**Lean correspondence** · `fieldReads`, `preservation`.
+**Lean correspondence** · `fieldReads`, `rangeUse`, `preservation`.
 [Fields](../FieldReadSpec.lean) · [Consumed ranges](../AccessSpec.lean) ·
 [Access operands](../ValuesSpec.lean)
 
@@ -232,7 +239,7 @@ laws. Inline packing assumes deterministic evaluation and that the shared
 identifier, if used, evaluates to the record. Singleton packing assumes
 the prelude bindings agree with input slot values.
 
-**Open.** Link call sites to the checked bodies and prove that the digest
+**Open.** Link digest calls to the checked bodies and prove that the digest
 helper computes $H$. See the [proof plan](../Plan.md).
 
 **Lean correspondence** · `digest`, `preservation`.

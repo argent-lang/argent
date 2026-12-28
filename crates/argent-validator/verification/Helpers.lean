@@ -272,30 +272,71 @@ private theorem search {fs : Slice Func} {label : Slice U8} {slot : Nat} {f : Fu
 termination_by fs.val.length - i.val
 decreasing_by all_goals omega
 
-/-- A range clause requires a unique, executable range helper on this contract.
-The helper check and the caller use the same declaration table. -/
-theorem range_checked {Observe Observed Spawn SpawnOutput : Type*}
-    (source : check.helpers.RangeSource A Observe Observed Spawn SpawnOutput Func Contract Entry Input Output Auth Route S E)
+section
+
+variable {Observe Observed Spawn SpawnOutput : Type*}
+    (source : check.helpers.RangeSource A Observe Observed Spawn SpawnOutput
+      Func Contract Entry Input Output Auth Route S E)
     (entries : Slice Entry) (contract : Contract)
-    (required : check.helpers.needs_range source a entries = .ok true)
-    (accepted : check.helpers.check source a entries contract = .ok true) :
-    RangeContract source.SyntaxInst a contract := by
+
+private def Absent : Prop :=
+  ∀ fs, source.SyntaxInst.astProgramInst.funcs a contract = .ok fs →
+    ∀ (j : Nat) f, fs.val[j]? = some f →
+      source.SyntaxInst.astProgramInst.func_name a f ≠ .ok check.helpers.RANGE_INDEX
+
+private theorem catalog (accepted : check.helpers.check source a entries contract = .ok true) :
+    (check.helpers.needs_range source a entries = .ok false ∧ Absent a source contract) ∨
+      RangeContract source.SyntaxInst a contract := by
   unfold check.helpers.check at accepted
   obtain ⟨fs, readFunctions, accepted⟩ := bindOk accepted
-  rw [required, bind_ok] at accepted
+  obtain ⟨required, need, accepted⟩ := bindOk accepted
   obtain ⟨slot, lookup, accepted⟩ := bindOk accepted
   cases slot with
   | Err error => cases error; simp at accepted
   | Ok slot =>
     cases slot with
-    | none => simp at accepted
+    | none =>
+      cases required
+      · refine Or.inl ⟨need, ?_⟩
+        intro actual read j f present named
+        obtain rfl := Result.ok_injective (readFunctions.symm.trans read)
+        have impossible := search source.SyntaxInst a present named none 0#usize (Or.inl (by simp)) lookup
+        contradiction
+      · simp at accepted
     | some i =>
+      cases required
+      · simp at accepted
       obtain ⟨f, indexed, matched⟩ := bindOk accepted
       have checked := range_function_sound source.SyntaxInst a f matched
-      refine ⟨fs, i.val, f, readFunctions, sliceIndex indexed, ?_, checked,
+      refine Or.inr ⟨fs, i.val, f, readFunctions, sliceIndex indexed, ?_, checked,
         invocation source.SyntaxInst a checked⟩
       intro j g present label
       have bound := search source.SyntaxInst a present label none 0#usize (Or.inl (by simp)) lookup
       exact (Option.some.inj bound).symm
 
+theorem range_checked
+    (required : check.helpers.needs_range source a entries = .ok true)
+    (accepted : check.helpers.check source a entries contract = .ok true) :
+    RangeContract source.SyntaxInst a contract := by
+  rcases catalog a source entries contract accepted with ⟨no, _⟩ | checked
+  · simp [required] at no
+  · exact checked
+
+/-- A call cannot resolve to a second declaration or an unchecked helper,
+even if no range was requested. -/
+theorem selected {fs : Slice Func} {i : Nat} {f : Func}
+    (accepted : check.helpers.check source a entries contract = .ok true)
+    (read : source.SyntaxInst.astProgramInst.funcs a contract = .ok fs)
+    (slot : fs.val[i]? = some f)
+    (named : source.SyntaxInst.astProgramInst.func_name a f = .ok check.helpers.RANGE_INDEX) :
+    RangeDefinition source.SyntaxInst a f := by
+  rcases catalog a source entries contract accepted with ⟨_, absent⟩ |
+    ⟨decls, j, g, funcs, atIndex, unique, checked, _⟩
+  · exact (absent fs read i f slot named).elim
+  · obtain rfl := Result.ok_injective (read.symm.trans funcs)
+    obtain rfl := unique i f slot named
+    obtain rfl := Option.some.inj (slot.symm.trans atIndex)
+    exact checked
+
+end
 end Helpers

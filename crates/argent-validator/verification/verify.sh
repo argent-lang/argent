@@ -88,6 +88,7 @@ check_module PrefixSpec
 check_module CurrentSpec
 check_module HelperSpec
 check_module AccessSpec
+check_module RangeUseSpec
 check_module TransitionsSpec
 check_module ConstantsSpec
 check_module ObservedSpec
@@ -120,7 +121,7 @@ check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
     Observed Constants Transitions Current Prefix Evidence Wire Schema ReaderBind Operand \
-    Spawn Shell Interactions Signature Functions Helpers Leader Gate Binding Matching Coverage Roles \
+    Spawn Shell Interactions Signature Functions Helpers RangeUse Leader Gate Binding Matching Coverage Roles \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \

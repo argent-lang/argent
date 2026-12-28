@@ -34,10 +34,9 @@ compiler invocation satisfies all of them.
 
 ## Remaining work in dependency order
 
-1. **Close generated helper proofs.** Link checked range calls to the unique
-   [executable guard](HelperSpec.lean). Derive the digest result from the production
-   [helper checker](../src/check/helpers.rs). Link each call to that
-   declaration. The separate test-only digest matcher cannot establish this.
+1. **Close generated digest proofs.** Derive the digest result from the
+   production [helper checker](../src/check/helpers.rs). Link each call to
+   its declaration. Range helper [execution](RangeUseSpec.lean) is proved.
 2. **Prove execution preserves values.** Relate source locals and state
    to their Sil bindings. Show that related operands evaluate alike on
    every successful path. Lift this to assignments, branches, loops,
