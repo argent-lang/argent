@@ -23,10 +23,11 @@ compiler invocation satisfies all of them.
   selected VM event under reader and primitive laws. [Group execution](GroupRulesSpec.lean)
   also derives the ordinary entry's group position, fixed size and
   exclusion of ordinary substitutes for delegates. [Rule 2](DelegatePairSpec.lean)
-  joins a delegate to the coordinating entry at the first covenant input
-  in the same transaction. It needs [live operand facts](DelegateTargetSpec.lean)
-  for fixed aliases and template reads. The reverse direction still needs
-  executed peer authentication and range counts on the coordinator.
+  joins a delegate to the coordinating entry at the first covenant input.
+  [Singleton groups](SingletonPairsSpec.lean) also establish the reverse
+  direction for every handle in that transaction. Both rely on
+  [live operands](DelegateTargetSpec.lean) for fixed aliases and template
+  reads. Groups with a range still need the executed count and traversal.
 * **[Authored code](spec/Expressions.md).** Statement, expression, field, state
   and digest proofs share [one relation](PreservationSpec.lean). Accepted
   helper bodies satisfy the recursive walk. Ordinary entry steps use it

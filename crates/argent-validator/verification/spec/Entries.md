@@ -61,10 +61,13 @@ run a coordinated entry. A delegate cannot run first and a solo entry
 cannot admit $d$.
 
 **Lean correspondence** · [`delegatePair`](../DelegatePairSpec.lean).
-Fix the run at each tracked input before recovering the source entries.
-Write $e_j$ for the matched entry at $j$ and $t(e_d,0)$ for its first
-resolved consume target. Given a valid, initialized live set and the
-execution laws in `Valid`, a successful delegate also implies
+Use one accepted build and one faithful VM view of $T$. Project the
+ledger onto $C$, preserving absolute indices. Only spends of $C$ are
+tracked. Genesis outputs have no continuation authorizer. Assume the live
+set is initialized, the frame and lock binding assumptions hold, and
+**every** tracked input has a `Valid` execution in the same run table.
+Write $e_j$ for the matched entry at $j$ and $t(e,j)$ for the actor
+resolved at consume ordinal $j$ of $e$. A successful delegate implies
 
 $$
 \mathrm{owner}(e_\ell)=t(e_d,0),\qquad
@@ -86,9 +89,6 @@ $$
   zero on the named leader. [`leaderEntry`](../LeaderEntrySpec.lean)
   excludes a delegate at $\ell$ by the index inequality and a solo entry
   by the group size. Rule 5 then gives $U_\ell=O_C$.
-
-The converse check, in which the coordinator authenticates each consumed
-input in order, is a separate obligation under Rules 1 and 3.
 
 ## Rule 3 · Input group closure
 
@@ -125,6 +125,29 @@ uses this same list to justify the observed group size and position.
 fixed group size from the source declaration. For a range, the position
 rule holds even if the range is empty. Bounds on its size require the
 separate range check.
+
+### Closure for singleton handles
+
+Under the same execution assumptions as Rule 2, suppose an ordinary entry $e_i$
+declares $n\gt0$ handles, each consuming one input. Let $u_j=I_C[j+1]$
+and let $D_i$ mean that the actor at $i$ declares at least one delegate.
+Then $i=\ell$, $|I_C|=n+1$, $U_\ell=O_C$ and, for each $0\le j\lt n$,
+
+$$
+\begin{aligned}
+\mathrm{owner}(e_{u_j}) &= t(e_\ell,j),\quad U_{u_j}=\varnothing,\\
+D_{u_j} &\Rightarrow \mathrm{kind}(e_{u_j})=\mathrm{Delegate}\\
+&\quad\land\ t(e_{u_j},0)=\mathrm{owner}(e_\ell).
+\end{aligned}
+$$
+
+[`singletonGroup`](../SingletonGroupSpec.lean) connects the declared
+handles to the [executed checks](../PeerSiteSpec.lean).
+[`singletonPairs`](../SingletonPairsSpec.lean) applies Rule 6 to the
+matched peer entry, then applies Rule 2 to that same entry. This uses
+the actor table agreement `LocalNames` and the live operand facts
+`Live` at the coordinator's checks. A singleton handle can name a
+stateful actor. The proof does not yet cover a group with a range.
 
 **Lean correspondence** · `readerGroup`, `inputGroup`, `soloLeader`,
 `readerPeers`, `peerSlots`, `peerRange`, `peerTraversal`, `aroundRange`.
