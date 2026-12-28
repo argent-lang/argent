@@ -83,6 +83,7 @@ import AuthRun
 import RouteSlot
 import RouteGuard
 import WireAlias
+import RouteCall
 import Evaluation
 import Store
 import RangeUse
@@ -182,6 +183,7 @@ theorem Argent.verified : Argent.Guarantees where
   authoredBody := AuthRun.sound
   outputSlot := RouteSlot.sound
   outputLock := RouteGuard.sound
+  outputCall := RouteCall.sound
   fallthrough := NoWriteRun.sound
   installed := @StableLocal.sound
   serveExecution := ServeRun.sound
@@ -371,6 +373,7 @@ run_cmd do
       `AuthRun.routes, `AuthRun.branch, `AuthRun.statement, `AuthRun.sequence, `AuthRun.sound,
       `RouteSlot.sound, `RouteGuard.sound, `RouteGuard.exactOutput, `RouteGuard.fixedOutput,
       `WireAlias.observed, `WireAlias.refl,
+      `SilHead.called, `RouteCall.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

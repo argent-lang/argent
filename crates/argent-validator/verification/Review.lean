@@ -8,6 +8,7 @@ import EntryScopeSpec
 import EntryTreeSpec
 import AuthRunSpec
 import RouteGuardSpec
+import RouteCallSpec
 import NoWriteRunSpec
 import StableLocalSpec
 import WirePairSpec
@@ -548,6 +549,11 @@ structure Guarantees : Prop where
   /-- A successful direct route checks that output's locking script
   against the active input or a fixed local and leaves the store intact. -/
   outputLock : RouteGuard.Sound
+
+  /-- A successful state-validation call checks the coin at the
+  prescribed output index, with the state and template arguments
+  evaluated at that exact point. -/
+  outputCall : RouteCall.Sound
 
   /-- A successful protected statement falls through and preserves
   the specified symbol across all executed branches and loop iterations.

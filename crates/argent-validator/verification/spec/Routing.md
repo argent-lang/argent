@@ -134,6 +134,13 @@ the active script or the script in the named local. This proves the
 binding of that local. The correspondence of live index bindings with
 the output declarations is still required.
 
+For a materialized route, [`outputCall`](../RouteCallSpec.lean) recovers
+the successful validation call at the end of its span. Operand zero
+selects an existing coin. Operand one supplies its physical state.
+The remaining values come from the checked template arguments in order.
+The primitive supplies the meaning of validation on those values.
+Relating them to the authored state and routing recipes is a separate step.
+
 ## Transport of routing fields
 
 Enumerate typed current-covenant routes in source order, visiting the

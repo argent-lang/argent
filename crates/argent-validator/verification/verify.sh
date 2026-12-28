@@ -173,6 +173,7 @@ check_module AuthLifetimeSpec
 check_module AuthRunSpec
 check_module RouteSlotSpec
 check_module RouteGuardSpec
+check_module RouteCallSpec
 check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
@@ -193,7 +194,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun \
     CtorRun FieldRun DigestRun AccessRun Usage Evaluation ScopeReach CheckedRun \
     HelperLookup ParamRun CallForms HelperRun CallTree EntryValue SpanRun \
-    BindRun SilHead RouteSlot RouteGuard BindSlice WireValue BindReplay EntryScope EntryLifetime AuthLifetime WireDecode WireEncode WireReader InputSelect \
+    BindRun SilHead RouteSlot RouteGuard SilCall RouteCall BindSlice WireValue BindReplay EntryScope EntryLifetime AuthLifetime WireDecode WireEncode WireReader InputSelect \
     ReaderLookup DispatchLink \
     EntryCases EntryChild EntryAction EntryTree NoWrite NoWriteStore NoWriteRun StableLocal SilBranch SilArm SilNode WireServer \
     ServiceNames ServiceAnswer ServeRun AuthBranch AuthRoutes AuthRun \
