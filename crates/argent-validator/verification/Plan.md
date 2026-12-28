@@ -41,9 +41,10 @@ compiler invocation satisfies all of them.
    inline packing. Both use the [production checker](../src/check/helpers.rs).
    The next step must supply the actual operands, count binding, call
    location and reader agreement from the surrounding program.
-2. **Prove execution preserves values.** Relate source locals and state
-   to their Sil bindings. Show that related operands evaluate alike on
-   every successful path. Lift this to assignments, branches, loops,
+2. **Prove execution preserves values.** [Expression induction](EvaluationSpec.lean)
+   reduces the problem to binding agreement, local semantic rules, call
+   results and entry accesses. Establish these for the actual stores and
+   transaction. Lift the result to assignments, branches, loops,
    returns, requirements and the captured serve body. Derive the frame
    observations from the same transaction.
 3. **Discharge the routing step.** For each authorized slot, derive

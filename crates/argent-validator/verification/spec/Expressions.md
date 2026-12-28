@@ -15,13 +15,27 @@ inductively. Compare all operands of an expression in the same scope.
 Applying them to the actual program assumes faithful readers, resolution,
 layout and prelude bindings.
 
-**Open.** For the same transaction $T$ and corresponding binding values,
-successful evaluation of $t$ must yield the Sil representation of the
-value of $e$. Executed statements must maintain that correspondence and
-agree on control flow and effects.
+**Execution.** Fix a transaction and a pair of stores at one program point.
+Write $u \Downarrow v$ for a successful evaluation, representing source
+values in Sil. The required direction is
 
-**Lean correspondence** · `preservation` in [Review](../Review.lean).
-[Structural relations](../PreservationSpec.lean) · [Proof](../Preservation.lean)
+$$
+e \sim_\sigma t \land t \Downarrow v \quad\Longrightarrow\quad e \Downarrow v.
+$$
+
+**Proved conditionally.** The proof replays the demanded operands, preserving
+their positions, field labels and values. It assumes [related stores](../BindingRunSpec.lean),
+[operation and type agreement](../OrdinaryRunSpec.lean), [Boolean and input-count rules](../LogicRunSpec.lean)
+and a [common service](../DispatchRunSpec.lean). An entry additionally needs
+the result for each transaction access after its operands have been compared.
+
+**Open.** Derive these premises from a running program. In particular, check
+the named functions' results, supply the entry accesses, and show that
+statements maintain the stores and agree on control flow and effects.
+
+**Lean correspondence** · `preservation`, `termExecution` in [Review](../Review.lean).
+[Structure](../PreservationSpec.lean) · [Premises](../EvaluationSpec.lean) ·
+[Induction](../Evaluation.lean)
 
 ## Scope and statements
 

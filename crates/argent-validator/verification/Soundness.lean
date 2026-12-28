@@ -32,6 +32,7 @@ import Shell
 import Interactions
 import Signature
 import Leader
+import Evaluation
 import RangeUse
 import RouteProgram
 import Functions
@@ -117,6 +118,7 @@ theorem Argent.verified : Argent.Guarantees where
   stateReads := StateRead.sound
   digest := Digest.sound
   digestUse := DigestUse.sound
+  termExecution := TermRun.sound
   preservation := Preservation.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
@@ -268,6 +270,7 @@ run_cmd do
       `Roles.busSound,
       `Roles.delegateSound,
       `Helpers.range_checked, `RangeUse.sound, `Helpers.invocation, `Helpers.range_function_sound, `Helpers.range_body_sound,
+      `TermRun.sound, `TermRun.helper, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,
       `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,
       `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,

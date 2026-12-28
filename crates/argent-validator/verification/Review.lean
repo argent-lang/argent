@@ -1,3 +1,4 @@
+import EvaluationSpec
 import RangeUseSpec
 import PreservationSpec
 import ProviderMapSpec
@@ -473,6 +474,11 @@ structure Guarantees : Prop where
   /-- Every authored helper is checked with the source parameter identities,
   types and result types, starting in the corresponding local scope. -/
   helperValues : ValueGate.Sound
+
+  /-- Replay the demanded operands of a successful Sil expression in
+  Argent. This needs related stores, common operation and call semantics
+  and, for entries, the separate transaction-access obligations. -/
+  termExecution : TermRun.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/
