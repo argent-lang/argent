@@ -260,8 +260,18 @@ covenant, the projection for $D$ has a spent coin at $j$ and none
 at any earlier position. The projection for $C$ may hide that coin.
 For explicit P2SH selection only the index follows.
 
-Now suppose [the provider's view matches input $j$](../CheckedSpendSpec.lean) to an entry
-$P_0,\mathrm{serve}_m,P_1$ with a compatible schema. Write
+Suppose [the provider's view matches input $j$](../CheckedSpendSpec.lean)
+and the provider has the dispatch bus enabled. A successful read
+[forces a unique service](../ReadServiceSpec.lean) at that input.
+Otherwise its first byte would be zero. A nonzero push opcode determines
+the length of the header. Reading the same script therefore fixes the
+[entire header and the next 32 bytes](../FrameSelectorSpec.lean) on
+both sides. This establishes selector equality. The adapters must agree
+on which nodes are services and supply well-formed push headers.
+
+Write the server entry as $P_0,\mathrm{serve}_m,P_1$. Given aligned
+parameter and result schemas, their encodings determine the same total
+payload length. Write
 $P(\rho,\rho')$ for execution from $\rho$ to $\rho'$. Under the same
 value codec, [the reply proof](../MatchedReplySpec.lean) gives
 

@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ReadServiceSpec
 import FrameSelectorSpec
 import DispatchViewsSpec
 import EmptyBusSpec
@@ -1086,6 +1087,9 @@ structure Guarantees : Prop where
 
   /-- The frame and successful reader agree on every header and method ID byte. -/
   frameSelector : FrameSelector.Sound
+
+  /-- A successful reader at a checked bus input identifies the unique service and its method ID. -/
+  readService : ReadService.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
