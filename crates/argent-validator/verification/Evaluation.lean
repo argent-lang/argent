@@ -16,7 +16,8 @@ variable {A Ty S E M K V : Type}
     {terms : Terms A Ty S E} {names : Names M K} {a : A} {model : M} {key : K}
     {scope : Scope} {domain : Domain V} {src dst : Eval E V}
 
-private theorem operands {R : E → E → Prop} {x y : E} {hit : check.access.Matched E}
+/-- Child preservation includes the extra index operands selected by the access checker. -/
+theorem accessOperands {R : E → E → Prop} {x y : E} {hit : check.access.Matched E}
     (ih : Children src dst R) (checked : AccessChildren terms a R x y hit) :
     AccessChildren terms a (Preserves src dst) x y hit := by
   refine ⟨fun l r pair => ih l r (checked.1 l r pair), ?_⟩
@@ -52,8 +53,8 @@ theorem fidelity {x y : E}
     | dispatch read kind site method call =>
       refine DispatchRun.dispatch sem.dispatch recur ?_ read kind site method call
       rintro l r ⟨env, hit, here, access, args⟩
-      exact leaves (mode := .consumedReceiver) here (by simp) access (operands recur args)
-    | access here access args => exact leaves (mode := .expression) here (fun _ => live) access (operands recur args)
+      exact leaves (mode := .consumedReceiver) here (by simp) access (accessOperands recur args)
+    | access here access args => exact leaves (mode := .expression) here (fun _ => live) access (accessOperands recur args)
 
 theorem evaluated {x y : E}
     (checked : Fidelity terms names a model key scope (ValuesSpec.Access terms.accessSyntaxInst a) x y)
