@@ -24,7 +24,7 @@ theorem sound : Sound := by
     obtain ⟨source, order⟩ := DeclaredOutputs.sound emitted aligned laws.leader
       checked.outputs checked.current
     exact ⟨order, source, laws.leader, checked.outputs, checked.current,
-      checked.boundary, laws.readers, laws.guards, laws.values, ledger,
+      checked.boundary, laws.readers, laws.targetStack, laws.guards, laws.values, ledger,
       SourceSlots.canonical_source d.effects d.group (count d tx)
         k.prefixFacts.current.outputs.val.length (range k)⟩
 

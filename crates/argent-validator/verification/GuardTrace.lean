@@ -1,4 +1,5 @@
 import GuardTraceSpec
+import EntryFrame
 import LayoutRun
 
 open Aeneas Aeneas.Std Validator Statements ControlRun
@@ -16,6 +17,13 @@ private inductive Prefix (d : View S E Ty) (m : Model S E Ty V T)
   | start : Prefix d m body initial 0 initial
   | next : Prefix d m body initial j before → (hj : j < body.val.length) →
       Step d m body.val[j] before after → Prefix d m body initial (j + 1) after
+
+private theorem Prefix.empty {body initial j before}
+    (entry : m.entry = true) (empty : EntryFrame.Empty initial)
+    (run : Prefix d m body initial j before) : EntryFrame.Empty before := by
+  induction run with
+  | start => exact empty
+  | next _ _ step ih => exact EntryFrame.stepEmpty entry ih step
 
 /-- The executed prefix and remaining normal suffix meet at the same store. -/
 private def At (d : View S E Ty) (m : Model S E Ty V T)
@@ -68,7 +76,8 @@ private theorem requireUnchanged {s before after} (cmd : d.command s = .ok .Requ
 variable {A : Type} {sil : ast.Sil A S E} {a : A} {count : Nat}
 
 /-- Derive the reader's execution obligations from this normal whole-body run. -/
-theorem execution {body initial final} (laws : Laws sil a d m count)
+theorem execution {body initial final} (entry : m.entry = true)
+    (empty : EntryFrame.Empty initial) (laws : Laws sil a d m count)
     (run : Exec (.sequence body.val) initial (.next final)) :
     Nonempty (ReaderOutputs.Execution sil a body count) := by
   let reached : Nat → Prop := fun j => ∃ before, At d m body initial final j before
@@ -95,14 +104,14 @@ theorem execution {body initial final} (laws : Laws sil a d m count)
     obtain ⟨checked, lowerStep, atUpper⟩ := nextStep atLower (by omega)
     obtain ⟨_, upperStep, _⟩ := nextStep atUpper room
     obtain ⟨num, range⟩ := laws.range
-    have stored := range.initialized letView initializer letStep
+    have stored := range.initialized (atIndex.1.empty entry empty) letView initializer letStep
     have lowerAccepted := range.lower lower stored lowerStep
     obtain ⟨_, _, _, lowerView, _, _, _⟩ := lower
     have unchanged := requireUnchanged (laws.requireCommand lowerView lowerStep) lowerStep
     exact ⟨lowerAccepted, range.upper upper (unchanged.symm ▸ stored) upperStep⟩
 
 theorem sound : Sound := by
-  intro A S E Ty V T sil a d m count body initial final laws run
-  exact execution laws run
+  intro A S E Ty V T sil a d m count body initial final entry empty laws run
+  exact execution entry empty laws run
 
 end GuardTrace

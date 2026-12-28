@@ -1,4 +1,4 @@
-import ScopeReachSpec
+import EntryFrameSpec
 import ReaderSpec
 
 open Aeneas Aeneas.Std Validator Statements ControlRun
@@ -22,7 +22,7 @@ interprets its own local read in the same integer representation. -/
 structure RangeLaws (sil : ast.Sil A S E) (a : A) (d : View S E Ty)
     (m : Model S E Ty V T) (count : Nat) (num : Int → V) : Prop where
   initialized {s before after id value subtract} :
-    sil.stmt a s = .ok (.Let id .Int (some value)) →
+    EntryFrame.Empty before → sil.stmt a s = .ok (.Let id .Int (some value)) →
     ReaderOutputs.CountSyntax sil a value subtract →
     Step d m s before after → ReadsInt num after id ((count : Int) - subtract.val)
   lower {s before after id lo n} :
@@ -48,7 +48,7 @@ def Sound : Prop :=
   ∀ {A S E Ty V T : Type} {sil : ast.Sil A S E} {a : A}
     {d : View S E Ty} {m : Model S E Ty V T} {count : Nat}
     {body : Slice S} {initial final : State Bytes V},
-    Laws sil a d m count →
+    m.entry = true → EntryFrame.Empty initial → Laws sil a d m count →
     Run d m.entry (Plain d m) (.sequence body.val) initial (.next final) →
     Nonempty (ReaderOutputs.Execution sil a body count)
 

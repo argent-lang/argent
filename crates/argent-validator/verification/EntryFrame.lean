@@ -63,6 +63,16 @@ private theorem runEmpty {ops : ActionRun.Ops V T} {repr : Ty → T}
   | iter _ _ _ _ _ rest => exact fun empty => rest (leaveEmpty empty)
   | stop _ _ _ => exact fun _ => trivial
 
+/-- At an entry, even nested blocks and loop iterations give back the
+empty stack on normal exit. The next top-level name reads a global. -/
+theorem stepEmpty {m : Model S E Ty V T} {s before after}
+    (entry : m.entry = true) (empty : Empty before)
+    (step : Run d m.entry (Plain d m) (.statement s) before (.next after)) :
+    Empty after := by
+  unfold Plain at step
+  rw [entry] at step
+  exact runEmpty step empty
+
 private theorem scopeReady {env : check.access.Environment} {scope : check.values.Scope}
     (opened : check.values.Scope.entry env = .ok scope) :
     scope.used.val = 0 ∧ LayoutRun.ids scope = [] ∧ LayoutRun.labels scope = [] ∧

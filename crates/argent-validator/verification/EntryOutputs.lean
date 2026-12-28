@@ -12,7 +12,8 @@ namespace EntryOutputs
 
 theorem sound : Sound := by
   intro a c p tx site checked body
-  obtain ⟨execution⟩ := GuardTrace.execution (body := c.body) checked.guards site.ran
+  obtain ⟨execution⟩ := GuardTrace.execution (body := c.body) site.entry checked.stack
+    checked.guards site.ran
   obtain ⟨scans, groups, partition, layout⟩ :=
     OutputReady.sound checked.source checked.leader checked.outputs execution
   obtain ⟨indices, size⟩ := SourceSlots.sound checked.indices (layout p.range checked.order)

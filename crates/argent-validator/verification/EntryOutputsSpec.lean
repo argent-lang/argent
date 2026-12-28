@@ -52,6 +52,7 @@ structure Checked : Prop where
   current : check.current.check_outputs p.api.SilInst p.reader p.cur c.body p.start = .ok (some p.stop)
   boundary : p.stop.val ≤ c.cursor.val
   readers : StableLocal.Readers p.api.SilInst p.reader c.view
+  stack : EntryFrame.Empty c.initial
   guards : GuardTrace.Laws p.api.SilInst p.reader c.view c.call.runtime (count a tx)
   values : CurrentValue.Laws p.api.SilInst p.reader (EntryWindow.prefixModel c)
     c.call.domain a.effects.world (count a tx)

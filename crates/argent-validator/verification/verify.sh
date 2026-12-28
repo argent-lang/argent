@@ -214,6 +214,7 @@ check_module OutputScansSpec
 check_module OutputReadySpec
 check_module SuffixScopeSpec
 check_module RouteBindingSpec
+check_module EntryFrameSpec
 check_module GuardTraceSpec
 check_module EntryWindowSpec
 check_module SourceSlotsSpec
@@ -224,7 +225,6 @@ check_module SelectionSpec
 check_module EntryBijectionSpec
 check_module SelectedEntriesSpec
 check_module EntryPathSpec
-check_module EntryFrameSpec
 check_module DeclaredOutputsSpec
 check_module PathRunSpec
 check_module CheckedPathsSpec
@@ -269,8 +269,8 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput \
     RouteCoin AuthTrace Terminal TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
     CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady \
-    SuffixScope RouteBinding GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection \
-    EntryBijection SelectedEntries EntryPath EntryFrame DeclaredOutputs PathRun CheckedPaths Invoked \
+    SuffixScope RouteBinding EntryFrame GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection \
+    EntryBijection SelectedEntries EntryPath DeclaredOutputs PathRun CheckedPaths Invoked \
     BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot EmbeddedInput LedgerProjection EmptyGuard DelegateCount ScriptRun \
     PhysicalOperands StorageSpan LocalBuild OwnershipTrace CoordinatedInput; do
     check_module "$module"
