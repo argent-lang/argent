@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import MatchedConditionSpec
 import FirstConditionSpec
 import FirstNodeSpec
 import LiveCallSpec
@@ -1066,6 +1067,9 @@ structure Guarantees : Prop where
 
   /-- An entry starting with a condition uses the checked operand and executes the selected arm. -/
   firstCondition : FirstCondition.Sound
+
+  /-- Recover the first condition from the execution of the matched input for every exit class. -/
+  matchedCondition : MatchedCondition.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
