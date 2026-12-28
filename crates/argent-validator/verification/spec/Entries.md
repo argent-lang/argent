@@ -490,6 +490,13 @@ the prelude run as well. If statement $i$ is an `if`, the proof recovers
 the executed condition operand and the selected arm in $\sigma_i$.
 The comparison uses the scope at $i$, including locals declared earlier.
 
+Suppose the selected arm is an ordinary authored block $Y$.
+For each $j<|Y|$, [the block proof](../ArmFocusSpec.lean) locates
+the checked span at $j$ and recovers the related stores after both
+prefixes of this block. These stores still include block-local names.
+The retained span has an executed first statement if its length is
+positive. The proof treats a nested `else if` separately from a block.
+
 For a [Sil statement list](../EntryTreeSpec.lean) the proof covers ordinary
 heads, markers, bindings and nested control. A loop reuses its checked
 body on every iteration. The lexical depth bound counts syntax nesting

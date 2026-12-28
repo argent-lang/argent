@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ArmFocusSpec
 import ShellHitSpec
 import ConditionalReadSpec
 import JointBranchSpec
@@ -1137,6 +1138,9 @@ structure Guarantees : Prop where
 
   /-- One checked shell supplies physical storage evidence for all of its inline routes. -/
   shellHit : ShellHit.Sound
+
+  /-- A matched input identifies the live stores at any position of its chosen authored block. -/
+  armFocus : ArmFocus.Matched
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
