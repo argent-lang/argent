@@ -91,15 +91,61 @@ private theorem constantKept {d : View S E Ty} {m : Model S E Ty V T} {label : B
   cases empty
   exact same
 
+/-- The two readers inspect the same Let at the same position. Its
+initializer fixes the local name and the single referenced constant. -/
+private theorem sameScript {pos : Usize} {script : Local} {label value}
+    (decl : Current.ScriptBinding sil a body pos.val script)
+    (read : check.prelude.local sil a body pos label = .ok (some value)) :
+    label = script.name.deref ∧ sil.expr a value = .ok (.Ident script.constant.deref) := by
+  obtain ⟨stmt, index, init, declaration, ident⟩ := decl
+  unfold check.prelude.local at read
+  dsimp only at read
+  split at read
+  · simp at read
+  obtain ⟨_, found, read⟩ := bindOk read
+  cases Option.some.inj ((sliceIndex found).symm.trans index)
+  rw [declaration, bind_ok] at read
+  obtain ⟨same, compared, read⟩ := bindOk read
+  cases same <;> try solve | simp at read
+  cases Option.some.inj (Result.ok_injective read)
+  exact ⟨(byteEq _ _ compared).symm, ident⟩
+
+private theorem matched {F C Entry Input Output Auth Route : Type}
+    {api : check.prelude.Syntax A F C Entry Input Output Auth Route S E}
+    {contract : C} {func : F} {pos width : Usize} {script : Local}
+    {item : check.prelude.templates.Alias} {cast : Bool}
+    (retained : api.astProgramInst.body a func = .ok body)
+    (decl : Current.ScriptBinding api.astProgramInst.SourceInst.SilInst a body pos.val script)
+    (ok : check.prelude.templates.alias api a contract func pos item width cast = .ok true) :
+    AliasScan.At api.astProgramInst.SourceInst.SilInst a body pos item ∧
+      item.local.deref = script.name.deref ∧ item.constant.deref = script.constant.deref := by
+  cases cast
+  · have checked := AliasScan.checkedAt retained ok
+    obtain ⟨_, read, named⟩ := checked.initializer
+    obtain ⟨same, ident⟩ := sameScript decl read
+    have constant := Current.namedShape _ _ named
+    unfold Current.Ident at constant
+    exact ⟨checked, same, ast.Expr.Ident.inj (Result.ok_injective (constant.symm.trans ident))⟩
+  · -- A length alias needs an int(...) call. The script reads a bare identifier.
+    unfold check.prelude.templates.alias at ok
+    rw [retained, bind_ok] at ok
+    obtain ⟨_ | value, read, ok⟩ := bindOk ok <;> try solve | simp at ok
+    obtain ⟨_, ident⟩ := sameScript decl read
+    simp only [ite_true] at ok
+    obtain ⟨_, _, ok⟩ := bindOk ok
+    obtain ⟨_ | inner, unary, ok⟩ := bindOk ok <;> try solve | simp at ok
+    simp [ast.unary, ident] at unary
+
 theorem sound : Sound := by
   intro A F Contract Decl Input Output Auth Route S E Ty V T api a d m w contract func locals
     body start stop plan cursor j script initial mid site lock sil
-    views entry bodyRead localsRead aliases beforeCursor scriptAt paired falls lookup expected ran later
-  obtain ⟨item, atItem, sameLocal, sameConstant⟩ := paired
-  obtain ⟨pos, eq, checked⟩ := AliasScan.sound bodyRead aliases atItem
+    views entry bodyRead localsRead aliases beforeCursor scriptAt falls lookup expected ran later
   obtain ⟨_, declarations, tail⟩ := Current.localsSound sil a locals body start stop localsRead
   obtain ⟨earlier, decl⟩ := locate declarations scriptAt
+  have inside : start.val + j < stop.val := by split at tail <;> omega
+  obtain ⟨pos, item, _, _, eq, hit⟩ := AliasScan.covered (Nat.le_add_right _ _) inside aliases
   rw [← eq] at decl earlier
+  obtain ⟨checked, sameLocal, sameConstant⟩ := matched bodyRead decl hit
   have early : pos.val < cursor := by
     split at tail <;> omega
   have kept := checked.noOtherWrite

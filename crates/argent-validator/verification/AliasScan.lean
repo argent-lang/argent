@@ -34,7 +34,7 @@ private theorem unique {pos : Usize} {label : Slice U8}
   obtain ⟨_, tail⟩ := thenOk tail
   rwa [bodyRead, bind_ok] at tail
 
-private theorem checkedAt {pos width : Usize} {item : Alias}
+theorem checkedAt {pos width : Usize} {item : Alias}
     (bodyRead : api.astProgramInst.body a func = .ok body)
     (hit : check.prelude.templates.alias api a contract func pos item width false = .ok true) :
     At sil a body pos item := by
@@ -97,5 +97,49 @@ theorem sound : Sound := by
     obtain ⟨pos, eq, checked⟩ := scan (xs := plan.fixed.deref) start 0#usize
       (by simp) (by simpa [alloc.vec.Vec.deref] using found) fixedRead
     exact ⟨pos, by simpa using eq, checkedAt bodyRead checked⟩
+
+/-- Invert a successful alias scan by absolute statement position. This
+direction needs no assumption about the length of the supplied alias list. -/
+private theorem byPosition {xs : Slice Alias} {width cursor i stop : Usize}
+    {cast : Bool} {j : Nat} (lower : cursor.val ≤ j) (upper : j < stop.val)
+    (accepted : check.prelude.templates.aliases_loop api a contract func cursor xs width cast i =
+      .ok (some stop)) :
+    ∃ pos item, pos.val = j ∧
+      check.prelude.templates.alias api a contract func pos item width cast = .ok true := by
+  rw [check.prelude.templates.aliases_loop.eq_def] at accepted
+  dsimp only at accepted
+  split at accepted
+  · obtain ⟨item, _, accepted⟩ := bindOk accepted
+    obtain ⟨ok, hit, accepted⟩ := bindOk accepted
+    cases ok <;> try solve | simp at accepted
+    by_cases here : cursor.val = j
+    · exact ⟨cursor, item, here, hit⟩
+    obtain ⟨next, step, accepted⟩ := bindOk accepted
+    obtain ⟨_, _, accepted⟩ := bindOk accepted
+    exact byPosition (cursor := next) (by rw [advanced step]; omega) upper accepted
+  · cases Option.some.inj (Result.ok_injective accepted)
+    omega
+termination_by j - cursor.val
+decreasing_by rw [advanced step]; omega
+
+/-- Every position between the shared boundaries is checked, either as
+a fixed script or as an integer length alias following the scripts. -/
+theorem covered {start stop : Usize} {plan : check.prelude.templates.TemplatePlan} {j : Nat}
+    (lower : start.val ≤ j) (upper : j < stop.val)
+    (hit : check.prelude.templates.local_aliases api a contract func start plan = .ok (some stop)) :
+    ∃ pos item width cast, pos.val = j ∧
+      check.prelude.templates.alias api a contract func pos item width cast = .ok true := by
+  unfold check.prelude.templates.local_aliases at hit
+  obtain ⟨_ | mid, first, hit⟩ := bindOk hit <;> try solve | simp at hit
+  by_cases fixed : j < mid.val
+  · obtain ⟨_, _, atPos, ok⟩ := byPosition lower fixed first
+    exact ⟨_, _, _, false, atPos, ok⟩
+  obtain ⟨lengths, _, hit⟩ := bindOk hit
+  cases lengths
+  · cases Option.some.inj (Result.ok_injective hit)
+    exact (fixed upper).elim
+  · obtain ⟨_, _, hit⟩ := bindOk hit
+    obtain ⟨_, _, atPos, ok⟩ := byPosition (Nat.le_of_not_lt fixed) upper hit
+    exact ⟨_, _, _, true, atPos, ok⟩
 
 end AliasScan

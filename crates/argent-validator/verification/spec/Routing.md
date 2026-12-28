@@ -68,9 +68,11 @@ statement. The initializer check alone does not imply this property.
 For fixed successors and `bind_input`, the separate [alias scan](../AliasScanSpec.lean)
 protects the constant until initialization and the local everywhere else.
 For a local $l$ copied from constant $c$ at position $p$, let $G_0$ be
-the initial store. Given matching plans and
-[entry fallthrough](Entries.md#entry-fallthrough) from the selected
-entry check, [`fixedAtUse`](../FixedEnvSpec.lean) proves
+the initial store. The two scans cover the same positions. At $p$
+the declaration reads a bare identifier, so it cannot be a length
+alias initialized by an `int` cast. Reading the same declaration fixes
+both $l$ and $c$. Given a faithful constant lookup,
+[`fixedAtUse`](../FixedEnvSpec.lean) proves
 
 $$
 G_0[c]=K(b_t) \Longrightarrow
@@ -82,9 +84,8 @@ or loop. [`entryFixed`](../EntryFixedSpec.lean) uses the selected
 contract's two scans over the same interval. Their end precedes the
 authored suffix by the [section bounds](Entries.md#checking-the-generated-entry).
 The [write check](../AliasGuardSpec.lean) also uses entry fallthrough
-because the alias scan alone permits a return. Relating the initial
-constant to the artifact and matching the two plans remain separate
-obligations.
+because the alias scan alone permits a return. Connecting the initial
+constant to the checked artifact remains open.
 
 ## Selectors
 
