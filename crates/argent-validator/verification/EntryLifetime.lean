@@ -142,7 +142,7 @@ private theorem control {t : S}
   cases tail
   exact noNames lhs zero.1
 
-private theorem statement
+theorem statement
     (wf : Mode view true [s])
     (views : BindSlice.Readers bindings.astSilInst readers.bindings view)
     (one : One bindings readers.bindings view [s])

@@ -76,6 +76,9 @@ import NoWriteRun
 import DispatchLink
 import Reply
 import StableLocal
+import AuthLifetime
+import SilArm
+import SilNode
 import Evaluation
 import Store
 import RangeUse
@@ -357,6 +360,7 @@ run_cmd do
       `ReaderLookup.lookup, `DispatchLink.sound,
       `Reply.unique, `Reply.sound,
       `StableLocal.splitPrefix, `StableLocal.sound,
+      `AuthLifetime.ending, `EntryTree.single, `SilBranch.elseIf, `SilBranch.empty,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

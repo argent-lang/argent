@@ -84,7 +84,7 @@ private theorem seq {xs : List S} {st out}
 
 /-- A nested block has its own sequence of generated spans. Use the
 ending names of that very block to restore bindings after a normal exit. -/
-private theorem closeBlock {ls rs : Slice S} {start stop : Scope}
+theorem closeBlock {ls rs : Slice S} {start stop : Scope}
     (entry : call.runtime.entry = true)
     (views : BindSlice.Readers bindings.astSilInst readers.bindings view)
     (mode : Lifetime.Mode view true ls.val)
