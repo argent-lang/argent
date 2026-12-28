@@ -24,10 +24,12 @@ compiler invocation satisfies all of them.
   also derives the ordinary entry's group position, fixed size and
   exclusion of ordinary substitutes for delegates. [Rule 2](DelegatePairSpec.lean)
   joins a delegate to the coordinating entry at the first covenant input.
-  [Singleton groups](SingletonPairsSpec.lean) also establish the reverse
-  direction for every handle in that transaction. Both rely on
-  [live operands](DelegateTargetSpec.lean) for fixed aliases and template
-  reads. Groups with a range still need the executed count and traversal.
+  [Input closure](InputClosureSpec.lean) covers every consumed slot
+  in the same transaction, including empty ranges and singletons on
+  either side. The selected actors, delegate targets and continuation
+  guards agree under the target execution laws and
+  [live operand assumptions](DelegateTargetSpec.lean). Deriving fixed
+  aliases and template operands at these sites remains open.
 * **[Authored code](spec/Expressions.md).** Statement, expression, field, state
   and digest proofs share [one relation](PreservationSpec.lean). Accepted
   helper bodies satisfy the recursive walk. Ordinary entry steps use it

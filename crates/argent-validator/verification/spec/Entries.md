@@ -126,28 +126,64 @@ fixed group size from the source declaration. For a range, the position
 rule holds even if the range is empty. Bounds on its size require the
 separate range check.
 
-### Closure for singleton handles
+### Closure for all consumed inputs
 
-Under the same execution assumptions as Rule 2, suppose an ordinary entry $e_i$
-declares $n\gt0$ handles, each consuming one input. Let $u_j=I_C[j+1]$
-and let $D_i$ mean that the actor at $i$ declares at least one delegate.
-Then $i=\ell$, $|I_C|=n+1$, $U_\ell=O_C$ and, for each $0\le j\lt n$,
+Fix a coordinated entry $e_\ell$. Write $m$ for its declaration count.
+Without a range, $K_j=\{j+1\}$ for declaration $j$. With a range at
+$r$ of actual length $n=|I_C|-m$, its positions and those of the
+surrounding singletons are
+
+$$
+K_j=
+\begin{cases}
+\{j+1\} & j\lt r,\\
+\{r+1,\ldots,r+n\} & j=r,\\
+\{j+n\} & j\gt r .
+\end{cases}
+$$
+
+The middle set is empty for $n=0$. Suppose a range `B` lies between
+singletons `A` and `C`. Two `B` inputs put `C` at position 4. No `B`
+inputs put `C` at position 2. These are positions within $I_C$, even if unrelated
+transaction inputs separate the members.
+
+For each $1\le k\lt |I_C|$ there is exactly one $j$ with $k\in K_j$.
+Let $u=I_C[k]$ and write $D_u$ when the actor at $u$ declares a delegate.
+Under the execution assumptions of Rule 2,
 
 $$
 \begin{aligned}
-\mathrm{owner}(e_{u_j}) &= t(e_\ell,j),\quad U_{u_j}=\varnothing,\\
-D_{u_j} &\Rightarrow \mathrm{kind}(e_{u_j})=\mathrm{Delegate}\\
-&\quad\land\ t(e_{u_j},0)=\mathrm{owner}(e_\ell).
+\mathrm{owner}(e_u)&=t(e_\ell,j),\qquad U_u=\varnothing,\\
+D_u &\Rightarrow \mathrm{kind}(e_u)=\mathrm{Delegate}\\
+&\quad\land\ t(e_u,0)=\mathrm{owner}(e_\ell).
 \end{aligned}
 $$
 
-[`singletonGroup`](../SingletonGroupSpec.lean) connects the declared
-handles to the [executed checks](../PeerSiteSpec.lean).
-[`singletonPairs`](../SingletonPairsSpec.lean) applies Rule 6 to the
-matched peer entry, then applies Rule 2 to that same entry. This uses
-the actor table agreement `LocalNames` and the live operand facts
-`Live` at the coordinator's checks. A singleton handle can name a
-stateful actor. The proof does not yet cover a group with a range.
+[`inputClosure`](../InputClosureSpec.lean) proves the two directions
+with one table of VM events. Each record fixes the function, runtime
+and initial and final stores. Uniqueness of intermediate traces is
+not required.
+The coordinator owns all continuations.
+Each peer's actor is identified from its checked input. Rule 6 excludes
+an ordinary substitute on a peer with delegates, then Rule 2 identifies
+the coordinator from that peer's own check.
+
+* [Fixed groups](../SingletonPairsSpec.lean) use one lookup per handle.
+  A singleton can name a stateful actor.
+* [Ranged groups](../RangeGroupSpec.lean) derive $n$ and both bounds
+  from the executed count, including bounds given by named constants.
+  [Singleton lookups](../RangeSidesSpec.lean) count from the front or end.
+  The [loop](../PeerScheduleSpec.lean) visits $0$ through $n-1$.
+  [Each iteration](../RangeItemsSpec.lean) checks the absolute input
+  at position $r+1+s$. [Slot coverage](../PeerPartitionSpec.lean)
+  proves uniqueness and excludes gaps.
+
+The proof assumes agreement of the actor table, the target semantics
+of group lookups, arithmetic and loops, and [live operands](../DelegateTargetSpec.lean)
+for fixed scripts and template reads. For a template check in a range
+with minimum zero, the lengths may come from named bindings or directly
+from the prefix and suffix. Each executed check still reads the generated
+template tag.
 
 **Lean correspondence** · `readerGroup`, `inputGroup`, `soloLeader`,
 `readerPeers`, `peerSlots`, `peerRange`, `peerTraversal`, `aroundRange`.
