@@ -35,38 +35,38 @@ compiler invocation satisfies all of them.
 * **[Routing](spec/Routing.md).** The proofs cover actor separation, selectors,
   destination fields and provider recipes. [Route execution](RouteExecSpec.lean)
   reaches each output check, including every range iteration.
-  [Per-declaration coverage](RouteCoverSpec.lean) requires the live
-  prelude bindings and agreement of physical state and template operands.
-  [Lineage replay](RouteStepSpec.lean) derives checked operations for all
-  authorized slots from normally completed source runs, terminal coverage,
-  the checked partition, ledger lookups and operand agreement. Authorized
-  migrations still require fresh roots. The [entry proof](EntryRunSpec.lean)
-  supplies those runs by splitting whole Sil executions at their checked
-  cursors under explicit store and local semantics assumptions.
+  For local typed outputs, [whole-entry replay](PathRunSpec.lean)
+  recovers the same count, slots and live index bindings at each reached
+  route. [Local history](RootReplaySpec.lean) carries the routing
+  invariant through any finite segment under explicit execution and
+  physical state premises. Authorized migrations require fresh roots.
 
 ## Review checkpoint
 
-Start with [`EntryRun.Sound`](EntryRunSpec.lean). For a fixed root, a
-normal execution of each retained entry with continuations supplies a
-source replay. [`RouteStep.slot`](RouteStep.lean) works backwards from
-each authorized ledger slot to a reached route and a checked operation
-on that coin. [`TypedStep.preserves`](Lineage.lean) then preserves the
-live set. Read the premises of [`EntryRun.Laws`](EntryRunSpec.lean)
-and [`RouteStep.Evidence`](RouteStepSpec.lean) before reading the proofs.
+Start at [`RootReplay.Sound`](RootReplaySpec.lean). Read backwards from a
+typed transaction in a local app.
 
-Two results supply parts of these premises. Their use at the corresponding
-program points in the same build is still open.
+1. [`InputOpening.Read`](InputOpeningSpec.lean) describes the script and
+   field reads. [Disjoint frames](RootFramesSpec.lean) and the previous
+   invariant supply a successful decode with initialized routing fields.
+2. [`Invoked.Selected`](InvokedSpec.lean) identifies the retained actor and
+   function position. Both [production checks](SelectionSpec.lean) yield
+   the same [source declaration and cursor](EntryPathSpec.lean) before
+   any transaction is chosen. [`PathRun.Laws`](PathRunSpec.lean) lists
+   the local interpreter and source obligations.
+3. [`EntryOutputs.Sound`](EntryOutputsSpec.lean) gets the guards, partition
+   and bindings from the normal run. [`BuildStep.Aligned`](BuildStepSpec.lean)
+   relates the transport adapter's global row to the local declaration.
+   [`RouteStep.slot`](RouteStep.lean) recovers a checked operation on each
+   actual authorized coin. [`TypedStep.preserves`](Lineage.lean) closes
+   the step.
 
-* [`liveOutputs`](OutputReadySpec.lean) recovers the partition and live
-  handle bindings from the output checks, guard execution and prelude run.
-  For example, in [`Batch.distribute`](../../../tests/fixtures/emit/entry_range_outputs/app.ag),
-  suppose the authorized outputs are at transaction indices 1, 3, 6 and 9.
-  The [retained code](../../../tests/fixtures/emit/entry_range_outputs/Batch.sil)
-  must bind `first` to 1, count two `next` items at 3 and 6, and bind
-  `last` to 9. This illustrates the general result under its premises.
-* [`fixedAtUse`](FixedEnvSpec.lean) carries an initial constant through its
-  script alias to nested uses. It requires agreement of the plans and
-  entry fallthrough. Connect the initial value to the checked artifact.
+The [`Foo.bump` VM test](../../../src/builder/tests.rs) spends count 4
+with argument 5. Output 0 is unrelated and carries count 8. The authorized
+output at position 1 carries count 9. The VM accepts it and rejects the
+same transaction with the two locks swapped. This tests the production
+compiler and VM separately from the conditional theorem. A concrete
+Lean witness for all the premises together is still open.
 
 ## Proof obligations in dependency order
 
@@ -86,12 +86,12 @@ program points in the same build is still open.
    now replay on the unique checked helper under those local laws.
    Derive the service payload at each live site and the caller's
    dispatch frame observations from the same transaction.
-3. **Supply the [routing step](RouteStepSpec.lean).** Establish active
-   input openings, instantiate the output results above and prove
-   [physical operand agreement](RouteCoinSpec.lean) at each use.
-   Include reused selectors, state encoding and decoding of routing
-   fields. Account for frontend terminal coverage and Sil entry
-   fallthrough. Keep genesis and handoffs explicit.
+3. **Discharge the [typed step premises](BuildStepSpec.lean).** Show that
+   the VM exposes the active script and reads its fields faithfully.
+   Derive [physical operand agreement](RouteCoinSpec.lean) from the
+   executed arguments, including reused selectors, field encodings,
+   generated fields and stable fixed aliases. Connect the source terminal
+   analysis to named output coverage and establish entry fallthrough.
 4. **Join the build.** Quantify once over the app, selected contracts,
    backend results and artifact. Account for every reader and layout
    premise. Verify the selection and order of checks or identify the
@@ -101,10 +101,12 @@ program points in the same build is still open.
 
 ## How to spend the next verification effort
 
-* **Integration.** Close one complete entry first. Use the checked
-  [prefix and suffix](CompleteSpec.lean) to supply the same function,
-  cursor, stores and transaction to [entry replay](EntryRunSpec.lean).
-  Start with one typed successor. Then exercise the range fixture above.
+* **Integration.** Instantiate the local history proof on one actual
+  typed successor. Record the retained code, actor order, state bytes,
+  output index and runtime operations. Follow with
+  [`Batch.distribute`](../../../tests/fixtures/emit/entry_range_outputs/app.ag)
+  for a range with singletons on both sides. Include the zero-length case
+  where permitted.
 * **Dispatch.** Derive the observations in [`Reply.Sound`](ReplySpec.lean)
   from caller and server executions in that transaction. The service
   input, bus bytes and reached lambda must coincide.

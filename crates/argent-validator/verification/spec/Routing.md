@@ -21,7 +21,10 @@ arbitrary state bytes. State validity is a separate obligation.
 
 **Lean correspondence** · `frameReader`, `frameSpan`, `frameIdentity`
 in [Review](../Review.lean) cover [frame separation](../Semantics.lean)
-and [artifact reads](../ReaderFrames.lean).
+and [artifact reads](../ReaderFrames.lean). For a local root,
+[`localFrameIdentity`](../RootFramesSpec.lean) transfers this result to
+the lineage plan. Each admitted actor must map to its own artifact slot
+with the same static bytes and width. The two orders may differ.
 
 ## Fixed scripts
 
@@ -246,6 +249,23 @@ redeem scripts to their expected values. Across all versions admitted by
 $R$, interpretations of the same redeem script must agree on roles and
 decoded routing fields. Disjoint frames suffice.
 
+For a spend presenting script $b$ at actor $t$, the VM checks the lock
+and executes the matching frame. Write $s=b[|p_t|:|p_t|+w_t]$. The state
+reader must expose the decoded fields whenever decoding succeeds. Then
+
+$$
+\begin{aligned}
+I_R(L)\land o\in L\land\mathrm{Opens}(o,t,b)
+&\Longrightarrow \exists z,\ \mathrm{decode}_t(s)=z\\
+&\quad{}\land\forall k,r,\ \mathrm{role}_t(k)=r\Rightarrow z[k]=v(r).
+\end{aligned}
+$$
+
+[`inputStateRead`](../InputOpeningSpec.lean) uses the original lock to
+identify the script and compatibility to transfer its successful decode.
+This explains why a reader may skip the state push headers. The guarantee
+depends on well-formed initialization and on preserving it at every write.
+
 ## Induction boundary
 
 Project transaction $T$ onto $C$. Every spend must come from $L$ and
@@ -308,16 +328,47 @@ the script must identify the same coin. The route's position in the
 transport inventory supplies the checked operation. An input with no
 authorized output contributes only its active opening.
 
-[Whole entry execution](../EntryRunSpec.lean) supplies these replays
-for checked bodies with normal exit under the local execution laws.
+## Checked local history
 
-**Open** · Establish these laws from one accepted build. In particular,
-apply the [output bindings](../OutputReadySpec.lean) at the matching
-route sites, prove agreement of physical operands at each reached store,
-and establish the input openings. Authenticated reads without rechecking
-push encodings require the encoding invariant at genesis and every successor.
+Fix a build $B$, a local root $R$ and a corresponding artifact. Assume
+acceptance of `check.program`, `check.complete.check`, `check.transport.check`
+and the artifact frame scan. Let $L_{j+1}$ be the live set after $T_j$.
+For any finite segment under this root,
 
-**Lean correspondence** · `retainedLineage` supplies the [entry replay](../EntryRun.lean),
-`replayedLineage` proves [the step](../RouteStep.lean), and `lineage`
-proves [the induction](../Lineage.lean) under the
-[step and handoff premises](../LineageSpec.lean).
+$$
+\begin{aligned}
+\mathrm{Reachable}(R,L_0)
+\land \bigl(\forall j<n,\ \mathrm{Step}_{B,R}(L_j,T_j)\bigr)
+\Longrightarrow {}&
+\mathrm{Reachable}(R,L_n)\\
+&{}\land I_R(L_n).
+\end{aligned}
+$$
+
+Here $L_0$ can be any reachable checkpoint. An approved handoff starts
+a new segment. The proof uses the following premises.
+
+* [Reader agreement](../SelectionSpec.lean), distinct entry names per
+  actor, [transport alignment](../BuildStepSpec.lean), [local frames](../RootFramesSpec.lean)
+  and binding of the presented bytes hold throughout the segment.
+* Each spend opens its actual script as above. For a spend authorizing
+  continuations, select the retained actor and entrypoint, then use a
+  [normal leader execution](../PathRunSpec.lean) with explicit output
+  declarations. Its active input, ledger, primitive operations and output
+  checks describe this transaction. Named reads at the entry boundary,
+  local interpreter laws, terminal coverage and physical operands remain
+  obligations. An outputless spend needs only its opening for this result.
+
+The compiler adapter associates each global transport row with an
+`(actor, entry index)` pair. The [entry lookup](../InvokedSpec.lean)
+recovers this pair from the invoked position. The [transport traversal](../PathsSpec.lean)
+must use that entry's body. [`buildLineage`](../BuildStepSpec.lean)
+combines the [checked partition](../EntryLineageSpec.lean) with the
+[route proof](../RouteStep.lean) for every authorized output.
+[`localHistory`](../RootReplaySpec.lean) supplies successful input
+decoding at each step and applies [lineage induction](../Lineage.lean).
+
+**Open** · Derive the remaining execution and operand premises for the
+actual compiler and VM. This result concerns the routing invariant.
+[Translation correctness](README.md#1-what-we-want-to-prove) also requires
+every authored restriction and artifact agreement.

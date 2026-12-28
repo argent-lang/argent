@@ -68,16 +68,17 @@ question of availability.
 [typed step](Routing.md#induction-boundary) must preserve it. An authorized
 handoff establishes it under a new root for the entire resulting live set.
 Induction then supplies the input premise at every reachable step.
-The [entry proof](../EntryRunSpec.lean) derives a typed step under
-explicit entry, layout and execution premises. Deriving these premises
-from a single accepted translation remains open.
+For ordinary typed spends the [local history proof](../RootReplaySpec.lean)
+now derives this induction from three compiler checks, the artifact frame
+scan and the [remaining premises](Routing.md#checked-local-history).
+It covers one local root at a time.
 
-**What Lean proves today.** Each field of [Argent.Guarantees](../Review.lean)
-states a separate result. Typically, if a checker accepts two trees then
-they satisfy a structural relation. An execution claim additionally assumes
-that the transaction ran the checked operations with their stated meanings.
-[Soundness.lean](../Soundness.lean) proves those fields. The [remaining work](../Plan.md)
-includes deriving the execution premises and combining the results for one build.
+**What Lean proves today.** [Review.lean](../Review.lean) states the claims.
+[Soundness.lean](../Soundness.lean) proves their conjunction. Several now
+apply to the same accepted build. In particular the bijection below and
+the replay of a selected entry share the same retained contract.
+The [remaining work](../Plan.md) includes establishing the local execution
+laws, agreement of physical operands and the full artifact correspondence.
 
 Read [entry execution](Entries.md), [expressions](Expressions.md),
 [dispatch](Dispatch.md) and [routing](Routing.md) for the behavioral rules.
@@ -117,8 +118,15 @@ $$
 No code can hide between these traversals. Combining them requires coherent
 body readers, faithful actor equality and the same selected contract.
 
-**Lean correspondence** · `program`, `entryCount`, `entryMatch`, `complete`.
-[Entry checks](../ReaderSpec.lean) · [Joined traversal](../CompleteSpec.lean)
+With unique source entry names per actor, these checks give a bijection
+$E_t\to F_t$. Thus choosing any flagged target position $k\in F_t$
+determines a source entry **before** the transaction is chosen. Its output
+checks and authored suffix use that same retained body.
+
+**Lean correspondence** · `program`, `entryCount`, `entryMatch`, `complete`,
+[`selectedEntries`](../SelectedEntriesSpec.lean), [`checkedPaths`](../CheckedPathsSpec.lean)
+and [`invokedEntry`](../InvokedSpec.lean). [Entry checks](../ReaderSpec.lean) ·
+[Joined traversal](../CompleteSpec.lean) · [Reader assumptions](../SelectionSpec.lean)
 
 ## 3. Helpers and constants
 

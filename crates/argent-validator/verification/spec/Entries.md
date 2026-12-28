@@ -146,13 +146,21 @@ the absolute ledger position. A range's generated count must hold
 $N-(m-1)$, where $m$ is the declaration count. The
 [prelude proof](../OutputEnvSpec.lean) executes the checked initializer,
 uses the stable binding scan to rule out intervening writes and derives
-both values. [`liveOutputs`](../OutputReadySpec.lean) derives the
-scans and group order from both output checks on one retained body,
-given consistent source declarations, guard execution, primitive laws
-and the ledger view. [Nested preservation](../NoWriteRunSpec.lean)
-carries the same bindings to every statement reached from that boundary,
-including later iterations of a loop. Only the selected branch contributes
-reads.
+both values. For a leader with an explicit list, the two readers must
+agree on the names, order and which handle, if any, is a range.
+[`outputDeclarations`](../DeclaredOutputsSpec.lean) derives the range
+position and declared count from the checked forms. The all-singleton
+case uses $m$ as the sentinel.
+
+[`liveOutputs`](../OutputReadySpec.lean) obtains the partition at that
+entry. [`pathExecution`](../PathRunSpec.lean) uses a normal run of the
+whole body. It [recovers the guards](../GuardTraceSpec.lean) and restricts
+the suffix to stores [reached after this prefix](../SuffixScopeSpec.lean).
+[Nested preservation](../NoWriteRunSpec.lean) carries the indices to each
+use, including later iterations. The [source demand](../SourceSlotsSpec.lean)
+computes its indices independently from declaration order and the ledger.
+The [replay](../EntryOutputsSpec.lean) proves agreement at the reached
+local routes. Foreign outputs still require their own binding evidence.
 
 **Lean correspondence** · `scannedSingletons`, `scannedRange`, `scannedOutputs`,
 `slotReads`, `nestedPreservation`, `outputBindings`, `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
@@ -307,8 +315,11 @@ no effects. A reached `become` executes every listed route in order.
 
 [`retainedLineage`](../EntryRunSpec.lean) starts with the **whole**
 retained body and a normal exit. Its [proof](../EntryRun.lean) splits
-that execution at $b$. The reached store after $S[:b]$ must agree with
-the source entry store. Under this premise and the local execution laws,
+that execution at $b$. In entry mode, starting with empty local stacks
+and the checked entry scope, [`entryStack`](../EntryFrameSpec.lean)
+reduces the required store relation to agreement on named reads after
+$S[:b]$. Establishing those values still requires the input, argument
+and prelude semantics. Under that agreement and the local execution laws,
 the remaining run supplies the source trace used for [lineage](Routing.md#induction-boundary).
 An early return cannot witness a normal exit.
 
