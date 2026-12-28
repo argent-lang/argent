@@ -39,11 +39,10 @@ theorem unique {g : Bytes → Option V} {k : Nat}
       cases Int.ofNat_inj.mp (eq.trans other.symm)
       exact Option.some.inj (first.symm.trans last)
     case Spawned =>
-      obtain ⟨v, xs, read, seq, _, first⟩ := l
-      obtain ⟨_, _, read', seq', _, last⟩ := h
+      obtain ⟨v, read, _, first⟩ := l
+      obtain ⟨_, read', _, last⟩ := h
       cases Option.some.inj (read.symm.trans read')
-      cases Option.some.inj (seq.symm.trans seq')
-      exact Option.some.inj (first.symm.trans last)
+      exact Int.ofNat_inj.mp (dom.num_inj (Option.some.inj (first.symm.trans last)))
 
 theorem position {g : Bytes → Option V}
     (bound : Positions dom w scratch st.frame.globals indices loc)
@@ -71,7 +70,7 @@ theorem position {g : Bytes → Option V}
       simp [start, RouteTicks.bind, Store.put, Ne.symm ne, read]
     case Spawned id =>
       obtain ⟨p, ne, v, read, seq⟩ := selected
-      refine ⟨v, indices, ?_, seq, by omega, index⟩
+      refine ⟨v, ?_, by omega, seq j i index⟩
       rw [kept _ p]
       simp [start, RouteTicks.bind, Store.put, Ne.symm ne, read]
 

@@ -53,7 +53,7 @@ def Positions (scratch : Bytes → Prop) (g : Bytes → Option V) (indices : Lis
         ∀ (j i : Nat), indices[j]? = some i →
           ∃ k : Nat, (k : Int) = r.start.val + (j : Int) ∧ w.covenant v k = some i
     | .Spawned id => ¬ scratch (bytes id) ∧ bytes id ≠ pos ∧ ∃ v,
-        g (bytes id) = some v ∧ dom.inputs v = some indices
+        g (bytes id) = some v ∧ ∀ (j k : Nat), indices[j]? = some k → w.element v j = some (dom.num k)
 
 def start (dom : Domain V) (st : StoreAt V) (j : Nat) : Location → StoreAt V
   | .Single _ => st

@@ -23,7 +23,7 @@ private theorem position {range : Range} {e : E} {k : Nat}
     obtain ⟨offset, pos, add, literal, named⟩ := shape
     obtain ⟨l, j, offsetEval, posEval, computed⟩ := laws.add add run
     have start := dom.num_inj (laws.int literal offsetEval)
-    exact ⟨j, laws.ident named posEval, (dom.num_inj computed).trans (congrArg (· + j) start)⟩
+    exact ⟨j, laws.ident named posEval, computed.trans (congrArg (· + j) start)⟩
 
 theorem sound : Sound := by
   intro A Ty S E V api a dom w g eval e loc i laws checked run
@@ -55,12 +55,8 @@ theorem sound : Sound := by
     | Spawned id =>
       rw [OutputIndex, index] at checked
       obtain ⟨_, _, _, _, _, headRead, kind, arity, arrayAt, posAt, arrayName, posName⟩ := checked
-      obtain ⟨v, indices, j, output, arrayEval, inputs, posEval, found, computed⟩ :=
-        laws.array headRead kind arity arrayAt posAt run
-      have sameOutput := Int.ofNat.inj (dom.num_inj computed)
-      rw [← sameOutput] at found
+      obtain ⟨v, j, arrayEval, posEval, found⟩ := laws.array headRead kind arity arrayAt posAt run
       rw [Slot, index]
-      exact ⟨(j : Int), laws.ident posName posEval, v, indices, laws.ident arrayName arrayEval,
-        inputs, by omega, found⟩
+      exact ⟨(j : Int), laws.ident posName posEval, v, laws.ident arrayName arrayEval, by omega, found⟩
 
 end RouteSlot

@@ -67,7 +67,7 @@ private theorem picked {selector : check.transition.Selector} {s : S} {e : E} {v
   obtain ⟨delta, span, offsetEval, widthEval, stopValue⟩ := slot.add plus stopEval
   have deltaEq := stride ctx laws valid offset ordinal offsetEval
   have widthEq : span = 32 := by simpa using dom.num_inj (slot.int width widthEval)
-  have hiEq : hi = j * 32 + 32 := by rw [dom.num_inj stopValue, deltaEq, widthEq]
+  have hiEq : hi = j * 32 + 32 := by rw [stopValue, deltaEq, widthEq]
   have count : hi.toNat - lo.toNat = 32 := by omega
   refine ⟨table, (table.drop (j * 32).toNat).take 32, slot.ident tableName tableEval,
     hiEq ▸ within, rfl, castValue _ ?_⟩
