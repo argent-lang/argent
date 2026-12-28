@@ -73,6 +73,14 @@ theorem stepEmpty {m : Model S E Ty V T} {s before after}
   rw [entry] at step
   exact runEmpty step empty
 
+theorem sequenceEmpty {m : Model S E Ty V T} {xs before after}
+    (entry : m.entry = true) (empty : Empty before)
+    (run : Run d m.entry (Plain d m) (.sequence xs) before (.next after)) :
+    Empty after := by
+  unfold Plain at run
+  rw [entry] at run
+  exact runEmpty run empty
+
 private theorem scopeReady {env : check.access.Environment} {scope : check.values.Scope}
     (opened : check.values.Scope.entry env = .ok scope) :
     scope.used.val = 0 ∧ LayoutRun.ids scope = [] ∧ LayoutRun.labels scope = [] ∧
@@ -85,9 +93,7 @@ private theorem scopeReady {env : check.access.Environment} {scope : check.value
 theorem sound : Sound := by
   intro S E Ty V T d m xs initial mid source env scope opened entry initialEmpty run
   obtain ⟨unused, ids, labels, active⟩ := scopeReady opened
-  unfold Plain at run
-  rw [entry] at run
-  have targetEmpty := runEmpty run initialEmpty
+  have targetEmpty := sequenceEmpty entry initialEmpty run
   constructor
   · intro related
     exact ⟨⟨related.ids.trans ids, by simpa [unused] using related.stores.leftLength⟩,

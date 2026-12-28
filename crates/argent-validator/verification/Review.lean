@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerSiteSpec
 import DelegatePairSpec
 import LeaderEntrySpec
 import DelegateTargetSpec
@@ -859,6 +860,9 @@ structure Guarantees : Prop where
 
   /-- Rule 2 links a delegate to the actual coordinated leader in the same transaction. -/
   delegatePair : DelegatePair.Sound
+
+  /-- Each fixed peer guard executes with the absolute index obtained from its checked covenant slot. -/
+  peerAccess : PeerSite.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

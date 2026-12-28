@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import PeerSite
 import DelegatePair
 import LeaderEntry
 import DelegateTarget
@@ -334,6 +335,7 @@ theorem Argent.verified : Argent.Guarantees where
   delegateTarget := DelegateTarget.sound
   leaderEntry := LeaderEntry.sound
   delegatePair := DelegatePair.sound
+  peerAccess := PeerSite.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -597,6 +599,7 @@ run_cmd do
       `DelegateTarget.sound,
       `LeaderEntry.sound,
       `DelegatePair.sound,
+      `PeerSite.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

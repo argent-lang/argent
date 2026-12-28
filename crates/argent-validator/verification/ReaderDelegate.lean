@@ -207,7 +207,7 @@ private theorem spkShape (e arg : E) (h : check.identity.spk sil a e = .ok (some
     cases readType <;> try solve | simp at h
     exact (Option.some.inj (Result.ok_injective h)) ▸ read
 
-private theorem identityShape (actor : check.identity.Identity) (s : S) (index state : Slice U8)
+theorem identityShape (actor : check.identity.Identity) (s : S) (index state : Slice U8)
     (h : check.identity.Identity.matches sil actor a s index state false = .ok true) :
     LeaderUse sil a index state s actor := by
   unfold check.identity.Identity.matches at h
