@@ -100,6 +100,10 @@ must lower to exactly its bytes at the declared width.
 [call operands](../ValuesSpec.lean) and [range selection](../AccessSpec.lean).
 `rangeHelper` and `rangeUse` cover [guard execution](../RangeUseSpec.lean).
 
+[`selectedScript`](../InputSelectSpec.lean) derives the slot used by the
+frame read from parameter zero and the executed reader setup. The
+transaction supplies the ordered covenant input lists and scripts.
+
 ## Script binding
 
 Translate `bind_input(p, e)` into four consecutive statements. Bind the

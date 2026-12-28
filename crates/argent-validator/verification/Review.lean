@@ -7,6 +7,7 @@ import BindReplaySpec
 import EntryScopeSpec
 import EntryTreeSpec
 import WirePairSpec
+import InputSelectSpec
 import ServeRunSpec
 import StoreSpec
 import RangeUseSpec
@@ -538,6 +539,11 @@ structure Guarantees : Prop where
   on the typed arguments and the result. Both sides use the same schema
   and the same value representation. -/
   serviceAgreement : WirePair.Sound
+
+  /-- The caller reads the selected input's script. Covenant lookup
+  picks the leader and excludes the active slot. Input mode uses the
+  supplied absolute index, whose identity is checked separately. -/
+  selectedScript : InputSelect.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/
