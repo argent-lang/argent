@@ -12,6 +12,8 @@ variable {a : Invocation} (c : Site a)
 the same source node, recipe, store, matched span and demanded items. Preserve
 the related frames and the operand check from the authored walk. -/
 def Supplies (p q : AuthRun.Binding a.R a.V) : Prop :=
+  RouteBody.Context c.transitions c.readers.transitions c.view c.call.runtime c.call.domain
+    a.effects.world a.effects.validation →
   ∀ {s r}, c.call.runtime.valid s r →
     ∀ {external x l plan visible ys i} {result : check.transition.Matched a.E},
       a.api.route c.readers.source x = .ok (some plan) →

@@ -35,7 +35,7 @@ theorem sound : Sound := by
     chosen origin readers mode runtime body
   have supplies : RouteBinding.Supplies (site h p t k d tx) (policy z h p t k d tx resolved)
       (indices h p t k d tx resolved) := by
-    intro head r _ external node l plan visible ys i result source scope aligned compared items old
+    intro guards head r _ external node l plan visible ys i result source scope aligned compared items old
     cases external with
     | true => exact old
     | false =>
@@ -60,7 +60,7 @@ theorem sound : Sound := by
             change plan.facts.output = .Current other at target
             rw [tag] at target
             cases target
-            apply InlineState.sound (c := site h p t k d tx) tag kind material.2 use.2.2 _ point
+            apply InlineState.sound (c := site h p t k d tx) tag kind material.2 use.2.2 guards _ point
             · exact DirectDemand.inlineExpected (k := k) (d := d) (tx := tx) (h := h) (p := p)
                 read use source state l
             · intro actual found

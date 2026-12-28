@@ -164,20 +164,26 @@ outside this result.
 
 ### Inline state in the current frame
 
-Consider a local singleton that passes its state expression $e$ directly
-to `validateOutputState`. The source, storage and physical types coincide.
-There is no wrapper or selector. Let $G$ be the source store on reaching
-this route. The [source rule](../DirectDemandSpec.lean) requires
+Consider a local singleton whose storage and physical layouts both
+preserve the source state. The retained call is `validateOutputState`
+with no wrapper or selector. Let $G$ be the incoming source store and
+$e$ the state expression. The [source rule](../DirectDemandSpec.lean)
+requires
 
 $$
 \mathrm{Accept}(f,v,u)\iff
-f=\mathrm{validateOutputState}\land u=[]\land G\vdash e\Downarrow v.
+f=\mathrm{validateOutputState}\land u=[]\land(G\vdash e\Downarrow v).
 $$
 
 Here $v$ is the second operand and $u$ is the list of subsequent operands.
 The first operand selects the output. [`inlineState`](../InlineStateSpec.lean)
-recovers the checked expression from that second operand. In this case
-no iteration or generated declaration changes its evaluation store.
+connects that value to the source expression in two cases.
+
+* `Inline` passes an identifier directly to the validation call.
+* `Scalar` evaluates the checked expression in a generated declaration.
+  The validation call reads that local in the resulting store. The
+  [identifier law](../RouteSlotSpec.lean) and the declaration's write
+  give the same value. No assumption about the local's value is needed.
 
 For a coin passing this check, [`inlineCoin`](../InlineCoinSpec.lean)
 uses the [Sil validation primitive](../RouteCoinSpec.lean) to conclude

@@ -146,8 +146,8 @@ and execution laws on the actual compiled fixture remains open.
 * **Dispatch.** Derive the observations in [`Reply.Sound`](ReplySpec.lean)
   from caller and server executions in that transaction. The service
   input, bus bytes and reached lambda must coincide.
-* **Physical state.** [Inline state](InlineStateSpec.lean) now reuses
-  the checked expression in the same source store. Supply the
+* **Physical state.** [Unwrapped current-frame state](InlineStateSpec.lean)
+  now covers direct identifiers and scalar initializers. Supply the
   [storage shell and codec](InlineCoinSpec.lean) on an actual build.
   Derive the remaining [materialized operands](DirectDemandSpec.lean)
   for wrappers, arrays, template reads and selectors. Verify assignments that

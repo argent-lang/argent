@@ -9,11 +9,11 @@ open EntryRun (Site)
 namespace InlineState
 
 /-- A singleton in the current frame whose validation call takes
-the authored state directly. No wrapper, iteration or selector can
-change the incoming store before this operand is evaluated. -/
+the authored state without a layout wrapper. The compiler may use the
+operand directly or store it once in a generated scalar local. -/
 structure Shape (recipe : Route) (facts : Materialized) : Prop where
   single : ∃ label, recipe.location = .Single label
-  state : recipe.state = .Inline
+  state : recipe.state = .Inline ∨ recipe.state = .Scalar
   identity : IdentityLayout facts
   current : facts.proof = .Current
   plain : facts.selector = none
@@ -40,6 +40,8 @@ def Sound : Prop :=
     {ys i visible} {result : Matched a.E} {demand : RouteDemand.Demand a.V},
     recipe.output = .Current actor → Strategy recipe actor = none →
     actor.materialized = some facts → Shape recipe facts →
+    RouteBody.Context c.transitions c.readers.transitions c.view c.call.runtime c.call.domain
+      a.effects.world a.effects.validation →
     (∀ actual, result.source = some actual →
       Values.Fidelity c.values.TermsInst c.namesApi c.readers.values c.names c.key scope
         (ValuesSpec.Access c.values.TermsInst.accessSyntaxInst c.readers.values) x actual) →
