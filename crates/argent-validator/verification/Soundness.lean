@@ -90,6 +90,7 @@ theorem Argent.verified : Argent.Guarantees where
   currentLocals := Current.localsSound
   currentInputs := Current.inputsSound
   currentOutputs := Current.outputsSound
+  rangeHelper a source := Helpers.range_checked a source
   rangedDispatch := Access.sound
   transition := Transitions.sound
   constants := Constants.sound
@@ -191,7 +192,8 @@ run_cmd do
       `Validator.check.actor,
       `Validator.check.functions.check,
       `Validator.check.spawn.check,
-      `Validator.check.helpers.check,
+      `Validator.check.helpers.check, `Validator.check.helpers.unique_function_loop,
+      `Validator.check.helpers.range_function, `Validator.check.helpers.range_body,
       `Validator.check.helpers.check_digests,
       `Validator.check.signature.check,
       `Validator.check.signature.check_artifact,
@@ -259,7 +261,7 @@ run_cmd do
       `Argent.verified, `Gate.programVerification, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
       `Roles.busSound,
       `Roles.delegateSound,
-      `Helpers.required_range_checked, `Helpers.range_function_sound, `Helpers.range_body_sound,
+      `Helpers.range_checked, `Helpers.invocation, `Helpers.range_function_sound, `Helpers.range_body_sound,
       `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,
       `Functions.programCoverage, `Functions.blockCoverage,
       `Signature.sound, `Interactions.sound, `Shell.sound, `Spawn.matchAt_sound,

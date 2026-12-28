@@ -98,7 +98,7 @@ must lower to exactly its bytes at the declared width.
 
 **Lean correspondence** · `preservation`, `rangedDispatch` cover
 [call operands](../ValuesSpec.lean) and [range selection](../AccessSpec.lean).
-The dynamic index helper's implementation is a separate obligation.
+`rangeHelper` covers the [guard implementation](../HelperSpec.lean).
 
 ## Script binding
 

@@ -1,3 +1,4 @@
+import HelperSpec
 import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
@@ -295,6 +296,15 @@ structure Guarantees : Prop where
     (current : check.current.Current) (body : Slice S) (start stop : Usize) :
     check.current.check_outputs sil a current body start = .ok (some stop) →
     Current.Outputs sil a current body start.val stop.val
+
+  /-- When a range is required, the contract contains exactly one checked
+  helper. Executing its body returns k precisely when 0 ≤ k < count. -/
+  rangeHelper {A Obs Observed Spawn Out F C Entry Input Output Auth Route S E : Type*}
+    (a : A) (source : check.helpers.RangeSource A Obs Observed Spawn Out F C Entry Input Output Auth Route S E)
+    (entries : Slice Entry) (contract : C) :
+    check.helpers.needs_range source a entries = .ok true →
+    check.helpers.check source a entries contract = .ok true →
+    HelperSpec.RangeContract source.SyntaxInst a contract
 
   /-- A call through an indexed consume uses the declared range and
   selects the corresponding input, including its checked index operand. -/

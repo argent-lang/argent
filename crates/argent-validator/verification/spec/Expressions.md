@@ -232,9 +232,8 @@ laws. Inline packing assumes deterministic evaluation and that the shared
 identifier, if used, evaluates to the record. Singleton packing assumes
 the prelude bindings agree with input slot values.
 
-**Open.** Link each call to its [checked helper](../../src/check/helpers.rs).
-Prove that a successful guard returns its argument $k$ with $0 \le k \lt c$
-and that the digest helper computes $H$. See the [proof plan](../Plan.md).
+**Open.** Link call sites to the checked bodies and prove that the digest
+helper computes $H$. See the [proof plan](../Plan.md).
 
 **Lean correspondence** · `digest`, `preservation`.
 [Packing and premises](../DigestSpec.lean) · [Evaluation proofs](../Digest.lean)

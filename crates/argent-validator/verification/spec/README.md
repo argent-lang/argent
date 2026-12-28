@@ -135,13 +135,22 @@ $$
 \left|\mathrm{helperMatches}(c)\right|=1.
 $$
 
-This identifies the digest callee. The [Rust checker](../../src/check/helpers.rs)
-also inspects generated digest and range helper bodies. For the range
-helper, [Helpers.lean](../Helpers.lean) proves presence when required and
-the exact body shape — `require(index >= 0)`, `require(index < count)`,
-then `return index`. [Soundness.lean](../Soundness.lean) audits these
-proofs separately from `Review.lean`. Linking calls to checked bodies and
-proving their execution results [remain open](Expressions.md#digests).
+The [helper checker](../../src/check/helpers.rs) also checks generated bodies.
+When a range is required, the contract must contain exactly one
+`gen__checked_range_index`. Its parameters are two integers in index,
+count order. The [fragment semantics](../HelperSpec.lean) reads their
+actual names and evaluates the two guards and return. For every $k,c$,
+
+$$
+\mathrm{invoke}(k,c) =
+\begin{cases}
+k & 0 \le k \lt c,\\
+\bot & \text{otherwise}.
+\end{cases}
+$$
+
+Here $\bot$ means evaluation fails. [Helpers.lean](../Helpers.lean)
+proves this equation for the unique retained function.
 
 For each actor, the constant list must equal the concatenation of shared
 constants, required imported templates, required fixed scripts and any
@@ -150,7 +159,7 @@ length $n$ and state span $[d,d+m)$ the two sizes are $d$ and $n-d-m$.
 Both must fit the permitted nonnegative 31-bit range.
 
 **Lean correspondence** · `helpers`, `helperValues`, `preservation`,
-`inventory`, `constants`. [Helper signatures and bodies](../ValueGateSpec.lean) ·
+`inventory`, `rangeHelper`, `constants`. [Helper signatures and bodies](../ValueGateSpec.lean) ·
 [Function origins](../InventorySpec.lean) · [Constant slots](../ConstantsSpec.lean)
 
 ## 4. State and public types

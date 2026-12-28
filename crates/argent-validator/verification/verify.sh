@@ -86,6 +86,7 @@ check_module WireSpec
 check_module EvidenceSpec
 check_module PrefixSpec
 check_module CurrentSpec
+check_module HelperSpec
 check_module AccessSpec
 check_module TransitionsSpec
 check_module ConstantsSpec

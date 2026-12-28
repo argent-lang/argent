@@ -34,8 +34,8 @@ compiler invocation satisfies all of them.
 
 ## Remaining work in dependency order
 
-1. **Close generated helper proofs.** Derive the range guard and digest
-   results from the declarations accepted by the production
+1. **Close generated helper proofs.** Link checked range calls to the unique
+   [executable guard](HelperSpec.lean). Derive the digest result from the production
    [helper checker](../src/check/helpers.rs). Link each call to that
    declaration. The separate test-only digest matcher cannot establish this.
 2. **Prove execution preserves values.** Relate source locals and state
