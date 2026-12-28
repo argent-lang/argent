@@ -72,11 +72,14 @@ private theorem enforces {k : EntryPath.Cut b} {d : PathRun.Context b} {script l
 
 /-- With a zero-width span the prefix and suffix concatenate to the
 entire artifact bytecode. No state decoding or template witness is used. -/
-theorem sound : Sound := by
-  intro b x z p h t entries resolved k d tx j script target selection checked backend compiled
-    views fixed chosen origin readers mode scriptAt identity init lookup expectedLock
-  suffices established : Live k d script expectedLock from ⟨established, enforces established⟩
-  refine EntryFixed.sound (d := d) (tx := tx) chosen origin readers mode scriptAt lookup ?_
+theorem initialized {t : Invoked.Target b} {d : PathRun.Context b} {key target}
+    (selection : Selection.Readers b) (checked : Selection.Accepted b)
+    (backend : BackendRoot.Readers x p) (compiled : BackendRoot.Accepted x)
+    (views : Readers x z h) (fixed : Accepted b z)
+    (chosen : Invoked.Selected t) (identity : Identifies b z p key target)
+    (init : Initializes t d) :
+    ∀ ty value, Fixed.DeclaredConstant b.api b.reader t.contract key ty value →
+      d.initial.frame.globals key = some (d.effects.world.script (h.lock ((p.frame target.val).redeem []))) := by
   intro ty value decl
   obtain ⟨_, label, nameRead, item, encoded, actual, code, _, empty, lock, _, literal, equal⟩ :=
     constant backend fixed chosen identity decl
@@ -96,5 +99,12 @@ theorem sound : Sound := by
   have sameBytes : actual.val = encoded.val := by
     simpa [alloc.vec.Vec.deref, Slice.from_val] using literalBytes
   exact init _ decl literal (sameBytes.trans raw)
+
+theorem sound : Sound := by
+  intro b x z p h t entries resolved k d tx j script target selection checked backend compiled
+    views fixed chosen origin readers mode scriptAt identity init lookup expectedLock
+  suffices established : Live k d script expectedLock from ⟨established, enforces established⟩
+  refine EntryFixed.sound (d := d) (tx := tx) chosen origin readers mode scriptAt lookup ?_
+  exact initialized selection checked backend compiled views fixed chosen identity init
 
 end ArtifactLock

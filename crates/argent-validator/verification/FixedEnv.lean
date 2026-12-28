@@ -139,10 +139,22 @@ private theorem matched {F C Entry Input Output Auth Route : Type}
     obtain ⟨_ | inner, unary, ok⟩ := bindOk ok <;> try solve | simp at ok
     simp [ast.unary, ident] at unary
 
-theorem sound : Sound := by
-  intro A F Contract Decl Input Output Auth Route S E Ty V T api a d m w contract func locals
-    body start stop plan cursor j script initial mid site lock sil
-    views entry bodyRead localsRead aliases beforeCursor scriptAt falls lookup expected ran later
+/-- The alias and declaration scans together select a single assignment.
+Its name and constant are shared with the body and input readers. -/
+theorem selected {F C Entry Input Output Auth Route : Type}
+    {api : check.prelude.Syntax A F C Entry Input Output Auth Route S E}
+    {contract : C} {func : F} {locals start stop plan script} {j : Nat}
+    (bodyRead : api.astProgramInst.body a func = .ok body)
+    (localsRead : check.current.check_locals api.astProgramInst.SourceInst.SilInst a locals body start =
+      .ok (some stop))
+    (aliases : check.prelude.templates.local_aliases api a contract func start plan = .ok (some stop))
+    (scriptAt : (scripts locals.actors.val)[j]? = some script) :
+    let sil := api.astProgramInst.SourceInst.SilInst
+    ∃ pos : Usize, pos.val < stop.val ∧ Current.ScriptBinding sil a body pos.val script ∧
+      check.prelude.no_other_write sil a body pos script.name.deref = .ok true ∧
+      check.prelude.unchanged sil a body pos script.constant.deref = .ok true ∧
+      ∃ ty expr, Fixed.DeclaredConstant api.astProgramInst a contract script.constant.deref ty expr := by
+  intro sil
   obtain ⟨_, declarations, tail⟩ := Current.localsSound sil a locals body start stop localsRead
   obtain ⟨earlier, decl⟩ := locate declarations scriptAt
   have inside : start.val + j < stop.val := by split at tail <;> omega
@@ -150,11 +162,20 @@ theorem sound : Sound := by
   rw [← eq] at decl earlier
   obtain ⟨checked, sameLocal, sameConstant, ty, expr, provider⟩ := matched bodyRead decl hit
   rw [sameConstant] at provider
+  have unique := checked.noOtherWrite
+  have unchangedRead := checked.unchanged
+  rw [sameLocal] at unique
+  rw [sameConstant] at unchangedRead
+  exact ⟨pos, by omega, decl, unique, unchangedRead, ty, expr, provider⟩
+
+theorem sound : Sound := by
+  intro A F Contract Decl Input Output Auth Route S E Ty V T api a d m w contract func locals
+    body start stop plan cursor j script initial mid site lock sil
+    views entry bodyRead localsRead aliases beforeCursor scriptAt falls lookup expected ran later
+  obtain ⟨pos, within, decl, kept, unchangedRead, ty, expr, provider⟩ :=
+    selected (api := api) bodyRead localsRead aliases scriptAt
   specialize expected ty expr provider
-  have early : pos.val < cursor := by
-    split at tail <;> omega
-  have kept := checked.noOtherWrite
-  rw [sameLocal] at kept
+  have early := within.trans_le beforeCursor
   have suffix : ∀ k s, pos.val < k → body.val[k]? = some s →
       ast.preserves sil a s script.name.deref = .ok true :=
     fun k s after found => AliasGuard.sound kept k s found (by omega) (falls s (List.mem_of_getElem? found))
@@ -162,8 +183,6 @@ theorem sound : Sound := by
     fun k s after _ => suffix k s after
   obtain ⟨_, _, _, _, _, _, _, ident, prefixRun, valid, eval, _, _, installed⟩ :=
     PreludeLet.sound views entry early decl stable ran
-  have unchangedRead := checked.unchanged
-  rw [sameConstant] at unchangedRead
   have incoming := constantKept views.noWrite unchangedRead prefixRun
   have read := lookup valid ident eval
   have same := Option.some.inj (read.symm.trans (incoming.trans expected))
