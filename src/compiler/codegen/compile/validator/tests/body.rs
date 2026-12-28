@@ -1,8 +1,58 @@
 use super::super::prefix;
+use argent_validator::{ast::Source as _, check::body::terminal};
 use silverscript_lang::ast::{Expr, ExprKind, Statement};
 
-use super::{AppCompilationContext, CompiledActors, EntryModel, FunctionAst, SourceSet, default_route_planner};
-use crate::compiler::codegen::compile::validator::body;
+use super::{AppCompilationContext, CompiledActors, EntryModel, FunctionAst, Reader, SourceSet, default_route_planner};
+use crate::compiler::{codegen::compile::validator::body, syntax::AuthoredEntryStatement};
+
+#[test]
+fn typed_terminal_outputs_require_each_ordinal_in_each_nested_arm() {
+    let source = r#"
+        actor Router {
+            entry split(bool branch) emits { left: Router, right: Router } {
+                unrestricted(left.value);
+                unrestricted(right.value);
+                {
+                    if (branch) {
+                        become { left <- self, right <- self };
+                    } else {
+                        become { left <- self, right <- self };
+                    }
+                }
+            }
+        }
+        app Test { actor Router; }
+    "#;
+    let sources = SourceSet::discover_inline("terminal.ag".into(), source.to_owned()).unwrap();
+    sources
+        .with_resolved(|program| {
+            let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+            CompiledActors::from_model(&model)?;
+            let (_, entry) = model.entries_in_app_order().next().unwrap();
+            let facts = body::facts(&model, entry)?;
+            let prelude = prefix::AppFacts::new(&model)?.entry(&model, entry)?;
+            let covers = |authored: &[AuthoredEntryStatement<'_>]| {
+                let emits = Reader::default().emits(entry.source());
+                terminal(&facts.readers.source, emits, prelude.current.outputs.len(), authored)
+            };
+
+            // Change only the validator's view of the body, after model validation.
+            let mut parsed = sources.parse_modules()?;
+            let authored = parsed.modules[0].entry_bodies.values_mut().next().unwrap();
+            assert!(covers(authored));
+            let AuthoredEntryStatement::Block { statements, .. } = authored.last_mut().unwrap() else { panic!("outer block") };
+            let AuthoredEntryStatement::If { else_branch: Some(branch), .. } = statements.last_mut().unwrap() else {
+                panic!("terminal if");
+            };
+            let AuthoredEntryStatement::Block { statements, .. } = branch.as_mut() else { panic!("else block") };
+            let AuthoredEntryStatement::Become { routes, .. } = statements.last_mut().unwrap() else { panic!("else routes") };
+            let [left, right] = routes.as_mut_slice() else { panic!("two output routes") };
+            right.id = left.id;
+            assert!(!covers(authored), "the second route resolved to the first output");
+            Ok(())
+        })
+        .unwrap();
+}
 
 const MIXED: &str = r#"
     state Cell { int tally; }

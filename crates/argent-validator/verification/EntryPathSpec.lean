@@ -1,4 +1,5 @@
 import SelectedEntriesSpec
+import TerminalGateSpec
 
 open Aeneas Aeneas.Std Validator
 open Selection (Build)
@@ -23,6 +24,11 @@ structure Cut (b : Build) where
 
 variable {b : Build}
 
+/-- Use the same resolved route reader for terminal coverage, authored
+output positions and the proof of the typed step. -/
+abbrev Cut.group (k : Cut b) :=
+  TerminalGate.group b.source k.bodyFacts.readers.source k.prefixFacts.current.outputs.val.length
+
 /-- Every lookup below names the resolved source or its selected target.
 In particular, both output checks and the body partition use one retained
 statement slice. No execution or output correctness is assumed. -/
@@ -40,6 +46,9 @@ structure Checked (id : b.Id) (entries : Slice b.Decl) (resolved : b.Resolved)
   current : check.current.check_outputs b.api.SourceInst.SilInst b.reader
     k.prefixFacts.current k.body k.start = .ok (some k.stop)
   boundary : k.stop.val ≤ k.cursor.val
+  terminal : ∀ handles, b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) →
+    Terminal.Named b.source k.bodyFacts.readers.source k.group
+      k.prefixFacts.current.outputs.val.length k.xs.val
   scope : check.values.Scope.entry k.bodyFacts.environment = .ok k.before
   coverage : BodySpec.EntryCoverage b.functions b.values b.transitions b.bindings b.codec b.names
     b.source k.bodyFacts.readers b.model k.bodyFacts.key k.xs target k.cursor k.before k.after

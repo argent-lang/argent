@@ -2,6 +2,8 @@
 
 use alloc::vec::Vec;
 
+use crate::ast::Emits;
+
 use super::{
     bind, codec,
     functions::{Command, Syntax},
@@ -30,6 +32,7 @@ pub trait Source<S, E> {
     type Route;
     fn authored<'a>(&self, statement: &'a Self::Authored) -> Authored<'a, S, E, Self::Authored, Self::Route>;
     fn route<'a>(&self, route: &'a Self::Route) -> Option<Route<'a, E>>;
+    fn current_output(&self, route: &Self::Route) -> Option<usize>;
     fn serve(&self, position: usize, statement: &Self::Authored) -> Option<codec::Serve>;
     fn unchecked(&self) -> Option<&[u8]>;
 }
@@ -69,6 +72,54 @@ impl Selectors {
         }
         self.used += 1;
     }
+}
+
+/// Every terminal arm of a typed entry must route each declared current output.
+pub fn terminal<S, E, Q: Source<S, E>, O>(reader: &Q, emits: Emits<'_, O>, count: usize, source: &[Q::Authored]) -> bool {
+    match emits {
+        Emits::Outputs(_) => named(reader, count, source),
+        Emits::None | Emits::Dynamic(_) => true,
+    }
+}
+
+fn named<S, E, Q: Source<S, E>>(reader: &Q, count: usize, source: &[Q::Authored]) -> bool {
+    if count == 0 {
+        return true;
+    }
+    if source.is_empty() {
+        return false;
+    }
+    let last = &source[source.len() - 1];
+    let mut output = 0;
+    while output < count {
+        if !ends(reader, output, last) {
+            return false;
+        }
+        output += 1;
+    }
+    true
+}
+
+fn ends<S, E, Q: Source<S, E>>(reader: &Q, output: usize, statement: &Q::Authored) -> bool {
+    match reader.authored(statement) {
+        Authored::Become(routes) => has_route(reader, output, routes),
+        Authored::Block(children) => !children.is_empty() && ends(reader, output, &children[children.len() - 1]),
+        Authored::If(_, yes, Some(no)) => ends(reader, output, yes) && ends(reader, output, no),
+        _ => false,
+    }
+}
+
+fn has_route<S, E, Q: Source<S, E>>(reader: &Q, output: usize, routes: &[Q::Route]) -> bool {
+    let mut i = 0;
+    while i < routes.len() {
+        if let Some(index) = reader.current_output(&routes[i])
+            && index == output
+        {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Start precisely at the authenticated prelude boundary and require full

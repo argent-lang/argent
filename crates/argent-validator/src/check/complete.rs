@@ -178,5 +178,8 @@ where
     if !body::check(&body.readers, model, body.key, &mut scope, source, target, start) {
         return Err(Error::Entry(id, index, "authored entry body differs from retained Sil"));
     }
+    if !body::terminal(&body.readers.source, a.emits(declaration), prelude.current.outputs.len(), source) {
+        return Err(Error::Entry(id, index, "terminal become routes do not cover declared current outputs"));
+    }
     Ok(())
 }

@@ -48,8 +48,6 @@ structure LocalLawsFor (agreement : RouteStep.Invocation → Prop) (t : Invoked.
   idAt : r.ids[d.ordinal]? = some (t.owner, k.index)
   row : r.entries.val[d.ordinal]? = some d.transport
   primitive : RouteCoin.Primitive d.codec h p seen t.actor.val d.effects.validation
-  terminal : Terminal.Named b.source k.bodyFacts.readers.source d.group
-    k.prefixFacts.current.outputs.val.length k.xs.val
   laws : PathRun.Laws k d tx resolved t.fn
   operands : agreement (PathRun.invocation k d tx)
 

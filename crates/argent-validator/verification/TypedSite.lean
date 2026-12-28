@@ -24,7 +24,7 @@ theorem sound : Sound := by
       primitives.subtract, primitives.compare, primitives.identifier⟩
   have site : BuildStep.LocalLawsFor r h p seen projected
       (PhysicalOperands.AtUses layouts h p r.bindings) t d resolved k :=
-    ⟨localSite.idAt, localSite.row, localSite.primitive, localSite.terminal, path, localSite.operands⟩
+    ⟨localSite.idAt, localSite.row, localSite.primitive, path, localSite.operands⟩
   have coverage := RouteOutput.sound r.app r.entries h p r.familyId r.bindings
     laws.transport.layout laws.transport.providers checked.transport
   exact BuildStep.atOrigin laws.transport event.selected origin

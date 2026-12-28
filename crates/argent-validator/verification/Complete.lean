@@ -241,14 +241,23 @@ private theorem entrySound {id : Id} {index : Usize} {declaration : Decl} {contr
     cases valid
     case false => simp at accepted
     case true => rfl
-  rw [validTrue] at bodyOk
+  rw [validTrue] at bodyOk accepted
+  obtain ⟨emits, emitsRead, accepted⟩ := bindOk accepted
+  obtain ⟨passed, terminal, complete⟩ := bindOk accepted
+  have pass : passed = true := by
+    cases passed
+    case false => simp at complete
+    case true => rfl
   refine ⟨wanted, retained, position.val, target, resolved, nameRead, functionsRead,
     uniqueSound functionsRead (sliceIndex targetRead) matched, resolvedRead, ?_,
     authored, preludeFacts, body, cursor, authoredRead, preludeRead, bodyRead, ?_, ?_⟩
   · simpa only [ownerSame, slotId] using idRead
   · exact Prefix.sound prelude foreignOutputs current observe spawn dispatch bounds spawnBounds
       _ _ _ _ _ _ _ _ _ _ prefixOk
-  · exact ⟨before, after, scopeRead, sameBody resolved body bodyRead target, Body.sound bodyOk⟩
+  · refine ⟨before, after, scopeRead, sameBody resolved body bodyRead target, Body.sound bodyOk, ?_⟩
+    intro handles read
+    cases Result.ok_injective (emitsRead.symm.trans read)
+    exact pass ▸ terminal
 
 -- From any loop position, success covers every remaining source slot.
 private theorem entriesSound {id : Id} {contract : Contract} {entries : Slice Decl}

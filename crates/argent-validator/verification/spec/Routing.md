@@ -392,8 +392,10 @@ $$
   a new root. Other tracked inputs still satisfy their individual rules.
 
 The [typed execution laws](../TypedSiteSpec.lean) still assume agreement
-of the entry stores, local operation semantics, terminal coverage and
-physical operand facts. The [input laws](../InputClosureSpec.lean)
+of the entry stores, local operation semantics and physical operand
+facts. [Terminal coverage](../TerminalGateSpec.lean) follows from
+acceptance using the same resolved route ordinals as the replay.
+The [input laws](../InputClosureSpec.lean)
 include template and fixed-script operands. The proof uses normal Sil
 exit. Full authored replay of delegate, no-output and handoff bodies
 remains open.
@@ -434,7 +436,7 @@ a new segment. The proof uses the following premises.
   with explicit handles. For the first two, execution of the checked
   guard yields zero authorized outputs. Thus a spend with any successors
   must use [explicit handles](../PathRunSpec.lean). Named reads at entry,
-  interpreter laws, terminal coverage and per-field operands remain
+  interpreter laws and per-field operands remain
   obligations for those routes.
 
 The compiler adapter associates each global transport row with an

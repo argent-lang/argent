@@ -130,7 +130,7 @@ def Paired (id : b.Id) (contract : b.Contract) (entries : Slice b.Decl)
       funcs label pos target ∧
     Gate.ChecksPassed b.gate b.dispatch b.bounds b.routes b.reader b.model id contract entries
       decl resolved authored target ∧
-    Joined b families expansions contract resolved target
+    Joined b decl families expansions contract resolved target
 
 def Selected : Prop :=
   ∃ app, b.dispatch.ModelInst.app b.model = .ok app ∧

@@ -18,7 +18,7 @@ def Both (b : Selection.Build) (id : b.Id) (contract : b.Contract) (entries : Sl
     b.dispatch.authored b.model resolved = .ok (some authored) ∧
     Gate.ChecksPassed b.gate b.dispatch b.bounds b.routes b.reader b.model id contract entries
       decl resolved authored target ∧
-    Selection.Joined b families expansions contract resolved target
+    Selection.Joined b decl families expansions contract resolved target
 
 /-- Source names are unique within each actual actor's declaration slice. -/
 def SourceNamesUnique (b : Selection.Build) : Prop :=

@@ -11,7 +11,7 @@ use argent_validator::{
 use silverscript_lang::ast::{Expr, Statement};
 
 use crate::compiler::{
-    model::{AppCompilationContext, EntryModel},
+    model::{AppCompilationContext, CovenantGroupId, EntryModel, InteractionId},
     syntax::{AuthoredEntryRoute, AuthoredEntryStatement, AuthoredSuccessor},
 };
 use crate::error::Result;
@@ -48,6 +48,13 @@ impl<'i> Source<Statement<'i>, Expr<'i>> for EntrySource<'_, 'i> {
             AuthoredSuccessor::SelfRef { .. } => None,
         };
         Some(Route { facts: facts.route, selector: facts.selector.map(|id| id.index), state })
+    }
+
+    fn current_output(&self, route: &Self::Route) -> Option<usize> {
+        match self.entry.route_output(route.id) {
+            Some((CovenantGroupId::Current, InteractionId::CurrentOutput(index))) => Some(index),
+            _ => None,
+        }
     }
 
     fn serve(&self, position: usize, statement: &Self::Authored) -> Option<Serve> {

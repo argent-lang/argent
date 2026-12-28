@@ -117,8 +117,9 @@ and VM premises in Lean remains open.
    the VM exposes the active script and reads its fields faithfully.
    Derive [physical operand agreement](RouteCoinSpec.lean) from the
    executed arguments, including reused selectors, field encodings,
-   generated fields and stable fixed aliases. Connect the source terminal
-   analysis to named output coverage and establish entry fallthrough.
+   generated fields and stable fixed aliases. [Terminal coverage](TerminalGateSpec.lean)
+   now follows from the checked entry. Establish that successful execution
+   reaches normal fallthrough.
 4. **Join the build.** Quantify once over the app, selected contracts,
    backend results and artifact. Account for every reader and layout
    premise. Verify the selection and order of checks or identify the

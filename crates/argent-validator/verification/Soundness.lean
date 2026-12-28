@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import TerminalGate
 import CheckedTransaction
 import CheckedSpend
 import ExitReplay
@@ -380,6 +381,7 @@ theorem Argent.verified : Argent.Guarantees where
   exitReplay := ExitReplay.sound
   checkedSpend := CheckedSpend.sound
   checkedTransaction := CheckedTransaction.sound
+  terminalGate := TerminalGate.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -498,6 +500,8 @@ run_cmd do
       `Validator.check.prelude.route_prefix,
       `Validator.check.prelude.dispatch_end,
       `Validator.check.body.check,
+      `Validator.check.body.terminal, `Validator.check.body.named,
+      `Validator.check.body.ends, `Validator.check.body.has_route,
       `Validator.check.constants.check,
       `Validator.check.prefix.check,
       `Validator.check.evidence.check,
@@ -666,6 +670,7 @@ run_cmd do
       `ExitReplay.sound,
       `CheckedSpend.sound,
       `CheckedTransaction.sound,
+      `TerminalGate.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

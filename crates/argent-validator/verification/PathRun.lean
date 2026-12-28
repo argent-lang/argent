@@ -28,7 +28,7 @@ theorem sound : Sound := by
     refine ⟨order, source, laws.leader, checked.outputs, checked.current,
       checked.boundary, laws.readers, laws.targetStack,
       GuardPrimitives.sound laws.entry readers laws.primitives, ?_, ledger,
-      SourceSlots.canonical_source d.effects d.group (count d tx)
+      SourceSlots.canonical_source d.effects k.group (count d tx)
         k.prefixFacts.current.outputs.val.length (range k)⟩
     -- The same operands serve the guard and the authorized index initializer.
     exact {

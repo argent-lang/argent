@@ -23,7 +23,6 @@ structure Context (b : Build) where
   final : State Bytes V
   source : State Usize V
   effects : AuthRun.Effects b.Stmt b.Expr b.Auth b.Route V
-  group : b.Route → Nat
   codec : RouteCoin.Codec V
   env : Lineage.Env
   ordinal : Nat
@@ -49,7 +48,7 @@ abbrev count := (tx.authorized d.effects.world.input.outpoint).length
 /-- Resolve output ordinals from the declaration and the ledger. The
 target partition is recovered later by EntryLineage.sound. -/
 def invocation : RouteStep.Invocation :=
-  let eff := SourceSlots.canonical d.effects d.group (count d tx)
+  let eff := SourceSlots.canonical d.effects k.group (count d tx)
     k.prefixFacts.current.outputs.val.length (range k)
   { S := b.Stmt, E := b.Expr, X := b.Auth, R := b.Route, Q := b.Q
     Ty := b.TypeId, V := d.V, Err := b.Err
@@ -61,7 +60,7 @@ def invocation : RouteStep.Invocation :=
       b.model k.bodyFacts.key (call k d) d.scripts eff
     nodes := k.xs.val, st := d.source, read := b.api.SourceInst.authored b.reader
     project := b.projection.route (b.projector d.ordinal)
-    groups := [], group := d.group, codec := d.codec, env := d.env
+    groups := [], group := k.group, codec := d.codec, env := d.env
     e := d.ordinal, entry := d.transport }
 
 def site (target : b.F) : EntryRun.Site (invocation k d tx) where

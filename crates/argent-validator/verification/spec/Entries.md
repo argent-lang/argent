@@ -209,21 +209,27 @@ member to $U_i[k_0(j,s)]$ via `OpAuthOutputIdx`. Validate its
 [successor](Routing.md) at that output. Independent inputs can therefore
 enforce different output counts in one batch.
 
-For typed outputs, let $G$ map a local route to its declaration index.
-For each $g$, the last statement must route to $g$, end in a block
-with that property, or branch into two arms with that property.
-On normal exit, the execution trace $H$ records the source route and
-incoming store for each reached local check. Then
+For a typed list, let $m$ be the number of current output declarations
+in the checked prelude. Let $G(r)$ be the resolved ordinal of route
+$r$ for a current output, and $m$ for a foreign or missing route.
+The [validator](../../src/check/body.rs) checks each $g<m$ on the last
+statement. A `become` must contain a route with $G(r)=g$. A block must
+end that way, and both arms of an `if` must do so. For $m=0$ this
+condition is vacuous. Duplicating one name cannot cover another.
+
+The [static proof](../TerminalGateSpec.lean) derives this coverage from
+acceptance. The [execution proof](../TerminalSpec.lean) uses the same
+$G$ on the taken arm. On normal exit, the [trace](../AuthTraceSpec.lean)
+$H$ records the source route and incoming store for each reached local
+check. Thus
 
 $$
-\forall g < |\mathrm{emits}|,\quad
-\exists (r,s)\in H,\quad G(r)=g.
+\forall g < m,\quad \exists (r,s)\in H,\quad G(r)=g.
 $$
 
-This uses the frontend's [terminal analysis](../../../../src/compiler/syntax/body/routes.rs)
-and [named output coverage](../../../../src/compiler/model/validate.rs).
-The [trace](../AuthTraceSpec.lean) excludes foreign routes and untaken
-arms. A return before the final statement does not establish coverage.
+The [reader](../../../../src/compiler/codegen/compile/validator/body.rs)
+must report the resolved ordinals faithfully. The check establishes
+coverage, not uniqueness. An early return is outside this implication.
 
 The [slot scan](../ScanSlotsSpec.lean) recovers the source read at each
 collected index, counting from the end for trailing singletons.
@@ -276,7 +282,7 @@ unrelated payments before a single successor $u$ and any number after,
 $T.\mathrm{outputs}[b]=u$.
 
 **Lean correspondence** · `scannedSingletons`, `scannedRange`, `scannedOutputs`,
-`slotReads`, `nestedPreservation`, `outputBindings`, `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
+`slotReads`, `nestedPreservation`, `outputBindings`, `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`terminalGate`](../TerminalGateSpec.lean), [`namedOutputs`](../TerminalSpec.lean),
 `readerOutputs`, `outputCount`, `exactOutputGuard`,
 `outputSlots`, `readerSuccessor`. [Count and direct guards](../ReaderSpec.lean) ·
 [Output slots](../Semantics.lean) · [Route traversal](../BodyRouteSpec.lean)

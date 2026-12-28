@@ -71,7 +71,8 @@ def Joined {M Auth Id Err Decl Resolved Facts Body F Contract : Type}
     (dispatch : check.bus.Dispatch M Auth Id Err Decl Resolved) (model : M)
     (factsApi : check.complete.Facts Facts Id Resolved Err Body) (facts : Facts)
     (prefixCoverage : Resolved → F → Contract → check.prefix.Plan → Usize → Prop)
-    (suffix : Body → Slice Auth → F → Usize → Prop)
+    (suffix : Decl → check.complete.Prelude → Body → Slice Auth → F → Usize → Prop)
+    (decl : Decl)
     (families : Slice check.prelude.templates.Family)
     (expansions : Slice check.prelude.expansion.Expansion)
     (contract : Contract) (resolved : Resolved) (target : F) : Prop :=
@@ -80,7 +81,7 @@ def Joined {M Auth Id Err Decl Resolved Facts Body F Contract : Type}
     factsApi.prelude facts resolved = .ok (.Ok prelude) ∧
     factsApi.body facts resolved = .ok (.Ok body) ∧
     prefixCoverage resolved target contract (plan families expansions prelude) cursor ∧
-    suffix body source target cursor
+    suffix decl prelude body source target cursor
 
 end CompleteSpec
 
@@ -124,12 +125,16 @@ local notation "prefixReader" => prelude.astProgramInst.body readers.syntax
 
 /-- The checkers share a function handle. Coherent readers also identify
 the same statement slice in that function. -/
-def Suffix (body : check.complete.Body H V T B L Q Key) (authored : Slice Auth)
+def Suffix (decl : Decl) (front : check.complete.Prelude)
+    (body : check.complete.Body H V T B L Q Key) (authored : Slice Auth)
     (target : F) (cursor : Usize) : Prop :=
   ∃ before after,
     check.values.Scope.entry body.environment = .ok before ∧
     bodyReader body.readers.syntax target = prefixReader target ∧
-    bodyCoverage body.readers model body.key authored target cursor before after
+    bodyCoverage body.readers model body.key authored target cursor before after ∧
+    ∀ handles, prelude.astProgramInst.SourceInst.emits readers.syntax decl = .ok (.Outputs handles) →
+      check.body.terminal source body.readers.source (.Outputs handles)
+        front.current.outputs.len authored = .ok true
 
 local notation "joined" => CompleteSpec.Joined dispatch model factsApi facts prefixCoverage
   (Suffix (functions := functions) (values := values) (transitions := transitions)
@@ -145,7 +150,7 @@ def EntryCovered (id : Id) (contract : Contract)
   let reader := readers.syntax
   CompleteSpec.Entry dispatch.ModelInst model (api.SourceInst.entry_name reader)
     (api.funcs reader) (api.entrypoint reader) (api.func_name reader)
-    (joined families expansions contract) id index declaration contract
+    (joined declaration families expansions contract) id index declaration contract
 
 end
 

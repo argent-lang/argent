@@ -196,6 +196,7 @@ check_module ProviderMapSpec
 check_module RouteCoinSpec
 check_module AuthTraceSpec
 check_module TerminalSpec
+check_module TerminalGateSpec
 check_module TracePathsSpec
 check_module SlotPartitionSpec
 check_module GroupOrderSpec
@@ -308,7 +309,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair WireAlias Reply ReaderExpression \
     ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput \
-    RouteCoin AuthTrace Terminal TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
+    RouteCoin AuthTrace Terminal TerminalGate TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
     CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady \
     SuffixScope RouteBinding EntryFrame GuardTrace EntryWindow SourceSlots EntryOutputs \
     EntryLineage GateIdentity Selection \

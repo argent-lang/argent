@@ -29,8 +29,6 @@ structure Laws (r : BuildStep.Table b) (layouts : PhysicalOperands.Layouts) (h :
   body : EntryWindow.Body (PathRun.site k d tx t.fn)
     (EntryOutputs.names (PathRun.site k d tx t.fn) (PathRun.plan k d tx resolved))
   primitive : RouteCoin.Primitive d.codec h p seen t.actor.val d.effects.validation
-  terminal : Terminal.Named b.source k.bodyFacts.readers.source d.group
-    k.prefixFacts.current.outputs.val.length k.xs.val
   operands : PhysicalOperands.AtUses layouts h p r.bindings (PathRun.invocation k d tx)
 
 /-- Replay and lineage evidence apply to this same retained function and
