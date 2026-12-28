@@ -204,8 +204,8 @@ inline case, the value and bytes above refer to this same coin and store.
 The [typed entry proof](../TypedSite.lean) selects the shell using the
 same actor position, ID and retained contract as the executing input.
 The transport row fixes this actor as its caller. The [shell check](../ShellProgramSpec.lean)
-therefore supplies the layout check for every inline route reached in
-that invocation. Expression laws, agreement between the readers and
+therefore supplies the layout check for every such inline singleton
+on the successful execution path. Expression laws, agreement between the readers and
 source field encoding remain external. This distinction matters for
 `Foo.bump`. The route invariant alone omits the stored count.
 
@@ -640,9 +640,9 @@ There is no claim about the remaining suffix.
 ### Typed routing lemma
 
 Fix a build $B$, a local root $R$ and a corresponding artifact. Assume
-acceptance of `check.program`, `check.complete.check`, `check.transport.check`,
-`check.backend.check` and the artifact frame scan. Let $L_{j+1}$ be the
-live set after $T_j$.
+acceptance of `check.program`, `check.complete.check`, `check.shell.program`,
+`check.transport.check`, `check.backend.check` and the artifact frame scan
+on this build. Let $L_{j+1}$ be the live set after $T_j$.
 For any finite segment under this root,
 
 $$
