@@ -623,7 +623,7 @@ run_cmd do
       `WirePair.Served.checked, `WirePair.agree, `ServiceNames.ending, `ServiceAnswer.preserved, `ServeRun.sound,
       `InputSelect.sound,
       `NoWrite.step, `NoWrite.bodySafe, `NoWriteRun.sound, `NoWriteRun.entry, `NoWriteRun.reached, `PreludeLet.later, `NoWriteRun.service,
-      `ReaderLookup.lookup, `DispatchLink.sound,
+      `ReaderLookup.lookup, `DispatchLink.observed, `DispatchLink.sound,
       `Reply.unique, `Reply.sound,
       `StableLocal.splitPrefix, `StableLocal.sound,
       `AuthLifetime.ending, `EntryTree.single, `SilBranch.elseIf, `SilBranch.empty,

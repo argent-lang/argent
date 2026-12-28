@@ -6,10 +6,22 @@ open Aeneas Aeneas.Std Validator TermRun
 
 namespace DispatchLink
 
-theorem sound : Sound := by
+/-- Keep the particular transaction visible when inverting a call.
+No assumption on the source result is needed for this direction. -/
+theorem observed :
+  ∀ {A Field F C Entry Input Output Auth Route S E B Ty M Key V : Type}
+    (api : check.codec.Syntax A Field F C Entry Input Output Auth Route S E) (a : A)
+    (contract : C) (helpers : Slice check.codec.Helper)
+    (terms : check.values.Terms B Ty S E) (names : check.values.Names M Key)
+    (b : B) (model : M) (key : Key)
+    (tx : World V) (dst : Eval E V),
+    check.codec.check api a contract helpers = .ok true →
+    Catalog helpers names model key tx →
+    Target api a contract terms names b model key tx dst →
+    DispatchRun.Target terms names b model key tx.codec.domain dst (service tx) := by
   intro A Field F C Entry Input Output Auth Route S E B Ty M Key V
-    api a contract helpers terms names b model key tx src dst checked catalog source laws
-  refine ⟨service tx, source, laws.literal, ?_⟩
+    api a contract helpers terms names b model key tx dst checked catalog laws
+  refine ⟨laws.literal, ?_⟩
   rintro e h method mode y result ⟨site, resolved⟩ head kind spelling length operand eval
   obtain ⟨actual, args, fs, fn, i, receiver, count, ordered, functions, index, named, run⟩ :=
     laws.invoke resolved head kind spelling length operand eval
@@ -25,5 +37,10 @@ theorem sound : Sound := by
   intro eq
   subst mode
   exact ⟨j, slot⟩
+
+theorem sound : Sound := by
+  intro A Field F C Entry Input Output Auth Route S E B Ty M Key V
+    api a contract helpers terms names b model key tx src dst checked catalog source laws
+  exact ⟨service tx, source, observed api a contract helpers terms names b model key tx dst checked catalog laws⟩
 
 end DispatchLink
