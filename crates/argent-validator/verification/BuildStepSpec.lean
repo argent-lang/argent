@@ -43,7 +43,7 @@ variable (live : List Coin) (tx : Tx) (opened : Coin → Lineage.Actor → Linea
 /-- Remaining execution and source obligations for a spend. The slot is
 looked up by owner and local source index, and the opening and primitive
 refer to the actor selected by the executing contract. -/
-structure LocalLaws (t : Invoked.Target b) (d : PathRun.Context b)
+structure LocalLawsFor (agreement : RouteStep.Invocation → Prop) (t : Invoked.Target b) (d : PathRun.Context b)
     (resolved : b.Resolved) (k : EntryPath.Cut b) : Prop where
   idAt : r.ids[d.ordinal]? = some (t.owner, k.index)
   row : r.entries.val[d.ordinal]? = some d.transport
@@ -51,7 +51,9 @@ structure LocalLaws (t : Invoked.Target b) (d : PathRun.Context b)
   terminal : Terminal.Named b.source k.bodyFacts.readers.source d.group
     k.prefixFacts.current.outputs.val.length k.xs.val
   laws : PathRun.Laws k d tx resolved t.fn
-  operands : RouteStep.Operands h p r.bindings (PathRun.invocation k d tx)
+  operands : agreement (PathRun.invocation k d tx)
+
+abbrev LocalLaws := LocalLawsFor r h p seen tx (RouteStep.Operands h p r.bindings)
 
 /-- A checked translation needs both local laws and execution evidence. -/
 structure Use (input : Nat) (t : Invoked.Target b) (d : PathRun.Context b)

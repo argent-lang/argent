@@ -44,7 +44,7 @@ variable (layouts : Actor → List PhysicalSpan.Field) (r : BuildStep.Table b)
 /-- Select the target and the actual spend without a source declaration.
 Only an input with continuations needs the local route laws. These are
 independent of the proof of a normal retained run. -/
-def Spends (live : List Coin) (tx : Tx) : Prop :=
+def SpendsWith (agreement : RouteStep.Invocation → Prop) (live : List Coin) (tx : Tx) : Prop :=
   ∀ input ∈ tx.spends,
     ∃ (t : Invoked.Target b) (d : PathRun.Context b) (script : Lineage.Bytes),
       Invoked.Selected t ∧ d.effects.world.input ∈ live ∧
@@ -55,7 +55,9 @@ def Spends (live : List Coin) (tx : Tx) : Prop :=
       (tx.authorized input ≠ [] →
         ∀ {entries resolved k}, Invoked.Origin t entries resolved k →
           vm.view t.owner t.position = PathRun.view k ∧
-          BuildStep.LocalLaws r h p seen tx t d resolved k)
+          BuildStep.LocalLawsFor r h p seen tx agreement t d resolved k)
+
+abbrev Spends := SpendsWith x vm layouts r h p seen (RouteStep.Operands h p r.bindings)
 
 /-- This step uses the normal-exit part of the VM semantics. The
 artifact and compiler checks are fixed before selecting any spends. -/

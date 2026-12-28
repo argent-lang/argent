@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import LocalBuildSpec
 import StorageSpanSpec
 import PhysicalOperandsSpec
 import ScriptRunSpec
@@ -763,6 +764,9 @@ structure Guarantees : Prop where
 
   /-- For storage-only actors, aligned source field assignments carry no routing recipes. -/
   storageReadbacks : StorageSpan.Sound
+
+  /-- One selected build supplies entry matches and preserves local lineage under the stated VM and field laws. -/
+  typedHistory : LocalBuild.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
