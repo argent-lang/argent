@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import PathRun
 import EntryPath
 import SelectedEntries
 import EntryBijection
@@ -254,6 +255,7 @@ theorem Argent.verified : Argent.Guarantees where
   entryBijection := EntryBijection.sound
   selectedEntries := SelectedEntries.sound
   entryPath := EntryPath.sound
+  pathExecution := PathRun.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -476,6 +478,7 @@ run_cmd do
       `EntryBijection.sound,
       `SelectedEntries.sound,
       `EntryPath.sound,
+      `PathRun.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
