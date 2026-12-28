@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import FrameSelectorSpec
 import DispatchViewsSpec
 import EmptyBusSpec
 import BranchCallSpec
@@ -1082,6 +1083,9 @@ structure Guarantees : Prop where
 
   /-- Separate covenant views preserve the absolute input and the full script observed by a call. -/
   dispatchViews : DispatchViews.Sound
+
+  /-- The frame and successful reader agree on every header and method ID byte. -/
+  frameSelector : FrameSelector.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import FrameSelector
 import DispatchViews
 import EmptyBus
 import BranchCall
@@ -444,6 +445,7 @@ theorem Argent.verified : Argent.Guarantees where
   branchCall := BranchCall.sound
   emptyBus := EmptyBus.sound
   dispatchViews := DispatchViews.sound
+  frameSelector := FrameSelector.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -772,6 +774,7 @@ run_cmd do
       `BranchCall.sound, `BusGuards.frame,
       `EmptyBus.sound,
       `DispatchViews.sound,
+      `FrameSelector.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
