@@ -39,6 +39,8 @@ import LocalRun
 import CtorRun
 import FieldRun
 import DigestRun
+import Arguments
+import DeclareRun
 import Evaluation
 import Store
 import RangeUse
@@ -284,6 +286,7 @@ run_cmd do
       `CtorRun.constructor, `CtorRun.permutation,
       `FieldRun.field,
       `DigestRun.digest,
+      `Arguments.operands, `Arguments.nominal, `DeclareRun.sound,
       `AccessRun.access, `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,
       `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,

@@ -104,6 +104,14 @@ Exiting a block drops the added slots and restores exactly the entry names
 whose local bindings end there. Writes to outer bindings survive. The
 statement semantics must supply those names and the right-hand values.
 
+**Operand and binder lists.** A successful Sil operand list gives the
+same list of source values in order. [The proof](../Arguments.lean)
+uses the checked end marker to derive the length. The nominal binding
+rule also requires the partial `byte[32]` conversion and faithful command
+and operand readers. [Installation](../DeclareRun.lean) consumes exactly
+one result per declared binder, preserving field labels and the frame
+relation after each introduction.
+
 **Lean correspondence** · `preservation`, `stores`.
 [Store transitions](../StoreSpec.lean) · [Head and walk](../StatementsSpec.lean) · [Entry traversal](../BodySpec.lean)
 
