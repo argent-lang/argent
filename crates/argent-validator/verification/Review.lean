@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import BumpSpec
 import EntryLetSpec
 import InlineReturnSpec
 import InlineTraceSpec
@@ -1015,6 +1016,9 @@ structure Guarantees : Prop where
 
   /-- An entry let installs its initializer in the named store. An unrestricted marker leaves the store unchanged. -/
   entryLet : EntryLet.Sound
+
+  /-- A displaced counter update encodes the source sum in the authorized output. -/
+  bump : Bump.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
