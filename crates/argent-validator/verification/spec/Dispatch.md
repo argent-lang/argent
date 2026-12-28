@@ -352,6 +352,11 @@ A successful requirement gives $v=\mathrm{true}$ and preserves $\sigma_n$.
 A declaration of $x$ leaves $\sigma_n[x\mapsto v]$. The argument reads
 use $\rho_n$ in both cases. Handle bindings have their own lowering.
 
+For a [statement in the chosen block](../ArmCallSpec.lean) of a
+top-level `if`, the same rule uses the incoming stores at the
+child position, including locals introduced earlier in that arm.
+The outer condition determines which block the proof can inspect.
+
 **Short-circuit calls.** For $a\land q$ and $a\lor q$ with a call $q$,
 [the replay](../NestedCallSpec.lean) needs the right operand when
 $a$ is true for conjunction or false for disjunction. In those cases

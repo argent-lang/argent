@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ArmCallSpec
 import LogicalReadsSpec
 import ArmFocusSpec
 import ShellHitSpec
@@ -1145,6 +1146,9 @@ structure Guarantees : Prop where
 
   /-- Each path through logical operands ends in a short circuit or an observed dispatch. -/
   logicalReads : LogicalReads.Sound
+
+  /-- A requirement or local in the selected authored block receives its own wire result. -/
+  armCall : ArmCall.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

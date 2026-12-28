@@ -107,8 +107,49 @@ private theorem result {kind : Kind} {s : a.S} {y : a.E} {mid post}
     obtain ⟨value, evaluated, installed⟩ := SilHead.declared entry cmd op read run
     exact ⟨value, evaluated, decl, read, ControlRun.Exit.next.inj installed⟩
 
-/-- Recover the matched operand and its evaluation from the retained suffix.
-The local expression interpretation is obtained for its actual incoming stores. -/
+/-- Recover the first operand from a checked statement's own retained span
+and evaluate it in the stores at the head of the remaining run. -/
+theorem evaluateStep {ys : Slice a.S} {ep node i before lo after hi l mid final stmt kind x}
+    {nested : Slice a.X → Slice a.S → BodySpec.BodyState → Prop}
+    (entry : c.call.runtime.entry = true)
+    (calls : OrdinaryRun.Refines c.call.sourceOps c.call.targetOps)
+    (step : BodySpec.AuthoredStep c.functions c.values c.transitions c.bindings c.codec
+      c.namesApi a.api c.readers c.names c.key ys ep node i before lo after hi)
+    (laws : AuthRun.Node c.functions c.values c.transitions c.bindings c.codec c.namesApi
+      a.api c.readers c.names c.key c.call c.scripts a.effects nested
+      ys ep node i before lo after hi)
+    (aligned : FrameRun.Related before.1 l mid)
+    (remaining : Run c.view c.call.runtime.entry (right c.view c.call.runtime)
+      (.sequence (ys.val.drop lo.val)) mid (.next final))
+    (authored : a.api.authored c.readers.source node = .ok (.Sil stmt))
+    (cmd : c.view.command stmt = .ok (Kind.command kind))
+    (plain : check.bind.is_binding c.bindings c.readers.bindings stmt = .ok false)
+    (sourceRead : c.view.operand stmt 0#usize = .ok (some x)) :
+    ∃ s y post value, ys.val[lo.val]? = some s ∧
+      c.view.operand s 0#usize = .ok (some y) ∧
+      check.values.term.equivalent c.values.TermsInst c.namesApi c.readers.values
+        c.names c.key before.1 x y = .ok true ∧
+      EntryValue.Point c.values.TermsInst c.namesApi c.readers.values
+        c.names c.key before.1 c.call.domain (c.call.runtime.src stmt l)
+        (c.call.runtime.dst s mid) x ∧
+      Run c.view c.call.runtime.entry (right c.view c.call.runtime)
+        (.statement s) mid (.next post) ∧
+      c.call.runtime.dst s mid y value ∧ Effect c kind s mid post value := by
+  obtain ⟨_, read, coverage⟩ := Body.authoredStepSound step
+  cases Result.ok_injective (authored.symm.trans read)
+  obtain ⟨s, index, width, command, args, binder⟩ := checkedOperands (c := c) coverage.2 cmd plain
+  obtain ⟨x', y, readSource, readTarget, compared⟩ := args.2.2 0#usize (by decide)
+  cases Option.some.inj (Result.ok_injective (sourceRead.symm.trans readSource))
+  let target := { c with final := final }
+  obtain ⟨post, executed⟩ := FirstNode.head (c := target) (s := s) remaining (by simpa using index)
+  have valid := SilHead.live executed
+  obtain ⟨_, localLaws⟩ := laws.embed authored
+  have point := EntryValue.ofStatement ((localLaws.ordinary index width).eval aligned valid)
+    aligned calls (Usage.InStatement.operand readSource)
+  obtain ⟨value, eval, effect⟩ := result entry command readTarget binder executed
+  exact ⟨s, y, post, value, index, readTarget, compared, point, executed, eval, effect⟩
+
+/-- Recover the matched operand and its evaluation at a top-level position. -/
 theorem evaluate {n node stmt kind x}
     (reached : EntryFocus.Reached c n node)
     (entry : c.call.runtime.entry = true)
@@ -125,20 +166,12 @@ theorem evaluate {n node stmt kind x}
         (c.call.runtime.dst hit.target hit.mid) x := by
   obtain ⟨ys, i, before, lo, after, hi, depth, l, mid, suffix, _, step, laws, aligned, trace⟩ :=
     reached
-  obtain ⟨_, read, coverage⟩ := Body.authoredStepSound step
-  cases Result.ok_injective (authored.symm.trans read)
-  obtain ⟨s, index, width, command, args, binder⟩ := checkedOperands (c := c) coverage.2 cmd plain
-  obtain ⟨x', y, readSource, readTarget, compared⟩ := args.2.2 0#usize (by decide)
-  cases Option.some.inj (Result.ok_injective (sourceRead.symm.trans readSource))
   have copy := trace
   obtain ⟨_, _, _, _, _, _, _, remaining, _⟩ := copy
+  rw [← suffix] at remaining
+  obtain ⟨s, y, post, value, index, readTarget, compared, point, executed, eval, effect⟩ :=
+    evaluateStep entry calls step laws aligned remaining authored cmd plain sourceRead
   have pos : (EntryWindow.rest c)[lo.val]? = some s := by rw [← suffix]; exact index
-  obtain ⟨post, executed⟩ := FirstNode.head (c := c) (s := s) remaining (by simpa using pos)
-  have valid := SilHead.live executed
-  obtain ⟨_, localLaws⟩ := laws.embed authored
-  have point := EntryValue.ofStatement ((localLaws.ordinary index width).eval aligned valid)
-    aligned calls (Usage.InStatement.operand readSource)
-  obtain ⟨value, eval, effect⟩ := result entry command readTarget binder executed
   exact ⟨⟨lo, before.1, l, mid, s, y, value, post, trace, pos, aligned, sourceRead,
     readTarget, executed, eval, effect⟩, compared, point⟩
 
