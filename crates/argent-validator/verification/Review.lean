@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import MatchedFocusSpec
 import EntryFocusSpec
 import SpanFocusSpec
 import CodecProgramSpec
@@ -1079,7 +1080,7 @@ structure Guarantees : Prop where
   /-- Recover the first condition from the execution of the matched input for every exit class. -/
   matchedCondition : MatchedCondition.Sound
 
-  /-- A matched entry’s first dispatch condition selects the branch explained by the reply. -/
+  /-- Each top-level dispatch condition uses its current arguments to select a branch. -/
   branchCall : BranchCall.Sound
 
   /-- A successful non-serving input starts with OP_0 and excludes a reader with a nonzero header. -/
@@ -1105,6 +1106,9 @@ structure Guarantees : Prop where
 
   /-- A condition at any top-level source index uses the live scope and stores. -/
   entryFocus : EntryFocus.Sound
+
+  /-- Locate each top-level statement under the matched input’s declared output mode. -/
+  matchedFocus : MatchedFocus.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

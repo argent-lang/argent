@@ -318,17 +318,23 @@ fn dispatch_condition_uses_the_selected_covenants_reply() {
     let artifact = portable_inline(
         "dispatch-condition.ag",
         r#"
-        interface Gate { fn open() -> bool; }
+        interface Gate { fn open(int ticket) -> bool; }
         state CallerState { cov_id peer; }
         state ProviderState { bool ready; }
         actor Caller owns CallerState {
-            entry choose(bool expected) emits none {
-                if (Gate::open(peer)) { require(expected); }
+            entry choose(int ticket, bool expected) emits none {
+                if (Gate::open(peer, ticket)) { require(expected); }
+                else { require(!expected); }
+            }
+            entry later(int ticket, bool expected) emits none {
+                int current = ticket;
+                current = current + 1;
+                if (Gate::open(peer, current)) { require(expected); }
                 else { require(!expected); }
             }
         }
         actor Provider owns ProviderState implements Gate {
-            entry answer() emits none { serve Gate::open as || => ready; }
+            entry answer() emits none { serve Gate::open as |ticket| => ready && ticket > 0; }
         }
         "#,
     );
@@ -338,9 +344,9 @@ fn dispatch_condition_uses_the_selected_covenants_reply() {
     for ready in [false, true] {
         let provider = state! { ready: ready };
         let provider_utxo = builder.covenant_utxo("Provider", provider.clone(), 1_000, 0, false, Some(id(41))).unwrap();
-        let compose = |expected: bool, answer: bool| {
-            let call = EntryCall::new("choose").args(args![expected]);
-            let serve = EntryCall::new("answer").statement(DispatchStatement::new(vec![], answer));
+        let compose = |entry: &str, ticket: i64, expected: bool, answer: bool| {
+            let call = EntryCall::new(entry).args(args![6, expected]);
+            let serve = EntryCall::new("answer").statement(DispatchStatement::new(vec![ticket.into()], answer));
             builder.build(
                 &TxContext::new().actor_input("Caller", caller.clone(), call, point(40), caller_utxo.clone(), 0).actor_input(
                     "Provider",
@@ -352,9 +358,13 @@ fn dispatch_condition_uses_the_selected_covenants_reply() {
                 ),
             )
         };
-        all_inputs(&compose(ready, ready).unwrap(), &[caller_utxo.clone(), provider_utxo.clone()]);
-        assert_input_failure(compose(!ready, ready), 0);
-        assert_input_failure(compose(!ready, !ready), 1);
+        for (entry, ticket) in [("choose", 6), ("later", 7)] {
+            all_inputs(&compose(entry, ticket, ready, ready).unwrap(), &[caller_utxo.clone(), provider_utxo.clone()]);
+            assert_input_failure(compose(entry, ticket, !ready, ready), 0);
+            assert_input_failure(compose(entry, ticket, !ready, !ready), 1);
+        }
+        // The provider accepts either positive ticket. Only the caller can reject the stale argument.
+        assert_input_failure(compose("later", 6, ready, ready), 0);
     }
 }
 

@@ -151,10 +151,10 @@ and execution laws on the actual compiled fixture remains open.
   [`Batch.distribute`](../../../tests/fixtures/emit/entry_range_outputs/app.ag)
   for a range with singletons on both sides. Include the zero-length case
   where permitted.
-* **Dispatch.** [A call as the first condition](BranchCallSpec.lean)
-  now starts at a checked transaction. Extend this to calls in statement
-  operands, nested terms and later positions. Preserve the actual path
-  through branches and loops. Connect resolved methods to the checked
+* **Dispatch.** [A call as a top-level condition](BranchCallSpec.lean)
+  uses the current store after any number of preceding statements.
+  Extend this to ordinary statement operands and nested terms. Preserve
+  the path through branches and loops. Connect resolved methods to the checked
   reader inventory and tie the covenant input order to the transaction.
 * **Physical state.** [Unwrapped current-frame state](InlineStateSpec.lean)
   now covers direct identifiers and scalar initializers. Supply the

@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import MatchedFocus
 import EntryFocus
 import SpanFocus
 import CodecProgram
@@ -456,6 +457,7 @@ theorem Argent.verified : Argent.Guarantees where
   dispatchProgram := CodecProgram.sound
   spanFocus := SpanFocus.sound
   entryFocus := EntryFocus.sound
+  matchedFocus := MatchedFocus.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -793,6 +795,7 @@ run_cmd do
       `CodecProgram.sound,
       `SpanFocus.sound,
       `EntryFocus.sound,
+      `MatchedFocus.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

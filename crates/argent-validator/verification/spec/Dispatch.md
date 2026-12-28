@@ -318,19 +318,25 @@ Sil run. [This trace](../ServedTraceSpec.lean) comes from that input's
 entry replay. Both receiver modes determine one $j$, so both sides
 observe the same script in $T$.
 
-**First condition.** Suppose the first authored statement of a tracked
-input is `if (q)` and $q$ is a resolved method call. At this site
-[the transaction proof](../BranchCallSpec.lean) starts with the checked
-build and the VM records. It recovers a Boolean $v$ satisfying the read
-above and the execution of the arm selected by $v$. The
-[operand and incoming store](../FirstConditionSpec.lean) come from
-the [matched input](../MatchedConditionSpec.lean), including when the
-entry creates typed successors. A false answer selects the other arm.
+**Top-level conditions.** Suppose statement $n$ of a tracked entry is
+`if (q)` and $q$ is a resolved method call. Let $c_n$ be its retained
+cursor. The [matched input](../MatchedFocusSpec.lean) fixes the service
+payload and the output rules for this entry. The [entry proof](../EntryFocusSpec.lean)
+gives the related stores $\rho_n$ and $\sigma_n$ at $n$ and $c_n$.
+
+[The transaction proof](../BranchCallSpec.lean) recovers the request
+with its receiver and arguments evaluated in $\rho_n$, a Boolean $v$
+satisfying the read above, and the execution of the arm selected by $v$
+from $\sigma_n$. The same statement can therefore depend on a local
+assigned earlier. This result covers any top-level position, including
+entries with typed successors.
 
 The [VM example](../../../../tests/dynamic_dispatch.rs)
 `dispatch_condition_uses_the_selected_covenants_reply` exercises both
 outcomes with two different covenants. It checks which input rejects
-a wrong branch or an incorrect proposed answer.
+a wrong branch or an incorrect proposed answer. In `later`, the caller
+increments a ticket from 6 to 7. Both tickets yield the same provider
+answer, yet the caller rejects a statement carrying 6.
 
 The caller's helper check follows from [coverage of the build](#coverage-of-one-build).
 The proof assumes local execution laws, ordered input lists and agreement

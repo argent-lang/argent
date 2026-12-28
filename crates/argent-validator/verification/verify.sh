@@ -315,14 +315,15 @@ check_module FirstNodeSpec
 check_module FirstConditionSpec
 check_module MatchedConditionSpec
 check_module CodecProgramSpec
+check_module SpanFocusSpec
+check_module EntryFocusSpec
+check_module MatchedFocusSpec
 check_module BranchCallSpec
 check_module EmptyBusSpec
 check_module DispatchViewsSpec
 check_module FrameSelectorSpec
 check_module ReadServiceSpec
 check_module JointCallSpec
-check_module SpanFocusSpec
-check_module EntryFocusSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -362,7 +363,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall SpanFocus EntryFocus; do
+    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
