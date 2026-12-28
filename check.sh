@@ -23,7 +23,7 @@ Runs the standard local verification loop.
 
 Options:
   --regen-examples, --full  Regenerate tracked example build outputs first.
-  --verify                  Run --full and replay the translation proofs (Linux x86-64).
+  --verify                  Run --full and replay the translation proofs (Linux x86-64 or ARM64).
   -h, --help                Show this help.
 USAGE
         exit 0

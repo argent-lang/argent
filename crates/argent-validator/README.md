@@ -157,7 +157,12 @@ valid transactions. Tests for valid programs address that separate risk.
   about external definitions. No audited root or claim may depend on that
   declaration. The extraction toolchain and shipped binary remain trusted.
 
-## Replay on x86-64 Linux
+## Replay on x86-64 or ARM64 Linux
+
+Aeneas, Charon and Lean run on the host. On both architectures Charon
+extracts the validator for `x86_64-unknown-linux-gnu` so the proofs use
+the same Rust target. Setup installs that target's standard library.
+Use a separate tool cache for each host architecture.
 
 Install Rustup, Git, Python 3, curl, tar, zstd, flock and sha256sum.
 From the repository root, run the [setup script](verification/setup.sh)

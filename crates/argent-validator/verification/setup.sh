@@ -20,8 +20,21 @@ set -euo pipefail
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
-[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] ||
-    die "Aeneas setup requires Linux x86_64."
+[[ $(uname -s) == Linux ]] || die "Aeneas setup requires Linux."
+arch=$(uname -m)
+case $arch in
+    x86_64)
+        lean_platform=linux
+        aeneas_sha256=cbbae7f09a6f5d4c32faf0f6a6ab62ab0b249f576a09bab44f4c0368f964b2dc
+        lean_sha256=2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
+        ;;
+    aarch64)
+        lean_platform=linux_aarch64
+        aeneas_sha256=84902d8e688ea2325ddb6c20e591610ecaee6b419b6439fc205c36077bc3515c
+        lean_sha256=35471998152191ef809418ce5bf61f8fc5f209e5e3be05b48bdc4949fdb3e726
+        ;;
+    *) die "Aeneas setup supports x86_64 and aarch64, not $arch." ;;
+esac
 
 aeneas_tag=nightly-2026.12.23-6aaefc2
 lean_version=4.36.0
@@ -62,16 +75,16 @@ unpack_release() {
     tar --extract --file "$cache/archives/${1##*/}" --directory "$3" --no-same-owner
 }
 
-lean_dir="lean-$lean_version-linux"
+lean_dir="lean-$lean_version-$lean_platform"
 if [[ ! -e $cache/bin ]]; then
     mkdir -- "$tmp/bin"
-    unpack_release "https://github.com/AeneasVerif/aeneas/releases/download/$aeneas_tag/aeneas-linux-x86_64.tar.gz" \
-        cbbae7f09a6f5d4c32faf0f6a6ab62ab0b249f576a09bab44f4c0368f964b2dc "$tmp/bin"
+    unpack_release "https://github.com/AeneasVerif/aeneas/releases/download/$aeneas_tag/aeneas-linux-$arch.tar.gz" \
+        "$aeneas_sha256" "$tmp/bin"
     mv -T -- "$tmp/bin" "$cache/bin"
 fi
 if [[ ! -e $cache/$lean_dir ]]; then
     unpack_release "https://github.com/leanprover/lean4/releases/download/v$lean_version/$lean_dir.tar.zst" \
-        2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb "$tmp"
+        "$lean_sha256" "$tmp"
     mv -T -- "$tmp/$lean_dir" "$cache/$lean_dir"
 fi
 
@@ -86,10 +99,13 @@ export RUSTUP_HOME="$cache/rustup" MATHLIB_CACHE_DIR="$cache/math-cache" GIT_TER
 export PATH="$cache/$lean_dir/bin:$PATH"
 unset LEAN_PATH LEAN_SRC_PATH LEAN_SYSROOT
 installed=$(rustup component list --toolchain "$rust_channel" --installed 2>/dev/null || true)
-if ! grep -qxF rustc-dev-x86_64-unknown-linux-gnu <<< "$installed" ||
-   ! grep -qxF llvm-tools-x86_64-unknown-linux-gnu <<< "$installed" ||
+if ! grep -qxF "rustc-dev-${arch}-unknown-linux-gnu" <<< "$installed" ||
+   ! grep -qxF "llvm-tools-${arch}-unknown-linux-gnu" <<< "$installed" ||
+   ! grep -qxF rust-std-x86_64-unknown-linux-gnu <<< "$installed" ||
    ! grep -qxF rust-src <<< "$installed"; then
-    rustup toolchain install "$rust_channel" --profile minimal --component rustc-dev,llvm-tools,rust-src --no-self-update
+    # Rust compiler tools run natively. Charon uses the same target on both hosts.
+    rustup toolchain install "$rust_channel" --profile minimal --component rustc-dev,llvm-tools,rust-src \
+        --target x86_64-unknown-linux-gnu --no-self-update
 fi
 
 cd -- "$backend"
