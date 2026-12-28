@@ -39,9 +39,10 @@ compiler invocation satisfies all of them.
   check given the live index bindings and physical operand semantics.
 * **[Dispatch](spec/Dispatch.md).** The proofs cover receiver selection, frame
   checks, decoding and answer placement. A [checked root call](LiveCallSpec.lean)
-  selects an input and reads its script. Any matching service on that
-  input [replays the lambda](ServedTraceSpec.lean) in the captured state
-  on the caller's arguments and produces the value the caller read.
+  selects an input and reads its script. The [joint proof](JointCallSpec.lean)
+  uses the provider's own checked build and covenant view. A bus-enabled
+  provider at this input must serve the same selector. For aligned schemas
+  its [source replay](ServedTraceSpec.lean) computes the caller's result.
 * **[Routing](spec/Routing.md).** The proofs cover actor separation, selectors,
   destination fields and provider recipes. [Route execution](RouteExecSpec.lean)
   reaches each output check, including every range iteration.

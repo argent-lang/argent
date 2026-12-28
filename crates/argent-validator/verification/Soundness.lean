@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import JointCall
 import ReadService
 import FrameSelector
 import DispatchViews
@@ -448,6 +449,7 @@ theorem Argent.verified : Argent.Guarantees where
   dispatchViews := DispatchViews.sound
   frameSelector := FrameSelector.sound
   readService := ReadService.sound
+  jointCall := JointCall.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -778,6 +780,7 @@ run_cmd do
       `DispatchViews.sound,
       `FrameSelector.sound,
       `ReadService.sound,
+      `JointCall.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

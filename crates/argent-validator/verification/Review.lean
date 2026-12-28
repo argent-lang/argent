@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import JointCallSpec
 import ReadServiceSpec
 import FrameSelectorSpec
 import DispatchViewsSpec
@@ -1090,6 +1091,9 @@ structure Guarantees : Prop where
 
   /-- A successful reader at a checked bus input identifies the unique service and its method ID. -/
   readService : ReadService.Sound
+
+  /-- An independently checked provider at the selected slot supplies the matching method and trace. -/
+  jointCall : JointCall.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

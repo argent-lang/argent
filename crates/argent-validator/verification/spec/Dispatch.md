@@ -260,8 +260,14 @@ covenant, the projection for $D$ has a spent coin at $j$ and none
 at any earlier position. The projection for $C$ may hide that coin.
 For explicit P2SH selection only the index follows.
 
-Suppose [the provider's view matches input $j$](../CheckedSpendSpec.lean)
-and the provider has the dispatch bus enabled. A successful read
+[The joint proof](../JointCallSpec.lean) fixes the input and read
+before considering the provider's build. For covenant dispatch,
+the provider's view tracks $j$ by construction. For explicit P2SH
+dispatch, an application invoking this proof must separately establish
+that the provider tracks $j$. The provider's own build checks and VM
+records yield its [matched entry](../CheckedSpendSpec.lean).
+
+Suppose the provider tracks $j$ and the provider has the dispatch bus enabled. A successful read
 [forces a unique service](../ReadServiceSpec.lean) at that input.
 Otherwise its first byte would be zero. A nonzero push opcode determines
 the length of the header. Reading the same script therefore fixes the
@@ -270,8 +276,9 @@ both sides. This establishes selector equality. The adapters must agree
 on which nodes are services and supply well-formed push headers.
 
 Write the server entry as $P_0,\mathrm{serve}_m,P_1$. Given aligned
-parameter and result schemas, their encodings determine the same total
-payload length. Write
+parameter and result schemas, the [two encodings](../WireAlias.lean)
+determine the same total payload length. Write the three parts of the
+provider's entry as $P_0,\mathrm{serve}_m,P_1$ and write
 $P(\rho,\rho')$ for execution from $\rho$ to $\rho'$. Under the same
 value codec, [the reply proof](../MatchedReplySpec.lean) gives
 
