@@ -38,7 +38,8 @@ structure AtPoint (s t : S) (scope : Scope) (st : State Usize V) (rt : State Byt
   entry : ∀ env, scope.environment = some env → ∃ world, ∃ pre : SlotRun.Prelude V,
     call.world = some world ∧
     (∀ label, pre.lookup (AccessSpec.bytes label) = BindingRun.targetRead scope rt.frame label) ∧
-    AccessRun.Context terms b env call.domain (call.runtime.src s st) (call.runtime.dst t rt) world pre
+    AccessRun.Context terms b env call.domain (call.runtime.src s st) (call.runtime.dst t rt)
+      (Usage.InStatement terms b scope s) world pre
 
 variable (syntaxApi : check.functions.Syntax A F C Entry Input Output Auth Route S E)
     (api : check.values.Values B VF Ty S E) (a : A)

@@ -1,5 +1,6 @@
 import EvaluationSpec
 import AccessRun
+import Usage
 import BindingRun
 import OrdinaryRun
 import LogicRun
@@ -26,12 +27,14 @@ private theorem operands {R : E → E → Prop} {x y : E} {hit : check.access.Ma
 theorem fidelity {x y : E}
     (checked : Fidelity terms names a model key scope (ValuesSpec.Access terms.accessSyntaxInst a) x y)
     (sem : Laws terms names a model key scope domain src dst)
-    (leaves : Accesses terms a scope src dst) :
+    {P : E → Prop} (closed : Usage.Closed terms a scope P) (live : P x)
+    (leaves : Accesses terms a scope src dst P) :
     Preserves src dst x y := by
   induction checked with
   | step children _ layer ih =>
-    have recur : Children src dst children := ih
-    cases layer with
+    have recur : Children src dst (fun l r => children l r ∧ P l) :=
+      fun l r h => ih l r h.1 h.2
+    cases Usage.restrict closed live layer with
     | ordinary left right site plain kind arity number payload pairs =>
       obtain ⟨_, _, _, _, _, ops⟩ := sem.ordinary
       exact OrdinaryRun.ordinary ops recur left right site plain kind arity number payload pairs
@@ -49,21 +52,22 @@ theorem fidelity {x y : E}
     | dispatch read kind site method call =>
       refine DispatchRun.dispatch sem.dispatch recur ?_ read kind site method call
       rintro l r ⟨env, hit, here, access, args⟩
-      exact leaves (mode := .consumedReceiver) here access (operands recur args)
-    | access here access args => exact leaves (mode := .expression) here access (operands recur args)
+      exact leaves (mode := .consumedReceiver) here (by simp) access (operands recur args)
+    | access here access args => exact leaves (mode := .expression) here (fun _ => live) access (operands recur args)
 
 theorem evaluated {x y : E}
     (checked : Fidelity terms names a model key scope (ValuesSpec.Access terms.accessSyntaxInst a) x y)
     (sem : Laws terms names a model key scope domain src dst)
-    (entry : ∀ env, scope.environment = some env → AccessRun.Laws terms a env domain src dst) :
+    {P : E → Prop} (closed : Usage.Closed terms a scope P) (live : P x)
+    (entry : ∀ env, scope.environment = some env → AccessRun.Laws terms a env domain src dst P) :
     Preserves src dst x y := by
-  apply fidelity checked sem
-  intro env mode l r hit atEntry matched args
-  exact AccessRun.access (mode := mode) (entry env atEntry) matched args
+  apply fidelity checked sem closed live
+  intro env mode l r hit atEntry present matched args
+  exact AccessRun.access (mode := mode) (entry env atEntry) present matched args
 
 theorem sound : Sound := by
-  intro A Ty S E M K V terms names a model key scope domain src dst x y run laws entry
-  exact evaluated (Values.soundWithAccess terms names a model key scope run) laws entry
+  intro A Ty S E M K V terms names a model key scope domain src dst x y run laws P closed live entry
+  exact evaluated (Values.soundWithAccess terms names a model key scope run) laws closed live entry
 
 /-- No transaction-access premise is left for ordinary authored helpers. -/
 theorem helper {x y : E}
@@ -71,7 +75,7 @@ theorem helper {x y : E}
     (checked : Fidelity terms names a model key scope (ValuesSpec.Access terms.accessSyntaxInst a) x y)
     (sem : Laws terms names a model key scope domain src dst) :
     Preserves src dst x y := by
-  apply fidelity checked sem
+  apply fidelity checked sem (P := fun _ => True) ⟨by intros; trivial, by intros; trivial⟩ trivial
   intro env mode l r hit current
   simp [noAccess] at current
 

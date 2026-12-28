@@ -1,4 +1,5 @@
 import AccessRunSpec
+import UsageSpec
 import BindingRunSpec
 import OrdinaryRunSpec
 import LogicRunSpec
@@ -27,8 +28,8 @@ structure Laws : Prop where
 /-- Entry-only subproblems. Each case gets the execution result for its
 compared operands. Authored helpers have no environment, hence no such
 premise is needed there. -/
-def Accesses : Prop :=
-  ∀ {env mode x y hit}, scope.environment = some env →
+def Accesses (P : E → Prop) : Prop :=
+  ∀ {env mode x y hit}, scope.environment = some env → (mode = Values.AccessMode.expression → P x) →
     ValuesSpec.Access terms.accessSyntaxInst a mode env x y hit →
     AccessChildren terms a (Preserves src dst) x y hit → Preserves src dst x y
 
@@ -40,7 +41,8 @@ def Sound : Prop :=
     (scope : Scope) (domain : Domain V) (src dst : Eval E V) {x y : E},
     check.values.term.equivalent terms names a model key scope x y = .ok true →
     Laws terms names a model key scope domain src dst →
-    (∀ env, scope.environment = some env → AccessRun.Laws terms a env domain src dst) →
+    ∀ {P : E → Prop}, Usage.Closed terms a scope P → P x →
+    (∀ env, scope.environment = some env → AccessRun.Laws terms a env domain src dst P) →
     Preserves src dst x y
 
 end TermRun

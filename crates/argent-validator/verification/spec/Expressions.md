@@ -31,6 +31,10 @@ and a [common service](../DispatchRunSpec.lean). Every entry access uses
 derives access results from the corresponding operand values, range
 minima, helper execution, layout, slot and cache bindings.
 
+The [induction](../Usage.lean) starts only at an operand of the current
+statement. It follows child positions and the pairs returned by an access
+check. A local used by a later digest need not have a value here.
+
 **Open.** Derive these premises from a running program. In particular, check
 the named functions' results and establish the live prelude. The
 [statement theorem](../CheckedRunSpec.lean) takes these laws at each
@@ -332,7 +336,7 @@ required for an identifier absent from the packing.
 
 [The execution proof](../DigestRun.lean) works backward from the hash
 result through exactly the demanded operands. It assumes that a resolved
-inline source variable has a unique live value. Direct singleton slots
+inline operand in the current statement has a unique live value. Direct singleton slots
 use the state projection proof. Expanded slots use the commitment binding
 established by the prelude. [Local laws](../DigestRunSpec.lean)
 

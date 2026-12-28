@@ -49,7 +49,7 @@ private theorem projection {t : check.terms.Tree B Ty S E} {env input slot e}
 
 theorem digest {B Ty S E V : Type} {terms : Terms B Ty S E} {b : B}
     {env : check.access.Environment} {src dst : Eval E V} {x y h operand hit}
-    {domain : Domain V} (sem : Laws terms b env src dst domain)
+    {domain : Domain V} (sem : Laws terms b env src dst domain x)
     (head : terms.accessSyntaxInst.termsTreeInst.head b x = .ok h)
     (kind : h.kind = .Call) (arity : h.arity = 1#usize)
     (label : AccessSpec.bytes h.name = AccessSpec.spelling "digest")

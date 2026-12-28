@@ -25,12 +25,12 @@ theorem ready (laws : Laws names b model key call syntaxApi api a root before af
   block := laws.block
   point inside read := by
     refine ⟨laws.lexical inside read, laws.types, laws.casts, ?_⟩
-    intro st rt related live i x y _ term
+    intro st rt related live i x y operand term
     have p := laws.evaluation inside related live
     refine TermRun.evaluated (domain := call.domain) term
       ⟨⟨p.entryScope, st.frame, rt.frame, related.stores, p.source, p.target⟩,
        p.logic, p.dispatch, T, call.runtime.lt, call.runtime.rt, call.sourceOps, call.targetOps,
-       p.ordinary⟩ ?_
+       p.ordinary⟩ (Usage.closed) (.operand operand) ?_
     intro env present
     obtain ⟨w, pre, _, _, access⟩ := p.entry env present
     exact ⟨w, pre, access⟩

@@ -13,12 +13,12 @@ namespace AccessRun
 
 variable {A Ty S E V : Type} {terms : Terms A Ty S E} {a : A}
     {env : Environment} {domain : Domain V} {src dst : Eval E V}
-    {world : FieldRun.World V} {pre : SlotRun.Prelude V}
+    {P : E → Prop} {world : FieldRun.World V} {pre : SlotRun.Prelude V}
 
 local notation "api" => terms.accessSyntaxInst
 local notation "tree" => terms.accessSyntaxInst.termsTreeInst
 
-private theorem bounded (sem : Context terms a env domain src dst world pre)
+private theorem bounded (sem : Context terms a env domain src dst P world pre)
     {r : Range} (minimum : r.minimum.val ≤ world.inputs.count r)
     (lookup : pre.lookup (AccessSpec.bytes r.count.slice) = some (domain.num (world.inputs.count r))) :
     IndexRun.Bounded tree a domain src dst r (world.inputs.count r) := by
@@ -27,7 +27,7 @@ private theorem bounded (sem : Context terms a env domain src dst world pre)
   exact ⟨sem.targetSlot.literal, fun named read =>
     domain.num_inj (Option.some.inj ((sem.targetSlot.ident named read).symm.trans lookup)), calls⟩
 
-private theorem bounds (sem : Context terms a env domain src dst world pre) :
+private theorem bounds (sem : Context terms a env domain src dst P world pre) :
     SlotRun.Bounds tree a env domain src dst world.inputs :=
   fun member ranged => bounded sem (sem.inputMinimum member ranged)
     (sem.inputs.ranged member ranged).2.2
@@ -35,7 +35,7 @@ private theorem bounds (sem : Context terms a env domain src dst world pre) :
 /-- Eliminate the access premise in the expression induction, including
 the separate receiver matcher used for a dispatch on a consumed input. -/
 theorem access {mode : Values.AccessMode} {x y : E} {hit : Matched E}
-    (sem : Laws terms a env domain src dst)
+    (sem : Laws terms a env domain src dst P) (live : mode = .expression → P x)
     (checked : ValuesSpec.Access api a mode env x y hit)
     (children : Values.AccessChildren terms a (Preserves src dst) x y hit) :
     Preserves src dst x y := by
@@ -56,7 +56,7 @@ theorem access {mode : Values.AccessMode} {x y : E} {hit : Matched E}
     | digest head kind arity label arg lowering =>
       obtain ⟨ops, slots, source, readable, target, aligned, calls⟩ := ctx.digest
       exact DigestRun.digest (domain := domain)
-        ⟨ops, slots, _, _, _, source, readable, target, aligned, ctx.states, ctx.targetSlot,
+        ⟨ops, slots, _, _, _, source, readable x (live rfl), target, aligned, ctx.states, ctx.targetSlot,
           ctx.targetState, calls⟩ head kind arity label arg lowering children
     | constructor _ _ id checked => exact CtorRun.constructor ctx.construction id checked children
     | activeField head kind active => exact LocalRun.activeField localReads head kind active

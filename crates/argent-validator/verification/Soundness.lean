@@ -300,7 +300,7 @@ run_cmd do
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
-      `AccessRun.access, `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
+      `Usage.restrict, `AccessRun.access, `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,
       `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,
       `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,

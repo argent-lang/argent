@@ -31,8 +31,8 @@ structure Source (ops : Primitives V) (slots : Input → InputField → V) : Pro
 /-- Read an inline operand at this program point. The operand is a local
 or a resolved active physical field. Its value is unique even when packing
 an empty record requires no Sil read. -/
-def Readable : Prop :=
-  ∀ {e arg id}, Unary tree b e arg (spelling "digest") →
+def Readable (e : E) : Prop :=
+  ∀ {arg id}, Unary tree b e arg (spelling "digest") →
     SiteState api b env arg id → InlineSource api b env arg →
     ∃ record, src arg record ∧ ∀ v, src arg v → v = record
 
@@ -81,9 +81,9 @@ def Context (ops : Primitives V) : Prop :=
       Unary tree b target arg (bytes decl.digest_helper.deref) → dst target value →
       DigestUse.Site inv a c api b env target ∧ DigestUse.Calls inv a c api b target ops dst
 
-def Laws (domain : Domain V) : Prop :=
+def Laws (domain : Domain V) (e : E) : Prop :=
   ∃ ops slots bindings pre records, Source terms b env src ops slots ∧
-    Readable terms b env src ∧ Target terms b dst ops ∧
+    Readable terms b env src e ∧ Target terms b dst ops ∧
     Aligned env slots bindings pre records ∧ StateRun.Aligned env domain bindings pre records ∧
     SlotRun.Target tree b domain pre dst ∧ StateRun.Target tree b domain records dst ∧
     Context terms b env dst ops

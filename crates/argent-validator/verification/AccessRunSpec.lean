@@ -11,7 +11,7 @@ namespace AccessRun
 
 variable {A Ty S E V : Type} (terms : Terms A Ty S E) (a : A)
     (env : Environment) (domain : Domain V) (src dst : Eval E V)
-    (world : FieldRun.World V) (pre : SlotRun.Prelude V)
+    (P : E → Prop) (world : FieldRun.World V) (pre : SlotRun.Prelude V)
 
 local notation "api" => terms.accessSyntaxInst
 local notation "tree" => terms.accessSyntaxInst.termsTreeInst
@@ -39,12 +39,12 @@ structure Context : Prop where
   targetField : FieldRun.Target tree a domain world dst
   construction : CtorRun.Laws terms a env domain src dst
   digest : ∃ ops slots,
-    DigestRun.Source terms a env src ops slots ∧ DigestRun.Readable terms a env src ∧
+    DigestRun.Source terms a env src ops slots ∧ (∀ e, P e → DigestRun.Readable terms a env src e) ∧
     DigestRun.Target terms a dst ops ∧
     DigestRun.Aligned env slots world.inputs pre world.records ∧
     DigestRun.Context terms a env dst ops
 
 def Laws : Prop :=
-  ∃ world pre, Context terms a env domain src dst world pre
+  ∃ world pre, Context terms a env domain src dst P world pre
 
 end AccessRun
