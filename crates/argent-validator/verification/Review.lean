@@ -26,6 +26,8 @@ import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import RouteCoinSpec
+import AuthTraceSpec
+import TerminalSpec
 import ProvidersSpec
 import ValueGateSpec
 import CompleteSpec
@@ -625,6 +627,14 @@ structure Guarantees : Prop where
   /-- The spent input's own row and the demanded arguments identify the
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
+
+  /-- A source run records each local route and its incoming store.
+  Every recorded demand holds. -/
+  authoredTrace : AuthTrace.Sound
+
+  /-- When all terminal arms cover a named group, the executed arm
+  supplies a route to it on normal exit. -/
+  namedOutputs : Terminal.Sound
 
   /-- A faithful lookup of the physical inputs and authenticated prefix
   declarations supplies exactly the reads used in the routing proof. -/

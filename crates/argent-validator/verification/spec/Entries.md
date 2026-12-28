@@ -112,7 +112,24 @@ member to $U_i[k_0(j,s)]$ via `OpAuthOutputIdx`. Validate its
 [successor](Routing.md) at that output. Independent inputs can therefore
 enforce different output counts in one batch.
 
-**Lean correspondence** · `readerOutputs`, `outputCount`, `exactOutputGuard`,
+For typed outputs, let $G$ map a local route to its declaration index.
+For each $g$, the last statement must route to $g$, end in a block
+with that property, or branch into two arms with that property.
+On normal exit, the execution trace $H$ records the source route and
+incoming store for each reached local check. Then
+
+$$
+\forall g < |\mathrm{emits}|,\quad
+\exists (r,s)\in H,\quad G(r)=g.
+$$
+
+This uses the frontend's [terminal analysis](../../../../src/compiler/syntax/body/routes.rs)
+and [named output coverage](../../../../src/compiler/model/validate.rs).
+The [trace](../AuthTraceSpec.lean) excludes foreign routes and untaken
+arms. A return before the final statement does not establish coverage.
+
+**Lean correspondence** · `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
+`readerOutputs`, `outputCount`, `exactOutputGuard`,
 `outputSlots`, `readerSuccessor`. [Count and direct guards](../ReaderSpec.lean) ·
 [Output slots](../Semantics.lean) · [Route traversal](../BodyRouteSpec.lean)
 
