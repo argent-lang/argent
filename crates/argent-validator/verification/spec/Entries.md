@@ -493,14 +493,17 @@ still uses the typed rule.
 
 Given [entry setup](../PathRunSpec.lean) and the
 [local operation laws](../ExitReplaySpec.lean), every matched normal
-execution has a source execution
+execution with final Sil store $\tau'$ has a source execution
 
 $$
-\exists \sigma',\quad (X_e,\sigma)\Downarrow_{D_e}\mathrm{next}(\sigma').
+\exists \sigma',\quad (X_e,\sigma)\Downarrow_{D_e}\mathrm{next}(\sigma')
+\land \forall l,\ G_{\sigma'}(l)=G_{\tau'}(l).
 $$
 
-Here $\sigma$ has an empty local stack and the named values left by
-the checked prefix. [`exitReplay`](../ExitReplaySpec.lean) applies the
+Here $G$ is the named store. The input $\sigma$ has an empty local stack
+and the named values left by the checked prefix. The [same replay](../EntryWindowSpec.lean)
+witnesses fallthrough and agreement on all final named bindings.
+[`exitReplay`](../ExitReplaySpec.lean) applies the
 same suffix partition in all four cases. For example, an entry can
 require a signature and then authorize a dynamic output. A valid
 count alone would say nothing about that signature. Replay includes

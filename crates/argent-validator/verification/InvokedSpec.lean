@@ -44,7 +44,7 @@ def Replays (resolved : b.Resolved) (k : EntryPath.Cut b) : Prop :=
   ∀ (d : PathRun.Context b) (tx : Lineage.Tx),
     PathRun.Laws k d tx resolved t.fn → RouteStep.Ledger d.effects.world tx → PathRun.Runs k d →
     let a := PathRun.invocation k d tx
-    RouteStep.Ran a ∧ ∃ groups,
+    EntryWindow.Replay a d.final ∧ ∃ groups,
       SlotPartition.Checked (PathRun.count d tx) groups ∧
       groups.length = k.prefixFacts.current.outputs.val.length ∧
       IndexMap.ByGroup a.effects groups a.group

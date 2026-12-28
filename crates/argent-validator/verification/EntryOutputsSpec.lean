@@ -68,6 +68,6 @@ def Sound : Prop :=
     ∃ groups, SlotPartition.Checked (count a tx) groups ∧
       groups.length = p.cur.outputs.val.length ∧ IndexMap.ByGroup a.effects groups a.group ∧
       RouteBinding.Supplies c (names c p) (AuthRun.positions c.call a.effects) ∧
-      RouteStep.Ran a
+      EntryWindow.Replay a c.final
 
 end EntryOutputs

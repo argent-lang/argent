@@ -38,10 +38,10 @@ def listed : Option (Slice b.Output) :=
     | _ => none
   | _ => none
 
-def source : RouteStep.Invocation :=
+def Replay : Prop :=
   match listed k with
-  | some _ => PathRun.invocation k (DirectDemand.context h p d) (project tx)
-  | none => PathRun.actions k d d.effects
+  | some _ => EntryWindow.Replay (PathRun.invocation k (DirectDemand.context h p d) (project tx)) d.final
+  | none => EntryWindow.Replay (PathRun.actions k d d.effects) d.final
 
 /-- All entry modes have the same setup. Only a typed list invokes
 the local transport obligations. Foreign constraints, service calls
@@ -77,7 +77,7 @@ def Sound : Prop :=
     OutputRules.Permits k resolved (vm.ledger tx) i →
     Laws h p seen (vm.ledger tx) t d k z r layouts resolved →
     Lineage.Active h p seen d.effects.world.input t.actor.val d.env ∧
-      RouteStep.Ran (source h p (vm.ledger tx) d k) ∧
+      Replay h p (vm.ledger tx) d k ∧
       Outcome h p seen (vm.ledger tx) i t d k
 
 end ExitReplay

@@ -447,7 +447,8 @@ $$
 * [Exit classification](../ExitKindSpec.lean) derives the case from that
   declaration and its actual continuation count. A delegate or a leader
   declaring no outputs has none. [Source replay](Entries.md#replay-at-every-exit)
-  covers every exit. Every local typed continuation satisfies a checked
+  covers every exit and agrees with the final named store in $E[i]$.
+  Every local typed continuation satisfies a checked
   route for that input and environment.
 * A boundary witness identifies a matched dynamic entry and its single
   authorized coin at an absolute output position. This does not imply

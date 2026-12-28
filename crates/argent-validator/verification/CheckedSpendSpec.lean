@@ -48,7 +48,7 @@ structure Matched (tx : Transaction) (runs : Nat → Option (Input b)) (i : Nat)
   run : PathRun.Runs k e.d
   active : Lineage.Active h p seen coin e.t.actor.val e.d.env
   group : InputClosure.Permits tx runs i e entries resolved k
-  replay : RouteStep.Ran (ExitReplay.source h p tx e.d k)
+  replay : ExitReplay.Replay h p tx e.d k
   exit : ExitReplay.Outcome h p seen tx i e.t e.d k
 
 def All (tx : Transaction) (runs : Nat → Option (Input b)) : Prop :=

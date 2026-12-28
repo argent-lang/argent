@@ -23,6 +23,10 @@ theorem annotatePrefix {mid}
   intro s rt reached
   exact ⟨mid, SuffixScope.relabel reached c.call.runtime.valid⟩
 
+theorem Replay.ran {final} (replayed : Replay a final) : RouteStep.Ran a := by
+  obtain ⟨post, run, _⟩ := replayed
+  exact ⟨post, run⟩
+
 theorem sound : Sound := by
   intro a c p checked suffixLaw supplies
   obtain ⟨_, ys, ids, finalState, original, _, suffix, init, walk, _⟩ := checked.coverage
@@ -38,11 +42,11 @@ theorem sound : Sound := by
     have ready := RouteBinding.sound supplies obligations
     obtain ⟨result, ran, same⟩ := AuthRun.sequence checked.entry checked.calls
       ready walk (checked.prelude pre) (annotate live body)
-    unfold RouteStep.Ran
+    unfold Replay
     rw [checked.link.source, checked.link.reader, checked.link.view, checked.link.machine,
       checked.link.flag, checked.link.service]
-    cases same
-    exact ⟨_, ran⟩
+    cases same with
+    | next related => exact ⟨_, ran, related.stores.globals⟩
   · cases impossible
 
 end EntryWindow

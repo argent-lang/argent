@@ -10,7 +10,7 @@ execution object unchanged. -/
 theorem replay {h p seen entries bindings live tx input} {a : RouteStep.Invocation}
     {c : EntryRun.Site a} {o : EntryOutputs.Plan a}
     (spend : Spend h p seen entries bindings live tx input c o) :
-    RouteStep.Ran a ∧ ∃ groups,
+    EntryWindow.Replay a c.final ∧ ∃ groups,
       RouteStep.Evidence h p seen entries bindings live tx input { a with groups := groups } := by
   obtain ⟨groups, partition, size, indices, _, replay⟩ :=
     EntryOutputs.sound spend.start spend.checked spend.body
@@ -27,7 +27,7 @@ theorem sound : Sound := by
   intro input member
   rcases spends input member with empty | ⟨a, c, o, spend⟩
   · exact .inl empty
-  obtain ⟨ran, groups, evidence⟩ := replay spend
-  exact .inr ⟨{ a with groups := groups }, evidence, ran⟩
+  obtain ⟨replayed, groups, evidence⟩ := replay spend
+  exact .inr ⟨{ a with groups := groups }, evidence, replayed.ran⟩
 
 end EntryLineage
