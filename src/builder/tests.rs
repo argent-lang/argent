@@ -3559,9 +3559,8 @@ fn builder_rejects_route_template_merkle_proof_mismatch() {
     );
 }
 
-#[test]
-fn same_template_shortcut_redeems_self_transition_and_rejects_changed_template() {
-    let artifact = inline_artifact(
+fn same_template_shortcut_artifact() -> Artifact {
+    inline_artifact(
         "same-template-shortcut",
         r#"
             state FooState {
@@ -3589,7 +3588,12 @@ fn same_template_shortcut_redeems_self_transition_and_rejects_changed_template()
                 actor Bar;
             }
             "#,
-    );
+    )
+}
+
+#[test]
+fn same_template_shortcut_redeems_self_transition_and_rejects_changed_template() {
+    let artifact = same_template_shortcut_artifact();
     let builder = TxBuilder::new(&artifact).expect("builder accepts artifact");
     let foo_bump = entry_artifact(&artifact, "Foo", "bump");
     assert!(foo_bump.hidden_params.is_empty(), "same-template route should not need hidden template witnesses");
@@ -3610,6 +3614,47 @@ fn same_template_shortcut_redeems_self_transition_and_rejects_changed_template()
         .actor_input("Foo", initial, EntryCall::new("bump").args(args![5]), outpoint, input_utxo, 0)
         .actor_output("Bar", next, CovenantBinding::new(0, covenant_id), input_value);
     assert!(builder.build(&wrong_template).is_err(), "same-template validation must reject a different actor template");
+}
+
+#[test]
+fn same_template_shortcut_checks_displaced_successor_state() {
+    let artifact = same_template_shortcut_artifact();
+    let builder = TxBuilder::new(&artifact).expect("builder accepts artifact");
+    let initial = count_state(4);
+    let next = count_state(9);
+    let covenant_id = Hash::from_bytes([0x51; 32]);
+    let outpoint = TransactionOutpoint::new(TransactionId::from_bytes([0x52; 32]), 0);
+    let funding_outpoint = TransactionOutpoint::new(TransactionId::from_bytes([0x53; 32]), 0);
+    let foo_value = 1_000;
+    let decoy_value = 500;
+    let input_utxo = builder.covenant_utxo("Foo", initial.clone(), foo_value, 0, false, Some(covenant_id)).expect("Foo UTXO builds");
+    let funding_utxo = UtxoEntry::new(600, ScriptPublicKey::new(0, vec![OpTrue].into()), 0, false, None);
+    let expected = builder.script_public_key_for_actor("Foo", next.clone()).expect("expected Foo script builds");
+    let decoy = builder.script_public_key_for_actor("Foo", count_state(8)).expect("decoy Foo script builds");
+    let binding = CovenantBinding::new(0, covenant_id);
+
+    let mut tx = builder
+        .build(
+            &TxContext::new()
+                .actor_input("Foo", initial, EntryCall::new("bump").args(args![5]), outpoint, input_utxo.clone(), 0)
+                .input(funding_outpoint, funding_utxo.clone(), Vec::new(), 0)
+                .output(decoy.clone(), None, decoy_value)
+                .actor_output("Foo", next, binding, foo_value),
+        )
+        .expect("Foo.bump accepts the authorized successor at transaction output 1");
+    assert_eq!(tx.inputs[0].previous_outpoint, outpoint);
+    assert_eq!(tx.outputs.len(), 2);
+    assert_eq!(tx.outputs[0], TransactionOutput::new(decoy_value, decoy.clone()));
+    assert_eq!(tx.outputs[1].covenant, Some(binding));
+    assert_eq!(tx.outputs[1].script_public_key, expected);
+
+    // Keep the funding, bindings, and witness intact while moving the expected state to the unbound slot.
+    tx.outputs[0].script_public_key = expected;
+    tx.outputs[1].script_public_key = decoy;
+    tx.finalize();
+    let error = execute_input_with_covenants(&tx, vec![input_utxo, funding_utxo], 0)
+        .expect_err("Foo.bump must check the state at its authorized output");
+    assert_eq!(error, kaspa_txscript_errors::TxScriptError::VerifyError);
 }
 
 #[test]
