@@ -1,4 +1,4 @@
-import Validator
+import AccessSpec
 
 /-!
 State access at the AST-reader boundary. The input declarations record the
@@ -84,27 +84,7 @@ def CompleteRange (input : Input) : Prop :=
     ∀ i : Usize, i.val < input.fields.val.length →
       ∃ field, input.fields.val[i.val]? = some field ∧ field.access ≠ .Unavailable
 
-def Guaranteed (tree : Tree A T S E) (a : A) (r : Range) (index : E) (n : Int) : Prop :=
-  ∃ h, tree.head a index = .ok h ∧ h.kind = .Int ∧ h.number.val = n ∧ 0 ≤ n ∧ n < r.minimum.val
-
-def Literal (tree : Tree A T S E) (a : A) (e : E) (n : Int) : Prop :=
-  ∃ h, tree.head a e = .ok h ∧ h.kind = .Int ∧ h.arity = 0#usize ∧ h.number.val = n
-
-def checkedName : List Nat := "gen__checked_range_index".toUTF8.data.toList.map UInt8.toNat
-
-/-- A safe literal is preserved. A dynamic index is delegated to the
-recursive comparison, with the actual range count supplied to its guard. -/
-inductive CheckedIndex (tree : Tree A T S E) (a : A) (r : Range)
-    (source relative : E) (hit : Matched E) : Prop where
-  | literal {n} : Guaranteed tree a r source n → Literal tree a relative n →
-      hit.pair = some (source, relative) → hit.checked_index_helper = false →
-      CheckedIndex tree a r source relative hit
-  | guarded {retained count spelling} : (¬ ∃ n, Guaranteed tree a r source n) →
-      Named tree a relative .Call 2#usize spelling → spelling.val.map UScalar.val = checkedName →
-      Positional tree a relative 0#usize retained → Positional tree a relative 1#usize count →
-      Named tree a count .Ident 0#usize r.count.deref →
-      hit.pair = some (source, retained) → hit.checked_index_helper = true →
-      CheckedIndex tree a r source relative hit
+open AccessSpec (CheckedIndex)
 
 /-- The caller selects the source builtin. This relation identifies the
 resolved operand and its exact retained state read. -/

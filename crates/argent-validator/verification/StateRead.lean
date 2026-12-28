@@ -1,5 +1,5 @@
 import StateReadSpec
-import ReaderProof
+import Access
 
 open Aeneas Aeneas.Std Aeneas.Std.WP Validator ReaderProof StateReadSpec
 open Validator.check.access
@@ -375,84 +375,8 @@ private theorem completeSound {env : Environment} {input : Input} {target : E}
     · completeFields h for input by origin with state.complete_loop1.eq_1
     · exact Materialized.binding origin (identSound h)
 
-private theorem callSound {e : E} {label : Slice U8} {arity : Usize}
-    (h : call tree a e label arity = .ok true) : Named tree a e .Call arity label := by
-  unfold call at h
-  readStep h as head, read
-  have kind : head.kind = .Call := by
-    cases hk : head.kind <;> first | rfl | simp [hk, bind_ok] at h
-  simp only [kind, bind_ok, ↓reduceIte] at h
-  takeBranch h as ha
-  exact ⟨head, read, kind, ha, sameName h⟩
-
-private theorem intSound {e : E} {n : I64}
-    (h : range.int tree a e n = .ok true) : Literal tree a e n.val := by
-  unfold range.int at h
-  readStep h as head, read
-  have kind : head.kind = .Int := by
-    cases hk : head.kind <;> first | rfl | simp [hk, bind_ok] at h
-  simp only [kind, bind_ok, ↓reduceIte] at h
-  takeBranch h as arity
-  exact ⟨head, read, kind, arity, congrArg IScalar.val (of_decide_eq_true (Result.ok_injective h))⟩
-
-private theorem checkedIndexSound {r : Range} {source relative : E} {hit : Matched E}
-    (h : range.checked_index tree a r source relative = .ok (some hit)) :
-    CheckedIndex tree a r source relative hit ∧ hit.child_pairs.val = [] ∧
-      hit.digest_helper = none := by
-  unfold range.checked_index at h
-  readStep h as head, sourceHead
-  readStep h as isInt, readKind
-  readStep h as ⟨actualRange, guaranteed⟩, guard
-  have rangeEq : actualRange = r := by
-    cases isInt <;> simp_all
-    split at guard <;> simp_all
-  subst actualRange
-  simp only [Matched.new, bind_ok] at h
-  cases guaranteed with
-  | true =>
-    readStep h as same, checkedLiteral
-    takeBranch h as rfl
-    have safe : head.kind = .Int ∧ 0 ≤ head.number.val ∧ head.number.val < r.minimum.val := by
-      cases isInt
-      · simp at guard
-      · have kind : head.kind = .Int := by
-          cases hk : head.kind <;> simp_all
-        simp only [↓reduceIte] at guard
-        split at guard
-        · rename_i nonnegative
-          have upper : head.number < r.minimum := by simpa using guard
-          exact ⟨kind, by simpa [IScalar.le_equiv] using nonnegative,
-            (IScalar.lt_equiv _ _).mp upper⟩
-        · simp at guard
-    have eq := Option.some.inj (Result.ok_injective h)
-    subst hit
-    exact ⟨.literal ⟨head, sourceHead, safe.1, rfl, safe.2⟩
-      (intSound checkedLiteral) rfl rfl, rfl, rfl⟩
-  | false =>
-    readStep h as isCall, checkedCall
-    takeBranch h as rfl
-    readStep h as hasCount, checkedCount
-    takeBranch h as rfl
-    readSome h as retained, readRetained
-    have eq := Option.some.inj (Result.ok_injective h)
-    subst hit
-    obtain ⟨count, countChild, countName⟩ := childIdentSound checkedCount
-    have notGuaranteed : ¬ ∃ n, Guaranteed tree a r source n := by
-      rintro ⟨n, evaluated, read, kind, number, lower, upper⟩
-      have eq := Result.ok_injective (read.symm.trans sourceHead)
-      subst evaluated
-      subst n
-      simp only [kind, Result.ok.injEq] at readKind
-      subst isInt
-      have nonnegative : 0#i64 ≤ head.number :=
-        (IScalar.le_equiv _ _).mpr (by simpa using lower)
-      have belowMin : head.number < r.minimum := (IScalar.lt_equiv _ _).mpr upper
-      simp [nonnegative, belowMin] at guard
-    have helperName : range.CHECKED.val.map UScalar.val = checkedName := by
-      rw [range.CHECKED]
-      rfl
-    exact ⟨.guarded notGuaranteed (callSound checkedCall) helperName
-      (positionalSound readRetained) countChild countName rfl rfl, rfl, rfl⟩
+open AccessSpec (CheckedIndex)
+open Access (checkedIndexSound)
 
 private theorem cacheIndexSound {target relative : E} {label : Slice U8}
     (h : range.cache_index tree a target label = .ok (some relative)) :

@@ -63,7 +63,7 @@ private theorem addSigned {i n j : I64} (h : (i + n : Result I64) = .ok j) :
     simp
   · simp [Result.ofOption] at h
 
-private theorem positionalSound {e child : E} {i : Usize}
+theorem positionalSound {e child : E} {i : Usize}
     (h : positional tree a e i = .ok (some child)) : Child tree a e i child := by
   unfold positional at h
   readStep h as answer, read
@@ -75,7 +75,7 @@ private theorem positionalSound {e child : E} {i : Usize}
   subst actual
   exact ⟨label, read, by simpa using empty⟩
 
-private theorem callSound {e : E} {label : Slice U8} {arity : Usize}
+theorem callSound {e : E} {label : Slice U8} {arity : Usize}
     (h : call tree a e label arity = .ok true) : Named tree a e .Call arity (bytes label) := by
   unfold call at h
   readStep h as head, read
@@ -85,7 +85,7 @@ private theorem callSound {e : E} {label : Slice U8} {arity : Usize}
   obtain ⟨ha, same⟩ := trueIf h
   exact ⟨head, read, kind, ha, congrArg bytes (byteEq _ _ same)⟩
 
-private theorem identSound {e : E} {label : Slice U8}
+theorem identSound {e : E} {label : Slice U8}
     (h : ident tree a e label = .ok true) : Named tree a e .Ident 0#usize (bytes label) := by
   unfold ident at h
   readStep h as head, read
@@ -95,7 +95,7 @@ private theorem identSound {e : E} {label : Slice U8}
   obtain ⟨arity, same⟩ := trueIf h
   exact ⟨head, read, kind, arity, congrArg bytes (byteEq _ _ same)⟩
 
-private theorem childIdentSound {parent : E} {i : Usize} {label : Slice U8}
+theorem childIdentSound {parent : E} {i : Usize} {label : Slice U8}
     (h : child_ident tree a parent i label = .ok true) :
     ∃ e, Child tree a parent i e ∧ Named tree a e .Ident 0#usize (bytes label) := by
   unfold child_ident at h
@@ -104,7 +104,7 @@ private theorem childIdentSound {parent : E} {i : Usize} {label : Slice U8}
   | none => simp at h
   | some child => exact ⟨child, positionalSound read, identSound h⟩
 
-private theorem indexedSound {e handle index : E}
+theorem indexedSound {e handle index : E}
     (h : indexed tree a e = .ok (some (handle, index))) :
     Shape tree a e .Index 2#usize ∧ Child tree a e 0#usize handle ∧
       Child tree a e 1#usize index := by
@@ -191,7 +191,7 @@ decreasing_by
     simpa [Slice.len, Slice.length, UScalar.lt_equiv] using inside
   omega
 
-private theorem siteLookupSound {rows : Slice ((Usize × Usize) × α)}
+theorem siteLookupSound {rows : Slice ((Usize × Usize) × α)}
     {site : Usize × Usize} {id : α}
     (h : site_lookup rows site = .ok (some id)) :
     ∃ row : Nat, rows.val[row]? = some (site, id) ∧
@@ -207,7 +207,7 @@ private theorem siteLookupSound {rows : Slice ((Usize × Usize) × α)}
   obtain ⟨rfl, _, first⟩ := siteLoopSound run selected
   exact ⟨last.val, selected, fun j upper => first j (Nat.zero_le _) upper⟩
 
-private theorem inputSound {env : Environment} {e : E} {decl : Input}
+theorem inputSound {env : Environment} {e : E} {decl : Input}
     (h : input api a env e = .ok (some decl)) : Resolves api a env e decl := by
   unfold input at h
   readStep h as head, read
@@ -251,7 +251,7 @@ theorem guaranteed_in_range {r : Range} {source : E} {n count : Int}
   obtain ⟨_, _, _, _, nonnegative, belowMinimum⟩ := safe
   exact ⟨nonnegative, lt_of_lt_of_le belowMinimum minimum⟩
 
-private theorem offsetSound {ordinal relative : E} {start : I64}
+theorem offsetSound {ordinal relative : E} {start : I64}
     (h : offset tree a ordinal start = .ok (some relative)) :
     Offset tree a ordinal relative start.val := by
   unfold offset at h
@@ -272,7 +272,7 @@ private theorem offsetSound {ordinal relative : E} {start : I64}
       ⟨base, ⟨head, read, kind, arity⟩, positionalSound readBase,
         intSound checked, positionalSound readRelative⟩
 
-private theorem covenantSlotSound {target relative : E} {op covenant : Slice U8} {start : I64}
+theorem covenantSlotSound {target relative : E} {op covenant : Slice U8} {start : I64}
     (h : covenant_slot tree a target op covenant start = .ok (some relative)) :
     ∃ binding ordinal, Named tree a target .Call 2#usize (bytes op) ∧
       Child tree a target 0#usize binding ∧ Named tree a binding .Ident 0#usize (bytes covenant) ∧
@@ -287,7 +287,7 @@ private theorem covenantSlotSound {target relative : E} {op covenant : Slice U8}
   exact ⟨binding, ordinal, callSound checkedCall, child, named,
     positionalSound readOrdinal, offsetSound h⟩
 
-private theorem checkedIndexSound {r : Range} {source relative : E} {hit : Matched E}
+theorem checkedIndexSound {r : Range} {source relative : E} {hit : Matched E}
     (h : checked_index tree a r source relative = .ok (some hit)) :
     CheckedIndex tree a r source relative hit ∧ hit.child_pairs.val = [] ∧
       hit.digest_helper = none := by
@@ -348,7 +348,7 @@ private theorem checkedIndexSound {r : Range} {source relative : E} {hit : Match
       by simpa [alloc.vec.Vec.deref, alloc.vec.Vec.val, Named, bytes] using countName,
       rfl, rfl⟩, rfl, rfl⟩
 
-private theorem inputSlotSound {range : InputRange} {index target : E} {hit : Matched E}
+theorem inputSlotSound {range : InputRange} {index target : E} {hit : Matched E}
     (h : input_slot tree a range index target = .ok (some hit)) :
     RangedSlot tree a range index target hit := by
   unfold input_slot at h
