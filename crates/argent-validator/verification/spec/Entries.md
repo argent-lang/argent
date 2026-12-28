@@ -90,6 +90,17 @@ An ordinary entry without `consumes` on an actor named as a leader
 requires $|I_C|=1$. Other ordinary entries can batch subject to Rule 6
 and the [server position rule](Dispatch.md#server-position).
 
+[`inputOrder`](../InputOrderSpec.lean) constructs $I_C$ by keeping
+the absolute transaction index of each input carrying $C$. For a
+tracked input $i$ it proves $\exists!p,\ I_C[p]=i$. The
+[syntax proof](../GroupShapeSpec.lean) identifies the operands of
+`OpCovInputCount` and `OpCovInputIdx`. [`executedGroups`](../GroupTraceSpec.lean)
+uses this same list to justify the observed group size and position.
+[`groupSource`](../GroupSourceSpec.lean) derives the position rule and
+fixed group size from the source declaration. For a range, the position
+rule holds even if the range is empty. Bounds on its size require the
+separate range check.
+
 **Lean correspondence** · `readerGroup`, `inputGroup`, `soloLeader`,
 `readerPeers`, `peerSlots`, `peerRange`, `peerTraversal`, `aroundRange`.
 [Group checks](../ReaderGroups.lean) · [Slots and traversal](../Semantics.lean)
@@ -232,9 +243,11 @@ $$
 $$
 
 The count is zero for a delegate and follows Rule 4 for a leader.
-This includes a dynamic handoff's count. Rule 3 must still establish
-$i=\ell$ for the coordinated case. The [routing proof](Routing.md#checked-local-history)
-addresses the scripts and state of typed successors.
+This includes a dynamic handoff's count. With the input operations
+above, [`entryGroups`](../GroupRulesSpec.lean) also proves
+$\mathrm{Coordinated}(e)\Rightarrow i=\ell$. The
+[routing proof](Routing.md#checked-local-history) addresses the scripts
+and state of typed successors.
 
 ## Rule 6 · Zero-continuation position
 
@@ -255,7 +268,20 @@ excludes ordinary entries that must lead or run alone. This eliminates
 ordinary substitutes without identifying a unique delegate entry.
 
 **Lean correspondence** · `readerGroup`, `inputGroup`, `noOrdinarySubstitute`.
-[Position checks](../ReaderGroups.lean) · [Combined claims](../Review.lean)
+[Position checks](../ReaderGroups.lean) · [Combined claims](../Review.lean).
+In [`entryGroups`](../GroupRulesSpec.lean), let $D_i$ mean the actor
+selected at $i$ declares at least one delegate. The same ledger and
+execution used for Rule 4 give
+
+$$
+i\ne\ell\ \land\ D_i\ \land\
+(\forall o\in O_C,\ a(o)=\ell)
+\ \Longrightarrow\ \mathrm{kind}(e_i)=\mathrm{Delegate}.
+$$
+
+The ownership premise follows by applying the coordinated case at
+$\ell$. The actor selected at $i$ must still be authenticated against
+the leader's requested handle.
 
 ## Checking the generated entry
 

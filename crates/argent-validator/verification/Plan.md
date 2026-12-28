@@ -19,9 +19,12 @@ compiler invocation satisfies all of them.
   witnesses, imports and agreement with supplied backend results.
 * **[Entries](spec/Entries.md).** The proofs cover group and delegate guards,
   continuation ownership, counts, positions and body coverage.
-  [Rules 4 and 5](OutputRulesSpec.lean) now follow together from one
-  selected VM event under reader and primitive laws. Rules 2, 3 and 6
-  still need the same connection for group shape and position.
+  [Rules 4 and 5](OutputRulesSpec.lean) follow together from one
+  selected VM event under reader and primitive laws. [Group execution](GroupRulesSpec.lean)
+  also derives the ordinary entry's group position, fixed size and
+  exclusion of ordinary substitutes for delegates. Delegate-side
+  authentication, position and ranged peer counts still need the
+  same connection.
 * **[Authored code](spec/Expressions.md).** Statement, expression, field, state
   and digest proofs share [one relation](PreservationSpec.lean). Accepted
   helper bodies satisfy the recursive walk. Ordinary entry steps use it
