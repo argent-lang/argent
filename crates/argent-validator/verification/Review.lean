@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DirectSiteSpec
 import DirectDemandSpec
 import ArtifactLockSpec
 import ConstantLookupSpec
@@ -979,6 +980,9 @@ structure Guarantees : Prop where
 
   /-- Local direct demands and transport both use the selected destination lock. -/
   directDemand : DirectDemand.Sound
+
+  /-- Derive every local direct item check from its live guard and the fixed artifact scan. -/
+  directSite : DirectSite.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
