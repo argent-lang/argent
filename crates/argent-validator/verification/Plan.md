@@ -38,7 +38,8 @@ compiler invocation satisfies all of them.
   store outside private temporaries and supplies each prescribed coin
   check given the live index bindings and physical operand semantics.
 * **[Dispatch](spec/Dispatch.md).** The proofs cover receiver selection, frame
-  checks, decoding and answer placement. A [checked root call](LiveCallSpec.lean)
+  checks, decoding and answer placement. [One codec pass](CodecProgramSpec.lean)
+  covers every selected actor and declared entry. A [checked root call](LiveCallSpec.lean)
   selects an input and reads its script. The [joint proof](JointCallSpec.lean)
   uses the provider's own checked build and covenant view. A bus-enabled
   provider at this input must serve the same selector. For aligned schemas
@@ -153,8 +154,8 @@ and execution laws on the actual compiled fixture remains open.
 * **Dispatch.** [A call as the first condition](BranchCallSpec.lean)
   now starts at a checked transaction. Extend this to calls in statement
   operands, nested terms and later positions. Preserve the actual path
-  through branches and loops. Derive helper coverage for the actor and
-  tie the covenant input order to the transaction.
+  through branches and loops. Connect resolved methods to the checked
+  reader inventory and tie the covenant input order to the transaction.
 * **Physical state.** [Unwrapped current-frame state](InlineStateSpec.lean)
   now covers direct identifiers and scalar initializers. Supply the
   [storage shell and codec](InlineCoinSpec.lean) on an actual build.

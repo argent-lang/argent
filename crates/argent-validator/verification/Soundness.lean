@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import CodecProgram
 import JointCall
 import ReadService
 import FrameSelector
@@ -450,6 +451,7 @@ theorem Argent.verified : Argent.Guarantees where
   frameSelector := FrameSelector.sound
   readService := ReadService.sound
   jointCall := JointCall.sound
+  dispatchProgram := CodecProgram.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -551,6 +553,9 @@ run_cmd do
       `Validator.check.shell.check,
       `Validator.check.shell.artifact.check_artifact,
       `Validator.check.interactions.check,
+      `Validator.check.codec.program,
+      `Validator.check.codec.actor,
+      `Validator.check.codec.entry,
       `Validator.check.codec.check,
       `Validator.check.codec.check_serve,
       `Validator.check.leader.program,
@@ -781,6 +786,7 @@ run_cmd do
       `FrameSelector.sound,
       `ReadService.sound,
       `JointCall.sound,
+      `CodecProgram.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

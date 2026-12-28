@@ -25,7 +25,7 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
         schema::check(model, id, actors.contract(id)?)?;
         inventory::check_actor(model, id, actors.contract(id)?)?;
     }
-    codec::check(model, actors).map_err(|error| diagnostic(model, error))?;
+    check::codec::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     complete::check(model, actors)?;
     transport::check(model)?;
     check::values::check(&Reader::default(), &Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;

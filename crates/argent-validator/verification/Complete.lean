@@ -7,11 +7,11 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Validator ReaderProof
 
 namespace Complete
 
-private theorem increment {i next : Usize} (h : i + 1#usize = Result.ok next) :
+theorem increment {i next : Usize} (h : i + 1#usize = Result.ok next) :
     next.val = i.val + 1 := by
   simpa using BodyRange.addValue h
 
-private theorem nextLe {start next index : Usize}
+theorem nextLe {start next index : Usize}
     (added : start + 1#usize = Result.ok next) (fromStart : start ≤ index)
     (later : index ≠ start) : next ≤ index := by
   have nextValue := increment added

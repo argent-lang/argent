@@ -39,6 +39,32 @@ codec's script limits.
 [Review](../Review.lean) use [Wire](../WireSpec.lean). The codec supplies
 the selector and header. The checks compare their bytes.
 
+## Coverage of one build
+
+For selected actor $a$, let $R_a$ index the retained functions whose
+names carry the dispatch reader prefix, $H_a$ index the reader schemas
+reported for $a$, and $E_a$ index its declared entries. Write $S_a$ for
+its retained contract. One successful [codec pass](../../src/check/codec.rs)
+implies, for every selected $a$,
+
+$$
+\begin{aligned}
+&\exists f:R_a\to H_a,\quad f\ \mathrm{bijective}
+  \land \forall i\in R_a,\ \mathrm{ReaderBoundary}(S_a,i,f(i)),\\
+&\forall e\in E_a,\quad \mathrm{ServeCoverage}(S_a,e).
+\end{aligned}
+$$
+
+The reader and schema names must also agree at each pair. Entry coverage
+means either no top-level service or one service with a matching retained
+entry and block. Both checks use the same $S_a$. Even an empty reader
+inventory requires a scan for unexpected readers.
+
+**Lean correspondence** · [`dispatchProgram`](../CodecProgramSpec.lean)
+lifts the two [local checks](../WireSpec.lean) to the whole selected app.
+The [adapter](../../../../src/compiler/codegen/compile/validator/codec.rs)
+still supplies the schemas, their names and the resolved service sites.
+
 ## Entry prologue
 
 The bus is enabled exactly when some selected actor of $P$ implements an
@@ -277,8 +303,7 @@ on which nodes are services and supply well-formed push headers.
 
 Write the server entry as $P_0,\mathrm{serve}_m,P_1$. Given aligned
 parameter and result schemas, the [two encodings](../WireAlias.lean)
-determine the same total payload length. Write the three parts of the
-provider's entry as $P_0,\mathrm{serve}_m,P_1$ and write
+determine the same total payload length. Write
 $P(\rho,\rho')$ for execution from $\rho$ to $\rho'$. Under the same
 value codec, [the reply proof](../MatchedReplySpec.lean) gives
 
@@ -307,10 +332,10 @@ The [VM example](../../../../tests/dynamic_dispatch.rs)
 outcomes with two different covenants. It checks which input rejects
 a wrong branch or an incorrect proposed answer.
 
-The proof uses the local execution laws, ordered input lists, method table
-and the [adapter's codec check](../../../../src/compiler/codegen/compile/validator/codec.rs)
-on each retained contract. Connecting these to every reached call
-remains open. A raw external script alone supplies no source execution
+The caller's helper check follows from [coverage of the build](#coverage-of-one-build).
+The proof assumes local execution laws, ordered input lists and agreement
+of the resolved method table with the reader schemas. Extending this
+argument to every reached call remains open. A raw external script alone supplies no source execution
 guarantee.
 
 [Encoding](../WireEncodeSpec.lean) uses the field accesses and width

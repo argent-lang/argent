@@ -375,9 +375,9 @@ def ServeBoundary (block : S) (serve : Serve) (bus : Slice U8) (region : ServeBo
 /-- Coverage concerns the authored entry's unconditional statement list.
 In the serve case it identifies the unique named retained entry and the unique
 top-level block at the resolved source site. -/
-def ServeCoverage {M SE SI SO SA SR SS SX Id Err EM : Type*}
+def ServeCoverage {M SE SI SO SA SR SS SX EM : Type*}
     (src : ast.Source A SE SI SO SA SR SS SX)
-    (modelApi : ServeSource M SA Id Err SE EM)
+    (modelApi : ServeSource M SA EM)
     (model : M) (source : SE) (resolved : EM) (authored : Slice SA) (contract : C) : Prop :=
   let authoredAt := fun i => ∃ stmt, authored.val[i]? = some stmt ∧
     src.authored a stmt = .ok .Serve

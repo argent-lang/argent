@@ -6,7 +6,7 @@ use crate::ast::{self, Authored, Expr, Op, Program, Sil, Source, Stmt};
 use crate::generated_names;
 use crate::generated_names::{DISPATCH_ARG_PREFIX, fixed_bytes};
 
-use super::{Model, matching};
+use super::{Contracts, Error, bus, matching};
 
 const READER_PREFIX: &[u8] = const { generated_names::DISPATCH_READER_PREFIX.as_bytes() };
 const PEER: &[u8] = const { generated_names::DISPATCH_PEER.as_bytes() };
@@ -463,8 +463,8 @@ pub fn check<A: Syntax>(a: &A, contract: &A::Contract, helpers: &[Helper]) -> bo
 }
 
 /// Read the method schema and binder names at an authored serve node.
-pub trait ServeSource<Auth>: Model {
-    fn serve_at(&self, entry: &Self::EntryModel, position: usize, statement: &Auth) -> Option<Serve>;
+pub trait ServeSource<Auth, Resolved> {
+    fn serve_at(&self, entry: &Resolved, position: usize, statement: &Auth) -> Option<Serve>;
 }
 
 pub struct Serve {
@@ -600,11 +600,11 @@ fn authored_serve<A: Source>(a: &A, body: &[A::Auth]) -> Option<Option<usize>> {
 }
 
 /// Check the codec of the entry's unconditional source-linked serve.
-pub fn check_serve<A: Syntax + Source, M: ServeSource<A::Auth, Entry = A::Entry>>(
+pub fn check_serve<A: Syntax, Resolved, M: ServeSource<A::Auth, Resolved>>(
     a: &A,
     model: &M,
     source: &A::Entry,
-    resolved: &M::EntryModel,
+    resolved: &Resolved,
     authored: &[A::Auth],
     contract: &A::Contract,
 ) -> bool {
@@ -613,4 +613,84 @@ pub fn check_serve<A: Syntax + Source, M: ServeSource<A::Auth, Entry = A::Entry>
     let Some(serve) = model.serve_at(resolved, position, &authored[position]) else { return false };
     let Some(entry) = matching::unique(a, contract, a.entry_name(source)) else { return false };
     retained_serve(a, &a.funcs(contract)[entry], &serve)
+}
+
+/// Read the resolved inventory, including the receiver mode of each method.
+pub trait ReaderSchemas<Id> {
+    fn reader_schemas(&self, id: Id) -> Option<Vec<Helper>>;
+}
+
+/// Check every selected contract. The caller supplies the same model and
+/// contract table as the entry and body validators.
+pub fn program<A, M>(a: &A, model: &M, compiled: &impl Contracts<A::Contract, M::Id, M::Error>) -> Result<(), Error<M::Id, M::Error>>
+where
+    A: Syntax,
+    M: bus::Dispatch<Entry = A::Entry, Auth = A::Auth> + ServeSource<A::Auth, M::EntryModel> + ReaderSchemas<M::Id>,
+{
+    let count = model.app().actor_count;
+    let mut index = 0;
+    while index < count {
+        let Some((id, _)) = model.actor(index) else { return Err(Error::App("missing selected actor")) };
+        let contract = match compiled.contract(id) {
+            Ok(contract) => contract,
+            Err(error) => return Err(Error::Lookup(error)),
+        };
+        match actor(a, model, id, contract) {
+            Ok(()) => index += 1,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+/// Match the complete reader inventory, then check each declared service
+/// against its entry in this same retained contract.
+pub fn actor<A, M>(a: &A, model: &M, id: M::Id, contract: &A::Contract) -> Result<(), Error<M::Id, M::Error>>
+where
+    A: Syntax,
+    M: bus::Dispatch<Entry = A::Entry, Auth = A::Auth> + ServeSource<A::Auth, M::EntryModel> + ReaderSchemas<M::Id>,
+{
+    let Some(helpers) = model.reader_schemas(id) else {
+        return Err(Error::Actor(id, "missing dispatch reader schema"));
+    };
+    if !check(a, contract, &helpers) {
+        return Err(Error::Actor(id, "dispatch reader codec"));
+    }
+    let entries = match model.entries(id) {
+        Ok(entries) => entries,
+        Err(error) => return Err(Error::Lookup(error)),
+    };
+    let mut i = 0;
+    while i < entries.len() {
+        match entry(a, model, id, &entries[i], i, contract) {
+            Ok(()) => i += 1,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+fn entry<A, M>(
+    a: &A,
+    model: &M,
+    id: M::Id,
+    declaration: &A::Entry,
+    i: usize,
+    contract: &A::Contract,
+) -> Result<(), Error<M::Id, M::Error>>
+where
+    A: Syntax,
+    M: bus::Dispatch<Entry = A::Entry, Auth = A::Auth> + ServeSource<A::Auth, M::EntryModel>,
+{
+    let resolved = match model.resolved(id, i) {
+        Ok(entry) => entry,
+        Err(error) => return Err(Error::Lookup(error)),
+    };
+    let Some(authored) = model.authored(resolved) else {
+        return Err(Error::Entry(id, i, "missing dispatch entry body"));
+    };
+    if !check_serve(a, model, declaration, resolved, authored, contract) {
+        return Err(Error::Entry(id, i, "dispatch serve codec"));
+    }
+    Ok(())
 }

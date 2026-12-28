@@ -1933,16 +1933,16 @@ private theorem retainedServeSound (entry : F) (serve : Serve)
 
 /-- An accepted server covers the sole unconditional authored serve and binds
 its frame check to the retained block and the exact exposed authored region. -/
-theorem serveSound {M SE SI SO SA SR SS SX Id Err EM : Type*}
-    (src : ast.Source A SE SI SO SA SR SS SX) (modelApi : ServeSource M SA Id Err SE EM)
-    (model : M) (source : SE) (resolved : EM) (authored : Slice SA) (contract : C)
-    (h : check_serve api src modelApi a model source resolved authored contract = .ok true) :
-    ServeCoverage api a src modelApi model source resolved authored contract := by
+theorem serveSound {M EM : Type*}
+    (modelApi : ServeSource M Auth EM)
+    (model : M) (source : Entry) (resolved : EM) (authored : Slice Auth) (contract : C)
+    (h : check_serve api modelApi a model source resolved authored contract = .ok true) :
+    ServeCoverage api a api.astProgramInst.SourceInst modelApi model source resolved authored contract := by
   unfold check_serve at h
   obtain ⟨pos, authoredRead, h⟩ := bindOk h
   wireCase pos in h
   rename_i pos
-  have authoredOnly := authoredScan src a authored 0#usize none pos
+  have authoredOnly := authoredScan api.astProgramInst.SourceInst a authored 0#usize none pos
     (onlyBeforeEmpty _) authoredRead
   cases pos with
   | none =>
@@ -1970,7 +1970,7 @@ theorem serveSound {M SE SI SO SA SR SS SX Id Err EM : Type*}
       region, sliceIndex readStmt, ?_, readServe, readLabel, readFuncs, sliceIndex readEntry,
       entryOnly, param, entryBody, blockRead, ?_, boundary⟩
     · intro i
-      change authoredAt src a authored i ↔ i = sourceAt.val
+      change authoredAt api.astProgramInst.SourceInst a authored i ↔ i = sourceAt.val
       simpa only [Option.map_some, Option.some.injEq, eq_comm] using authoredOnly i
     · intro i s read
       obtain ⟨hit, miss⟩ := sites i s read

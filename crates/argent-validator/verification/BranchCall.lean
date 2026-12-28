@@ -1,6 +1,7 @@
 import BranchCallSpec
 import MatchedCondition
 import LiveCall
+import CodecProgram
 import CheckedSpend
 
 open Aeneas Aeneas.Std Validator
@@ -17,14 +18,14 @@ theorem sound : Sound := by
   obtain ⟨_, atInput, exec⟩ := events spent
   cases Option.some.inj (matched.selected.symm.trans atInput)
   obtain ⟨_, _, _, app, bound, actor, lookup, _⟩ := exec.inputs.valid.spend.event.selected
-  have codec := checked app bound actor lookup
+  obtain ⟨⟨helpers, inventory, codec, _⟩, _⟩ := CodecProgram.selected checked app bound actor lookup
   rw [← localLaws.reader] at codec
   obtain ⟨s, mid, y, flag, index, aligned, valid, _, checked, point, evaluated, arm⟩ :=
     MatchedCondition.sound laws.selection exec matched first branch
   have ctx : LiveCall.Context k (vm.ledger tx) e.d.effects.wire i (t.schema e.t.owner)
       (e.d.effects.eval e.d.source) (e.d.call.runtime.dst s mid)
-      (t.contract e.t.contract) (t.helpers e.t.owner) :=
-    ⟨codec, localLaws.catalog, localLaws.source, localLaws.target index aligned valid⟩
+      e.t.contract (alloc.vec.Vec.deref helpers) :=
+    ⟨codec, localLaws.catalog inventory, localLaws.source, localLaws.target index aligned valid⟩
   refine ⟨s, mid, flag, index, arm, LiveCall.sound ctx checked root ?_ evaluated⟩
   rw [localLaws.domain]
   exact point

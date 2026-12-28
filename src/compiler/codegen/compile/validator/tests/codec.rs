@@ -74,6 +74,39 @@ fn change_prefix_byte(function: &mut FunctionAst<'_>, index: usize) {
 }
 
 #[test]
+fn dispatch_codec_visits_every_actor_and_entry() {
+    let source = SourceSet::discover_inline(PathBuf::from("codec.ag"), SOURCE.to_owned()).unwrap();
+    source
+        .with_resolved(|program| {
+            let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+            let reader = Reader::default();
+            let mut compiled = CompiledActors::from_model(&model)?;
+            assert!(codec::program(&reader, &model, &compiled).is_ok());
+            let (service, _) = model.app_actors.iter_with_ids().find(|(_, name)| *name == "Service").unwrap();
+            let (caller, _) = model.app_actors.iter_with_ids().find(|(_, name)| *name == "Caller").unwrap();
+
+            // The last service entry is missing, but all previous entries still match.
+            let functions = &mut compiled.contracts.get_mut(&service).unwrap().contract.functions;
+            let last = functions.iter().position(|f| f.name == "token").unwrap();
+            let removed = functions.remove(last);
+            assert!(matches!(
+                codec::program(&reader, &model, &compiled),
+                Err(argent_validator::check::Error::Entry(id, 4, _)) if id == service
+            ));
+            compiled.contracts.get_mut(&service).unwrap().contract.functions.insert(last, removed);
+
+            // The second actor is missing a reader used by its entry.
+            compiled.contracts.get_mut(&caller).unwrap().contract.functions.retain(|f| !exchange(f));
+            assert!(matches!(
+                codec::program(&reader, &model, &compiled),
+                Err(argent_validator::check::Error::Actor(id, _)) if id == caller
+            ));
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn dispatch_codec_checks_the_retained_reader_set_and_bodies() {
     let source = SourceSet::discover_inline(PathBuf::from("codec.ag"), SOURCE.to_owned()).unwrap();
     source
@@ -82,13 +115,13 @@ fn dispatch_codec_checks_the_retained_reader_set_and_bodies() {
             let compiled = CompiledActors::from_model(&model)?;
             let (actor, _) = model.app_actors.iter_with_ids().find(|(_, name)| *name == "Caller").unwrap();
             let contract = compiled.contract(actor)?;
-            assert!(bridge::actor(&model, actor, contract).is_ok());
+            assert!(codec::actor(&Reader::default(), &model, actor, contract).is_ok());
             let position = contract.functions.iter().position(exchange).unwrap();
             let p2sh = contract.functions.iter().position(|f| f.name.ends_with("_p2sh")).unwrap();
             let edited = |description, edit: fn(&mut FunctionAst<'_>)| {
                 let mut altered = contract.clone();
                 edit(&mut altered.functions[position]);
-                assert!(bridge::actor(&model, actor, &altered).is_err(), "accepted {description}");
+                assert!(codec::actor(&Reader::default(), &model, actor, &altered).is_err(), "accepted {description}");
             };
             edited("reader renamed out of the namespace", |f| f.name = "other".to_owned());
             edited("entrypoint reader", |f| f.entrypoint = true);
@@ -118,23 +151,26 @@ fn dispatch_codec_checks_the_retained_reader_set_and_bodies() {
 
             let mut altered = contract.clone();
             altered.functions[p2sh].params[0].type_ref.base = TypeBase::Bool;
-            assert!(bridge::actor(&model, actor, &altered).is_err(), "accepted wrong p2sh target type");
+            assert!(codec::actor(&Reader::default(), &model, actor, &altered).is_err(), "accepted wrong p2sh target type");
             let mut altered = contract.clone();
             altered.functions.remove(p2sh);
-            assert!(bridge::actor(&model, actor, &altered).is_err(), "accepted missing p2sh helper");
+            assert!(codec::actor(&Reader::default(), &model, actor, &altered).is_err(), "accepted missing p2sh helper");
             let mut altered = contract.clone();
             altered.functions.push(altered.functions[position].clone());
-            assert!(bridge::actor(&model, actor, &altered).is_err(), "accepted duplicate helper");
+            assert!(codec::actor(&Reader::default(), &model, actor, &altered).is_err(), "accepted duplicate helper");
             altered.functions.last_mut().unwrap().name.push_str("_extra");
-            assert!(bridge::actor(&model, actor, &altered).is_err(), "accepted unexpected helper");
+            assert!(codec::actor(&Reader::default(), &model, actor, &altered).is_err(), "accepted unexpected helper");
 
             let sil = compiled.format_actor(actor)?;
             let as_sil = parse_contract_ast(&sil).unwrap();
-            assert!(bridge::actor(&model, actor, &as_sil).is_ok(), "{sil}");
+            assert!(codec::actor(&Reader::default(), &model, actor, &as_sil).is_ok(), "{sil}");
             let altered = |from, to| {
                 let changed = sil.replacen(from, to, 1);
                 assert_ne!(sil, changed, "no occurrence of {from}");
-                assert!(bridge::actor(&model, actor, &parse_contract_ast(&changed).unwrap()).is_err(), "accepted {from} -> {to}");
+                assert!(
+                    codec::actor(&Reader::default(), &model, actor, &parse_contract_ast(&changed).unwrap()).is_err(),
+                    "accepted {from} -> {to}"
+                );
             };
             altered("gen__dispatch_input, 0,", "gen__dispatch_input, 1,");
             altered("gen__dispatch_input, 0, 70", "gen__dispatch_input, 0, 69");
@@ -168,7 +204,7 @@ fn dispatch_codec_checks_serve_binders_and_result_around_authored_code() {
             let compiled = CompiledActors::from_model(&model)?;
             let (actor, _) = model.app_actors.iter_with_ids().find(|(_, name)| *name == "Service").unwrap();
             let contract = compiled.contract(actor)?;
-            assert!(bridge::actor(&model, actor, contract).is_ok());
+            assert!(codec::actor(&Reader::default(), &model, actor, contract).is_ok());
             let index = model.actor_by_decl(actor)?.entries.iter().position(|entry| entry.name == "exchange").unwrap();
             let id = EntryId { actor, index };
             let entry = contract.functions.iter().find(|f| f.name == "exchange").unwrap();
@@ -267,12 +303,15 @@ fn dispatch_codec_reads_every_push_header_from_the_resolved_schema() {
                     method.layout.result_offset = 0;
                     method.layout.statement_len = 0;
                 }
-                assert!(bridge::actor(&model, actor, &retained).is_ok(), "width {width}");
+                assert!(codec::actor(&Reader::default(), &model, actor, &retained).is_ok(), "width {width}");
 
                 let mut altered = retained.clone();
                 let reader = altered.functions.iter_mut().find(|f| f.name.starts_with("gen__dispatch_read_")).unwrap();
                 change_prefix_byte(reader, 0);
-                assert!(bridge::actor(&model, actor, &altered).is_err(), "width {width} accepted a different header");
+                assert!(
+                    codec::actor(&Reader::default(), &model, actor, &altered).is_err(),
+                    "width {width} accepted a different header"
+                );
                 Ok(())
             })
             .unwrap();

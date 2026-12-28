@@ -25,7 +25,7 @@ variable {c : Build} {V : Type} (k : EntryPath.Cut c) (tx : Transaction) (wire :
 /-- Local laws at the caller's program point. Method lookup and generated
 readers use this entry's adapters. The helper check for the enclosing
 contract is a separate compiler check. -/
-structure Context (contract : c.CodecContract) (helpers : Slice check.codec.Helper) : Prop where
+structure Context (contract : c.Contract) (helpers : Slice check.codec.Helper) : Prop where
   checked : check.codec.check c.codec k.bodyFacts.readers.codec contract helpers = .ok true
   catalog : DispatchLink.Catalog helpers c.names c.model k.bodyFacts.key
     (MatchedReply.world tx wire active schema)

@@ -1,5 +1,6 @@
 import MatchedConditionSpec
 import LiveCallSpec
+import CodecProgramSpec
 
 open Aeneas Aeneas.Std Validator
 open Selection (Build)
@@ -9,24 +10,11 @@ open check.values.dispatch (Method)
 
 namespace BranchCall
 
-/-- The compiler uses its retained contract as the codec reader's contract.
-The adapter also supplies the helper inventory and method schemas by actor. -/
-structure Table (b : Build) where
-  contract : b.Contract → b.CodecContract
-  reader : b.L
-  helpers : b.Id → Slice check.codec.Helper
+/-- The adapter interprets each resolved method in the actor's schema. -/
+structure Table (b : Build) extends CodecProgram.Readers b where
   schema : b.Id → Method → check.codec.Method
 
 variable {b : Build} (t : Table b)
-
-/-- The for-each-actor loop of the codec adapter is still trusted. The
-inner check is the production codec validator on this actor's contract. -/
-def Accepted : Prop :=
-  ∀ {app i owner label contract},
-    b.dispatch.ModelInst.app b.model = .ok app → i < app.actor_count →
-    b.dispatch.ModelInst.actor b.model i = .ok (some (owner, label)) →
-    b.contracts.contract b.compiled owner = .ok (.Ok contract) →
-    check.codec.check b.codec t.reader (t.contract contract) (t.helpers owner) = .ok true
 
 variable (tx : Transaction) (i : Nat) (e : Input b) (k : EntryPath.Cut b)
 
@@ -38,13 +26,14 @@ chosen arm, reader run or server result is supplied. -/
 structure Laws : Prop where
   reader : k.bodyFacts.readers.codec = t.reader
   domain : e.d.effects.wire.domain = e.d.call.domain
-  catalog : DispatchLink.Catalog (t.helpers e.t.owner) b.names b.model k.bodyFacts.key (world t tx i e)
+  catalog : ∀ {helpers}, t.schemas.reader_schemas b.model e.t.owner = .ok (some helpers) →
+    DispatchLink.Catalog (alloc.vec.Vec.deref helpers) b.names b.model k.bodyFacts.key (world t tx i e)
   source : DispatchRun.Source b.values.TermsInst b.names k.bodyFacts.readers.values b.model
     k.bodyFacts.key e.d.effects.wire.domain (e.d.effects.eval e.d.source)
     (DispatchLink.service (world t tx i e))
   target : ∀ {s mid}, (EntryWindow.rest (site e k))[0]? = some s →
     FrameRun.Related k.before e.d.source mid → (PathRun.call k e.d).runtime.valid s mid →
-    DispatchLink.Target b.codec k.bodyFacts.readers.codec (t.contract e.t.contract)
+    DispatchLink.Target b.codec k.bodyFacts.readers.codec e.t.contract
       b.values.TermsInst b.names k.bodyFacts.readers.values b.model k.bodyFacts.key
       (world t tx i e) (e.d.call.runtime.dst s mid)
 
@@ -61,7 +50,7 @@ typed or open exits. The extra local laws are needed only at a call. -/
 def Sound : Prop :=
   ∀ {b : Build} {x : BackendRoot.Products b} {r : BuildStep.Table b} {t : Table b}
     {vm : ScriptRun.VM b} {z layouts h p seen live tx runs},
-    LocalBuild.Accepted x r → ArtifactLock.Accepted b z → Accepted t →
+    LocalBuild.Accepted x r → ArtifactLock.Accepted b z → CodecProgram.Accepted t.toReaders →
     CheckedSpend.Assumptions x r z vm layouts h p seen →
     Lineage.Initialized h p live → LedgerProjection.Valid (vm.ledger tx) live →
     CheckedSpend.Events x r z vm layouts h p seen tx runs →

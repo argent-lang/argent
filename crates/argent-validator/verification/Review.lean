@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import CodecProgramSpec
 import JointCallSpec
 import ReadServiceSpec
 import FrameSelectorSpec
@@ -390,11 +391,10 @@ structure Guarantees : Prop where
   binds the decoded arguments and compares the result after the user code. -/
   dispatchServe {A Field F C D I O U R S E : Type*}
     (api : check.codec.Syntax A Field F C D I O U R S E) (a : A)
-    {M SE SI SO SA SR SS SX Id Err EM : Type*}
-    (src : ast.Source A SE SI SO SA SR SS SX) (view : check.codec.ServeSource M SA Id Err SE EM)
-    (model : M) (source : SE) (resolved : EM) (authored : Slice SA) (contract : C) :
-    check.codec.check_serve api src view a model source resolved authored contract = .ok true →
-    Wire.ServeCoverage api a src view model source resolved authored contract
+    {M EM : Type*} (view : check.codec.ServeSource M U EM)
+    (model : M) (source : D) (resolved : EM) (authored : Slice U) (contract : C) :
+    check.codec.check_serve api view a model source resolved authored contract = .ok true →
+    Wire.ServeCoverage api a api.astProgramInst.SourceInst view model source resolved authored contract
 
   /-- The caller includes the push header in its offsets. The server
   starts at the first payload byte. Both select exactly the same result. -/
@@ -1094,6 +1094,9 @@ structure Guarantees : Prop where
 
   /-- An independently checked provider at the selected slot supplies the matching method and trace. -/
   jointCall : JointCall.Sound
+
+  /-- One codec pass covers all selected actors, their readers and every service entry. -/
+  dispatchProgram : CodecProgram.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

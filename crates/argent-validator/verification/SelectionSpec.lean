@@ -45,12 +45,6 @@ structure Build where
   TypeId : Type
   Ty : Type
   Field : Type
-  CodecContract : Type
-  CodecDecl : Type
-  CodecInput : Type
-  CodecOutput : Type
-  CodecAuth : Type
-  CodecRoute : Type
   Projector : Type
   gate : check.successor.Syntax A Segment F Contract Decl Input Output Auth Route Stmt Expr
   routes : check.successor.ResolvedRoutes Resolved Route Id Binding
@@ -68,8 +62,7 @@ structure Build where
   values : check.values.Values V ValueF TypeId Stmt Expr
   transitions : check.transition.Syntax T Ty Stmt Expr
   bindings : check.bind.Syntax B Stmt Expr
-  codec : check.codec.Syntax L Field F CodecContract CodecDecl CodecInput CodecOutput
-    CodecAuth CodecRoute Stmt Expr
+  codec : check.codec.Syntax L Field F Contract Decl Input Output Auth Route Stmt Expr
   source : check.body.Source Q Stmt Expr Auth Route
   /-- The transport adapter constructs one route reader for each app entry, in order. -/
   projection : check.transport.RouteReader Projector Route Err

@@ -34,8 +34,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::check::shell::check \
     --start-from crate::check::shell::artifact::check_artifact \
     --start-from crate::check::interactions::check \
-    --start-from crate::check::codec::check \
-    --start-from crate::check::codec::check_serve \
+    --start-from crate::check::codec::program \
     --start-from crate::check::leader::program \
     --start-from crate::check::current::check \
     --start-from crate::check::observe::locate \
@@ -315,6 +314,7 @@ check_module LiveCallSpec
 check_module FirstNodeSpec
 check_module FirstConditionSpec
 check_module MatchedConditionSpec
+check_module CodecProgramSpec
 check_module BranchCallSpec
 check_module EmptyBusSpec
 check_module DispatchViewsSpec
@@ -360,7 +360,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall; do
+    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

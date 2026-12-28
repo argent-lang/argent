@@ -1,19 +1,17 @@
 //! Read the resolver's dispatch schemas and the retained Sil codec syntax.
 
 use argent_artifact::dispatch::DispatchType;
-use argent_validator::check::Error;
-use argent_validator::check::codec::{self, Field, Helper, Method, Schema, Serve, ServeSource, Syntax, Target, Type};
+use argent_validator::check::codec::{Field, Helper, Method, ReaderSchemas, Schema, Serve, ServeSource, Syntax, Target, Type};
 use argent_validator::generated_names::DISPATCH_READER_PREFIX;
-use silverscript_lang::ast::{ArrayDim, ContractAst, Expr, ExprKind, FunctionAst, StateFieldExpr, Statement, TypeBase, TypeRef};
+use silverscript_lang::ast::{ArrayDim, Expr, ExprKind, FunctionAst, StateFieldExpr, Statement, TypeBase, TypeRef};
 
 use crate::compiler::model::dispatch::{DispatchTarget, MethodKey};
 use crate::compiler::model::{AppCompilationContext, EntryModel, ResolvedType, ResolvedTypeBase, SilStateType};
 use crate::compiler::resolve::Binding;
 use crate::compiler::syntax::AuthoredEntryStatement;
 use crate::compiler::syntax::node::{ChildEdge, DeclId, EntryId, RootSlot, SourceNodeCursor};
-use crate::error::ArgentError;
 
-use super::{CompiledActors, Reader};
+use super::Reader;
 
 fn sil_type(ty: &TypeRef) -> Type<'_> {
     match (&ty.base, ty.array_dims.as_slice()) {
@@ -143,43 +141,14 @@ pub(super) fn serve(
     Some(Serve { site: (span.start(), span.end()), binders, method })
 }
 
-impl<'i> ServeSource<AuthoredEntryStatement<'i>> for AppCompilationContext<'i> {
+impl<'i> ServeSource<AuthoredEntryStatement<'i>, EntryModel<'i>> for AppCompilationContext<'i> {
     fn serve_at(&self, entry: &EntryModel<'i>, position: usize, statement: &AuthoredEntryStatement<'i>) -> Option<Serve> {
         serve(self, entry.id, position, statement)
     }
 }
 
-pub(super) fn actor(
-    model: &AppCompilationContext<'_>,
-    id: DeclId,
-    contract: &ContractAst<'_>,
-) -> Result<(), Error<DeclId, ArgentError>> {
-    let reader = Reader::default();
-    let helpers = model
-        .dispatch
-        .called_methods(id)
-        .into_iter()
-        .map(|(key, target)| helper(model, id, key, target))
-        .collect::<Option<Vec<_>>>()
-        .ok_or(Error::Actor(id, "missing dispatch reader schema"))?;
-    if !codec::check(&reader, contract, &helpers) {
-        return Err(Error::Actor(id, "dispatch reader codec"));
+impl ReaderSchemas<DeclId> for AppCompilationContext<'_> {
+    fn reader_schemas(&self, id: DeclId) -> Option<Vec<Helper>> {
+        self.dispatch.called_methods(id).into_iter().map(|(key, target)| helper(self, id, key, target)).collect()
     }
-    let actor = model.actor_by_decl(id).map_err(Error::Lookup)?;
-    for (index, entry) in actor.entries.iter().enumerate() {
-        let entry_id = EntryId { actor: id, index };
-        let resolved = model.entry_model_by_id(entry_id).map_err(Error::Lookup)?;
-        let authored = model.resolution.entry_body(entry_id).map_err(Error::Lookup)?;
-        if !codec::check_serve(&reader, model, entry, resolved, authored, contract) {
-            return Err(Error::Entry(id, index, "dispatch serve codec"));
-        }
-    }
-    Ok(())
-}
-
-pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<(), Error<DeclId, ArgentError>> {
-    for (id, _) in model.app_actors.iter_with_ids() {
-        actor(model, id, actors.contract(id).map_err(Error::Lookup)?)?;
-    }
-    Ok(())
 }
