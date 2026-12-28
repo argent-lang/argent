@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PhysicalOperandsSpec
 import ScriptRunSpec
 import EmbeddedInputSpec
 import BackendRootSpec
@@ -755,6 +756,9 @@ structure Guarantees : Prop where
 
   /-- Connect the executed script and its exact function position to the retained run for that input. -/
   scriptExecution : ScriptRun.Sound
+
+  /-- Recover the output layout from individual pushes at each reached and checked destination. -/
+  fieldOperands : PhysicalOperands.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

@@ -45,15 +45,18 @@ variable (h : Hashes) (p : Plan) (seen : Presented) (entries : Slice check.trans
 /-- At a reached source store the physical arguments must describe the
 projected route. The projection itself and its validity follow from
 transport acceptance. This premise does not inspect the output lock. -/
-def Operands (h : Hashes) (p : Plan) (bindings : Nat → Assign.Bindings) (a : Invocation) : Prop :=
+def Observations (h : Hashes) (p : Plan) (bindings : Nat → Assign.Bindings) (a : Invocation)
+    (relation : RouteDemand.Check a.V → Lineage.Output → Prop) : Prop :=
   ∀ {post reached hits}, AuthTrace.Sequence a.api a.q a.view a.sil a.flag a.effects a.serve
       a.nodes a.st (.next post) reached hits →
     ∀ hit ∈ hits, ∀ route, a.project hit.1 = .ok (.Ok route) →
       ∀ j : Nat, j < (a.effects.demand false hit.1 hit.2).indices.length →
         ∃ values, RouteOutput.FixedOperands h p values route ∧
           ∀ code, RouteOutput.project (bindings a.e) values route = some code →
-            RouteCoin.Describes a.codec h p a.entry.caller.val a.env
-              ((a.effects.demand false hit.1 hit.2).expect j) code
+            relation ((a.effects.demand false hit.1 hit.2).expect j) code
+
+abbrev Operands (h : Hashes) (p : Plan) (bindings : Nat → Assign.Bindings) (a : Invocation) :=
+  Observations h p bindings a (RouteCoin.Describes a.codec h p a.entry.caller.val a.env)
 
 structure Evidence (input : Nat) (a : Invocation) : Prop where
   entryAt : entries.val[a.e]? = some a.entry

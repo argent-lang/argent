@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import PhysicalOperands
 import ScriptRun
 import EmbeddedInput
 import BackendRoot
@@ -282,6 +283,7 @@ theorem Argent.verified : Argent.Guarantees where
   compiledFrames := BackendRoot.sound
   embeddedInput := EmbeddedInput.sound
   scriptExecution := ScriptRun.sound
+  fieldOperands := PhysicalOperands.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -519,6 +521,7 @@ run_cmd do
       `BackendRoot.sound,
       `EmbeddedInput.sound,
       `ScriptRun.sound,
+      `PhysicalOperands.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
