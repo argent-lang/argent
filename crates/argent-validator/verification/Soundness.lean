@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import GuardTrace
 import RouteBinding
 import SuffixScope
 import Evaluation
@@ -234,6 +235,7 @@ theorem Argent.verified : Argent.Guarantees where
   scannedRange := OutputScans.mixed
   suffixScope := SuffixScope.sound
   routeBinding := RouteBinding.sound
+  guardExecution := GuardTrace.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -445,6 +447,7 @@ run_cmd do
       `AliasGuard.sound, `AliasScan.sound, `FixedEnv.sound,
       `SuffixScope.sound,
       `RouteBinding.sound,
+      `GuardTrace.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

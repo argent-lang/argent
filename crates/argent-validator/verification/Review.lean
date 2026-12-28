@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import GuardTraceSpec
 import RouteBindingSpec
 import SuffixScopeSpec
 import AliasGuardSpec
@@ -659,6 +660,9 @@ structure Guarantees : Prop where
 
   /-- Index evidence supplied at live route heads suffices in every executed arm. -/
   routeBinding : RouteBinding.Sound
+
+  /-- The count checks follow from executed guard statements on the same run. -/
+  guardExecution : GuardTrace.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
