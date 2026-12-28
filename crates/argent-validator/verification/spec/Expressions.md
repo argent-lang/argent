@@ -240,6 +240,13 @@ number paired must equal the arity. Virtual fields cannot be supplied,
 and expanded fields exclude anonymous struct literals. Compare every
 paired expression recursively.
 
+**Execution.** Given a selected input $k$ and a successful Sil read,
+the [state proof](../StateRun.lean) gives the record at $k$. For a
+reconstructed record it proves agreement at every declared label and
+uses extensionality at the same nominal type. For a cache it needs the
+[prelude invariant](../StateRunSpec.lean) at the selected slot.
+[Active fields and lengths](../LocalRun.lean) use the same prelude.
+
 **Lean correspondence** · `stateReads`, `preservation`.
 [State and constructors](../StateReadSpec.lean) · [Proof](../StateRead.lean)
 
