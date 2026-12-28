@@ -25,6 +25,7 @@ import RangeUseSpec
 import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
+import RouteCoinSpec
 import ProvidersSpec
 import ValueGateSpec
 import CompleteSpec
@@ -620,6 +621,10 @@ structure Guarantees : Prop where
   static or selected destination. This requires the layout, provider
   bindings and fixed script identities to match the retained code. -/
   routeOutput : RouteOutput.Sound
+
+  /-- The spent input's own row and the demanded arguments identify the
+  checked operation on the actual output coin, including a range item. -/
+  routeCoin : RouteCoin.Sound
 
   /-- A faithful lookup of the physical inputs and authenticated prefix
   declarations supplies exactly the reads used in the routing proof. -/

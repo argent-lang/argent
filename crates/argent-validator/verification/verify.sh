@@ -193,6 +193,7 @@ check_module CompleteSpec
 check_module ProvidersSpec
 check_module RouteOutputSpec
 check_module ProviderMapSpec
+check_module RouteCoinSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -213,7 +214,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair WireAlias Reply ReaderExpression \
-    ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput; do
+    ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput RouteCoin; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

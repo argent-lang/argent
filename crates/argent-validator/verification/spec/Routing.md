@@ -246,6 +246,17 @@ input's environment.
   to that frame and state of the required width. Decoding recovers the
   evaluated assignments, with every required routing field defined.
 
+For an executed route, let $d[j]=i$ assign its item $j$ to transaction
+output $i$. The [coin proof](../RouteCoinSpec.lean) uses that same $i$
+in the execution and ledger projections. If the demanded operands
+describe a covered transport row, the coin at $i$ passes that row's
+checked operation. The Sil primitive supplies the lock and frame check.
+Operand agreement supplies the expected digest, width and decoded fields.
+It makes no assumption about the actual output lock.
+
+**Lean correspondence** · `routeCoin` joins [the executed check](../RouteDemandSpec.lean)
+to [the transport row](../RouteOutputSpec.lean).
+
 The induction proves preservation under these premises.
 
 $$
