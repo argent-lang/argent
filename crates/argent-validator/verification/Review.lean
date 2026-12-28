@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import BusInputSpec
 import BusGuardsSpec
 import CheckedHistorySpec
 import DynamicExitSpec
@@ -1034,6 +1035,9 @@ structure Guarantees : Prop where
 
   /-- A serving entry reads parameter zero unchanged at both guards and every reached statement. -/
   busGuards : BusGuards.Sound
+
+  /-- The matched entry reads the frame at its own input throughout the authored suffix. -/
+  busInput : BusInput.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

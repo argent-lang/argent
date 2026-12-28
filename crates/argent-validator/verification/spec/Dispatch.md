@@ -77,6 +77,11 @@ and [entry observations](../ReaderSpec.lean). `busGuards` derives those
 observations for serving entries. For non-serving entries, the empty
 frame result still uses the [guard execution law](../Semantics.lean).
 
+[The matched server](../BusInputSpec.lean) uses the [VM](../ScriptRunSpec.lean)
+projection $s_j$ at its absolute input index. This includes the pushes
+that precede the redeem script. The same $B$ is visible throughout the
+authored suffix of that run, before assuming any source replay.
+
 ## Server position
 
 Let $I_T(C,k)$ be the absolute index of input $k$ within covenant $C$,

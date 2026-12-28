@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import BusInput
 import BusGuards
 import CheckedHistory
 import DynamicExit
@@ -420,6 +421,7 @@ theorem Argent.verified : Argent.Guarantees where
   dynamicExit := DynamicExit.sound
   checkedHistory := CheckedHistory.sound
   busGuards := BusGuards.sound
+  busInput := BusInput.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -735,6 +737,7 @@ run_cmd do
       `DynamicExit.sound,
       `CheckedHistory.sound,
       `BusGuards.sound,
+      `BusInput.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
