@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerIdentitySpec
 import LeaderLockSpec
 import DelegateRulesSpec
 import ExpectedIdentitySpec
@@ -839,6 +840,9 @@ structure Guarantees : Prop where
 
   /-- A second width-correct opening of a spent lock identifies its executing actor. -/
   leaderLock : LeaderLock.Sound
+
+  /-- A successful peer check identifies the executing actor under explicit layout and live operand laws. -/
+  peerIdentity : PeerIdentity.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
