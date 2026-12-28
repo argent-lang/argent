@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import InlineCoinSpec
 import InlineStateSpec
 import InputSiteSpec
 import FixedReadSpec
@@ -999,6 +1000,9 @@ structure Guarantees : Prop where
 
   /-- A current-frame singleton passes the value of its checked inline source expression. -/
   inlineState : InlineState.Sound
+
+  /-- Inline storage values determine the encoded state inside the current output lock. -/
+  inlineCoin : InlineCoin.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

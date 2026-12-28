@@ -298,6 +298,7 @@ check_module InputSiteSpec
 check_module CheckedSpendSpec
 check_module CheckedTransactionSpec
 check_module InlineStateSpec
+check_module InlineCoinSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -337,7 +338,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind TypedSite ExitReplay CheckedSpend CheckedTransaction InlineState; do
+    ExitKind TypedSite ExitReplay CheckedSpend CheckedTransaction InlineState InlineCoin; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
