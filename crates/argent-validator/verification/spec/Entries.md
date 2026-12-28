@@ -389,6 +389,17 @@ Each section takes $[p_j,p_{j+1})$ in order.
 7. Authorized outputs.
 8. Spawns.
 
+For the state expansions $X$ in this entry, let $F(x)$ be the list
+of unpacked fields of $x$. [`expansionCursor`](../ExpansionCursorSpec.lean)
+proves
+
+$$
+p_6 = p_5 + \sum_{x\in X}(1+|F(x)|).
+$$
+
+Each term counts one digest check and one statement per field.
+This fixes the interval. Correct field decoding is a separate obligation.
+
 A required stable local must have a top-level initializer of the expected
 name and type before use. Every other statement must pass the preservation
 test for that name. This prevents a later check from referring to a

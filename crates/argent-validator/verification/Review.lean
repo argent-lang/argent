@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ExpansionCursorSpec
 import TerminalGateSpec
 import CheckedTransactionSpec
 import CheckedSpendSpec
@@ -959,6 +960,9 @@ structure Guarantees : Prop where
 
   /-- Each typed output has a current route in every terminal arm of the matched source body. -/
   terminalGate : TerminalGate.Sound
+
+  /-- Each expansion advances past one digest check and all its unpacked fields. -/
+  expansionCursor : ExpansionCursor.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

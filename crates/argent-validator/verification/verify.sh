@@ -288,6 +288,7 @@ check_module TypedSiteSpec
 check_module ExitReplaySpec
 check_module CheckedSpendSpec
 check_module CheckedTransactionSpec
+check_module ExpansionCursorSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -313,7 +314,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady \
     SuffixScope RouteBinding EntryFrame GuardTrace EntryWindow SourceSlots EntryOutputs \
     EntryLineage GateIdentity Selection \
-    EntryBijection SelectedEntries EntryPath DeclaredOutputs GuardPrimitives PathRun CheckedPaths Invoked \
+    EntryBijection SelectedEntries ExpansionCursor EntryPath DeclaredOutputs GuardPrimitives PathRun CheckedPaths Invoked \
     BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot \
     EmbeddedInput LedgerProjection EmptyGuard DelegateCount ScriptRun \
     PhysicalOperands StorageSpan \
