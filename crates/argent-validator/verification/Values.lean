@@ -954,7 +954,7 @@ private theorem bytesSuffix {values : Slice E} {init out : alloc.vec.Vec U8} {st
       rw [List.drop_eq_getElem_cons bound, atPos, ← step]
       exact .cons read parsed
 
-private theorem fixedBytesSound {target : E} {bytes : alloc.vec.Vec U8} {width : Usize}
+theorem fixedBytesSound {target : E} {bytes : alloc.vec.Vec U8} {width : Usize}
     (run : ast.bytes terms.accessSyntaxInst.termsTreeInst.astSilInst a target = .ok (some bytes))
     (size : bytes.val.length = width.val) :
     FixedBytes terms a target width bytes.val := by
