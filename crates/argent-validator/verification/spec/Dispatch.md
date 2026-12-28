@@ -174,6 +174,11 @@ direction and of the result in the other. It [remains open](../Plan.md)
 to derive the frame observations and these encoding and decoding steps
 from execution of the checked reader and service block.
 
+[Decoding](../WireDecodeSpec.lean) connects a successfully evaluated
+decoder to its exact byte slice. For the service parameters this also
+proves that the declarations install their values under the specified
+names, in order, given preservation of the bus across unrelated writes.
+
 The caller enforces canonical argument bytes and the server enforces
 canonical result bytes. Decoding alone imposes no such check. A server
 without a matching caller may accept noncanonical arguments. Likewise,

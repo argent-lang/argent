@@ -62,6 +62,7 @@ import WireValue
 import BindReplay
 import EntryScope
 import EntryLifetime
+import WireDecode
 import Evaluation
 import Store
 import RangeUse
@@ -325,6 +326,7 @@ run_cmd do
       `WireValue.roundTrip, `WireValue.roundTripList, `WireValue.sound,
       `BindReplay.sound,
       `EntryScope.sound, `EntryScope.silControl, `EntryLifetime.ending,
+      `WireDecode.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

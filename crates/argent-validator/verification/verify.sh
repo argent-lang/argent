@@ -154,6 +154,7 @@ check_module WireValueSpec
 check_module BindReplaySpec
 check_module EntryScopeSpec
 check_module EntryLifetimeSpec
+check_module WireDecodeSpec
 check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
@@ -174,7 +175,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun \
     CtorRun FieldRun DigestRun AccessRun Usage Evaluation ScopeReach CheckedRun \
     HelperLookup ParamRun CallForms HelperRun CallTree EntryValue SpanRun \
-    BindRun SilHead BindSlice WireValue BindReplay EntryScope EntryLifetime \
+    BindRun SilHead BindSlice WireValue BindReplay EntryScope EntryLifetime WireDecode \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \
