@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryWindowSpec
 import GuardTraceSpec
 import RouteBindingSpec
 import SuffixScopeSpec
@@ -663,6 +664,9 @@ structure Guarantees : Prop where
 
   /-- The count checks follow from executed guard statements on the same run. -/
   guardExecution : GuardTrace.Sound
+
+  /-- Split a plain retained execution and supply validity only on its reached suffix. -/
+  suffixReplay : EntryWindow.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
