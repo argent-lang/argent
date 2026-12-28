@@ -579,7 +579,7 @@ structure Guarantees : Prop where
   contract and derive its wire observations from its execution. -/
   dispatchCalls : DispatchLink.Sound
 
-  /-- Under a shared typed schema, the reply from the selected input
+  /-- Under compatible typed schemas, the reply from the selected input
   is the source lambda's result on precisely the caller's arguments.
   The service restores its parameters and keeps writes to captures. -/
   reply : Reply.Sound

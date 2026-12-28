@@ -1,6 +1,7 @@
 import ServeRunSpec
 import DispatchLinkSpec
 import WirePairSpec
+import WireAliasSpec
 
 open Aeneas Aeneas.Std Validator ControlRun
 open Statements (Bytes)
@@ -45,7 +46,7 @@ def Sound : Prop :=
     tx.scripts[scripts.active]? = some script →
     WirePair.Served functionsApi.astProgramInst readers.syntax entry scan dm owner body
       script data position (tx.schema method) →
-    serve.method = tx.schema method →
+    WireAlias.Compatible tx.codec serve.method (tx.schema method) →
     tx.codec.domain = call.domain →
     sourceApi.serve readers.source position node = .ok (some serve) →
     codec.codec_param readers.codec entry 0#usize = .ok (some (bus, .Bytes)) →

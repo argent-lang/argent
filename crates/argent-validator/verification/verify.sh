@@ -166,6 +166,7 @@ check_module WirePairSpec
 check_module ServeRunSpec
 check_module InputSelectSpec
 check_module DispatchLinkSpec
+check_module WireAliasSpec
 check_module ReplySpec
 check_module StableLocalSpec
 check_module AuthLifetimeSpec
@@ -198,7 +199,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     ServiceNames ServiceAnswer ServeRun AuthBranch AuthRoutes AuthRun \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
-    Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair Reply ReaderExpression \
+    Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair WireAlias Reply ReaderExpression \
     ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput; do
     check_module "$module"
 done

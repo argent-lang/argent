@@ -1,5 +1,6 @@
 import ReplySpec
 import WirePair
+import WireAlias
 import ServeRun
 
 open Aeneas Aeneas.Std Validator
@@ -34,10 +35,10 @@ theorem sound : Sound := by
   obtain ⟨out, received, provided, done, observed, post, framesAfter, source⟩ :=
     ServeRun.sound functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eval tx.codec
       domain site param checked laws context frames busRead executed
-  rw [schema] at observed
+  have aligned := WireAlias.observed schema observed
   obtain ⟨rfl, rfl⟩ :=
     WirePair.sound functionsApi.astProgramInst readers.syntax entry scan dm owner body
-      script data position (tx.schema method) tx.codec prelude read observed
+      script data position (tx.schema method) tx.codec prelude read aligned
   exact ⟨out, post, done, framesAfter, source⟩
 
 end Reply

@@ -82,6 +82,7 @@ import SilNode
 import AuthRun
 import RouteSlot
 import RouteGuard
+import WireAlias
 import Evaluation
 import Store
 import RangeUse
@@ -369,6 +370,7 @@ run_cmd do
       `AuthLifetime.ending, `EntryTree.single, `SilBranch.elseIf, `SilBranch.empty,
       `AuthRun.routes, `AuthRun.branch, `AuthRun.statement, `AuthRun.sequence, `AuthRun.sound,
       `RouteSlot.sound, `RouteGuard.sound, `RouteGuard.exactOutput, `RouteGuard.fixedOutput,
+      `WireAlias.observed, `WireAlias.refl,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

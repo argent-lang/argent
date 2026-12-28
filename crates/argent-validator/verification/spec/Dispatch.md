@@ -184,8 +184,14 @@ actual frame slices, this gives equality of the arguments in one
 direction and of the result in the other. The [combined proof](../WirePairSpec.lean)
 uses the server prelude, the caller's selected script and the two
 independently computed result offsets. Typed equality assumes the same
-schema, including field labels. Two independently named records can
-share a wire layout without being the same typed value.
+schema, including field labels.
+
+[Actor-local names](../WireAliasSpec.lean) may differ. For example, one
+actor can lower the source type `Quote` to its own `State` while another
+keeps `Quote`. The reply proof requires the same method ID, push header
+and payload length. It matches the ordered field names and schemas
+recursively and assumes the two constructors represent the same record
+on those fields. Matching byte widths alone is insufficient.
 
 [`serveExecution`](../ServeRunSpec.lean) installs the decoded parameters
 over the captured store, replays the lambda statements and evaluates the
@@ -201,7 +207,7 @@ returns.
 For a successful [call and matching service](../ReplySpec.lean), let
 $x$ be the receiver and $a$ the arguments. Both sides must select the
 same input. A covenant group has one first input and a P2SH handle
-identifies one index. Under a common schema, if the caller reads $v$,
+identifies one index. Under compatible schemas, if the caller reads $v$,
 the source lambda on $a$ in the server's captured state can produce $v$.
 We still need the entry proof to supply the prelude and service block
 executions from a single run. An arbitrary external script has no such
