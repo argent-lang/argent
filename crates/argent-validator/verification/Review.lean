@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EmptyGuardSpec
 import LedgerProjectionSpec
 import LocalBuildSpec
 import StorageSpanSpec
@@ -771,6 +772,9 @@ structure Guarantees : Prop where
 
   /-- Recover every authorized output at its absolute position, including unrelated transaction outputs. -/
   ledgerPositions : LedgerProjection.Sound
+
+  /-- Normal execution of a checked leader authorizes zero outputs for emits none and one for a dynamic handoff. -/
+  leaderCountCases : EmptyGuard.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
