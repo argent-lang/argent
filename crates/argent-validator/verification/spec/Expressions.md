@@ -104,6 +104,12 @@ Exiting a block drops the added slots and restores exactly the entry names
 whose local bindings end there. Writes to outer bindings survive. The
 statement semantics must supply those names and the right-hand values.
 
+**Name lifetime.** [Runtime stacks](../LayoutRunSpec.lean) contain source
+IDs on one side and Sil spellings on the other. Their live prefixes
+correspond to the two columns of $L$. Under entry-mode resolution the
+[block and loop proofs](../Lifetime.lean) identify the same list of
+names to restore. Block exit omits loop binders, which end at the loop.
+
 **Operand and binder lists.** A successful Sil operand list gives the
 same list of source values in order. [The proof](../Arguments.lean)
 uses the checked end marker to derive the length. The nominal binding

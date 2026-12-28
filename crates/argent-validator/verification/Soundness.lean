@@ -43,6 +43,8 @@ import Arguments
 import DeclareRun
 import StatementInfo
 import ActionRun
+import LayoutRun
+import Lifetime
 import Evaluation
 import Store
 import RangeUse
@@ -290,6 +292,7 @@ run_cmd do
       `DigestRun.digest,
       `Arguments.operands, `Arguments.nominal, `DeclareRun.sound,
       `StatementInfo.transfer, `ActionRun.head,
+      `LayoutRun.declarations, `Lifetime.sound,
       `AccessRun.access, `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,
       `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,
