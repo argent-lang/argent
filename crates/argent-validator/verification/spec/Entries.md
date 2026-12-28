@@ -128,6 +128,8 @@ and [named output coverage](../../../../src/compiler/model/validate.rs).
 The [trace](../AuthTraceSpec.lean) excludes foreign routes and untaken
 arms. A return before the final statement does not establish coverage.
 
+The [slot scan](../ScanSlotsSpec.lean) recovers the source read at each
+collected index, counting from the end for trailing singletons.
 The [path proof](../TracePathsSpec.lean) locates the reached route in
 the entry's ordered transport inventory. The [partition](../SlotPartitionSpec.lean)
 $U_0,\ldots,U_{m-1}$ lists authorized **ordinals** by declaration.
@@ -150,7 +152,7 @@ carries the same bindings to every statement reached from that boundary,
 including later iterations of a loop. Only the selected branch contributes
 reads.
 
-**Lean correspondence** · `nestedPreservation`, `outputBindings`, `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
+**Lean correspondence** · `slotReads`, `nestedPreservation`, `outputBindings`, `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
 `readerOutputs`, `outputCount`, `exactOutputGuard`,
 `outputSlots`, `readerSuccessor`. [Count and direct guards](../ReaderSpec.lean) ·
 [Output slots](../Semantics.lean) · [Route traversal](../BodyRouteSpec.lean)

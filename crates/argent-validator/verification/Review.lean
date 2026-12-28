@@ -26,6 +26,7 @@ import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import RouteCoinSpec
+import ScanSlotsSpec
 import OutputEnvSpec
 import GroupOrderSpec
 import IndexMapSpec
@@ -639,6 +640,10 @@ structure Guarantees : Prop where
   /-- The spent input's own row and the demanded arguments identify the
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
+
+  /-- Each collected singleton is backed by a successful read of its
+  own declaration, including the reversed traversal after a range. -/
+  slotReads : ScanSlots.Sound.{0}
 
   /-- At each reached authored statement, every aligned output handle
   has the index or range count for its own checked group. -/

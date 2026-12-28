@@ -105,6 +105,7 @@ import EntryRun
 import GroupOrder
 import IndexMap
 import OutputEnv
+import ScanSlots
 import Evaluation
 import Store
 import RangeUse
@@ -222,6 +223,7 @@ theorem Argent.verified : Argent.Guarantees where
   providers := @Providers.Request.sound
   routeOutput := RouteOutput.sound
   routeCoin := RouteCoin.sound
+  slotReads := ScanSlots.sound
   outputBindings := OutputEnv.sound
   orderedGroups := GroupOrder.sound
   absoluteIndices := IndexMap.sound
@@ -423,6 +425,7 @@ run_cmd do
       `EntryRun.sound, `EntryRun.replay,
       `GroupOrder.sound, `IndexMap.sound, `IndexMap.member,
       `OutputEnv.sound, `PreludeLet.stable, `PreludeLet.sound, `CurrentValue.singleton, `CurrentValue.bounds,
+      `ScanSlots.sound, `ScanSlots.outputBinding, `Current.generatedShape,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

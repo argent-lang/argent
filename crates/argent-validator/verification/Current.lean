@@ -71,7 +71,7 @@ private theorem appendBytes (vec : alloc.vec.Vec U8) (slice : Slice U8)
 @[simp] private theorem derefVal {T : Type*} (v : alloc.vec.Vec T) :
     v.deref.val = v.val := by simp [alloc.vec.Vec.deref]
 
-private theorem generatedShape {stem tail : Slice U8} {suffix : String} {out : alloc.vec.Vec U8}
+theorem generatedShape {stem tail : Slice U8} {suffix : String} {out : alloc.vec.Vec U8}
     (ascii : tail.val = bytes suffix) (h : ast.generated stem tail = .ok out)
     {v : alloc.vec.Vec U8} (stemEq : stem.val = v.val := by simp) :
     Generated v suffix out.deref := by
