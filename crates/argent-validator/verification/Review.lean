@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ReaderBodySpec
 import CounterTermSpec
 import SourcePointSpec
 import SourceCallsSpec
@@ -1164,6 +1165,9 @@ structure Guarantees : Prop where
 
   /-- The counter value follows from the resolved record and its two operand reads. -/
   counterTerm : CounterTerm.Sound
+
+  /-- A successful checked reader runs every guard and initializer before the final return. -/
+  readerBody : ReaderBody.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import ReaderBody
 import CounterTerm
 import SourcePoint
 import SourceCalls
@@ -485,6 +486,7 @@ theorem Argent.verified : Argent.Guarantees where
   sourceCalls := SourceCalls.sound
   sourcePoint := SourcePoint.sound
   counterTerm := CounterTerm.counter
+  readerBody := ReaderBody.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -836,6 +838,7 @@ run_cmd do
       `SourceCalls.sound,
       `SourcePoint.sound,
       `CounterTerm.counter,
+      `ReaderBody.sound, `ReaderBody.control, `ReaderBody.requireNe,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
