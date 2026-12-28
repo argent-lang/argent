@@ -196,8 +196,10 @@ Apply offsets **after** the guard, omitting addition of zero.
 $j$ evaluates to $q$ and $0 \le q \lt c$. The [call rules](../RangeUseSpec.lean)
 assume the count binding holds $c$ and calls execute a declaration of
 the same name in this contract. [The proof](../RangeUse.lean) identifies
-that declaration and evaluates its body. Relating $j$ to the source
-operand $i$ is the parent expression's obligation.
+that declaration and evaluates its body. [Operand induction](../IndexRun.lean)
+then gives $i \Downarrow q$. The [receiver proof](../SlotRun.lean) shows
+that the selected transaction slot is the same in both programs under
+the [prelude and input-list assumptions](../SlotRunSpec.lean).
 
 * A singleton input uses the active index or its bound external index.
   On the active input, a declared field named `value` or `cov_id` takes

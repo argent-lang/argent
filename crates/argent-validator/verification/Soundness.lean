@@ -32,6 +32,8 @@ import Shell
 import Interactions
 import Signature
 import Leader
+import IndexRun
+import SlotRun
 import Evaluation
 import Store
 import RangeUse
@@ -272,6 +274,7 @@ run_cmd do
       `Roles.busSound,
       `Roles.delegateSound,
       `Helpers.range_checked, `RangeUse.sound, `Helpers.invocation, `Helpers.range_function_sound, `Helpers.range_body_sound,
+      `IndexRun.bounded, `SlotRun.consumed,
       `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,
       `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,
