@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import SingletonGroupSpec
 import PeerSiteSpec
 import DelegatePairSpec
 import LeaderEntrySpec
@@ -863,6 +864,9 @@ structure Guarantees : Prop where
 
   /-- Each fixed peer guard executes with the absolute index obtained from its checked covenant slot. -/
   peerAccess : PeerSite.Sound
+
+  /-- An ordinary entry with singleton consumes checks every post-leader input in declaration order. -/
+  singletonGroup : SingletonGroup.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
