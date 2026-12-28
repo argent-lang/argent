@@ -649,7 +649,7 @@ run_cmd do
       `AuthLifetime.ending, `EntryTree.single, `SilBranch.elseIf, `SilBranch.empty,
       `AuthRun.routes, `AuthRun.branch, `AuthRun.statement, `AuthRun.sequence, `AuthRun.sound,
       `RouteSlot.sound, `RouteGuard.sound, `RouteGuard.exactOutput, `RouteGuard.fixedOutput,
-      `WireAlias.observed, `WireAlias.refl,
+      `WireAlias.observed, `WireAlias.refl, `WireAlias.statementLength, `MatchedReply.align,
       `SilHead.called, `RouteCall.sound,
       `RoutePart.authored, `RoutePart.layout, `RoutePart.selected, `RouteBody.sound,
       `RouteCount.sound, `RouteLoop.scheduled, `RouteTicks.sound, `RouteTicks.covers, `RouteExec.sound,

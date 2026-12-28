@@ -6,7 +6,7 @@ open Aeneas Aeneas.Std Validator
 
 namespace MatchedReply
 
-private theorem align {V : Type} {c : WireValue.Codec V} {left right script data}
+theorem align {V : Type} {c : WireValue.Codec V} {left right script data}
     (same : WireAlias.Compatible c left right) (frame : WirePair.Frame left script data) :
     WirePair.Frame right script data := by
   obtain ⟨size, first, selected⟩ := frame

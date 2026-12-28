@@ -1,4 +1,6 @@
 import WireAliasSpec
+import WireReaderSpec
+import WireValue
 
 open Aeneas Aeneas.Std Validator
 open Validator.check.codec (Method Schema)
@@ -72,6 +74,23 @@ private theorem transportList {left right} (aligned : AlignedList c left right) 
   | cons _ _ ih =>
     cases aligned with
     | cons head tail => exact cons (transport head) (ih tail)
+
+/-- Aligned schemas get their byte counts from the actual caller
+argument encoding and the actual server result encoding. -/
+theorem statementLength {server caller : Method} {script bus args value received provided}
+    (params : AlignedList c server.params.val caller.params.val)
+    (result : Aligned c server.result caller.result)
+    (read : WireReader.Observed c caller script args value)
+    (seen : WireServer.Observed c server bus received provided) :
+    server.statement_len = caller.statement_len := by
+  obtain ⟨_, _, ⟨_, _, _, _, _, _, ca, cr, first, last⟩, _, sent, _⟩ := read
+  obtain ⟨_, ⟨_, _, _, _, _, _, sa, sr, start, stop⟩, _, answer⟩ := seen
+  have actual := WireValue.roundTripList sent
+  have reply := WireValue.roundTrip ((transport result).encode answer)
+  have inputs := (actual.length ((transportList params).width sa)).trans (actual.length ca).symm
+  have output := (reply.length ((transport result).width sr)).trans (reply.length cr).symm
+  apply UScalar.eq_of_val_eq
+  rw [stop, start, inputs, output, last, first]
 
 theorem refl (c : Codec V) (method : Method) : Compatible c method method := by
   refine ⟨rfl, rfl, rfl, ?_, .same _⟩
