@@ -5,7 +5,7 @@ import MatchedReply
 
 namespace LiveCall
 
-private theorem explains {V : Type} {tx : LedgerProjection.Transaction} {wire : WireValue.Codec V}
+theorem explains {V : Type} {tx : LedgerProjection.Transaction} {wire : WireValue.Codec V}
     {i active mode receiver method schema args result}
     (slot : InputSelect.Selected wire active (DispatchLink.target mode) receiver i)
     (reply : DispatchLink.service (MatchedReply.world tx wire active schema)

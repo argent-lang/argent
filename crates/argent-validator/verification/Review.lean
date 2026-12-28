@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DispatchViewsSpec
 import EmptyBusSpec
 import BranchCallSpec
 import MatchedConditionSpec
@@ -1078,6 +1079,9 @@ structure Guarantees : Prop where
 
   /-- A successful non-serving input starts with OP_0 and excludes a reader with a nonzero header. -/
   emptyBus : EmptyBus.Sound
+
+  /-- Separate covenant views preserve the absolute input and the full script observed by a call. -/
+  dispatchViews : DispatchViews.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

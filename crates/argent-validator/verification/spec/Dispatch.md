@@ -252,7 +252,15 @@ $$
 comparisons. The result also holds for a consumed receiver. No server
 program is needed for this read.
 
-Now suppose [input $j$ matches](../CheckedSpendSpec.lean) an entry
+A [transaction view](../DispatchViewsSpec.lean) for covenant $C$ replaces
+every spent coin outside $C$ by an empty slot. All views keep every
+SigScript and every output at its absolute position. For a provider
+$D$, the reader uses the input order for $D$. If $j$ is selected by
+covenant, the projection for $D$ has a spent coin at $j$ and none
+at any earlier position. The projection for $C$ may hide that coin.
+For explicit P2SH selection only the index follows.
+
+Now suppose [the provider's view matches input $j$](../CheckedSpendSpec.lean) to an entry
 $P_0,\mathrm{serve}_m,P_1$ with a compatible schema. Write
 $P(\rho,\rho')$ for execution from $\rho$ to $\rho'$. Under the same
 value codec, [the reply proof](../MatchedReplySpec.lean) gives
@@ -277,7 +285,12 @@ above and the execution of the arm selected by $v$. The
 the [matched input](../MatchedConditionSpec.lean), including when the
 entry creates typed successors. A false answer selects the other arm.
 
-This uses the local execution laws, ordered input lists, method table
+The [VM example](../../../../tests/dynamic_dispatch.rs)
+`dispatch_condition_uses_the_selected_covenants_reply` exercises both
+outcomes with two different covenants. It checks which input rejects
+a wrong branch or an incorrect proposed answer.
+
+The proof uses the local execution laws, ordered input lists, method table
 and the [adapter's codec check](../../../../src/compiler/codegen/compile/validator/codec.rs)
 on each retained contract. Connecting these to every reached call
 remains open. A raw external script alone supplies no source execution
