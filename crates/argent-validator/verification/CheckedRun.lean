@@ -25,7 +25,7 @@ theorem ready (laws : Laws names b model key call syntaxApi api a root before af
   block := laws.block
   point inside read := by
     refine ⟨laws.lexical inside read, laws.types, laws.casts, ?_⟩
-    intro st rt related live x y term
+    intro st rt related live i x y _ term
     have p := laws.evaluation inside related live
     refine TermRun.evaluated (domain := call.domain) term
       ⟨⟨p.entryScope, st.frame, rt.frame, related.stores, p.source, p.target⟩,

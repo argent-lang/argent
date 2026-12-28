@@ -9,7 +9,7 @@ variable {S E Ty V : Type} {d : View S E Ty} {scope after : Scope}
   {src dst : Eval E V} {l r : S} {count : Usize} {args : List V}
 
 private theorem transfer
-    (ih : ∀ {x y}, d.term scope x y → Preserves src dst x y)
+    (ih : ∀ {i x y}, d.operand l i = .ok (some x) → d.term scope x y → Preserves src dst x y)
     (checked : Operands d scope l r count) {start : Usize}
     (run : From d dst r start args) (bound : start.val ≤ count.val) :
     start.val + args.length = count.val ∧ From d src l start args := by
@@ -34,12 +34,12 @@ private theorem transfer
     obtain ⟨x, y, left, right, pair⟩ := pairs i inside
     cases Option.some.inj (Result.ok_injective (read.symm.trans right))
     obtain ⟨length, remaining⟩ := recur (by omega)
-    exact ⟨by rw [List.length_cons]; omega, .next left (ih pair value eval) step remaining⟩
+    exact ⟨by rw [List.length_cons]; omega, .next left (ih left pair value eval) step remaining⟩
 
 /-- The target's first absent operand must be the checked endpoint.
 All preceding values occur in the same order in the source. -/
 theorem operands
-    (ih : ∀ {x y}, d.term scope x y → Preserves src dst x y)
+    (ih : ∀ {i x y}, d.operand l i = .ok (some x) → d.term scope x y → Preserves src dst x y)
     (checked : Operands d scope l r count) (run : Read d dst r args) :
     args.length = count.val ∧ Read d src l args := by
   obtain ⟨size, source⟩ := transfer ih checked run (Nat.zero_le _)
@@ -63,7 +63,7 @@ theorem unary {e : E} (first : d.operand r 0#usize = .ok (some e))
 to bind at the checked source declaration. -/
 theorem nominal {cast32 : V → Option V} {spelling : Bytes}
     (sem : Laws d dst cast32)
-    (ih : ∀ {x y}, d.term scope x y → Preserves src dst x y)
+    (ih : ∀ {i x y}, d.operand l i = .ok (some x) → d.term scope x y → Preserves src dst x y)
     (left : d.command l = .ok (.Bind spelling 1#usize 1#usize))
     (right : d.command r = .ok (.Let true))
     (checked : NominalCast d l r scope after) (run : Read d dst r args) :
@@ -77,6 +77,6 @@ theorem nominal {cast32 : V → Option V} {spelling : Bytes}
   cases sem.callee left call
   refine ⟨out, singleton, sem.modifiers right plain, ?_, declared⟩
   refine ⟨spelling, site, value, left, call, nominal, builtin, ?_, cast⟩
-  exact From.next (j := 1#usize) raw (ih pair value evaluated) rfl (.stop (sem.endpoint left))
+  exact From.next (j := 1#usize) raw (ih raw pair value evaluated) rfl (.stop (sem.endpoint left))
 
 end Arguments

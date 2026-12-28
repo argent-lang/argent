@@ -62,7 +62,8 @@ structure Point (s t : S) (l : Command S) (before : Scope) : Prop where
   types : ∀ {x site y}, d.type x site y → m.lt site x = m.rt y
   casts : ∀ {rt}, m.valid t rt → Arguments.Laws d (m.dst t rt) m.ops.cast
   values : ∀ {st rt}, Related before st rt → m.valid t rt →
-    ∀ {x y}, d.term before x y → Preserves (m.src s st) (m.dst t rt) x y
+    ∀ {i x y}, d.operand s i = .ok (some x) → d.term before x y →
+      Preserves (m.src s st) (m.dst t rt) x y
 
 structure Ready (root : Visit S) (initial final : Scope) : Prop where
   point : ∀ {s t before after l}, Inside d root initial final (.statement s t) before after →

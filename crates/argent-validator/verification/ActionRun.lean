@@ -17,7 +17,7 @@ case where the source and target statement kinds differ. -/
 theorem head {s t : S} {l r : Command S} {before after : Scope} {effect : Effect V}
     (types : ∀ {a site b}, d.type a site b → lt site a = rt b)
     (casts : Arguments.Laws d dst ops.cast)
-    (values : ∀ {x y}, d.term before x y → Preserves src dst x y)
+    (values : ∀ {i x y}, d.operand s i = .ok (some x) → d.term before x y → Preserves src dst x y)
     (left : d.command s = .ok l) (right : d.command t = .ok r)
     (checked : Head d s t l r before after) (run : Target d ops rt dst t effect) :
     Source d ops lt src s effect := by
