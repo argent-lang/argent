@@ -485,6 +485,11 @@ The remainders execute from these same stores and finish in related
 stores. A marker may leave the cursor unchanged. A single binding can
 advance it by several statements.
 
+For the [authored entry](../EntryFocusSpec.lean), `entryFocus` retains
+the prelude run as well. If statement $i$ is an `if`, the proof recovers
+the executed condition operand and the selected arm in $\sigma_i$.
+The comparison uses the scope at $i$, including locals declared earlier.
+
 For a [Sil statement list](../EntryTreeSpec.lean) the proof covers ordinary
 heads, markers, bindings and nested control. A loop reuses its checked
 body on every iteration. The lexical depth bound counts syntax nesting

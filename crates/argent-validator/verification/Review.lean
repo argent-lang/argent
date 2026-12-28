@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryFocusSpec
 import SpanFocusSpec
 import CodecProgramSpec
 import JointCallSpec
@@ -1101,6 +1102,9 @@ structure Guarantees : Prop where
 
   /-- Each authored position has related incoming stores at its own checked cursor. -/
   spanFocus : SpanFocus.Sound
+
+  /-- A condition at any top-level source index uses the live scope and stores. -/
+  entryFocus : EntryFocus.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

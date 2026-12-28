@@ -29,8 +29,10 @@ theorem Replay.ran {final} (replayed : Replay a final) : RouteStep.Ran a := by
 
 /-- The very suffix covered by the entry checker executes from the store
 left by this run's prelude. Every step carries the visit predicate. -/
-theorem Start.suffix (checked : Start c) {ys : List a.S} (suffix : ys = rest c) :
-    ∃ mid, FrameRun.Related c.before a.st mid ∧
+theorem Start.pieces (checked : Start c) {ys : List a.S} (suffix : ys = rest c) :
+    ∃ mid, Run c.view c.call.runtime.entry (Plain c.view c.call.runtime)
+        (.sequence (first c)) c.initial (.next mid) ∧
+      FrameRun.Related c.before a.st mid ∧
       Run c.view c.call.runtime.entry (right c.view c.call.runtime)
         (.sequence ys) mid (.next c.final) := by
   unfold rest at suffix
@@ -41,8 +43,15 @@ theorem Start.suffix (checked : Start c) {ys : List a.S} (suffix : ys = rest c) 
       intro s rt reached
       rw [suffix] at reached
       exact (checked.visits s rt).mpr ⟨mid, pre, reached⟩
-    exact ⟨mid, checked.prelude pre, annotate live body⟩
+    exact ⟨mid, pre, checked.prelude pre, annotate live body⟩
   · cases impossible
+
+theorem Start.suffix (checked : Start c) {ys : List a.S} (suffix : ys = rest c) :
+    ∃ mid, FrameRun.Related c.before a.st mid ∧
+      Run c.view c.call.runtime.entry (right c.view c.call.runtime)
+        (.sequence ys) mid (.next c.final) := by
+  obtain ⟨mid, _, aligned, ran⟩ := checked.pieces suffix
+  exact ⟨mid, aligned, ran⟩
 
 theorem sound : Sound := by
   intro a c p checked suffixLaw supplies
