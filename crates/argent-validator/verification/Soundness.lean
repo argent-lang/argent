@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import ExitKind
 import InputClosure
 import RangeItems
 import PeerPartition
@@ -370,6 +371,7 @@ theorem Argent.verified : Argent.Guarantees where
   peerPartition := PeerPartition.sound
   rangeItems := RangeItems.sound
   inputClosure := InputClosure.sound
+  exitKind := ExitKind.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -651,6 +653,7 @@ run_cmd do
       `PeerPartition.sound,
       `RangeItems.sound,
       `InputClosure.sound,
+      `ExitKind.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

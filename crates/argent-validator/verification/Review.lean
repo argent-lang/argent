@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ExitKindSpec
 import InputClosureSpec
 import RangeItemsSpec
 import PeerPartitionSpec
@@ -931,6 +932,9 @@ structure Guarantees : Prop where
 
   /-- All consumed slots, reverse delegate targets and continuation guards agree in one transaction. -/
   inputClosure : InputClosure.Sound
+
+  /-- The source declaration and count guard separate delegate, empty, handoff and typed exits. -/
+  exitKind : ExitKind.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
