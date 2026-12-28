@@ -45,11 +45,10 @@ abbrev range := DeclaredOutputs.rangeIndex k.prefixFacts.current.outputs.val
 
 abbrev count := (tx.authorized d.effects.world.input.outpoint).length
 
-/-- Resolve output ordinals from the declaration and the ledger. The
-target partition is recovered later by EntryLineage.sound. -/
-def invocation : RouteStep.Invocation :=
-  let eff := SourceSlots.canonical d.effects k.group (count d tx)
-    k.prefixFacts.current.outputs.val.length (range k)
+/-- The machine and source body do not depend on how local output
+demands are interpreted. Use the original effects for entries with no
+typed successors, including delegates and dynamic handoffs. -/
+def actions (eff : AuthRun.Effects b.Stmt b.Expr b.Auth b.Route d.V) : RouteStep.Invocation :=
   { S := b.Stmt, E := b.Expr, X := b.Auth, R := b.Route, Q := b.Q
     Ty := b.TypeId, V := d.V, Err := b.Err
     api := b.source, q := k.bodyFacts.readers.source, view := view k
@@ -63,7 +62,8 @@ def invocation : RouteStep.Invocation :=
     groups := [], group := k.group, codec := d.codec, env := d.env
     e := d.ordinal, entry := d.transport }
 
-def site (target : b.F) : EntryRun.Site (invocation k d tx) where
+def window (eff : AuthRun.Effects b.Stmt b.Expr b.Auth b.Route d.V) (target : b.F) :
+    EntryRun.Site (actions k d eff) where
   A := b.H
   R := b.V
   T := b.T
@@ -108,6 +108,15 @@ def site (target : b.F) : EntryRun.Site (invocation k d tx) where
   initial := d.initial
   final := d.final
 
+/-- Resolve typed output ordinals from the declaration and the ledger.
+The target partition is recovered later by EntryLineage.sound. -/
+abbrev slots := SourceSlots.canonical d.effects k.group (count d tx)
+  k.prefixFacts.current.outputs.val.length (range k)
+
+abbrev invocation := actions k d (slots k d tx)
+
+abbrev site := window k d (slots k d tx)
+
 def plan (resolved : b.Resolved) : EntryOutputs.Plan (invocation k d tx) where
   A := b.A
   B := b.Resolved
@@ -125,18 +134,23 @@ def plan (resolved : b.Resolved) : EntryOutputs.Plan (invocation k d tx) where
   stop := k.stop
   range := range k
 
-/-- Remaining obligations of the interpreter and the source model. These
-include what the ordinary prefix establishes for source variables and
-how each local operation is interpreted. No gate acceptance, live-index
-law, entry matching or control-flow split is requested here. -/
-structure Laws (resolved : b.Resolved) (target : b.F) : Prop where
-  entry : d.call.runtime.entry = true
+/-- Common to every entry kind. Named source values must match the
+store left by this execution's prefix. Neither a continuation nor a
+terminal route is required to replay the authored statements. -/
+structure Setup : Prop where
   calls : CheckedRun.Calls d.call
-  targetStack : EntryFrame.Empty d.initial
   sourceStack : EntryFrame.Empty d.source
   globals : ∀ {mid}, Run (view k) d.call.runtime.entry (Plain (view k) d.call.runtime)
       (.sequence (k.body.val.take k.cursor.val)) d.initial (.next mid) →
     ∀ label, d.source.frame.globals label = mid.frame.globals label
+
+/-- Remaining obligations of the interpreter and the source model. These
+include what the ordinary prefix establishes for source variables and
+how each local operation is interpreted. No gate acceptance, live-index
+law, entry matching or control-flow split is requested here. -/
+structure Laws (resolved : b.Resolved) (target : b.F) : Prop extends Setup k d where
+  entry : d.call.runtime.entry = true
+  targetStack : EntryFrame.Empty d.initial
   declarations : ∃ handles, b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) ∧
     DeclaredOutputs.Aligned b.api.SourceInst b.reader handles k.prefixFacts.current.outputs.val
   leader : b.api.SourceInst.kind b.reader k.decl = .ok .Leader

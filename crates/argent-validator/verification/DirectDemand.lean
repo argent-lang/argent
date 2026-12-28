@@ -14,7 +14,7 @@ theorem expected {k : EntryPath.Cut b} {d : PathRun.Context b} {tx : Lineage.Tx}
     (kind : direct (V := d.V) h p route = some claim)
     (st : FrameRun.State Usize d.V) (j : Nat) :
     ((PathRun.invocation k (context h p d) tx).effects.demand false x st).expect j = claim := by
-  simp [PathRun.invocation, SourceSlots.canonical, context, read, kind]
+  simp [PathRun.invocation, PathRun.actions, PathRun.slots, SourceSlots.canonical, context, read, kind]
   split <;> rfl
 
 private theorem fixed {r : check.transport.Route} {id : Usize}

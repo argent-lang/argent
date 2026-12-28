@@ -20,7 +20,7 @@ theorem sound : Sound := by
     DirectSite.sound laws.selection checked.selection laws.backend checked.products
       readers fixed event.selected origin ops.readers ops.entry localSite.constants localSite.body
   have path : PathRun.Laws k source projected resolved t.fn := by
-    refine ⟨ops.entry, localSite.calls, spend.empty, localSite.sourceStack, localSite.globals,
+    refine ⟨⟨localSite.calls, localSite.sourceStack, localSite.globals⟩, ops.entry, spend.empty,
       ⟨handles, emitted, localSite.aligned⟩, leader, ops.readers, ops.require, ?_,
       localSite.lookup, body⟩
     -- Focusing the suffix changes only the validity annotation. These

@@ -9,18 +9,27 @@ open Aeneas Aeneas.Std Validator
 
 namespace PathRun
 
+/-- Reach the same checked window for every entry mode. -/
+theorem start {b : Selection.Build} {k : EntryPath.Cut b} {d : Context b}
+    {id entries resolved target eff}
+    (checked : EntryPath.Checked id entries resolved target k)
+    (entry : d.call.runtime.entry = true) (empty : EntryFrame.Empty d.initial)
+    (laws : Setup k d) (run : Runs k d) :
+    EntryWindow.Start (window k d eff target) := by
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, checked.coverage, checked.function,
+    entry, ?_, ?_, ?_, run⟩
+  · exact ⟨laws.calls.expressions, laws.calls.statements⟩
+  · exact SuffixScope.sound (view k) d.call.runtime (k.body.val.take k.cursor.val)
+      (k.body.val.drop k.cursor.val) d.initial d.final
+  · intro mid ran
+    exact (EntryFrame.sound (d := view k) (m := d.call.runtime)
+      checked.scope entry empty ran).2
+      ⟨laws.sourceStack, laws.globals ran⟩
+
 theorem sound : Sound := by
   intro b k d tx id entries resolved target checked laws ledger run
   constructor
-  · refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, checked.coverage, checked.function,
-      laws.entry, ?_, ?_, ?_, run⟩
-    · exact ⟨laws.calls.expressions, laws.calls.statements⟩
-    · exact SuffixScope.sound (view k) d.call.runtime (k.body.val.take k.cursor.val)
-        (k.body.val.drop k.cursor.val) d.initial d.final
-    · intro mid ran
-      exact (EntryFrame.sound (d := view k) (m := d.call.runtime)
-        checked.scope laws.entry laws.targetStack ran).2
-        ⟨laws.sourceStack, laws.globals ran⟩
+  · exact start checked laws.entry laws.targetStack laws.toSetup run
   · obtain ⟨_, emitted, aligned⟩ := laws.declarations
     obtain ⟨source, order⟩ := DeclaredOutputs.sound emitted aligned laws.leader
       checked.outputs checked.current
