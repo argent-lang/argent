@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DelegateRulesSpec
 import ExpectedIdentitySpec
 import LeaderOperandSpec
 import DelegateSiteSpec
@@ -831,6 +832,9 @@ structure Guarantees : Prop where
 
   /-- The input guard classification follows the exact resolved consume target. -/
   expectedIdentity : ExpectedIdentity.Sound
+
+  /-- A delegate checks its resolved leader handle at the first covenant input and authorizes no continuations. -/
+  delegateAccess : DelegateRules.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
