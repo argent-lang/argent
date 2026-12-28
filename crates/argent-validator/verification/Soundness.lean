@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import SpanFocus
 import CodecProgram
 import JointCall
 import ReadService
@@ -452,6 +453,7 @@ theorem Argent.verified : Argent.Guarantees where
   readService := ReadService.sound
   jointCall := JointCall.sound
   dispatchProgram := CodecProgram.sound
+  spanFocus := SpanFocus.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -787,6 +789,7 @@ run_cmd do
       `ReadService.sound,
       `JointCall.sound,
       `CodecProgram.sound,
+      `SpanFocus.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

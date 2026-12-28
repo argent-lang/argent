@@ -468,8 +468,24 @@ same names on both sides even when the statement counts differ.
 proofs. If one span returns, both executions must return the same values
 there. Only normal exit supplies the related stores for the next step.
 The [composition proof](../SpanRun.lean) splits the retained execution at
-the checked cursors. For a
-[Sil statement list](../EntryTreeSpec.lean) the proof covers ordinary
+the checked cursors.
+
+For a normally completed sequence $X$ and retained statements $Y$,
+let $c_i$ be the checked cursor at source position $i$. For every
+$i\lt |X|$, [`spanFocus`](../SpanFocusSpec.lean) gives intermediate
+stores satisfying
+
+$$
+\mathrm{Run}(X[0,i),\rho_0,\rho_i)
+\land \mathrm{Run}(Y[0,c_i),\sigma_0,\sigma_i)
+\land \rho_i \sim_{\Gamma_i} \sigma_i.
+$$
+
+The remainders execute from these same stores and finish in related
+stores. A marker may leave the cursor unchanged. A single binding can
+advance it by several statements.
+
+For a [Sil statement list](../EntryTreeSpec.lean) the proof covers ordinary
 heads, markers, bindings and nested control. A loop reuses its checked
 body on every iteration. The lexical depth bound counts syntax nesting
 and places no bound on the number of iterations. This result applies

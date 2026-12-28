@@ -122,6 +122,43 @@ theorem statement {nested : Slice Authored → Slice S → BodyState → Prop}
     cases run
     exact ⟨_, .unchecked read matchesOutput, .next aligned⟩
 
+/-- Retain replay at each checked cursor. A caller can split the same walk
+at an interior source node without rechecking the prefix in isolation. -/
+theorem steps {depth : Nat} {xs : Slice Authored} {ys : Slice S} {ep : Option F}
+    {initial : BodyState}
+    (entry : call.runtime.entry = true)
+    (calls : CheckedRun.Calls call)
+    (laws : readyAt depth xs ys ep initial) :
+    SpanRun.Steps view call.runtime.entry rhs src Prod.fst (checkedStep ys ep)
+      xs.val ys.val 0#usize initial 0#usize := by
+  induction depth generalizing xs ys ep initial with
+  | zero => cases laws
+  | succ n ih =>
+    obtain ⟨context, points⟩ := laws
+    have blocks : Blocks (functionsApi := functionsApi) (values := values) (transitions := transitions)
+      (bindings := bindings) (codec := codec) (namesApi := namesApi) (sourceApi := sourceApi)
+      (readers := readers) (names := names) (key := key) (call := call) (scripts := scripts) (eff := eff)
+        (fun ls rs start => readyAt n ls rs none start) := by
+      rintro x body arm before after l r exit shape child ⟨inner, covered, _⟩ aligned run
+      cases n with
+      | zero => cases child
+      | succ =>
+        cases run with
+        | block ending exec =>
+          obtain ⟨_, replay, same⟩ := SpanRun.whole (step := src) (scope := Prod.fst)
+            (ih child) (Body.authoredPartition covered) aligned exec
+          rw [entry] at ending
+          have source := AuthLifetime.ending child.1 covered ending
+          refine ⟨_, .block shape source replay, ?_⟩
+          cases same with
+          | returned => exact .returned
+          | next frames =>
+            have ext := EntryScope.authored covered
+            exact .next ((FrameRun.restore ext).mp (FrameRun.exit aligned frames ext _))
+    intro x i before a after b loc read accepted span
+    exact statement entry calls context blocks (List.mem_of_getElem? read)
+      (points loc read accepted) accepted span
+
 /-- Replay a complete partition. Nested scopes end at the same
 declarations on the two sides, even for variable-width route spans. -/
 theorem sequence {depth : Nat} {xs : Slice Authored} {ys : Slice S} {ep : Option F}
@@ -132,35 +169,7 @@ theorem sequence {depth : Nat} {xs : Slice Authored} {ys : Slice S} {ep : Option
     (walk : BodySpec.Partition xs.val ys.val.length (checkedStep ys ep)
       0#usize initial 0#usize xs.len final ys.len) :
     SpanRun.Replay view call.runtime.entry rhs initial.1 final.1 (SpanRun.Sequence src xs.val) ys.val := by
-  induction depth generalizing xs ys ep initial final with
-  | zero => cases laws
-  | succ n ih =>
-    obtain ⟨context, points⟩ := laws
-    have blocks : Blocks (functionsApi := functionsApi) (values := values) (transitions := transitions)
-      (bindings := bindings) (codec := codec) (namesApi := namesApi) (sourceApi := sourceApi)
-      (readers := readers) (names := names) (key := key) (call := call) (scripts := scripts) (eff := eff)
-        (fun ls rs start => readyAt n ls rs none start) := by
-      rintro x body arm before after l r exit shape child ⟨inner, covered, _⟩ aligned run
-      have transfer := @ih body arm none before inner child (Body.authoredPartition covered)
-      cases n with
-      | zero => cases child
-      | succ =>
-        cases run with
-        | block ending exec =>
-          obtain ⟨_, replay, same⟩ := transfer aligned exec
-          rw [entry] at ending
-          have source := AuthLifetime.ending child.1 covered ending
-          refine ⟨_, .block shape source replay, ?_⟩
-          cases same with
-          | returned => exact .returned
-          | next frames =>
-            have ext := EntryScope.authored covered
-            exact .next ((FrameRun.restore ext).mp (FrameRun.exit aligned frames ext _))
-    intro st rt out aligned run
-    refine SpanRun.whole (scope := Prod.fst) (step := src) ?_ walk aligned run
-    intro x i before a after b loc read accepted span
-    exact statement entry calls context blocks (List.mem_of_getElem? read)
-      (points loc read accepted) accepted span
+  exact SpanRun.whole (steps entry calls laws) walk
 
 theorem sound : Sound := by
   intro A R T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Route

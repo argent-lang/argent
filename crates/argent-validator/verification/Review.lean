@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import SpanFocusSpec
 import CodecProgramSpec
 import JointCallSpec
 import ReadServiceSpec
@@ -1097,6 +1098,9 @@ structure Guarantees : Prop where
 
   /-- One codec pass covers all selected actors, their readers and every service entry. -/
   dispatchProgram : CodecProgram.Sound
+
+  /-- Each authored position has related incoming stores at its own checked cursor. -/
+  spanFocus : SpanFocus.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
