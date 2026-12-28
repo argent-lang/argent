@@ -1,4 +1,5 @@
 import InvokedSpec
+import ShellProgramSpec
 
 open Aeneas Aeneas.Std Validator
 open Selection (Build)
@@ -10,6 +11,7 @@ namespace BuildStep
 An ID uses the declaration index within its owner. A row uses the global
 entry ordinal. The two indices generally differ. -/
 structure Table (b : Build) where
+  shell : ShellProgram.Reader b
   app : check.transport.App
   ids : List (b.Id × Usize)
   entries : Slice check.transport.Entry

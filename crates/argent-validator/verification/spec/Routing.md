@@ -201,9 +201,13 @@ If two arms have identical recipes, [row membership](../TracePathsSpec.lean)
 does not distinguish their occurrences in the table. In the
 inline case, the value and bytes above refer to this same coin and store.
 
-The proof still needs the expression laws, a storage-only shell aligned
-with the recipe, and per-field packing by the codec. This distinction
-matters for `Foo.bump`. The route invariant alone omits the stored count.
+The [typed entry proof](../TypedSite.lean) selects the shell using the
+same actor position, ID and retained contract as the executing input.
+The transport row fixes this actor as its caller. The [shell check](../ShellProgramSpec.lean)
+therefore supplies the layout check for every inline route reached in
+that invocation. Expression laws, agreement between the readers and
+source field encoding remain external. This distinction matters for
+`Foo.bump`. The route invariant alone omits the stored count.
 
 ### A counter at output one
 

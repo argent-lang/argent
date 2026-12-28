@@ -63,7 +63,7 @@ theorem sound : Sound := by
     refine ⟨?_, .inr ⟨?_, .inr ⟨kind, _, emitted⟩⟩⟩
     · rw [Replay, mode]
       exact InlineTrace.sound (k := k) (d := d) (tx := project (vm.ledger tx))
-        replay evidence typed.materialized (congrArg UScalar.val caller)
+        replay evidence (TypedSite.remaining checked laws event.selected typed) (congrArg UScalar.val caller)
     intro j output present
     have routed := RouteStep.slot coverage evidence replay.ran present
     change ∃ code : Lineage.Output, code.Checked h p d.transport.caller.val ∧

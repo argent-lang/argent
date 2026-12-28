@@ -1,6 +1,7 @@
 import GroupRulesSpec
 import LocalBuildSpec
 import DirectSiteSpec
+import ShellHitSpec
 
 open Aeneas Aeneas.Std Validator ControlRun
 open Selection (Build)
@@ -25,8 +26,9 @@ structure Laws (z : ArtifactLock.Objects) (r : BuildStep.Table b) (layouts : Phy
   body : EntryWindow.Body (DirectSite.site h p t k d tx)
     (DirectSite.policy z h p t k d tx resolved)
   primitive : RouteCoin.Primitive d.codec h p seen t.actor.val d.effects.validation
-  materialized : DirectDemand.Remaining h p layouts r.bindings
-    (PathRun.invocation k (DirectDemand.context h p k d) tx)
+  materialized : ∀ {inputs}, ShellProgram.Read r.shell t.owner t.contract inputs →
+    ShellHit.Reads (ShellHit.row inputs) h p layouts r.bindings
+      (PathRun.invocation k (DirectDemand.context h p k d) tx)
 
 /-- Replay and lineage evidence apply to this same retained function and
 matched cut. No second choice of a matching source entry is needed. -/

@@ -161,8 +161,9 @@ and execution laws on the actual compiled fixture remains open.
   Preserve the path through branches and loops. Connect resolved methods
   to the reader inventory and tie covenant input order to the transaction.
 * **Physical state.** [Unwrapped current-frame state](InlineStateSpec.lean)
-  now covers direct identifiers and scalar initializers. Supply the
-  [storage shell and codec](InlineCoinSpec.lean) on an actual build.
+  covers direct identifiers and scalar initializers. The [actor pass](ShellProgramSpec.lean)
+  and [reached storage proof](ShellHitSpec.lean) give the layout for that
+  same actor under projection and source encoding laws.
   Derive the remaining [materialized operands](DirectDemandSpec.lean)
   for wrappers, arrays, template reads and selectors. Verify assignments that
   name generated bindings separately, including observed virtual fields.

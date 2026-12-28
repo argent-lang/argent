@@ -7,10 +7,11 @@ open Lineage (Actor Coin Tx Plan Hashes Presented)
 
 namespace LocalBuild
 
-/-- Four production validation passes and the artifact frame scan, on
-one selected app, one set of products and one transport collection. -/
+/-- The selection, shell, transport and product checks refer to one
+selected app, its retained contracts and its backend products. -/
 structure Accepted {b : Build} (x : BackendRoot.Products b) (r : BuildStep.Table b) : Prop where
   selection : Selection.Accepted b
+  shell : ShellProgram.Accepted r.shell
   transport : check.transport.check r.app r.entries = .ok (.Ok ())
   products : BackendRoot.Accepted x
 
@@ -26,6 +27,9 @@ structure Assumptions : Prop where
   transport : BuildStep.Aligned r p
   backend : BackendRoot.Readers x p
   sil : ScriptRun.Faithful x vm
+  fields : ∀ {t : Invoked.Target b} {inputs}, Invoked.Selected t →
+    ShellProgram.Read r.shell t.owner t.contract inputs →
+    (alloc.vec.Vec.deref inputs.physical).val = layouts t.actor.val
   spans : ∀ a ∈ p.actors, PhysicalSpan.Models p a (layouts a)
   binding : Lineage.Binding h p seen
 

@@ -7,6 +7,10 @@ open IdentityShell (Row)
 
 namespace ShellHit
 
+/-- Use precisely the snapshot read by the outer actor traversal. -/
+def row (inputs : check.shell.Inputs) : Row :=
+  ⟨inputs.source, inputs.plan, alloc.vec.Vec.deref inputs.physical, inputs.contract⟩
+
 variable (r : Row) (h : Hashes) (p : Plan) (layouts : PhysicalOperands.Layouts)
     (bindings : Nat → Assign.Bindings) (a : RouteStep.Invocation)
 

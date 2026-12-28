@@ -292,6 +292,9 @@ check_module InlineStateSpec
 check_module InlineCoinSpec
 check_module DirectDemandSpec
 check_module DirectSiteSpec
+check_module IdentityShellSpec
+check_module StorageCodecSpec
+check_module ShellHitSpec
 check_module TypedSiteSpec
 check_module InlineTraceSpec
 check_module ExitReplaySpec
@@ -325,14 +328,11 @@ check_module DispatchViewsSpec
 check_module FrameSelectorSpec
 check_module ReadServiceSpec
 check_module JointCallSpec
-check_module IdentityShellSpec
-check_module StorageCodecSpec
 check_module StatementCallSpec
 check_module NestedCallSpec
 check_module JointBranchSpec
 check_module LogicalReadsSpec
 check_module ConditionalReadSpec
-check_module ShellHitSpec
 check_module ArmFocusSpec
 check_module ArmCallSpec
 check_module SourceCallsSpec
@@ -380,7 +380,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram ShellProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall IdentityShell StorageCodec StatementCall JointBranch ShellHit ArmFocus ArmCall SourceCalls CounterTerm ReaderBody RetainedCall ReaderCall SourcePoint; do
+    ExitKind ShellProgram IdentityShell StorageCodec ShellHit TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall StatementCall JointBranch ArmFocus ArmCall SourceCalls CounterTerm ReaderBody RetainedCall ReaderCall SourcePoint; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
