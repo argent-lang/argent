@@ -279,10 +279,21 @@ This supplies the lineage premise of [translation correctness](README.md#1-what-
 before each spend. A typed step may assume $I_R(L)$ and must establish
 $I_R(L')$ for the next spend.
 
-**Open** · Derive the typed step from successful execution of $S$ on $T$,
-including actual bindings, output positions and state encoding. Relying
-on authenticated state reads without rechecking push encodings requires
-that encoding invariant at genesis and every successor.
+The [replay proof](../RouteStepSpec.lean) derives a typed step from
+ordinary source runs that finish normally. For each $O_i[k]$, the
+[partition](Entries.md#rule-4--authorized-outputs) supplies its group
+and offset. Terminal coverage gives a reached route in that group.
+The source index, the ledger lookup at $k$ and the output checked by
+the script must identify the same coin. The route's position in the
+transport inventory supplies the checked operation. An input with no
+authorized output contributes only its active opening.
 
+**Open** · Supply these replays from the same accepted build and actual
+Sil executions. In particular, connect the prelude to the declared indices,
+prove agreement of physical operands at each reached store, and establish
+the input openings. Authenticated reads without rechecking push encodings
+require the encoding invariant at genesis and every successor.
+
+**Lean correspondence** · `replayedLineage` proves [the step](../RouteStep.lean).
 **Lean correspondence** · `lineage` proves [the induction](../Lineage.lean)
 under the [step and handoff premises](../LineageSpec.lean).

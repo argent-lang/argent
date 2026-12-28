@@ -37,9 +37,10 @@ compiler invocation satisfies all of them.
   reaches each output check, including every range iteration.
   [Per-declaration coverage](RouteCoverSpec.lean) requires the live
   prelude bindings and agreement of physical state and template operands.
-  The live-set induction holds
-  given a checked operation for every executed output and fresh roots for
-  authorized migrations.
+  [Lineage replay](RouteStepSpec.lean) derives checked operations for all
+  authorized slots from normally completed source runs, terminal coverage,
+  the checked partition, ledger lookups and operand agreement. Authorized
+  migrations still require fresh roots.
 
 ## Proof obligations in dependency order
 
@@ -59,10 +60,10 @@ compiler invocation satisfies all of them.
    now replay on the unique checked helper under those local laws.
    Derive the service payload at each live site and the caller's
    dispatch frame observations from the same transaction.
-3. **Discharge the routing step.** For each authorized slot, derive
-   [TypedStep](LineageSpec.lean) from the actual selector, authenticated
-   inputs, retained assignments and executed output checks. Include every
-   iteration of a range. Keep genesis and authorized handoffs explicit.
+3. **Supply the [routing step](RouteStepSpec.lean).** Derive its input
+   openings, handle indices and physical operand agreement from the
+   accepted entry and actual run. Account for the frontend terminal
+   checks and Sil entry fallthrough. Keep genesis and handoffs explicit.
 4. **Join the build.** Quantify once over the app, selected contracts,
    backend results and artifact. Account for every reader and layout
    premise. Verify the selection and order of checks or identify the

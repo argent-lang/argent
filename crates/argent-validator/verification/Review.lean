@@ -26,6 +26,7 @@ import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import RouteCoinSpec
+import RouteStepSpec
 import TracePathsSpec
 import SlotPartitionSpec
 import AuthTraceSpec
@@ -629,6 +630,10 @@ structure Guarantees : Prop where
   /-- The spent input's own row and the demanded arguments identify the
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
+
+  /-- For each authorized slot find the reached source route, use its
+  checked operation on the actual coin, and preserve the live set. -/
+  replayedLineage : RouteStep.Sound
 
   /-- Each executed local route occurs in the transport inventory. -/
   tracedRoutes : TracePaths.Sound

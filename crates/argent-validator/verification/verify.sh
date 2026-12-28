@@ -198,6 +198,7 @@ check_module AuthTraceSpec
 check_module TerminalSpec
 check_module TracePathsSpec
 check_module SlotPartitionSpec
+check_module RouteStepSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -218,7 +219,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair WireAlias Reply ReaderExpression \
-    ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput RouteCoin AuthTrace Terminal TracePaths SlotPartition; do
+    ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput RouteCoin AuthTrace Terminal TracePaths SlotPartition RouteStep; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
