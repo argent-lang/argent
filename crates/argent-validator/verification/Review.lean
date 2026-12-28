@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryLetSpec
 import InlineReturnSpec
 import InlineTraceSpec
 import InlineCoinSpec
@@ -1011,6 +1012,9 @@ structure Guarantees : Prop where
 
   /-- A terminal inline successor encodes the result of the preceding source computation. -/
   inlineReturn : InlineReturn.Sound
+
+  /-- An entry let installs its initializer in the named store. An unrestricted marker leaves the store unchanged. -/
+  entryLet : EntryLet.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
