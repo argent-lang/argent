@@ -68,9 +68,9 @@ question of availability.
 [typed step](Routing.md#induction-boundary) must preserve it. An authorized
 handoff establishes it under a new root for the entire resulting live set.
 Induction then supplies the input premise at every reachable step.
-For ordinary typed spends the [local history proof](../RootReplaySpec.lean)
-now derives this induction from three compiler checks, the artifact frame
-scan and the [remaining premises](Routing.md#checked-local-history).
+For ordinary typed spends the [local history proof](../LocalBuildSpec.lean)
+derives this induction from the two entry traversals, transport check,
+backend check, artifact frame scan and [remaining premises](Routing.md#checked-local-history).
 It covers one local root at a time.
 
 **What Lean proves today.** [Review.lean](../Review.lean) states the claims.
@@ -304,9 +304,16 @@ $$
 
 For example, fixing one field moves its encoded push into the committed
 prefix. The proof checks agreement with the supplied backend results.
-Sil-to-opcode correctness remains an assumption.
+[`compiledFrames`](../BackendRootSpec.lean) connects the frame reader's
+slot to the selected actor's retained contract via the ABI key and
+the checked backend result. It assumes the base reader reports the actual
+compilation of that contract. [`scriptExecution`](../ScriptRunSpec.lean)
+requires that success on its frame at function position $k$ gives a
+normal Sil execution of that function. This is the Sil-to-opcode trust
+boundary. The function and body are looked up in the same retained AST.
 
-**Lean correspondence** · `backend`. [Base and context receipts](../BackendSpec.lean)
+**Lean correspondence** · `backend`, `compiledFrames`, `embeddedInput`,
+`scriptExecution`. [Base and context receipts](../BackendSpec.lean)
 
 ## Assumptions
 

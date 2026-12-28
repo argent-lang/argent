@@ -266,6 +266,34 @@ identify the script and compatibility to transfer its successful decode.
 This explains why a reader may skip the state push headers. The guarantee
 depends on well-formed initialization and on preserving it at every write.
 
+## State spans
+
+Let $v_j$ be the payload of physical field $j$, of declared length $n_j$.
+Let $H(n)$ be the explicit Sil data-push header. It occupies 1, 2, 3 or
+5 bytes, with the next size beginning at 76, 256 or 65536 payload bytes.
+The field width and starting position of its **payload** are
+
+$$
+w_j=|H(n_j)|+n_j,\qquad
+d_j=\sum_{k<j}w_k+|H(n_j)|.
+$$
+
+For an ordered encoding $s=\Vert_j(H(n_j)\Vert v_j)$ of admitted fields,
+$|s|=\sum_j w_j$. Decoding yields $v_j$ at generated positions, omitting
+storage. A reader can therefore take $n_j$ bytes at offset $|p_t|+d_j$
+in the redeem script. [`physicalInputReads`](../PhysicalReadSpec.lean)
+proves agreement from successful decoding alone. No header comparison
+is needed on this read.
+
+On writes, [`physicalLayout`](../PhysicalSpanSpec.lean) uses the actual
+per-field packing, agreement of each generated payload with its evaluated
+recipe, and absence of routing recipes elsewhere. The decoder and widths
+must agree with this plan. [`fieldOperands`](../PhysicalOperandsSpec.lean)
+uses checked transport to show each reached destination has such a model.
+The [storage-only case](../StorageSpanSpec.lean) needs no generated
+payloads if its assignments are copies, digests or zero templates.
+These results leave the actual codec and field operands to be justified.
+
 ## Induction boundary
 
 Project transaction $T$ onto $C$. Every spend must come from $L$ and
@@ -331,8 +359,9 @@ authorized output contributes only its active opening.
 ## Checked local history
 
 Fix a build $B$, a local root $R$ and a corresponding artifact. Assume
-acceptance of `check.program`, `check.complete.check`, `check.transport.check`
-and the artifact frame scan. Let $L_{j+1}$ be the live set after $T_j$.
+acceptance of `check.program`, `check.complete.check`, `check.transport.check`,
+`check.backend.check` and the artifact frame scan. Let $L_{j+1}$ be the
+live set after $T_j$.
 For any finite segment under this root,
 
 $$
@@ -351,13 +380,17 @@ a new segment. The proof uses the following premises.
 * [Reader agreement](../SelectionSpec.lean), distinct entry names per
   actor, [transport alignment](../BuildStepSpec.lean), [local frames](../RootFramesSpec.lean)
   and binding of the presented bytes hold throughout the segment.
-* Each spend opens its actual script as above. For a spend authorizing
-  continuations, select the retained actor and entrypoint, then use a
-  [normal leader execution](../PathRunSpec.lean) with explicit output
-  declarations. Its active input, ledger, primitive operations and output
-  checks describe this transaction. Named reads at the entry boundary,
-  local interpreter laws, terminal coverage and physical operands remain
-  obligations. An outputless spend needs only its opening for this result.
+* [The backend and artifact readers](../BackendRootSpec.lean) agree
+  on the actor map, contract names and reported products. On a matching
+  compiled frame the [VM event](../ScriptRunSpec.lean) at the selected
+  function position implies a normal retained Sil execution.
+* Each spend opens its [actual script](../EmbeddedInputSpec.lean) at
+  that slot. For a spend authorizing continuations, the selected position
+  must belong to a [leader with explicit outputs](../PathRunSpec.lean).
+  The active input, ledger, primitive operations and output checks refer
+  to this transaction. Named reads at entry, local interpreter laws,
+  terminal coverage and per-field operands remain obligations. Outputless
+  spends need no argument about the values of successors.
 
 The compiler adapter associates each global transport row with an
 `(actor, entry index)` pair. The [entry lookup](../InvokedSpec.lean)
@@ -367,6 +400,10 @@ combines the [checked partition](../EntryLineageSpec.lean) with the
 [route proof](../RouteStep.lean) for every authorized output.
 [`localHistory`](../RootReplaySpec.lean) supplies successful input
 decoding at each step and applies [lineage induction](../Lineage.lean).
+
+[`typedHistory`](../LocalBuildSpec.lean) joins these results. Under its
+fixed assumptions the same accepted build supplies both the entry
+bijections and the invariant at the end of each segment.
 
 **Open** · Derive the remaining execution and operand premises for the
 actual compiler and VM. This result concerns the routing invariant.

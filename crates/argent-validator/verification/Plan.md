@@ -37,18 +37,21 @@ compiler invocation satisfies all of them.
   reaches each output check, including every range iteration.
   For local typed outputs, [whole-entry replay](PathRunSpec.lean)
   recovers the same count, slots and live index bindings at each reached
-  route. [Local history](RootReplaySpec.lean) carries the routing
+  route. [Local history](LocalBuildSpec.lean) carries the routing
   invariant through any finite segment under explicit execution and
-  physical state premises. Authorized migrations require fresh roots.
+  field-level premises. Authorized migrations require fresh roots.
 
 ## Review checkpoint
 
-Start at [`RootReplay.Sound`](RootReplaySpec.lean). Read backwards from a
-typed transaction in a local app.
+Start at [`LocalBuild.Sound`](LocalBuildSpec.lean). Read the five
+production checks in `Accepted`, the fixed premises in `Assumptions`,
+and the per-spend laws of [`ScriptRun.SpendsWith`](ScriptRunSpec.lean).
 
-1. [`InputOpening.Read`](InputOpeningSpec.lean) describes the script and
-   field reads. [Disjoint frames](RootFramesSpec.lean) and the previous
-   invariant supply a successful decode with initialized routing fields.
+1. [The backend proof](BackendRootSpec.lean) connects each selected
+   contract to the artifact's embedded frame. [The VM event](ScriptRunSpec.lean)
+   identifies the spend, script and function position. [Disjoint frames](RootFramesSpec.lean)
+   and the previous invariant supply a successful decode. [Physical reads](PhysicalReadSpec.lean)
+   recover the routing fields directly by offset.
 2. [`Invoked.Selected`](InvokedSpec.lean) identifies the retained actor and
    function position. Both [production checks](SelectionSpec.lean) yield
    the same [source declaration and cursor](EntryPathSpec.lean) before
@@ -58,8 +61,9 @@ typed transaction in a local app.
    and bindings from the normal run. [`BuildStep.Aligned`](BuildStepSpec.lean)
    relates the transport adapter's global row to the local declaration.
    [`RouteStep.slot`](RouteStep.lean) recovers a checked operation on each
-   actual authorized coin. [`TypedStep.preserves`](Lineage.lean) closes
-   the step.
+   actual authorized coin. [Field spans](PhysicalSpanSpec.lean) yield
+   the state width and decoded fields from the individual payloads.
+   [`TypedStep.preserves`](Lineage.lean) closes the step.
 
 The [`Foo.bump` VM test](../../../src/builder/tests.rs) spends count 4
 with argument 5. Output 0 is unrelated and carries count 8. The authorized
@@ -110,10 +114,11 @@ Lean witness for all the premises together is still open.
 * **Dispatch.** Derive the observations in [`Reply.Sound`](ReplySpec.lean)
   from caller and server executions in that transaction. The service
   input, bus bytes and reached lambda must coincide.
-* **Physical state.** Derive [`RouteCoin.Layout`](RouteCoinSpec.lean) from
-  the checked state layout and the values actually passed to validation.
-  Recover the width and decoded fields for the chosen actor, including
-  generated fields. A successful lock comparison alone cannot supply them.
+* **Physical state.** Supply [`PhysicalOperands.AtUses`](PhysicalOperandsSpec.lean)
+  from the actual expression arguments, field codecs and plan. The
+  [storage-only case](StorageSpanSpec.lean) removes one obligation for
+  aligned copies, digests and zero templates. Verify assignments that
+  name generated bindings separately, including observed virtual fields.
 * Prove shared relations once. A new access rule should return its operand
   obligations to the existing traversal. Avoid duplicating the traversal
   or proving a second, test-only implementation.
