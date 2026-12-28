@@ -44,4 +44,16 @@ theorem sound : Sound := by
   rw [packed] at lock
   exact ⟨atOne, lock⟩
 
+theorem fromEntry : FromEntry := by
+  intro b h p seen runs e entries resolved k handles decoy successor decl rhs count amount record
+    tx d site frame matched typed body counter current delta
+  have replay := matched.replay
+  rw [ExitReplay.Replay, typed] at replay
+  have linked : EntryRun.Linked site := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have actual := (sound.displaced (decoy := decoy) (successor := successor)
+    linked body counter current delta replay).2
+  refine ⟨actual, ?_⟩
+  intro different wrong
+  exact different (wrong.symm.trans actual)
+
 end Bump

@@ -1020,6 +1020,9 @@ structure Guarantees : Prop where
   /-- A displaced counter update encodes the source sum in the authorized output. -/
   bump : Bump.Sound
 
+  /-- A matched input in the displaced example must lock count nine. -/
+  bumpEntry : Bump.FromEntry
+
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
   liveOutputs : OutputReady.Installed

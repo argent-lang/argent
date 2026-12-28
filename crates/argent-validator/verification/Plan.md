@@ -92,11 +92,13 @@ a typed segment. It takes the per-spend laws of
 The [`Foo.bump` VM test](../../../src/builder/tests.rs) spends count 4
 with argument 5. Output 0 is unrelated and carries count 8. The authorized
 output at position 1 carries count 9. The VM accepts it and rejects the
-same transaction with the two locks swapped. The [Lean witness](DisplacedSpec.lean)
-constructs the ledger and proves slot selection even with arbitrarily
-many unrelated outputs. Its [swapped-lock test](Displaced.lean) checks
-only that selection. Instantiating the full compiled state transition
-and VM premises in Lean remains open.
+same transaction with the two locks swapped. [Slot selection](DisplacedSpec.lean)
+allows arbitrarily many unrelated outputs.
+[`Bump.FromEntry`](BumpSpec.lean) specializes the transaction proof to the
+[displaced case](spec/Routing.md#a-counter-at-output-one). Given the body
+shape, initial fields, source expression and codec laws, a matched spend
+requires the lock for count 9. Instantiating the accepted build, readers
+and execution laws on the actual compiled fixture remains open.
 
 ## Proof obligations in dependency order
 

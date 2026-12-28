@@ -1,4 +1,5 @@
 import EntryLetSpec
+import CheckedSpendSpec
 import InlineReturnSpec
 import DisplacedSpec
 
@@ -54,5 +55,24 @@ structure Sound : Prop where
     InlineTrace.Replay a final h p owner (project t) →
     (Displaced.world t input).outputs[1]? = some successor ∧
       successor.lockingScript = h.lock ((p.frame owner).redeem [8, 9, 0, 0, 0, 0, 0, 0, 0])
+
+/-- Specialization of a matched transaction input. Only the source
+shape, input values and arithmetic/codec laws are application specific.
+The entry, store, frame and replay all come from that input. -/
+def FromEntry : Prop :=
+  ∀ {b : Selection.Build} {h p seen runs} {e : DelegatePair.Input b}
+      {entries resolved k handles} {decoy successor : Coin} {decl rhs count amount record},
+    let tx := Displaced.transaction e.d.effects.world.input successor [decoy] []
+    let d := DirectDemand.context h p k e.d
+    let site := PathRun.site k d (project tx) e.t.fn
+    let frame := p.frame e.t.actor.val
+    CheckedSpend.Matched h p seen tx runs 0 e.d.effects.world.input e entries resolved k →
+    ExitReplay.listed k = some handles →
+    Body site decl rhs → Counter site decl rhs count amount record →
+    e.d.source.frame.globals count = some (e.d.call.domain.num 4) →
+    e.d.source.frame.globals amount = some (e.d.call.domain.num 5) →
+    successor.lockingScript = h.lock (frame.redeem (payload 9)) ∧
+      (h.lock (frame.redeem (payload 8)) ≠ h.lock (frame.redeem (payload 9)) →
+        successor.lockingScript ≠ h.lock (frame.redeem (payload 8)))
 
 end Bump

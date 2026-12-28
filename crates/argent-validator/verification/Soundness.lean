@@ -413,6 +413,7 @@ theorem Argent.verified : Argent.Guarantees where
   inlineReturn := InlineReturn.sound
   entryLet := EntryLet.sound
   bump := Bump.sound
+  bumpEntry := Bump.fromEntry
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -723,6 +724,7 @@ run_cmd do
       `InlineReturn.sound,
       `EntryLet.sound,
       `Bump.sound,
+      `Bump.fromEntry,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

@@ -199,6 +199,37 @@ The proof still needs the expression laws, a storage-only shell aligned
 with the recipe, and per-field packing by the codec. This distinction
 matters for `Foo.bump`. The route invariant alone omits the stored count.
 
+### A counter at output one
+
+The [`Foo.bump` fixture](../../../../src/builder/tests.rs) has one tracked
+input, one funding input, an unrelated output at position 0 and the
+authorized successor at position 1. Its source body is
+
+```ag
+unrestricted(next.value);
+FooState next_state = { count: count + amount };
+become next <- Foo(next_state);
+```
+
+[`inlineReturn`](../InlineReturnSpec.lean) recovers execution of the two
+statements before the route. [`entryLet`](../EntryLetSpec.lean) preserves
+the store through the marker and installs the initializer under
+`next_state`. Its lookup at the route must return this value.
+
+Assume the source record adds the two named integers. For $0\le n<128$,
+assume the counter codec emits $b(n)=[8,n,0,0,0,0,0,0,0]$. The leading
+byte pushes the next eight bytes. For the [matched input](../BumpSpec.lean)
+with this body and initial bindings `count` $=4$ and `amount` $=5$,
+
+$$
+K_1'=K(p_{\mathrm{Foo}}\Vert b(9)\Vert q_{\mathrm{Foo}}).
+$$
+
+If the locks for 8 and 9 differ, placing the lock for 8 at position 1
+contradicts this result even if position 0 holds the lock for 9.
+The implication starts from a matched execution. Constructing all
+premises for the actual compiled fixture in Lean remains open.
+
 ## Selectors
 
 Write $H(t)$ for the 32-byte hash of $F_t$. A family $f$ has ordered
