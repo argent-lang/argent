@@ -27,13 +27,13 @@ theorem sound : Sound := by
     obtain ⟨existsAt, read⟩ := views.embedded actor named abi stored
     have raw := Result.ok_injective ((views.raw _ existsAt).symm.trans read)
     rw [certified.frame] at raw
-    exact ⟨id, key, contract, actor, loaded, base, issued, existsAt, raw,
+    exact ⟨id, key, contract, actor, loaded, base, issued, existsAt, raw, certified.span,
       views.plan actor loaded issued⟩
   constructor
   · refine ⟨views.count, views.raw, ⟨views.distinct, ?_⟩, checks.2⟩
     intro a member
     obtain ⟨i, rfl, inside⟩ := (views.localActors app appAt a).mp member
-    obtain ⟨_, _, _, _, _, base, _, valid, raw, matched⟩ := bound i inside
+    obtain ⟨_, _, _, _, _, base, _, valid, raw, _, matched⟩ := bound i inside
     exact ⟨valid, base.frame, raw, matched⟩
   · intro t chosen
     obtain ⟨_, _, _, read, inside, actor, loaded, _⟩ := chosen

@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EmbeddedInputSpec
 import BackendRootSpec
 import PhysicalReadSpec
 import PhysicalSpanSpec
@@ -747,6 +748,9 @@ structure Guarantees : Prop where
 
   /-- Match each selected retained contract’s backend result to its exact embedded artifact slot. -/
   compiledFrames : BackendRoot.Sound
+
+  /-- An opening at the selected artifact slot supplies the compiled frame and offset-only routing reads. -/
+  embeddedInput : EmbeddedInput.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

@@ -56,6 +56,7 @@ def At (i : Usize) (id : b.Id) (contract : b.Contract) : Prop :=
   ∃ base, x.compile id contract = some base ∧
     (x.artifact.slot i.val).val < x.artifact.count.val ∧
     x.artifact.raw (x.artifact.slot i.val) = some base.frame ∧
+    Backend.stateEnd base.frame ≤ base.frame.bytecode.val.length ∧
     RootFrames.Matches p i.val base.frame
 
 def Sound : Prop :=

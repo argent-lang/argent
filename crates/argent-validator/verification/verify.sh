@@ -236,6 +236,7 @@ check_module RootReplaySpec
 check_module PhysicalSpanSpec
 check_module PhysicalReadSpec
 check_module BackendRootSpec
+check_module EmbeddedInputSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -261,7 +262,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady \
     SuffixScope RouteBinding GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection \
     EntryBijection SelectedEntries EntryPath EntryFrame DeclaredOutputs PathRun CheckedPaths Invoked \
-    BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot; do
+    BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot EmbeddedInput; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
