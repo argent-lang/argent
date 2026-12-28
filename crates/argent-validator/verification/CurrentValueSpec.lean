@@ -26,8 +26,8 @@ structure Laws (sil : ast.Sil A S E) (a : A) (m : Model S E Ty V T)
     (dom : Domain V) (w : World V) (count : Nat) : Prop where
   active : ∀ {s st e value}, m.valid s st → Current.Active sil a e →
     m.dst s st e value → value = dom.num w.active
-  integer : ∀ {s st e n value}, m.valid s st → Current.Integer sil a n e →
-    m.dst s st e value → value = dom.num n.val
+  integer : ∀ {s st e n z}, m.valid s st → Current.Integer sil a n e →
+    m.dst s st e (dom.num z) → z = n.val
   subtract : ∀ {s st e left right value}, m.valid s st →
     sil.expr a e = .ok (.Binary .Sub left right) → m.dst s st e value →
     ∃ l r : Int, m.dst s st left (dom.num l) ∧ m.dst s st right (dom.num r) ∧

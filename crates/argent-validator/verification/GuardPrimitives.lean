@@ -28,7 +28,7 @@ private theorem adjusted {s st e value subtract}
   · simpa [zero] using counted ops direct evaluated
   · obtain ⟨l, r, left, right, result⟩ := ops.subtract read evaluated
     have leftCount := dom.num_inj (counted ops countView left)
-    have rightOffset := dom.num_inj (ops.integer offsetView right)
+    have rightOffset := ops.integer offsetView right
     simpa only [leftCount, rightOffset] using result
 
 /-- The exact count follows from the true comparison evaluated by the
@@ -40,23 +40,24 @@ theorem exactCase {s before after literal} (readers : Readers sil a d)
   obtain ⟨condition, _, _, require, comparison, countView, literalView⟩ := viewed
   obtain ⟨cmd, operand⟩ := readers.require require
   obtain ⟨evaluated, _⟩ := SilHead.required (m := plainModel m) cmd operand run
-  obtain ⟨l, r, left, right, equal⟩ := ops.compare .equal comparison literalView evaluated
+  obtain ⟨l, r, left, right, equal⟩ := ops.compare (.equal countView) comparison literalView evaluated
   have leftCount := dom.num_inj (counted ops countView left)
-  have rightLiteral := dom.num_inj (ops.integer literalView right)
+  have rightLiteral := ops.integer literalView right
   simpa only [leftCount, rightLiteral] using equal
 
 private theorem bound {s before after label literal n op relation}
     (readers : Readers sil a d) (ops : Primitives sil a m dom active count)
-    (kind : Comparison op relation) (viewed : ReaderOutputs.BoundSyntax sil a s label op literal)
+    (kind : ∀ left, Comparison sil a left op relation)
+    (viewed : ReaderOutputs.BoundSyntax sil a s label op literal)
     (stored : GuardTrace.ReadsInt dom.num before label n)
     (run : GuardTrace.Step d m s before after) : relation n literal.val := by
   obtain ⟨condition, _, _, require, comparison, named, literalView⟩ := viewed
   obtain ⟨cmd, operand⟩ := readers.require require
   obtain ⟨evaluated, _⟩ := SilHead.required (m := plainModel m) cmd operand run
-  obtain ⟨l, r, left, right, compared⟩ := ops.compare kind comparison literalView evaluated
+  obtain ⟨l, r, left, right, compared⟩ := ops.compare (kind _) comparison literalView evaluated
   have read := ops.identifier named left
   have leftCount := dom.num_inj (Option.some.inj (read.symm.trans stored))
-  have rightLiteral := dom.num_inj (ops.integer literalView right)
+  have rightLiteral := ops.integer literalView right
   simpa only [leftCount, rightLiteral] using compared
 
 private theorem initialized {s before after id init subtract}
@@ -81,8 +82,8 @@ theorem sound : Sound := by
     requireCommand := fun read _ => (readers.require read).1
     range := ⟨dom.num, {
       initialized := initialized entry readers ops
-      lower := bound readers ops .atLeast
-      upper := bound readers ops .atMost
+      lower := bound readers ops (fun _ => .atLeast)
+      upper := bound readers ops (fun _ => .atMost)
     }⟩
   }
 

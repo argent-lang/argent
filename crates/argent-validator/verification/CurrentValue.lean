@@ -26,9 +26,9 @@ private theorem counted (laws : Laws sil a m dom w count) (valid : m.valid s st)
   obtain ⟨input, evaluated, countValue⟩ := laws.count valid call eval
   exact countValue (activeInput laws valid active evaluated)
 
-private theorem literal {n : Nat} (laws : Laws sil a m dom w count) (valid : m.valid s st)
-    (shape : Current.Ordinal sil a n e) (eval : m.dst s st e value) :
-    value = dom.num n := by
+private theorem literal {n : Nat} {z : Int} (laws : Laws sil a m dom w count) (valid : m.valid s st)
+    (shape : Current.Ordinal sil a n e) (eval : m.dst s st e (dom.num z)) :
+    z = (n : Int) := by
   obtain ⟨_, eq, integer⟩ := shape
   simpa only [eq] using laws.integer valid integer eval
 
@@ -39,7 +39,7 @@ private theorem difference {excluded : Nat} (laws : Laws sil a m dom w count)
   obtain ⟨_, _, read, countShape, literalShape⟩ := shape
   obtain ⟨l, r, left, right, result⟩ := laws.subtract valid read eval
   have lEq := dom.num_inj (counted laws valid countShape left)
-  have rEq := dom.num_inj (literal laws valid literalShape right)
+  have rEq := literal laws valid literalShape right
   rw [lEq, rEq] at result
   exact result
 
@@ -66,7 +66,7 @@ theorem singleton {body : Slice S} {pos n : Nat} {label : Bytes} {fromEnd : Prop
     exact dom.num_inj (difference laws valid slot slotEval)
   · rename_i isFront
     rw [ite_eq_right isFront]
-    exact Int.ofNat.inj (dom.num_inj (literal laws valid slot slotEval))
+    exact Int.ofNat.inj (literal laws valid slot slotEval)
 
 /-- The checked range initializer evaluates to the authorized count
 minus the number of excluded singleton slots. -/
