@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import PeerCount
 import ConsumeShape
 import PeerOffset
 import PeerLoop
@@ -350,6 +351,7 @@ theorem Argent.verified : Argent.Guarantees where
   peerLoop := PeerLoop.sound
   peerOffset := PeerOffset.sound
   consumeShape := ConsumeShape.sound
+  peerCount := PeerCount.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -621,6 +623,7 @@ run_cmd do
       `PeerLoop.sound,
       `PeerOffset.sound,
       `ConsumeShape.sound,
+      `PeerCount.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

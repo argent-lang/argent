@@ -58,7 +58,7 @@ theorem exactCase {s before after literal} (readers : Readers sil a d)
   have rightLiteral := ops.integer literalView right
   simpa only [leftCount, rightLiteral] using equal
 
-private theorem bound {s before after label literal n op relation}
+theorem bound {s before after label literal n op relation}
     (readers : Readers sil a d) (ops : Primitives sil a m dom active count)
     (kind : ∀ left, Comparison sil a left op relation)
     (viewed : ReaderOutputs.BoundSyntax sil a s label op literal)

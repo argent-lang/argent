@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerCountSpec
 import ConsumeShapeSpec
 import PeerOffsetSpec
 import PeerLoopSpec
@@ -891,6 +892,9 @@ structure Guarantees : Prop where
 
   /-- Every coordinated source entry consumes singletons or a single declared range among them. -/
   consumeShape : ConsumeShape.Sound
+
+  /-- A range count uses the active covenant and remains live after both bounds have passed. -/
+  peerCount : PeerCount.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
