@@ -23,14 +23,15 @@ private theorem operandAt {i j : Usize} {e : E} {v : V} {vs : List V}
 
 /-- A successful For statement runs the schedule computed from its three
 operands in the incoming state. -/
-theorem scheduled {body : Slice S} {start stop max : E}
+theorem scheduledAction {body : Slice S} {start stop max : E}
     (cmd : d.command s = .ok (.For body))
     (startAt : d.operand s 0#usize = .ok (some start))
     (stopAt : d.operand s 1#usize = .ok (some stop))
     (maxAt : d.operand s 2#usize = .ok (some max))
     (run : Exec (.statement s) rt out) :
     ∃ lo hi bound ticks, m.dst s rt start lo ∧ m.dst s rt stop hi ∧ m.dst s rt max bound ∧
-      m.ops.schedule lo hi bound ticks ∧ Exec (.loop s body.val ticks) rt out := by
+      m.ops.schedule lo hi bound ticks ∧ Hit (.loop ticks) ∧
+      Exec (.loop s body.val ticks) rt out := by
   have action : ∀ {eff}, Hit eff → ∃ lo hi bound ticks, eff = .loop ticks ∧
       m.dst s rt start lo ∧ m.dst s rt stop hi ∧ m.dst s rt max bound ∧
       m.ops.schedule lo hi bound ticks := by
@@ -49,13 +50,25 @@ theorem scheduled {body : Slice S} {start stop max : E}
     cases Result.ok_injective (cmd.symm.trans actual)
     obtain ⟨lo, hi, bound, ticks, eq, first, second, third, schedule⟩ := action hit
     cases eq
-    exact ⟨lo, hi, bound, _, first, second, third, schedule, loop⟩
+    exact ⟨lo, hi, bound, _, first, second, third, schedule, hit, loop⟩
   | child _ hit choice _ =>
     obtain ⟨_, _, _, _, eq, _⟩ := action hit
     cases choice <;> cases eq
   | bind _ hit _ | write hit _ | finish hit =>
     obtain ⟨_, _, _, _, eq, _⟩ := action hit
     cases eq
+
+theorem scheduled {body : Slice S} {start stop max : E}
+    (cmd : d.command s = .ok (.For body))
+    (startAt : d.operand s 0#usize = .ok (some start))
+    (stopAt : d.operand s 1#usize = .ok (some stop))
+    (maxAt : d.operand s 2#usize = .ok (some max))
+    (run : Exec (.statement s) rt out) :
+    ∃ lo hi bound ticks, m.dst s rt start lo ∧ m.dst s rt stop hi ∧ m.dst s rt max bound ∧
+      m.ops.schedule lo hi bound ticks ∧ Exec (.loop s body.val ticks) rt out := by
+  obtain ⟨_, _, _, _, lo, hi, cap, plan, _, loop⟩ :=
+    scheduledAction cmd startAt stopAt maxAt run
+  exact ⟨_, _, _, _, lo, hi, cap, plan, loop⟩
 
 /-- The single entry-mode loop binder writes its declared global symbol. -/
 theorem loopBinding {binder} {field : Bytes} {v : V} {mid : State Bytes V}
