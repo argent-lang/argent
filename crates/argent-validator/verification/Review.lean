@@ -9,6 +9,7 @@ import EntryTreeSpec
 import AuthRunSpec
 import RouteGuardSpec
 import RouteCallSpec
+import RouteBodySpec
 import NoWriteRunSpec
 import StableLocalSpec
 import WirePairSpec
@@ -554,6 +555,10 @@ structure Guarantees : Prop where
   prescribed output index, with the state and template arguments
   evaluated at that exact point. -/
   outputCall : RouteCall.Sound
+
+  /-- Each reached singleton or range item executes its full sequence
+  of declarations and guards before validating the output. -/
+  delivered : RouteBody.Sound
 
   /-- A successful protected statement falls through and preserves
   the specified symbol across all executed branches and loop iterations.

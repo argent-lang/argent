@@ -84,6 +84,8 @@ import RouteSlot
 import RouteGuard
 import WireAlias
 import RouteCall
+import RoutePart
+import RouteBody
 import Evaluation
 import Store
 import RangeUse
@@ -184,6 +186,7 @@ theorem Argent.verified : Argent.Guarantees where
   outputSlot := RouteSlot.sound
   outputLock := RouteGuard.sound
   outputCall := RouteCall.sound
+  delivered := RouteBody.sound
   fallthrough := NoWriteRun.sound
   installed := @StableLocal.sound
   serveExecution := ServeRun.sound
@@ -374,6 +377,7 @@ run_cmd do
       `RouteSlot.sound, `RouteGuard.sound, `RouteGuard.exactOutput, `RouteGuard.fixedOutput,
       `WireAlias.observed, `WireAlias.refl,
       `SilHead.called, `RouteCall.sound,
+      `RoutePart.authored, `RoutePart.layout, `RoutePart.selected, `RouteBody.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

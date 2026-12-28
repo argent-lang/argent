@@ -141,6 +141,13 @@ The remaining values come from the checked template arguments in order.
 The primitive supplies the meaning of validation on those values.
 Relating them to the authored state and routing recipes is a separate step.
 
+[`delivered`](../RouteBodySpec.lean) connects these results to each
+single output operation. The retained statements run in order from
+the incoming store through the [state binding, layout and selector](../RoutePartSpec.lean)
+to the final check. An absent stage leaves the store unchanged.
+A fresh selector executes both guards on its bound ordinal before
+reading the slot. No intermediate statement can return early.
+
 ## Transport of routing fields
 
 Enumerate typed current-covenant routes in source order, visiting the
