@@ -107,7 +107,7 @@ private theorem compared {lhs rhs : Slice U8} {b : Bool}
     lhs rhs (fun _ _ => by simp [spec_ok])
   rwa [h, spec_ok] at spec
 
-private theorem digestCompared {bytes : Slice U8} {b : Bool}
+theorem digestCompared {bytes : Slice U8} {b : Bool}
     (h : check.helpers.digest_name bytes = .ok b) : b = true ↔ DigestName bytes := by
   unfold check.helpers.digest_name at h
   dsimp only at h

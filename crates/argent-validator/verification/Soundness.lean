@@ -8,7 +8,7 @@ import Assign
 import Paths
 import Transport
 import Structs
-import Inventory
+import DigestCatalog
 import Destinations
 import Body
 import Witness
@@ -105,6 +105,7 @@ theorem Argent.verified : Argent.Guarantees where
   witnesses := Witness.sound
   bodyPartition := @Body.sound
   destinations := Destinations.sound
+  digestCatalog := @DigestCatalog.checked
   inventory := Inventory.sound
   abi := Structs.sound
   transport := Transport.sound
@@ -195,7 +196,10 @@ run_cmd do
       `Validator.check.spawn.check,
       `Validator.check.helpers.check, `Validator.check.helpers.unique_function_loop,
       `Validator.check.helpers.range_function, `Validator.check.helpers.range_body,
-      `Validator.check.helpers.check_digests,
+      `Validator.check.helpers.check_digests, `Validator.check.helpers.digest_function,
+      `Validator.check.helpers.digest_payload, `Validator.check.helpers.digest_fields,
+      `Validator.check.helpers.packed_field, `Validator.check.helpers.unpack_cast,
+      `Validator.check.helpers.projection_loop,
       `Validator.check.signature.check,
       `Validator.check.signature.check_artifact,
       `Validator.check.shell.check,
@@ -263,6 +267,7 @@ run_cmd do
       `Roles.busSound,
       `Roles.delegateSound,
       `Helpers.range_checked, `RangeUse.sound, `Helpers.invocation, `Helpers.range_function_sound, `Helpers.range_body_sound,
+      `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,
       `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,
       `Functions.programCoverage, `Functions.blockCoverage,
       `Signature.sound, `Interactions.sound, `Shell.sound, `Spawn.matchAt_sound,

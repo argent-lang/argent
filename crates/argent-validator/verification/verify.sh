@@ -108,6 +108,10 @@ check_module ValueGateSpec
 check_module BodySpec
 check_module DestinationsSpec
 check_module InventorySpec
+check_module DigestDeclSpec
+check_module PackedFieldSpec
+check_module PackedPayloadSpec
+check_module DigestCatalogSpec
 check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
@@ -122,6 +126,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
     Observed Constants Transitions Current Prefix Evidence Wire Schema ReaderBind Operand \
     Spawn Shell Interactions Signature Functions Helpers RangeUse Leader Gate Binding Matching Coverage Roles \
+    DigestDecl PackedField PackedPayload DigestCatalog \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \

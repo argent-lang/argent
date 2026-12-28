@@ -135,6 +135,11 @@ $$
 \left|\mathrm{helperMatches}(c)\right|=1.
 $$
 
+The [resolved declaration](../DigestCatalogSpec.lean) takes the authored
+state type and returns one `byte[32]`. Its sole statement returns the
+[digest](Expressions.md#digests) of its parameter. The caller's lookup
+and the declaration check use the same slot of the same contract.
+
 The [helper checker](../../src/check/helpers.rs) also checks generated bodies.
 When a range is required, the contract must contain exactly one
 `gen__checked_range_index`. Its parameters are two integers in index,
@@ -159,7 +164,7 @@ length $n$ and state span $[d,d+m)$ the two sizes are $d$ and $n-d-m$.
 Both must fit the permitted nonnegative 31-bit range.
 
 **Lean correspondence** · `helpers`, `helperValues`, `preservation`,
-`inventory`, `rangeHelper`, `constants`. [Helper signatures and bodies](../ValueGateSpec.lean) ·
+`inventory`, `digestCatalog`, `rangeHelper`, `constants`. [Helper signatures and bodies](../ValueGateSpec.lean) ·
 [Function origins](../InventorySpec.lean) · [Constant slots](../ConstantsSpec.lean)
 
 ## 4. State and public types

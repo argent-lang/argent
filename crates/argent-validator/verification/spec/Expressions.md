@@ -239,8 +239,11 @@ laws. Inline packing assumes deterministic evaluation and that the shared
 identifier, if used, evaluates to the record. Singleton packing assumes
 the prelude bindings agree with input slot values.
 
-**Open.** Link digest calls to the checked bodies and prove that the digest
-helper computes $H$. See the [proof plan](../Plan.md).
+**Proved.** Each digest call in the inventory resolves to a unique
+[declaration](../DigestDeclSpec.lean). Its [return expression](../PackedPayloadSpec.lean)
+selects the fields in storage order and applies each [declared encoding](../PackedFieldSpec.lean).
+
+**Open.** Relate this expression to $H$ for the record supplied by the caller. See the [proof plan](../Plan.md).
 
 **Lean correspondence** · `digest`, `preservation`.
 [Packing and premises](../DigestSpec.lean) · [Evaluation proofs](../Digest.lean)

@@ -10,7 +10,7 @@ import AssignSpec
 import PathsSpec
 import TransportSpec
 import StructsSpec
-import InventorySpec
+import DigestCatalogSpec
 import DestinationsSpec
 import BodySpec
 import WitnessSpec
@@ -394,6 +394,16 @@ structure Guarantees : Prop where
     (a : A) (contract : C) (entries : Slice Entry) (authored dispatch : Slice (alloc.vec.Vec U8)) :
     check.inventory.check api a contract entries authored dispatch = .ok true →
     Inventory.Verified api a contract entries authored dispatch
+
+  /-- Each retained digest call selects a unique declaration. Its only
+  return hashes the declared fields in order, expanding nested records. -/
+  digestCatalog {A Obs Observed Spawn Out F C Entry Input Output Auth Route PS PE Ty S E D H : Type*}
+    (api : check.inventory.Syntax A Obs Observed Spawn Out F C Entry Input Output Auth Route PS PE Ty S E)
+    (a : A) (layout : check.helpers.DigestLayout D H) (d : D) (contract : C)
+    (entries : Slice Entry) (authored dispatch : Slice (alloc.vec.Vec U8)) :
+    check.inventory.check api a contract entries authored dispatch = .ok true →
+    check.helpers.check_digests api.helpersRangeSourceInst.SyntaxInst layout a d contract = .ok true →
+    DigestCatalog.Checked api a layout d contract
 
   /-- Preserve every Argent and Sil schema, including aliases introduced
   when merging contracts. Each published row must have a known origin. -/
