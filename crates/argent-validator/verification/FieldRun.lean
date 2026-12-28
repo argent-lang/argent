@@ -77,13 +77,13 @@ private theorem singleOutput (site : At api a e handle label)
   cases checked with
   | value location spelling indexed _ =>
     obtain ⟨operand, read, named⟩ := indexed
-    obtain ⟨slot, success, found⟩ := ctx.target.read (.indexed read) run
+    obtain ⟨slot, success, found⟩ := ctx.target.read (.value read) run
     have eq := sameIndex (Option.some.inj ((ctx.slots.ident named success).symm.trans (ctx.aligned.single mem location)))
     subst slot
     exact ctx.source.output site (.single resolved location) (.inl ⟨spelling, found⟩)
   | script location spelling indexed _ =>
     obtain ⟨operand, read, named⟩ := indexed
-    obtain ⟨slot, success, found⟩ := ctx.target.read (.indexed read) run
+    obtain ⟨slot, success, found⟩ := ctx.target.read (.script read) run
     have eq := sameIndex (Option.some.inj ((ctx.slots.ident named success).symm.trans (ctx.aligned.single mem (.inr location))))
     subst slot
     exact ctx.source.output site (.single resolved (.inr location))

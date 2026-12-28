@@ -58,7 +58,10 @@ structure Aligned (env : Environment) (domain : Domain V) (w : World V)
 
 /-- Two views of transaction reads occur in the Sil reader. -/
 inductive Read (tree : Tree A Ty S E) (a : A) (e operand : E) : ast.Read → Prop where
-  | indexed {op} : tree.astSilInst.expr a e = .ok (.Indexed op operand) → Read tree a e operand op
+  | value : tree.astSilInst.expr a e = .ok (.Indexed .OutputValue operand) →
+      Read tree a e operand .OutputValue
+  | script : tree.astSilInst.expr a e = .ok (.Indexed .OutputScriptPubKey operand) →
+      Read tree a e operand .OutputScriptPubKey
   | input : Shape tree a e .InputValue 1#usize → Child tree a e 0#usize operand →
       Read tree a e operand .InputValue
   | output : Shape tree a e .OutputValue 1#usize → Child tree a e 0#usize operand →
