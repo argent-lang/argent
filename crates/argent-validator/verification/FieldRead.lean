@@ -299,10 +299,10 @@ theorem projectionSound {env : Environment} {input : Input} {field : InputField}
       fun i bound => projectionPrefix ended i (by simp) bound⟩
 
 private theorem findFieldPrefix {input : Input} {spelling : Slice U8}
-    {start stop : Usize} {v : alloc.vec.Vec InputField} {slot : InputField}
-    (run : check.access.find_field_loop input spelling start = .ok (v, stop))
-    (selected : v.val[stop.val]? = some slot) :
-    start.val ≤ stop.val ∧ input.fields.val[stop.val]? = some slot ∧ slot.name.deref = spelling ∧
+    {start stop : Usize} {v : alloc.vec.Vec InputField}
+    (run : check.access.find_field_loop input spelling start = .ok (v, stop)) :
+    v = input.fields ∧
+    (∀ slot, v.val[stop.val]? = some slot → slot.name.deref = spelling) ∧
     ∀ j, start.val ≤ j → j < stop.val → ∀ earlier,
       input.fields.val[j]? = some earlier → earlier.name.deref ≠ spelling := by
   rw [check.access.find_field_loop.eq_1] at run
@@ -315,16 +315,18 @@ private theorem findFieldPrefix {input : Input} {spelling : Slice U8}
     cases same with
     | true =>
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run).symm
+      refine ⟨rfl, ?_,
+        fun _ lower upper => (Nat.not_lt_of_ge lower upper).elim⟩
+      intro slot selected
       rw [entry] at selected
       obtain rfl := Option.some.inj selected
-      exact ⟨le_rfl, entry, byteEq _ _ compared,
-        fun _ lower upper => (Nat.not_lt_of_ge lower upper).elim⟩
+      exact byteEq _ _ compared
     | false =>
       simp only [Bool.false_eq_true, ite_false] at run
       read_result run as next with advanced
       have nextVal := stepIndex advanced
-      obtain ⟨lower, row, named, first⟩ := findFieldPrefix run selected
-      refine ⟨by omega, row, named, ?_⟩
+      obtain ⟨equal, named, first⟩ := findFieldPrefix run
+      refine ⟨equal, named, ?_⟩
       intro j fromStart before earlier indexed
       by_cases atStart : j = start.val
       · subst j
@@ -334,6 +336,8 @@ private theorem findFieldPrefix {input : Input} {spelling : Slice U8}
       · exact first j (by omega) before earlier indexed
   · rw [ite_eq_right inside] at run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run).symm
+    refine ⟨rfl, ?_, fun _ lower upper => (Nat.not_lt_of_ge lower upper).elim⟩
+    intro slot selected
     have bound := (List.getElem?_eq_some_iff.mp selected).1
     exact (inside (by simpa [UScalar.lt_equiv, alloc.vec.Vec.len_val] using bound)).elim
 termination_by input.fields.val.length - start.val
@@ -349,8 +353,24 @@ private theorem findFieldSound {input : Input} {spelling : Slice U8} {field : In
   read_result run as pair with searched
   obtain ⟨v, stop⟩ := pair
   have selected : v.val[stop.val]? = some field := by simpa only [derefVal] using getSome run
-  obtain ⟨_, row, label, first⟩ := findFieldPrefix searched selected
-  exact ⟨stop.val, row, label, fun j upper => first j (Nat.zero_le _) upper⟩
+  obtain ⟨rfl, label, first⟩ := findFieldPrefix searched
+  exact ⟨stop.val, selected, label _ selected, fun j upper => first j (Nat.zero_le _) upper⟩
+
+private theorem noField {input : Input} {label : Slice U8}
+    (run : check.access.find_field input label = .ok none) :
+    ∀ field, ¬ SelectsField input label field := by
+  unfold check.access.find_field at run
+  read_result run as pair with searched
+  obtain ⟨v, stop⟩ := pair
+  have missing : v.val[stop.val]? = none := by
+    simpa [core.slice.Slice.get, core.slice.index.SliceIndexUsizeSlice,
+      core.slice.index.Usize.get, derefVal] using run
+  obtain ⟨rfl, _, first⟩ := findFieldPrefix searched
+  intro field selected
+  obtain ⟨i, atI, matched, _⟩ := selected
+  have endOfList := List.getElem?_eq_none_iff.mp missing
+  have inList := (List.getElem?_eq_some_iff.mp atI).1
+  exact first i (Nat.zero_le _) (by omega) _ atI matched
 
 private theorem activeInputSound {env : Environment} {input : Input}
     (run : check.access.active_input env = .ok (some input)) :
@@ -535,8 +555,18 @@ local macro "input_value_shape" : tactic =>
     have kind : h.kind = .InputValue := by kind_from tag on h.kind
     exact ⟨h, observed, kind, by simpa using verified⟩))
 
+private theorem bytesInjective {left right : Slice U8} (h : bytes left = bytes right) :
+    left = right := by
+  apply Slice.ext
+  apply List.ext_getElem?
+  intro i
+  have same := congrArg (fun xs : List Nat => xs[i]?) h
+  simp only [bytes, List.getElem?_map] at same
+  exact Option.map_injective (f := UScalar.val) (fun {_ _} eq => UScalar.eq_of_val_eq eq) same
+
 private theorem singletonMetadataSound {env : Environment} {input : Input}
     {label : Slice U8} {target : E} {hit : Matched E} {value : Bool} {shapeCheck : Result Bool}
+    (allowed : MetadataAllowed input label)
     (named : if value then bytes label = spelling "value" else bytes label = spelling "cov_id")
     (retained : shapeCheck = .ok true → if value then Shape tree a target .InputValue 1#usize
       else Named tree a target .Call 1#usize (spelling "OpInputCovenantId"))
@@ -557,13 +587,14 @@ private theorem singletonMetadataSound {env : Environment} {input : Input}
     read_result run as checked with inputIndex
     obtain ⟨rfl, empty⟩ := atomSound run
     cases value
-    · exact .covenant named (retained shape) (positionalSound child)
+    · exact .covenant allowed named (retained shape) (positionalSound child)
         (inputIndexSound inputIndex) empty
-    · exact .value named (retained shape) (positionalSound child)
+    · exact .value allowed named (retained shape) (positionalSound child)
         (inputIndexSound inputIndex) empty
 
 private theorem singletonProjectionSound {env : Environment} {input : Input} {slot : InputField}
     {label : Slice U8} {target : E} {hit : Matched E}
+    (allowed : ProjectionAllowed input label)
     (selected : find_field input label = .ok (some slot))
     (run : (do
       let matched ← state.projection tree a env input slot target
@@ -571,7 +602,7 @@ private theorem singletonProjectionSound {env : Environment} {input : Input} {sl
     SingletonInput tree a env input label target hit := by
   read_result run as matched with projection
   obtain ⟨rfl, empty⟩ := atomSound run
-  exact .projection (findFieldSound selected) (projectionSound projection) empty
+  exact .projection allowed (findFieldSound selected) (projectionSound projection) empty
 
 set_option maxHeartbeats 1000000 in
 /-- Active entries give declared fields priority. External entries recognize
@@ -601,16 +632,22 @@ theorem singletonInputSound {env : Environment} {label : Slice U8} {handle targe
         all_goals
           obtain rfl := (Result.ok_injective originRead).symm
           rfl
+      have isActive : pair.2 = true ↔ input.origin = .Active := by
+        cases origin : input.origin <;> rw [origin] at originRead
+        all_goals
+          obtain rfl := (Result.ok_injective originRead).symm
+          simp
       obtain ⟨origin, active⟩ := pair
-      dsimp only at sameOrigin run
+      dsimp only at sameOrigin isActive run
       subst origin
       have same : { input with origin := input.origin } = input := by cases input; rfl
       rw [same] at run
       cases active
       case true =>
         cases slot with
-        | some slot => exact singletonProjectionSound field run
+        | some slot => exact singletonProjectionSound (.inl (isActive.mp rfl)) field run
         | none =>
+          have allowed : MetadataAllowed input label := fun _ => noField field
           read_result run as virtual with virtualField
           cases virtual
           case true => simp at run
@@ -621,7 +658,7 @@ theorem singletonInputSound {env : Environment} {label : Slice U8} {handle targe
             case true =>
               rw [readValue] at run
               simp only [bind_ok, ↓reduceIte] at run
-              refine singletonMetadataSound (value := true) (by rw [byteEq _ _ readValue]; rfl) ?_ run
+              refine singletonMetadataSound (value := true) allowed (by rw [byteEq _ _ readValue]; rfl) ?_ run
               input_value_shape
             case false =>
               simp only [Bool.false_eq_true, ite_false] at run
@@ -630,17 +667,18 @@ theorem singletonInputSound {env : Environment} {label : Slice U8} {handle targe
               case true =>
                 rw [readValue] at run
                 simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at run
-                refine singletonMetadataSound (value := false) (by rw [byteEq _ _ readCovenant]; rfl) ?_ run
+                refine singletonMetadataSound (value := false) allowed (by rw [byteEq _ _ readCovenant]; rfl) ?_ run
                 intro verified
                 exact callSound verified
               case false => cases authored : input.authored <;> simp [authored] at run
       case false =>
+        have allowed : MetadataAllowed input label := fun h => (Bool.false_ne_true (isActive.mpr h)).elim
         read_result run as value with readValue
         cases value
         case true =>
           rw [readValue] at run
           simp only [bind_ok, ↓reduceIte] at run
-          refine singletonMetadataSound (value := true) (by rw [byteEq _ _ readValue]; rfl) ?_ run
+          refine singletonMetadataSound (value := true) allowed (by rw [byteEq _ _ readValue]; rfl) ?_ run
           input_value_shape
         case false =>
           simp only [Bool.false_eq_true, ite_false] at run
@@ -649,13 +687,16 @@ theorem singletonInputSound {env : Environment} {label : Slice U8} {handle targe
           case true =>
             rw [readValue] at run
             simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at run
-            refine singletonMetadataSound (value := false) (by rw [byteEq _ _ readCovenant]; rfl) ?_ run
+            refine singletonMetadataSound (value := false) allowed (by rw [byteEq _ _ readCovenant]; rfl) ?_ run
             intro verified
             exact callSound verified
           case false =>
             simp only [Bool.false_eq_true, ite_false] at run
             cases slot with
-            | some slot => exact singletonProjectionSound field run
+            | some slot =>
+              refine singletonProjectionSound (.inr ⟨?_, ?_⟩) field run
+              · exact fun eq => noByteEq readValue (congrArg Slice.val (bytesInjective (right := valueLabel) eq))
+              · exact fun eq => noByteEq readCovenant (congrArg Slice.val (bytesInjective (right := covenantLabel) eq))
             | none =>
               cases authored : input.authored
               · simp [authored] at run
@@ -769,15 +810,6 @@ private theorem equalBytes {left right : Slice U8}
   obtain ⟨same, compared, h⟩ := bindOk h
   cases same <;> simp at h
   exact byteEq left right compared
-
-private theorem bytesInjective {left right : Slice U8} (h : bytes left = bytes right) :
-    left = right := by
-  apply Slice.ext
-  apply List.ext_getElem?
-  intro i
-  have same := congrArg (fun xs : List Nat => xs[i]?) h
-  simp only [bytes, List.getElem?_map] at same
-  exact Option.map_injective (f := UScalar.val) (fun {_ _} eq => UScalar.eq_of_val_eq eq) same
 
 private theorem rangedMetadataSound {input : Input} {r : InputRange}
     {label : Slice U8} {index target : E} {hit : Matched E} {value : Bool} {shapeCheck : Result Bool}

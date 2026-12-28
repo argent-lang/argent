@@ -115,18 +115,26 @@ inductive SingletonOutput (tree : Tree A T S E) (a : A)
       IndexedRead tree a target .OutputScriptPubKey index.deref → Atom hit →
       SingletonOutput tree a out spelling target hit
 
+/-- Active input fields shadow the two metadata names. On external
+inputs those names always refer to transaction metadata. -/
+def ProjectionAllowed (input : Input) (label : Slice U8) : Prop :=
+  input.origin = .Active ∨ (bytes label ≠ spelling "value" ∧ bytes label ≠ spelling "cov_id")
+
+def MetadataAllowed (input : Input) (label : Slice U8) : Prop :=
+  input.origin = .Active → ∀ slot, ¬ SelectsField input label slot
+
 /-- Singleton input access either projects a declared state field or reads
 value or covenant ID at the resolved input index. -/
 inductive SingletonInput (tree : Tree A T S E) (a : A) (env : Environment)
     (input : Input) (spelling : Slice U8) (target : E) (hit : Matched E) : Prop where
-  | projection {slot} : SelectsField input spelling slot →
+  | projection {slot} : ProjectionAllowed input spelling → SelectsField input spelling slot →
       Projection tree a env input slot target → Atom hit →
       SingletonInput tree a env input spelling target hit
-  | value {index} : bytes spelling = AccessSpec.spelling "value" →
+  | value {index} : MetadataAllowed input spelling → bytes spelling = AccessSpec.spelling "value" →
       Shape tree a target .InputValue 1#usize →
       Child tree a target 0#usize index → InputIndex tree a input index → Atom hit →
       SingletonInput tree a env input spelling target hit
-  | covenant {index} : bytes spelling = AccessSpec.spelling "cov_id" →
+  | covenant {index} : MetadataAllowed input spelling → bytes spelling = AccessSpec.spelling "cov_id" →
       Named tree a target .Call 1#usize (AccessSpec.spelling "OpInputCovenantId") →
       Child tree a target 0#usize index → InputIndex tree a input index → Atom hit →
       SingletonInput tree a env input spelling target hit

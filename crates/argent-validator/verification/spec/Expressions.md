@@ -200,6 +200,8 @@ that declaration and evaluates its body. Relating $j$ to the source
 operand $i$ is the parent expression's obligation.
 
 * A singleton input uses the active index or its bound external index.
+  On the active input, a declared field named `value` or `cov_id` takes
+  precedence. On external inputs these names always read metadata.
   A range uses `OpCovInputIdx` with its covenant and ordinal $(s+\delta)+r$,
   where $s$ is the start and $\delta=1$ for the current covenant, $0$
   otherwise. Use these slots for `value`, `cov_id` and consumed receivers.
