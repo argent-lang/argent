@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import TypedSiteSpec
 import ExitKindSpec
 import InputClosureSpec
 import RangeItemsSpec
@@ -935,6 +936,9 @@ structure Guarantees : Prop where
 
   /-- The source declaration and count guard separate delegate, empty, handoff and typed exits. -/
   exitKind : ExitKind.Sound
+
+  /-- A typed continuation uses the matched input and its own guard operations to replay the same entry. -/
+  typedSite : TypedSite.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

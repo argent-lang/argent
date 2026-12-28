@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import TypedSite
 import ExitKind
 import InputClosure
 import RangeItems
@@ -372,6 +373,7 @@ theorem Argent.verified : Argent.Guarantees where
   rangeItems := RangeItems.sound
   inputClosure := InputClosure.sound
   exitKind := ExitKind.sound
+  typedSite := TypedSite.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -654,6 +656,7 @@ run_cmd do
       `RangeItems.sound,
       `InputClosure.sound,
       `ExitKind.sound,
+      `TypedSite.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
