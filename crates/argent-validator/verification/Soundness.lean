@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import PeerLoop
 import MixedSlots
 import PeerBounds
 import SingletonPairs
@@ -344,6 +345,7 @@ theorem Argent.verified : Argent.Guarantees where
   singletonPairs := SingletonPairs.sound
   peerBounds := PeerBounds.sound
   mixedSlots := MixedSlots.sound
+  peerLoop := PeerLoop.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -612,6 +614,7 @@ run_cmd do
       `SingletonPairs.sound,
       `PeerBounds.sound,
       `MixedSlots.sound,
+      `PeerLoop.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

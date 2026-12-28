@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerLoopSpec
 import MixedSlotsSpec
 import PeerBoundsSpec
 import SingletonPairsSpec
@@ -879,6 +880,9 @@ structure Guarantees : Prop where
 
   /-- The mixed slot checker covers every singleton and recovers its ordinal or distance from the end. -/
   mixedSlots : MixedSlots.Sound.{0}
+
+  /-- An accepted traversal has the declared loop, stable position, checked input and adjacent actor guard. -/
+  peerLoop : PeerLoop.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
