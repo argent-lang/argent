@@ -55,6 +55,9 @@ import HelperRun
 import CallTree
 import EntryValue
 import SpanRun
+import SilHead
+import BindRun
+import BindSlice
 import Evaluation
 import Store
 import RangeUse
@@ -311,6 +314,7 @@ run_cmd do
       `CallTree.sound,
       `EntryValue.sound, `EntryValue.ofStatement,
       `SpanRun.partition, `SpanRun.whole,
+      `BindRun.step, `BindSlice.run,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

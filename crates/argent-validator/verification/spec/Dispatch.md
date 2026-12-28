@@ -115,6 +115,12 @@ Compare $e$ and any dynamic $p$ in the incoming scope.
 identify the expected operand. The [prelude](../CurrentSpec.lean) checks
 the planned script local's initializer.
 
+The [execution proof](../BindSlice.lean) splits those four statements
+out of an ordinary Sil run. After the single write, all three guards
+observe the updated store. [Binding execution](../BindRunSpec.lean)
+also needs the fixed script to remain available or the dynamic hash
+expression to keep its value across this write.
+
 ## Caller and server checks
 
 Match the generated readers in $S$ one-to-one with the expected helpers
