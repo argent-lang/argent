@@ -8,8 +8,8 @@ open LedgerProjection (positions project)
 namespace ExitReplay
 
 theorem sound : Sound := by
-  intro b x r vm layouts h p seen live tx i t d script covenant entries resolved k
-    checked laws initialized ledger spend origin run permits localSite
+  intro b x r vm z layouts h p seen live tx i t d script covenant entries resolved k
+    checked laws fixed readers initialized ledger spend origin run permits localSite
   have event := spend.event
   have artifact := (BackendRoot.sound laws.selection checked.selection laws.backend
     checked.products).1
@@ -37,7 +37,7 @@ theorem sound : Sound := by
     cases Option.some.inj eq
     exact .inl ⟨kind, _, _, coin, declared, position, found, single⟩
   | typed kind emitted =>
-    have site := TypedSite.sound checked laws ledger spend origin run active kind emitted
+    have site := TypedSite.sound checked laws fixed readers ledger spend origin run active kind emitted
       (localSite kind emitted)
     obtain ⟨replay, groups, evidence⟩ := EntryLineage.replay site
     refine .inr ⟨?_, .inr ⟨kind, _, emitted, replay⟩⟩

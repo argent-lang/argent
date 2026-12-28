@@ -9,7 +9,7 @@ open LedgerProjection (Transaction spentAt)
 
 namespace CheckedSpend
 
-variable {b : Build} (x : BackendRoot.Products b) (r : BuildStep.Table b)
+variable {b : Build} (x : BackendRoot.Products b) (r : BuildStep.Table b) (z : ArtifactLock.Objects)
     (vm : ScriptRun.VM b) (layouts : PhysicalOperands.Layouts)
     (h : Hashes) (p : Plan) (seen : Presented)
 
@@ -17,6 +17,7 @@ variable {b : Build} (x : BackendRoot.Products b) (r : BuildStep.Table b)
 of the transaction. The last three relate model identifiers, names and
 the number of physical fields to the same local actor table. -/
 structure Assumptions : Prop extends LocalBuild.Assumptions x r vm layouts h p seen where
+  fixed : ArtifactLock.Readers x z h
   localNames : SingletonPairs.LocalNames b
   ids : ExpectedIdentity.IdEquality b.dispatch.ModelInst
   counts : DelegateTarget.FieldCount b layouts
@@ -32,11 +33,11 @@ structure Execution (tx : vm.Transaction) (i : Nat) (e : Input b) : Prop where
   typed : ∀ {entries resolved k handles}, Invoked.Origin e.t entries resolved k →
     b.api.SourceInst.kind b.reader k.decl = .ok .Leader →
     b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) →
-    TypedSite.Laws r layouts h p seen (ScriptRun.projected vm tx) e.t e.d resolved k handles
+    TypedSite.Laws z r layouts h p seen (ScriptRun.projected vm tx) e.t e.d resolved k handles
 
 def Events (tx : vm.Transaction) (runs : Nat → Option (Input b)) : Prop :=
   ∀ {i coin}, spentAt (vm.ledger tx) i = some coin →
-    ∃ e, runs i = some e ∧ Execution x r vm layouts h p seen tx i e
+    ∃ e, runs i = some e ∧ Execution x r z vm layouts h p seen tx i e
 
 /-- The source entry that satisfies the group rules also determines
 the exit. The decoded input coin and its actor belong to this root. -/
@@ -56,9 +57,9 @@ def All (tx : Transaction) (runs : Nat → Option (Input b)) : Prop :=
 
 def Sound : Prop :=
   ∀ {b : Build} {x : BackendRoot.Products b} {r : BuildStep.Table b}
-    {vm : ScriptRun.VM b} {layouts h p seen live tx runs},
-    LocalBuild.Accepted x r → Assumptions x r vm layouts h p seen →
+    {vm : ScriptRun.VM b} {z layouts h p seen live tx runs},
+    LocalBuild.Accepted x r → ArtifactLock.Accepted b z → Assumptions x r z vm layouts h p seen →
     Lineage.Initialized h p live → LedgerProjection.Valid (vm.ledger tx) live →
-    Events x r vm layouts h p seen tx runs → All h p seen (vm.ledger tx) runs
+    Events x r z vm layouts h p seen tx runs → All h p seen (vm.ledger tx) runs
 
 end CheckedSpend

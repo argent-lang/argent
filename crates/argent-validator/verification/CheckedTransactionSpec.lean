@@ -21,13 +21,14 @@ Every tracked input has a matched execution. Either we can exhibit a
 handoff or every successor under this root remains initialized. -/
 def Sound : Prop :=
   ∀ {b : Build} {x : BackendRoot.Products b} {r : BuildStep.Table b}
-    {vm : ScriptRun.VM b} {layouts h p seen},
-    LocalBuild.Accepted x r → CheckedSpend.Assumptions x r vm layouts h p seen →
+    {vm : ScriptRun.VM b} {z layouts h p seen},
+    LocalBuild.Accepted x r → ArtifactLock.Accepted b z →
+    CheckedSpend.Assumptions x r z vm layouts h p seen →
     CheckedPaths.Selected b ∧
     ∀ {authority genesis initial live tx runs},
       Lineage.Reachable h seen authority genesis initial p live →
       LedgerProjection.Valid (vm.ledger tx) live →
-      CheckedSpend.Events x r vm layouts h p seen tx runs →
+      CheckedSpend.Events x r z vm layouts h p seen tx runs →
       let projected := ScriptRun.projected vm tx
       let next := projected.after live
       CheckedSpend.All h p seen (vm.ledger tx) runs ∧

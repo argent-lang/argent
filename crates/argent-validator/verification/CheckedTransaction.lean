@@ -26,11 +26,11 @@ private theorem typed {b : Build} {h : Hashes} {p : Plan} {seen : Presented}
     rwa [record.input, same] at routed
 
 theorem sound : Sound := by
-  intro b x r vm layouts h p seen accepted laws
+  intro b x r vm z layouts h p seen accepted fixed laws
   refine ⟨CheckedPaths.sound laws.selection accepted.selection laws.names, ?_⟩
   intro authority genesis initial live tx runs before ledger events projected next
   have matched : CheckedSpend.All h p seen (vm.ledger tx) runs :=
-    CheckedSpend.sound accepted laws (Lineage.sound before) ledger events
+    CheckedSpend.sound accepted fixed laws (Lineage.sound before) ledger events
   refine ⟨matched, ?_⟩
   by_cases boundary : Boundary h p seen (vm.ledger tx) runs
   · exact .inl boundary

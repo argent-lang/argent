@@ -117,12 +117,12 @@ and VM premises in Lean remains open.
    the VM exposes the active script and reads its fields faithfully.
    Derive [physical operand agreement](RouteCoinSpec.lean) from the
    executed arguments, including reused selectors, field encodings,
-   generated fields and stable fixed aliases. [Terminal coverage](TerminalGateSpec.lean)
+   and generated fields. [Terminal coverage](TerminalGateSpec.lean)
    and [entry fallthrough](NoWriteRunSpec.lean) follow from acceptance.
-   For a uniquely named in-app target, [the fixed local](ArtifactLockSpec.lean)
-   holds its artifact lock. A direct check using that local enforces
-   this lock on its indexed coin. Tie each such use to the corresponding
-   source route, target identity and transport row.
+   In the transaction proof, [direct routes](DirectSiteSpec.lean)
+   use the active script or the fixed destination's artifact lock at
+   every executed index. The remaining static facts are recipe agreement
+   and the mapping from actor uses to unique generated names.
 4. **Join the build.** Quantify once over the app, selected contracts,
    backend results and artifact. Account for every reader and layout
    premise. Verify the selection and order of checks or identify the
@@ -141,9 +141,9 @@ and VM premises in Lean remains open.
 * **Dispatch.** Derive the observations in [`Reply.Sound`](ReplySpec.lean)
   from caller and server executions in that transaction. The service
   input, bus bytes and reached lambda must coincide.
-* **Physical state.** Supply [`PhysicalOperands.AtUses`](PhysicalOperandsSpec.lean)
-  from the actual expression arguments, field codecs and plan. The
-  [storage-only case](StorageSpanSpec.lean) removes one obligation for
+* **Physical state.** Supply [`DirectDemand.Remaining`](DirectDemandSpec.lean)
+  for materialized outputs from expression arguments, field codecs and
+  the plan. The [storage-only case](StorageSpanSpec.lean) removes one obligation for
   aligned copies, digests and zero templates. Verify assignments that
   name generated bindings separately, including observed virtual fields.
 * Prove shared relations once. A new access rule should return its operand

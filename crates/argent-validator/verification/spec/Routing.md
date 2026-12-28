@@ -111,9 +111,36 @@ $$
 $$
 
 Here $r$ is the checked location for a singleton or one range iteration.
-The result assumes the usual Sil expression laws and the matched check
-at this execution site. Relating every authored route to this case and
-its resolved target remains open. Linked actors and dynamic hashes are
+The guard uses the actual store of that iteration.
+
+### Direct routes in a typed entry
+
+Let $J(x)$ be the ordered output indices of local route $x$ in a
+reached arm. Write $K_i$ for the active input lock and $K_j'$ for
+output $j$'s lock. Under the [transaction assumptions](#one-checked-transaction),
+every $j\in J(x)$ satisfies
+
+$$
+K_j' =
+\begin{cases}
+K_i & \text{exact self or active-script reuse},\\
+K(p_t\Vert q_t) & \text{fixed destination }t.
+\end{cases}
+$$
+
+An empty range imposes no lock comparison. A nonempty range uses
+the same fixed script at every iteration, even when other locals change.
+
+[`directDemand`](../DirectDemandSpec.lean) sets the source demand from
+the resolved destination. [`directSite`](../DirectSiteSpec.lean) derives
+the check at each live guard. The [body reader](../../../../src/compiler/codegen/compile/validator/body.rs)
+and [transport reader](../../../../src/compiler/codegen/compile/validator/transport.rs)
+must report the same recipe. For a fixed route the
+[actor-use reader](../../../../src/compiler/codegen/compile/validator/current.rs)
+must report the corresponding distinct fixed actor, script name and
+unique constant name. Filtering those uses finds the declaration.
+Its position need not equal the actor ordinal. No lock value is supplied
+by these reader assumptions. Linked actors and dynamic hashes are
 outside this result.
 
 ## Selectors
@@ -398,8 +425,10 @@ $L'=T_C.\mathrm{after}(L)$. Write $E[i]$ for the VM record at tracked
 input $i$. It fixes the actor and invoked function position, the redeem
 script, and the interpreter with its initial and final stores.
 
-[`checkedTransaction`](../CheckedTransactionSpec.lean) assumes a
-reachable $L$, a valid ledger and one such [execution](../CheckedSpendSpec.lean)
+[`checkedTransaction`](../CheckedTransactionSpec.lean) also requires
+`check.fixed.check` on this build and agreement with the backend artifact
+on each local script and state span. It assumes a reachable $L$, a valid
+ledger and one [execution](../CheckedSpendSpec.lean)
 per spent coin. Under the reader, primitive and local laws below it proves
 
 $$
@@ -426,8 +455,9 @@ $$
   a new root. Other tracked inputs still satisfy their individual rules.
 
 The [typed execution laws](../TypedSiteSpec.lean) still assume agreement
-of the entry stores, local operation semantics and physical operand
-facts. [Terminal coverage](../TerminalGateSpec.lean) follows from
+of the entry stores, local operation semantics and the physical operands
+of materialized outputs. [Direct outputs](#direct-routes-in-a-typed-entry)
+use the source demand above. [Terminal coverage](../TerminalGateSpec.lean) follows from
 acceptance using the same resolved route ordinals as the replay.
 The [input laws](../InputClosureSpec.lean)
 include template and fixed-script operands. [Entry fallthrough](Entries.md#entry-fallthrough)
