@@ -222,6 +222,7 @@ check_module EntryLineageSpec
 check_module GateIdentitySpec
 check_module SelectionSpec
 check_module EntryBijectionSpec
+check_module SelectedEntriesSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -244,7 +245,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair WireAlias Reply ReaderExpression \
     ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput \
     RouteCoin AuthTrace Terminal TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
-    CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady SuffixScope RouteBinding GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection EntryBijection; do
+    CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady SuffixScope RouteBinding GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection EntryBijection SelectedEntries; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
