@@ -208,7 +208,13 @@ Otherwise retain the binary operator. The conditional form implies $D(b)$.
 The converse requires the reader to supply every earlier operand whenever
 it supplies a later one.
 
-**Lean correspondence** · `preservation`.
+For a [binary logical path](../LogicalReadsSpec.lean), both child
+reads at every node are supplied directly. On that path the extracted
+search therefore detects the call without an extra completeness premise.
+The replay uses only the selected arm. Sil's evaluation of only that
+arm is a primitive execution law.
+
+**Lean correspondence** · `preservation`, `logicalReads`.
 [Method and logical rules](../ValuesSpec.lean) · [Dispatch](Dispatch.md)
 
 ## Handles, ranges and fields

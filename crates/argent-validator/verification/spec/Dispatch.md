@@ -353,12 +353,18 @@ A declaration of $x$ leaves $\sigma_n[x\mapsto v]$. The argument reads
 use $\rho_n$ in both cases. Handle bindings have their own lowering.
 
 **Short-circuit calls.** For $a\land q$ and $a\lor q$ with a call $q$,
-[the right operand](../NestedCallSpec.lean) is reached precisely when
+[the replay](../NestedCallSpec.lean) needs the right operand when
 $a$ is true for conjunction or false for disjunction. In those cases
 the observed reply supplies the result. Otherwise the left operand
-determines the result and no service read is needed. For a [top-level
-condition](../ConditionalReadSpec.lean), the proof relates this choice
-to the actual arm taken from the corresponding retained store.
+determines the result. For a [top-level condition](../ConditionalReadSpec.lean),
+the proof relates this choice to the arm taken from the retained store.
+
+The same rule applies along any [path](../LogicalReadsSpec.lean) through
+binary conjunctions and disjunctions. A left step uses the evaluated
+left operand. A right step either ends at a short circuit or continues
+with the right operand. At a reached leaf the replay exhibits the
+observation in this transaction. Each path has such a witness. Excluding
+extra reads by the interpreter still relies on Sil conditional semantics.
 
 The caller's helper check follows from [coverage of the build](#coverage-of-one-build).
 The proof assumes local execution laws, ordered input lists and agreement

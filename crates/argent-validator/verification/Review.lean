@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import LogicalReadsSpec
 import ArmFocusSpec
 import ShellHitSpec
 import ConditionalReadSpec
@@ -1141,6 +1142,9 @@ structure Guarantees : Prop where
 
   /-- A matched input identifies the live stores at any position of its chosen authored block. -/
   armFocus : ArmFocus.Matched
+
+  /-- Each path through logical operands ends in a short circuit or an observed dispatch. -/
+  logicalReads : LogicalReads.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

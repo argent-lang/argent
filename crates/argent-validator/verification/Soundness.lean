@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import LogicalReads
 import ArmFocus
 import ShellHit
 import ConditionalRead
@@ -474,6 +475,7 @@ theorem Argent.verified : Argent.Guarantees where
   conditionalRead := ConditionalRead.sound
   shellHit := ShellHit.sound
   armFocus := ArmFocus.matched
+  logicalReads := LogicalReads.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -820,6 +822,7 @@ run_cmd do
       `ConditionalRead.sound,
       `ShellHit.sound,
       `ArmFocus.matched,
+      `LogicalReads.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
