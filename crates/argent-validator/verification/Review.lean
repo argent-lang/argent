@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import CheckedTransactionSpec
 import CheckedSpendSpec
 import ExitReplaySpec
 import TypedSiteSpec
@@ -947,6 +948,9 @@ structure Guarantees : Prop where
 
   /-- One matched source entry supplies the input, ownership and exit conclusions for each spent coin. -/
   checkedSpend : CheckedSpend.Sound
+
+  /-- Every tracked spend is matched and a step without a dynamic exit preserves this root. -/
+  checkedTransaction : CheckedTransaction.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
