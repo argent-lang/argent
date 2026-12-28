@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import DirectDemand
 import ArtifactLock
 import ConstantLookup
 import EntryFixed
@@ -391,6 +392,7 @@ theorem Argent.verified : Argent.Guarantees where
   entryFixed := EntryFixed.sound
   constantLookup := ConstantLookup.sound
   artifactLock := ArtifactLock.sound
+  directDemand := DirectDemand.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -690,6 +692,7 @@ run_cmd do
       `EntryFixed.sound,
       `ConstantLookup.sound,
       `ArtifactLock.sound,
+      `DirectDemand.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

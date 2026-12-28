@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DirectDemandSpec
 import ArtifactLockSpec
 import ConstantLookupSpec
 import EntryFixedSpec
@@ -975,6 +976,9 @@ structure Guarantees : Prop where
 
   /-- An in-app script local holds the selected artifact’s versioned P2SH at every reached suffix use. -/
   artifactLock : ArtifactLock.Sound
+
+  /-- Local direct demands and transport both use the selected destination lock. -/
+  directDemand : DirectDemand.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
