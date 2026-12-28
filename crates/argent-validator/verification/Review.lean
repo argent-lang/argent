@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import FirstConditionSpec
 import FirstNodeSpec
 import LiveCallSpec
 import DispatchSiteSpec
@@ -1062,6 +1063,9 @@ structure Guarantees : Prop where
 
   /-- The first source span starts in the store left by this execution’s checked prelude. -/
   firstNode : FirstNode.Sound
+
+  /-- An entry starting with a condition uses the checked operand and executes the selected arm. -/
+  firstCondition : FirstCondition.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

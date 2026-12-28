@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import FirstCondition
 import FirstNode
 import LiveCall
 import DispatchSite
@@ -434,6 +435,7 @@ theorem Argent.verified : Argent.Guarantees where
   dispatchSite := DispatchSite.sound
   liveCall := LiveCall.sound
   firstNode := FirstNode.sound
+  firstCondition := FirstCondition.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -757,6 +759,7 @@ run_cmd do
       `DispatchSite.sound,
       `LiveCall.sound, `EntryWindow.Start.suffix, `FirstNode.head,
       `FirstNode.sound,
+      `FirstCondition.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
