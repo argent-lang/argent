@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import FixedReadSpec
 import UniqueWriteSpec
 import DirectSiteSpec
 import DirectDemandSpec
@@ -987,6 +988,9 @@ structure Guarantees : Prop where
 
   /-- A single checked declaration allows a reached read to see only the initial or final binding. -/
   uniqueWrite : UniqueWrite.Sound
+
+  /-- A fixed script read in the prelude also sees the artifact lock if the alias starts unbound. -/
+  fixedRead : FixedRead.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
