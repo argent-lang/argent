@@ -186,7 +186,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     CtorRun FieldRun DigestRun AccessRun Usage Evaluation ScopeReach CheckedRun \
     HelperLookup ParamRun CallForms HelperRun CallTree EntryValue SpanRun \
     BindRun SilHead BindSlice WireValue BindReplay EntryScope EntryLifetime WireDecode WireEncode WireReader InputSelect \
-    EntryCases EntryChild EntryAction EntryTree NoWrite NoWriteStore NoWriteRun WireServer ServeRun \
+    EntryCases EntryChild EntryAction EntryTree NoWrite NoWriteStore NoWriteRun SilBranch WireServer ServeRun \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair ReaderExpression \

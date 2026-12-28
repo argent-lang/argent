@@ -60,8 +60,8 @@ structure Context (method : Serve) (region : ServeBody S E) (stmts : Slice S)
 
 /-- A checked service computes a reply from its own captured environment.
 Here the bus is the first argument after the entry prologue. The server
-need not have a caller. Normal completion is required because returning
-from the prefix would bypass the answer guard. -/
+need not have a caller. The protected prefix must
+reach the answer check on every successful execution. -/
 def Sound : Prop :=
   ∀ {A R T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Route
     CodecContract CodecEntry CodecInput CodecOutput CodecAuth CodecRoute
@@ -77,7 +77,7 @@ def Sound : Prop :=
     (call : CheckedRun.Invocation S E TypeId V D) (scripts : BindRun.Scripts V)
     (eval : State Usize V → TermRun.Eval E V) (c : WireValue.Codec V)
     {entry : F} {position : Usize} {node : Authored} {stmts : Slice S} {answer : E}
-    {before after : Scope} {block : S} {method : Serve} {bus : Bytes} {data : List U8} {l r out},
+    {before after : Scope} {block : S} {method : Serve} {bus : Bytes} {data : List U8} {l r exit},
     let d := Preservation.view functionsApi values namesApi readers.syntax readers.values names key
     c.domain = call.domain →
     sourceApi.serve readers.source position node = .ok (some method) →
@@ -92,8 +92,8 @@ def Sound : Prop :=
         method region stmts answer before inner) →
     Related before l r →
     r.frame.globals bus = some (call.domain.bytes data) →
-    Run d call.runtime.entry (right d call.runtime) (.statement block) r (.next out) →
-    ∃ received provided, WireServer.Observed c method.method data received provided ∧
+    Run d call.runtime.entry (right d call.runtime) (.statement block) r exit →
+    ∃ out received provided, exit = .next out ∧ WireServer.Observed c method.method data received provided ∧
       Source functionsApi values bindings namesApi readers names key call scripts eval method stmts answer l received provided
 
 end ServeRun

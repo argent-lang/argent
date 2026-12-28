@@ -536,7 +536,8 @@ structure Guarantees : Prop where
   With no protected name the same checker ensures fallthrough alone. -/
   fallthrough : NoWriteRun.Sound
 
-  /-- A normally completed service block decodes its arguments, runs
+  /-- A successful service block reaches its final check,
+  decodes its arguments, runs
   the authored lambda in the captured frame and checks its answer.
   This applies even if no other input calls the service. -/
   serveExecution : ServeRun.Sound

@@ -26,7 +26,7 @@ compiler invocation satisfies all of them.
   directly. Control steps use its head rule and a separate child traversal.
 * **[Dispatch](spec/Dispatch.md).** The proofs cover receiver selection, frame
   checks, decoding and answer placement. [Service execution](ServeRunSpec.lean) replays
-  a normally completed lambda. The [paired proof](WirePairSpec.lean)
+  the lambda and proves fallthrough to the answer check. The [paired proof](WirePairSpec.lean)
   obtains equal typed values from its codec observations and the
   caller's observations on the same script.
 * **[Routing](spec/Routing.md).** The proofs cover actor separation, selectors,

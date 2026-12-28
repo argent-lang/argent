@@ -345,7 +345,7 @@ run_cmd do
       `EntryCases.step, `EntryTree.sound, `EntryTree.sequence,
       `WireEncode.sound,
       `WireReader.sound,
-      `WireServer.observe, `WirePair.sound, `ServeRun.sound,
+      `SilBranch.branch, `SilBranch.block, `WireServer.observe, `WirePair.sound, `ServeRun.sound,
       `InputSelect.sound,
       `NoWrite.step, `NoWriteRun.sound, `NoWriteRun.service,
       `CheckedRun.sound, `ControlRun.annotate,

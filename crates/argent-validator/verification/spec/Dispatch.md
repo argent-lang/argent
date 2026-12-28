@@ -182,10 +182,12 @@ share a wire layout without being the same typed value.
 
 [`serveExecution`](../ServeRunSpec.lean) installs the decoded parameters
 over the captured store, replays the lambda statements and evaluates the
-source answer in the resulting scope. This requires a normally completed
-service block. The remaining work includes obtaining that completion
-and the bus preservation law from the checked control flow, then linking
-both sides to their positions in one transaction.
+source answer in the resulting scope. The
+[`fallthrough` proof](../NoWriteRunSpec.lean) excludes an early return
+and proves that the prefix preserves the bus. This uses agreement between
+the syntax readers on write locations, nested statement lists and
+returns. Linking these executions to their positions in one transaction
+is a separate obligation.
 
 [Encoding](../WireEncodeSpec.lean) uses the field accesses and width
 guards in the retained program. An array's type alone does not establish

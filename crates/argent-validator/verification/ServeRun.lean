@@ -65,7 +65,7 @@ theorem sound : Sound := by
     CodecContract CodecEntry CodecInput CodecOutput CodecAuth CodecRoute
     S E Authored SourceRoute Key V D
     functionsApi values transitions bindings codec namesApi sourceApi readers names key
-    call scripts eval c entry position node stmts answer before after block method bus data l r out
+    call scripts eval c entry position node stmts answer before after block method bus data l r exit
     d domain methodAt parameter checked laws localLaws aligned initial run
   obtain ⟨_, _, region, inner, found, param, _, accepted, covered, compare, _⟩ := checked
   cases Option.some.inj (Result.ok_injective (methodAt.symm.trans found))
@@ -73,11 +73,11 @@ theorem sound : Sound := by
   have ctx := localLaws accepted covered
   have boundary := Wire.serveBlockSound codec readers.codec block method bus region accepted
   rw [← domain] at initial
-  obtain ⟨received, provided, observed, executed⟩ :=
+  obtain ⟨out, received, provided, done, observed, executed⟩ :=
     WireServer.observe ctx.entry laws initial boundary run
   have matched : check.values.dispatch.argument values.TermsInst namesApi readers.values names key
       inner answer region.answer (Operand.resultWidth method.method.result) = .ok true := by
     cases kind : method.method.result <;> simp only [kind, Operand.resultWidth] at compare ⊢ <;> exact compare
-  exact ⟨received, provided, observed, compute ctx covered matched aligned executed⟩
+  exact ⟨out, received, provided, done, observed, compute ctx covered matched aligned executed⟩
 
 end ServeRun

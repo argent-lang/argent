@@ -1,6 +1,7 @@
 import WireDecodeSpec
 import WireEncodeSpec
 import ControlContextSpec
+import NoWriteRunSpec
 
 open Aeneas Aeneas.Std Validator
 open Validator.check.codec (Method Schema Serve ServeBody METHOD_ID_WIDTH ANSWER)
@@ -77,9 +78,7 @@ structure Laws : Prop where
     ∃ binder, d.binder s 0#usize = .ok (some binder) ∧ binder.name = label
   require : ∀ {s e}, (Wire.sil api).stmt a s = .ok (.Require e) →
     d.command s = .ok .Require ∧ d.operand s 0#usize = .ok (some e)
-  keep : ∀ {s st out}, check.codec.preserves_bus_and_answer (Wire.sil api) a s bus = .ok true →
-    Run d m.entry (right d m) (.statement s) st (.next out) →
-    out.frame.globals bus = st.frame.globals bus
+  views : NoWriteRun.Readers (Wire.sil api) a d
   decode : ∀ {st data}, st.frame.globals bus = some (c.domain.bytes data) →
     WireDecode.Laws api a c bus data (eval m st)
   packing : ∃ ops : Operations V,
