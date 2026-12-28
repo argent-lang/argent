@@ -45,7 +45,7 @@ def Operands (h : Hashes) (p : Plan) (owner target : Actor) (env : Env)
 
 /-- The two scripts are openings of the actual spent coins. A passing
 handle check determines which actor ran at the peer input. -/
-def Sound : Prop :=
+def InputSound (optional : Bool) : Prop :=
   ∀ {S V : Type} {tx h p seen owner env script peer coin actual other redeem target}
     {code : RouteSlot.World V} {codec : RouteCoin.Codec V}
     {world : LeaderOperand.World S V} {width s state} {before after : FrameRun.State Statements.Bytes V} {identity},
@@ -55,7 +55,9 @@ def Sound : Prop :=
     InputOpening.Read h p seen coin actual other redeem → spentAt tx peer = some coin →
     target ∈ p.actors → Reads tx h seen code codec world width →
     Operands h p owner target env code codec world width s before.frame.globals identity →
-    LeaderOperand.Uses world s code.active peer state before after identity →
+    LeaderOperand.InputUses world s code.active peer state before after optional identity →
     actual = target
+
+abbrev Sound : Prop := InputSound false
 
 end PeerIdentity

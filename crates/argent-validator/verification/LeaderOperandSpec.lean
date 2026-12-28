@@ -36,11 +36,11 @@ structure Primitives (sil : ast.Sil A S E) (a : A) (m : Model S E Ty V T)
       m.dst s st pre p ∧ m.dst s st suffix q ∧ m.dst s st template t ∧
       world.readTemplate s input p q t value
 
-/-- The retained check reads the selected peer's script or state.
-A fixed comparison uses the actual alias, and a template read uses the
-actual generated locals. Neither establishes the identity of their contents. -/
-def Uses {S V : Type} (world : World S V) (s : S) (active peer : Nat) (state : Slice U8)
-    (before after : State Bytes V) : check.identity.Identity → Prop
+/-- The retained check reads the selected peer's script or state. An optional
+template check records the evaluated length operands and the live tag.
+Mandatory checks also identify the named length bindings. -/
+def InputUses {S V : Type} (world : World S V) (s : S) (active peer : Nat) (state : Slice U8)
+    (before after : State Bytes V) (optional : Bool) : check.identity.Identity → Prop
   | .FixedSelf => ∃ script, world.script peer = some script ∧ world.script active = some script
   | .Fixed key =>
     ∃ raw script, before.frame.globals key.deref = some raw ∧
@@ -48,23 +48,35 @@ def Uses {S V : Type} (world : World S V) (s : S) (active peer : Nat) (state : S
   | .Singleton =>
     ∃ value, world.readState s peer value ∧ after.frame.globals state = some value
   | .Template stem =>
-    ∃ preName suffixName templateName p q t value,
-      ReaderDelegate.Generated stem.deref "_prefix_len" preName ∧
-      ReaderDelegate.Generated stem.deref "_suffix_len" suffixName ∧
-      ReaderDelegate.Generated stem.deref "_template" templateName ∧
-      before.frame.globals preName = some p ∧ before.frame.globals suffixName = some q ∧
-      before.frame.globals templateName = some t ∧ world.readTemplate s peer p q t value ∧
-      after.frame.globals state = some value
+    if optional then
+      ∃ templateName p q t value,
+        ReaderDelegate.Generated stem.deref "_template" templateName ∧
+        before.frame.globals templateName = some t ∧ world.readTemplate s peer p q t value ∧
+        after.frame.globals state = some value
+    else
+      ∃ preName suffixName templateName p q t value,
+        ReaderDelegate.Generated stem.deref "_prefix_len" preName ∧
+        ReaderDelegate.Generated stem.deref "_suffix_len" suffixName ∧
+        ReaderDelegate.Generated stem.deref "_template" templateName ∧
+        before.frame.globals preName = some p ∧ before.frame.globals suffixName = some q ∧
+        before.frame.globals templateName = some t ∧ world.readTemplate s peer p q t value ∧
+        after.frame.globals state = some value
 
-def Sound : Prop :=
+abbrev Uses {S V : Type} (world : World S V) (s : S) (active peer : Nat) (state : Slice U8)
+    (before after : State Bytes V) : check.identity.Identity → Prop :=
+  InputUses world s active peer state before after false
+
+def InputSound (optional : Bool) : Prop :=
   ∀ {A S E Ty V T : Type} {sil : ast.Sil A S E} {a : A} {d : View S E Ty}
     {m : Model S E Ty V T} {domain : Domain V} {world : World S V}
     {active total authorized peer : Nat} {covenant : V} {s : S}
     {index state : Slice U8} {before after : State Bytes V} {actor : check.identity.Identity},
     OwnershipTrace.Primitives sil a d m domain active total authorized covenant →
-    Primitives sil a m domain world → ReaderDelegate.LeaderUse sil a index state s actor →
+    Primitives sil a m domain world → ReaderDelegate.InputUse sil a index state s optional actor →
     GuardTrace.Step d m s before after → EntryFrame.Empty before →
     before.frame.globals index = some (domain.num (peer : Int)) →
-    Uses world s active peer state before after actor
+    InputUses world s active peer state before after optional actor
+
+abbrev Sound : Prop := InputSound false
 
 end LeaderOperand

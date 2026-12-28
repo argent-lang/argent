@@ -63,7 +63,7 @@ private theorem declared {ty : ast.Ty} {init : E}
   rw [Exit.next.inj installed, ← nameIsState]
   simp [Store.put]
 
-theorem sound : Sound := by
+theorem inputSound {optional : Bool} : InputSound optional := by
   intro A S E Ty V T sil a d m domain world active total authorized peer covenant s index state
     before after actor ownership ops viewed run empty indexRead
   cases actor with
@@ -90,17 +90,27 @@ theorem sound : Sound := by
       installed⟩
   | Template stem =>
     obtain ⟨_, _, fn, args, _, _, _, _, letView, expr, nameRead, operands, named,
-      preView, suffixView, templateView⟩ := viewed
+      lengths⟩ := viewed
     obtain ⟨value, evaluated, installed⟩ := declared ownership letView run
     obtain ⟨input, p, q, t, inputEval, preEval, suffixEval, templateEval, result⟩ :=
       ops.readTemplate ⟨fn, args, expr, nameRead, operands⟩ evaluated
-    obtain ⟨preName, preGenerated, preRead⟩ := preView
-    obtain ⟨suffixName, suffixGenerated, suffixRead⟩ := suffixView
-    obtain ⟨templateName, templateGenerated, templateRead⟩ := templateView
-    exact ⟨preName, suffixName, templateName, p, q, t, value, preGenerated,
-      suffixGenerated, templateGenerated, namedRead ownership empty preRead preEval,
-      namedRead ownership empty suffixRead suffixEval,
-      namedRead ownership empty templateRead templateEval,
-      by simpa only [selected ownership empty indexRead named inputEval] using result, installed⟩
+    have authenticated := by
+      simpa only [selected ownership empty indexRead named inputEval] using result
+    cases optional with
+    | false =>
+      obtain ⟨preView, suffixView, templateView⟩ := lengths
+      obtain ⟨preName, preGenerated, preRead⟩ := preView
+      obtain ⟨suffixName, suffixGenerated, suffixRead⟩ := suffixView
+      obtain ⟨templateName, templateGenerated, templateRead⟩ := templateView
+      exact ⟨preName, suffixName, templateName, p, q, t, value, preGenerated,
+        suffixGenerated, templateGenerated, namedRead ownership empty preRead preEval,
+        namedRead ownership empty suffixRead suffixEval,
+        namedRead ownership empty templateRead templateEval, authenticated, installed⟩
+    | true =>
+      obtain ⟨_, templateName, templateGenerated, templateRead⟩ := lengths
+      exact ⟨templateName, p, q, t, value, templateGenerated,
+        namedRead ownership empty templateRead templateEval, authenticated, installed⟩
+
+theorem sound : Sound := inputSound
 
 end LeaderOperand

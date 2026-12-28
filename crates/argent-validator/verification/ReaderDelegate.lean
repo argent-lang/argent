@@ -207,9 +207,117 @@ private theorem spkShape (e arg : E) (h : check.identity.spk sil a e = .ok (some
     cases readType <;> try solve | simp at h
     exact (Option.some.inj (Result.ok_injective h)) ▸ read
 
-theorem identityShape (actor : check.identity.Identity) (s : S) (index state : Slice U8)
-    (h : check.identity.Identity.matches sil actor a s index state false = .ok true) :
-    LeaderUse sil a index state s actor := by
+private def templateSuffix : Slice U8 := Slice.from (opcode "_template") (by
+  have size : "_template".utf8ByteSize = 9 := by decide
+  simp [opcode, size]
+  scalar_tac)
+
+private def prefixSuffix : Slice U8 := Slice.from (opcode "_prefix") (by
+  have size : "_prefix".utf8ByteSize = 7 := by decide
+  simp [opcode, size]
+  scalar_tac)
+
+private def suffixSuffix : Slice U8 := Slice.from (opcode "_suffix") (by
+  have size : "_suffix".utf8ByteSize = 7 := by decide
+  simp [opcode, size]
+  scalar_tac)
+
+private theorem lengthShape (e : E) (stem : alloc.vec.Vec U8) (suffix : String)
+    (tail : Slice U8) (localName : alloc.vec.Vec U8) (spelling : tail.val = opcode suffix)
+    (generated : ast.generated stem.deref tail = .ok localName)
+    (h : check.identity.length_of sil a e localName.deref = .ok true) :
+    GeneratedLength sil a e stem suffix := by
+  unfold check.identity.length_of at h
+  obtain ⟨view, read, h⟩ := bindOk h
+  cases view <;> try solve | simp at h
+  case Length source =>
+    obtain ⟨isLength, named, h⟩ := bindOk h
+    cases isLength with
+    | false => simp at h
+    | true =>
+      exact ⟨source, read, _, generatedShape _ _ _ _ spelling generated,
+        namedShape sil a source _ named⟩
+
+/-- The extracted branches share the index and tag reads after computing
+whether the accepted length form was found. -/
+private def templateTail (args : Slice E) (stem : alloc.vec.Vec U8) (index : Slice U8)
+    (lengths : Result Bool) : Result Bool := do
+  let operand ← Slice.index_usize args 0#usize
+  let peer ← ast.named sil a operand index
+  if peer then
+    let tag ← Slice.index_usize args 3#usize
+    let tagName ← ast.generated stem.deref templateSuffix
+    let tagMatches ← ast.named sil a tag tagName.deref
+    if tagMatches then lengths else .ok false
+  else .ok false
+
+private theorem templateTailShape (args : Slice E) (stem : alloc.vec.Vec U8) (index : Slice U8)
+    (lengths : Result Bool)
+    (h : templateTail sil a args stem index lengths = .ok true) :
+    ∃ operand tag, Slice.index_usize args 0#usize = .ok operand ∧
+      Slice.index_usize args 3#usize = .ok tag ∧ sil.expr a operand = .ok (.Ident index) ∧
+      GeneratedIdent sil a tag stem "_template" ∧ lengths = .ok true := by
+  unfold templateTail at h
+  obtain ⟨operand, operandRead, h⟩ := bindOk h
+  obtain ⟨peer, peerRead, h⟩ := bindOk h
+  cases peer with
+  | false => simp at h
+  | true =>
+    simp only [ite_true] at h
+    obtain ⟨tag, tagRead, h⟩ := bindOk h
+    obtain ⟨tagName, tagGenerated, h⟩ := bindOk h
+    obtain ⟨tagMatches, tagNamed, h⟩ := bindOk h
+    cases tagMatches with
+    | false => simp at h
+    | true =>
+      exact ⟨operand, tag, operandRead, tagRead, namedShape sil a operand index peerRead,
+        ⟨_, generatedShape _ _ "_template" _ rfl tagGenerated, namedShape sil a tag _ tagNamed⟩, h⟩
+
+private def optionalLengths (args : Slice E) (stem : alloc.vec.Vec U8)
+    (index : Slice U8) (pre post : E) (named : Bool) : Result Bool := do
+  let preName ← ast.generated stem.deref prefixSuffix
+  let directPre ← check.identity.length_of sil a pre preName.deref
+  if directPre then
+    let postName ← ast.generated stem.deref suffixSuffix
+    let directPost ← check.identity.length_of sil a post postName.deref
+    templateTail sil a args stem index (if named then .ok true else .ok directPost)
+  else
+    templateTail sil a args stem index (if named then .ok true else .ok false)
+
+private theorem optionalLengthShape (args : Slice E) (stem : alloc.vec.Vec U8)
+    (index : Slice U8) (pre post : E) (named : Bool)
+    (h : optionalLengths sil a args stem index pre post named = .ok true) :
+    ∃ operand tag, Slice.index_usize args 0#usize = .ok operand ∧
+      Slice.index_usize args 3#usize = .ok tag ∧ sil.expr a operand = .ok (.Ident index) ∧
+      GeneratedIdent sil a tag stem "_template" ∧
+      (named = true ∨
+        GeneratedLength sil a pre stem "_prefix" ∧ GeneratedLength sil a post stem "_suffix") := by
+  unfold optionalLengths at h
+  obtain ⟨preName, preGenerated, h⟩ := bindOk h
+  obtain ⟨directPre, preLength, h⟩ := bindOk h
+  cases directPre with
+  | false =>
+    simp only [Bool.false_eq_true, ite_false] at h
+    obtain ⟨operand, tag, atOperand, atTag, peer, template, accepted⟩ :=
+      templateTailShape sil a args stem index _ h
+    exact ⟨operand, tag, atOperand, atTag, peer, template,
+      .inl (by cases named <;> simp_all)⟩
+  | true =>
+    simp only [ite_true] at h
+    obtain ⟨postName, postGenerated, h⟩ := bindOk h
+    obtain ⟨directPost, postLength, h⟩ := bindOk h
+    obtain ⟨operand, tag, atOperand, atTag, peer, template, accepted⟩ :=
+      templateTailShape sil a args stem index _ h
+    have form : named = true ∨ directPost = true := by
+      cases named <;> cases directPost <;> simp_all
+    refine ⟨operand, tag, atOperand, atTag, peer, template, form.imp_right (fun eq => ?_)⟩
+    exact ⟨lengthShape sil a pre stem "_prefix" _ _ rfl preGenerated preLength,
+      lengthShape sil a post stem "_suffix" _ _ rfl postGenerated (eq ▸ postLength)⟩
+
+theorem inputShape (actor : check.identity.Identity) (s : S) (index state : Slice U8)
+    (optional : Bool)
+    (h : check.identity.Identity.matches sil actor a s index state optional = .ok true) :
+    InputUse sil a index state s optional actor := by
   unfold check.identity.Identity.matches at h
   obtain ⟨stmt, read, h⟩ := bindOk h
   cases stmt <;> try solve | simp at h
@@ -272,7 +380,8 @@ theorem identityShape (actor : check.identity.Identity) (s : S) (index state : S
                 · exact (List.eq_getElem_of_length_eq_one args.val len).trans (by rw [argAt]; rfl)
               · simp at h
           case Template =>
-            simp only [lift, bind_ok, Bool.false_eq_true, ite_false] at h
+            rename_i stem _ _ _
+            simp only [lift, bind_ok] at h
             obtain ⟨b, op, h⟩ := bindOk h
             cases b
             · simp at h
@@ -281,46 +390,70 @@ theorem identityShape (actor : check.identity.Identity) (s : S) (index state : S
               · rename_i size
                 have len : args.val.length = 4 := by scalar_tac
                 obtain ⟨prefixArg, prefixAt, h⟩ := bindOk h
-                obtain ⟨suffix, suffixAt, h⟩ := bindOk h
+                obtain ⟨suffixArg, suffixAt, h⟩ := bindOk h
                 obtain ⟨prefixName, prefixGenerated, h⟩ := bindOk h
-                obtain ⟨b, prefixNamed, h⟩ := bindOk h
-                cases b
-                · -- A mandatory template match fails without the named prefix length.
-                  simp only [Bool.false_eq_true, ite_false, ite_self] at h
-                  obtain ⟨_, _, h⟩ := bindOk h
-                  obtain ⟨named, _, h⟩ := bindOk h
-                  cases named
-                  · simp at h
-                  · obtain ⟨_, _, h⟩ := bindOk h
-                    obtain ⟨_, _, h⟩ := bindOk h
-                    obtain ⟨_, _, h⟩ := bindOk h
-                    simp at h
-                · obtain ⟨suffixName, suffixGenerated, h⟩ := bindOk h
-                  obtain ⟨suffixOk, suffixNamed, h⟩ := bindOk h
-                  obtain ⟨arg, argAt, h⟩ := bindOk h
-                  obtain ⟨b, argNamed, h⟩ := bindOk h
-                  cases b
-                  · simp at h
-                  · obtain ⟨template, templateAt, h⟩ := bindOk h
-                    obtain ⟨templateName, templateGenerated, h⟩ := bindOk h
-                    obtain ⟨templateOk, templateNamed, h⟩ := bindOk h
-                    cases templateOk <;> cases suffixOk <;> simp at h
-                    have i0 := indexShape args 0#usize arg (by simp [len]) argAt
-                    have i1 := indexShape args 1#usize prefixArg (by simp [len]) prefixAt
-                    have i2 := indexShape args 2#usize suffix (by simp [len]) suffixAt
-                    have i3 := indexShape args 3#usize template (by simp [len]) templateAt
-                    refine ⟨ty, init, fn, args, arg, prefixArg, suffix, template, stateLet, exprRead, ?_, ?_,
-                      namedShape sil a arg index argNamed, ?_, ?_, ?_⟩
-                    · rw [byteEq _ _ op]
-                      rfl
-                    · exact (List.eq_getElem_of_length_eq_four args.val len).trans (by rw [i0, i1, i2, i3]; rfl)
-                    · exact ⟨_, generatedShape _ _ "_prefix_len" prefixName rfl prefixGenerated,
-                        namedShape sil a prefixArg _ prefixNamed⟩
-                    · exact ⟨_, generatedShape _ _ "_suffix_len" suffixName rfl suffixGenerated,
-                        namedShape sil a suffix _ suffixNamed⟩
-                    · exact ⟨_, generatedShape _ _ "_template" templateName rfl templateGenerated,
-                        namedShape sil a template _ templateNamed⟩
+                obtain ⟨prefixNamed, prefixRead, h⟩ := bindOk h
+                have assemble (arg template : E) (atArg : args.index_usize 0#usize = .ok arg)
+                    (atTemplate : args.index_usize 3#usize = .ok template)
+                    (peer : sil.expr a arg = .ok (.Ident index))
+                    (operands : TemplateOperands sil a optional stem prefixArg suffixArg template) :
+                    InputUse sil a index state s optional (.Template stem) := by
+                  have i0 := indexShape args 0#usize arg (by simp [len]) atArg
+                  have i1 := indexShape args 1#usize prefixArg (by simp [len]) prefixAt
+                  have i2 := indexShape args 2#usize suffixArg (by simp [len]) suffixAt
+                  have i3 := indexShape args 3#usize template (by simp [len]) atTemplate
+                  refine ⟨ty, init, fn, args, arg, prefixArg, suffixArg, template, stateLet, exprRead,
+                    ?_, ?_, peer, operands⟩
+                  · rw [byteEq _ _ op]
+                    rfl
+                  · exact (List.eq_getElem_of_length_eq_four args.val len).trans (by rw [i0, i1, i2, i3]; rfl)
+                cases prefixNamed with
+                | false =>
+                  simp only [Bool.false_eq_true, ite_false] at h
+                  cases optional with
+                  | false =>
+                    simp only [Bool.false_eq_true, ite_false] at h
+                    obtain ⟨_, _, _, _, _, _, impossible⟩ :=
+                      templateTailShape sil a args stem index (.ok false) h
+                    simp at impossible
+                  | true =>
+                    simp only [ite_true] at h
+                    obtain ⟨arg, template, atArg, atTemplate, peer, tag, form⟩ :=
+                      optionalLengthShape sil a args stem index prefixArg suffixArg false h
+                    exact assemble arg template atArg atTemplate peer
+                      ⟨.inr (form.resolve_left (by decide)), tag⟩
+                | true =>
+                  simp only [ite_true] at h
+                  obtain ⟨suffixName, suffixGenerated, h⟩ := bindOk h
+                  obtain ⟨suffixNamed, suffixRead, h⟩ := bindOk h
+                  have pre : GeneratedIdent sil a prefixArg stem "_prefix_len" :=
+                    ⟨_, generatedShape _ _ "_prefix_len" _ rfl prefixGenerated,
+                      namedShape sil a prefixArg _ prefixRead⟩
+                  have post (yes : suffixNamed = true) : GeneratedIdent sil a suffixArg stem "_suffix_len" :=
+                    ⟨_, generatedShape _ _ "_suffix_len" _ rfl suffixGenerated,
+                      namedShape sil a suffixArg _ (yes ▸ suffixRead)⟩
+                  cases optional with
+                  | false =>
+                    simp only [Bool.false_eq_true, ite_false] at h
+                    obtain ⟨arg, template, atArg, atTemplate, peer, tag, accepted⟩ :=
+                      templateTailShape sil a args stem index (if suffixNamed then .ok true else .ok false) h
+                    have yes : suffixNamed = true := by
+                      cases suffixNamed
+                      · simp at accepted
+                      · rfl
+                    exact assemble arg template atArg atTemplate peer ⟨pre, post yes, tag⟩
+                  | true =>
+                    simp only [ite_true] at h
+                    obtain ⟨arg, template, atArg, atTemplate, peer, tag, form⟩ :=
+                      optionalLengthShape sil a args stem index prefixArg suffixArg suffixNamed h
+                    exact assemble arg template atArg atTemplate peer
+                      ⟨form.imp_left (fun yes => ⟨pre, post yes⟩), tag⟩
               · simp at h
+
+theorem identityShape (actor : check.identity.Identity) (s : S) (index state : Slice U8)
+    (h : check.identity.Identity.matches sil actor a s index state false = .ok true) :
+    LeaderUse sil a index state s actor :=
+  inputShape sil a actor s index state false h
 
 theorem projectShape (s : S) (index state : Slice U8) (actor : check.identity.Identity)
     (g : delegate.Guard) (h : check.delegate.project sil a s index state actor = .ok g) :

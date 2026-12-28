@@ -500,7 +500,7 @@ private theorem rangedVerified : RangedSound := by
                               lo, hi, guard, code, actor, bodyRead, indexed inputAt, inputRead,
                               handleEq ▸ boundsRead, ⟨count, countName, stable⟩, boundsVal, afterVal, guardRead,
                               actorRead, codeRead, rangeVal, ?_, ?_, (spec_ok _).mp traversal rfl,
-                              guardEq, boundAt, init, activeInput, Binding.sound _ _ _ _ _ _ _ boundRead,
+                              accepted, guardEq, boundAt, init, activeInput, Binding.sound _ _ _ _ _ _ _ boundRead,
                               unary, fromInput,
                               Nat.lt_of_not_ge later, mixedOk ▸ mixedRead⟩
                             · simpa [Slice.len] using totalVal
