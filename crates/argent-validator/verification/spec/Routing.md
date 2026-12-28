@@ -456,6 +456,20 @@ look up each storage lowering in that mapping, and use the source name
 for an identity lowering. No constraint on virtual witnesses follows for
 a nonidentity layout.
 
+Let $w_j$ be the declared width of source field $j$. On this identity
+path the [codec lemma](../StorageCodecSpec.lean) needs only the primitive
+encoding rule for a source value $v$.
+
+$$
+\mathrm{Encode}(v,b)\implies
+\exists (v_j)_j,\quad b=\Vert_j(H(|v_j|)\Vert v_j)
+\land \forall j,\ |v_j|=w_j\land |H(w_j)|+w_j\le 10^6.
+$$
+
+The shell check equates the ordered physical widths with $(w_j)_j$.
+Thus these very pushes pack the physical layout, including the empty
+case. The primitive rule remains a Sil assumption.
+
 ## Induction boundary
 
 Project transaction $T$ onto $C$. Every spend must come from $L$ and

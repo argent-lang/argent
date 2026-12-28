@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import StorageCodecSpec
 import IdentityShellSpec
 import MatchedFocusSpec
 import EntryFocusSpec
@@ -1113,6 +1114,9 @@ structure Guarantees : Prop where
 
   /-- An accepted identity layout has no routing prefix and copies every storage field. -/
   identityShell : IdentityShell.Sound
+
+  /-- An identity layout preserves the source encoder’s ordered pushes. -/
+  storageCodec : StorageCodec.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
