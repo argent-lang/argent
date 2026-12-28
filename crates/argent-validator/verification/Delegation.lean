@@ -6,7 +6,7 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 
 namespace Delegation
 
-private theorem classifiesZero (emits : outputs.Emits) (zero : Outputs.allowed 0 emits) :
+theorem classifiesZero (emits : outputs.Emits) (zero : Outputs.allowed 0 emits) :
     groups.batchable true emits = Result.ok (.Batchable true true) := by
   cases emits with
   | Exact n =>

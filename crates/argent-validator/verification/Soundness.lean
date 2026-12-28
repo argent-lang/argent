@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import GroupSource
 import GroupTrace
 import GroupShape
 import InputOrder
@@ -310,6 +311,7 @@ theorem Argent.verified : Argent.Guarantees where
   inputOrder := InputOrder.sound
   groupShape := GroupShape.sound
   executedGroups := GroupTrace.sound
+  groupSource := GroupSource.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -561,6 +563,7 @@ run_cmd do
       `InputOrder.sound,
       `GroupShape.sound,
       `GroupTrace.sound,
+      `GroupSource.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import GroupSourceSpec
 import GroupTraceSpec
 import GroupShapeSpec
 import InputOrderSpec
@@ -811,6 +812,9 @@ structure Guarantees : Prop where
 
   /-- The executed group guards observe the actual group size and relative position. -/
   executedGroups : GroupTrace.Sound
+
+  /-- Recover the ordinary position and size obligations from the actual source declaration. -/
+  groupSource : GroupSource.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
