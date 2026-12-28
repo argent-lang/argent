@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import FirstNodeSpec
 import LiveCallSpec
 import DispatchSiteSpec
 import MatchedReplySpec
@@ -1058,6 +1059,9 @@ structure Guarantees : Prop where
 
   /-- A successful checked caller reads the reply of any matching service at its selected input. -/
   liveCall : LiveCall.Sound
+
+  /-- The first source span starts in the store left by this execution’s checked prelude. -/
+  firstNode : FirstNode.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
