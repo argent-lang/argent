@@ -37,6 +37,7 @@ import SlotRun
 import StateRun
 import LocalRun
 import CtorRun
+import FieldRun
 import Evaluation
 import Store
 import RangeUse
@@ -280,6 +281,7 @@ run_cmd do
       `IndexRun.bounded, `SlotRun.consumed,
       `StateRun.state, `LocalRun.activeField, `LocalRun.count,
       `CtorRun.constructor, `CtorRun.permutation,
+      `FieldRun.field,
       `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,
       `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,

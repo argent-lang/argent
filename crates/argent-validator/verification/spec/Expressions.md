@@ -217,6 +217,12 @@ the [prelude and input-list assumptions](../SlotRunSpec.lean).
   component bindings in order. A selected opened member uses its binding
   directly. Unqualified fields resolve against input zero.
 
+**Execution.** The [field proof](../FieldRun.lean) recovers the
+input or output slot from each successful read. It uses the
+[ordered output lists and cache bindings](../FieldRunSpec.lean) for
+this transaction. In particular, a spawned range uses the cached
+absolute indices, which need not be consecutive.
+
 **Lean correspondence** · `fieldReads`, `rangeUse`, `preservation`.
 [Fields](../FieldReadSpec.lean) · [Consumed ranges](../AccessSpec.lean) ·
 [Access operands](../ValuesSpec.lean)
