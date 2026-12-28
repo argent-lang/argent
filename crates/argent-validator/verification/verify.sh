@@ -10,7 +10,12 @@ fi
 home=$(cd "$home" && pwd -P)
 export PATH="$home/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 export RUSTUP_HOME="$home/rustup" RUSTUP_TOOLCHAIN=nightly-2026-11-25
-lean="$home/lean-4.36.0-linux/bin/lean"
+case $(uname -m) in
+    x86_64) lean_platform=linux ;;
+    aarch64) lean_platform=linux_aarch64 ;;
+    *) echo 'Aeneas replay requires Linux x86_64 or aarch64.' >&2; exit 1 ;;
+esac
+lean="$home/lean-4.36.0-$lean_platform/bin/lean"
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
 cd "$out"
