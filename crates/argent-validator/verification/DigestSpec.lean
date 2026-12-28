@@ -244,11 +244,11 @@ structure Primitives (V : Type) where
   encode : Packing → V → Bytes
   blake3 : Bytes → Bytes
 
-/-- Local evaluation rules required from the retained Sil semantics. The
-encoding rule applies where the operand has the type required by its cast. -/
+/-- Closure of the local interpretation under the packing operations.
+For backward validation we use "every successful result equals this value".
+No evaluation of an unused identifier is required. -/
 structure Evaluation (tree : Tree A T S E) (a : A) (ops : Primitives V)
-    (lookup : Name → V) (eval : E → V → Prop) : Prop where
-  ident : ∀ {e label}, Named tree a e .Ident 0#usize label → eval e (lookup label)
+    (eval : E → V → Prop) : Prop where
   field : ∀ {e receiver label value}, Field tree a e receiver label →
     eval receiver value → eval e (ops.field value label)
   empty : ∀ {e}, Empty tree a e → eval e (ops.array [])
@@ -283,12 +283,13 @@ end
 /-- Singleton input slots provide the already opened digest or the value
 of a direct field. The retained bindings must agree with those slot values. -/
 structure InputBindings (tree : Tree A T S E) (a : A) (env : Environment) (input : Input)
-    (lookup : Name → V) (eval : E → V → Prop) (slotValue : InputField → V) : Prop where
-  direct : ∀ {field : StateField} {slot e}, SelectsField input field.name.deref slot →
+    (fields : List StateField) (eval : E → V → Prop) (slotValue : InputField → V) : Prop where
+  direct : ∀ {field : StateField} {slot e}, field ∈ fields → SelectsField input field.name.deref slot →
     field.slot = .Direct → Projection tree a env input slot e → eval e (slotValue slot)
-  expanded : ∀ {field : StateField} {slot nested id components}, SelectsField input field.name.deref slot →
-    field.slot = .Expanded nested → slot.access = .Opened id components →
-    lookup (bytes field.name.deref) = slotValue slot
+  expanded : ∀ {field : StateField} {slot nested id components e}, field ∈ fields →
+    SelectsField input field.name.deref slot → field.slot = .Expanded nested →
+    slot.access = .Opened id components →
+    Named tree a e .Ident 0#usize (bytes field.name.deref) → eval e (slotValue slot)
 
 def InputBytes (ops : Primitives V) (input : Input) (slotValue : InputField → V)
     (fields : List StateField) (payload : Bytes) : Prop :=

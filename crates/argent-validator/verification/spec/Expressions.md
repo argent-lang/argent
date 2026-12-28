@@ -265,11 +265,12 @@ booleans convert through a signed integer to one byte, and bytes use
   by a resolved digest site or indexed state. Call that state's
   designated unary helper on $t$ with $e \sim_\sigma t$.
 
-**Proved conditionally.** Inline and singleton packing evaluate to $H$
-under the stated lookup, projection, concatenation, encoding and hash
-laws. Inline packing assumes deterministic evaluation and that the shared
-identifier, if used, evaluates to the record. Singleton packing assumes
-the prelude bindings agree with input slot values.
+**Proved conditionally.** For a successful evaluation, each required
+projection, concatenation, encoding and hash operation preserves the
+interpretation of the payload. Inline packing needs equal readings of
+the same identifier at one program point. Singleton packing needs slot
+bindings only for fields in the selected declaration. No value is
+required for an identifier absent from the packing.
 
 **Proved.** Each digest call in the inventory resolves to a unique
 [declaration](../DigestDeclSpec.lean). Its [return expression](../PackedPayloadSpec.lean)

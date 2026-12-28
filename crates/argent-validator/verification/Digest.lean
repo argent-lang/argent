@@ -1156,7 +1156,7 @@ section Execution
 
 open DigestSpec.Execution
 
-variable {V : Type} {ops : Primitives V} {lookup : Name → V} {eval : E → V → Prop}
+variable {V : Type} {ops : Primitives V} {eval : E → V → Prop}
 
 private def pathRecord (ops : Primitives V) (env : Environment) (root : V) (path : Path) : Option V :=
   path.foldlM (fun receiver (id, index) => do
@@ -1176,16 +1176,16 @@ private theorem pathRecordStep {env : Environment} {path : Path} {root receiver 
   simp [stateRead, fieldRead]
 
 private theorem pathEvaluates {env : Environment} {root : V} {rootLabel : Option Name}
-    {e : E} {path : Path} (sem : Evaluation tree a ops lookup eval)
-    (binding : ∀ label, rootLabel = some label → lookup label = root)
+    {e : E} {path : Path} (sem : Evaluation tree a ops eval)
+    (binding : ∀ {label e}, rootLabel = some label → Named tree a e .Ident 0#usize label → eval e root)
     (read : FieldPath tree a env rootLabel path e) :
     ∀ record, pathRecord ops env root path = some record → eval e record := by
   induction read with
   | root selected named =>
     intro record run
     have same : root = record := Option.some.inj run
-    rw [← same, ← binding _ selected]
-    exact sem.ident named
+    rw [← same]
+    exact binding selected named
   | field stateRead fieldRead _ projection recurse =>
     intro record run
     cases baseRead : pathRecord ops env root _ with
@@ -1254,8 +1254,8 @@ theorem state_bytes_unique {env : Environment} {record : V} {id : Usize} {xs ys 
 
 private theorem authoredEvaluatesAt {env : Environment} {id : Usize} {target : E}
     {root : V} {rootLabel : Option Name} {path : Path}
-    (sem : Evaluation tree a ops lookup eval)
-    (binding : ∀ label, rootLabel = some label → lookup label = root)
+    (sem : Evaluation tree a ops eval)
+    (binding : ∀ {label e}, rootLabel = some label → Named tree a e .Ident 0#usize label → eval e root)
     (packed : AuthoredHash tree a env rootLabel id path target) :
     ∀ record, pathRecord ops env root path = some record →
       ∃ payload, StateBytes ops env record id payload ∧ eval target (ops.array (ops.blake3 payload)) := by
@@ -1293,21 +1293,21 @@ private theorem authoredEvaluatesAt {env : Environment} {id : Usize} {target : E
 returned operand comparison identifies the same runtime value. If there is
 no returned operand, the theorem holds for any source record. -/
 theorem inline_executes {env : Environment} {id : Usize} {target : E} {root : Option E} {record : V}
-    (sem : Evaluation tree a ops lookup eval)
-    (deterministic : ∀ {e x y}, eval e x → eval e y → x = y)
+    (sem : Evaluation tree a ops eval)
+    (sameName : ∀ {x y label}, Named tree a x .Ident 0#usize label →
+      Named tree a y .Ident 0#usize label → eval x record → eval y record)
     (compared : ∀ e, root = some e → eval e record)
     (packed : FromRoot tree a root (fun label => AuthoredHash tree a env label id [] target)) :
     ∃ payload, StateBytes ops env record id payload ∧ eval target (ops.array (ops.blake3 payload)) := by
   cases root with
   | none =>
-    exact authoredEvaluatesAt sem (fun _ h => by cases h) (packed none) record rfl
+    exact authoredEvaluatesAt sem (fun h => by cases h) (packed none) record rfl
   | some representative =>
     obtain ⟨label, named, packed⟩ := packed
-    have binding := deterministic (sem.ident named) (compared representative rfl)
     refine authoredEvaluatesAt sem ?_ packed record rfl
-    intro actual h
+    intro actual e h ident
     obtain rfl := Option.some.inj h
-    exact binding
+    exact sameName named ident (compared representative rfl)
 
 private theorem forall₂Append {R : X → Y → Prop} {xs : List X} {ys : List Y} {x : X} {y : Y}
     (earlier : List.Forall₂ R xs ys) (last : R x y) :
@@ -1317,35 +1317,37 @@ private theorem forall₂Append {R : X → Y → Prop} {xs : List X} {ys : List 
   | cons head _ recurse => exact .cons head recurse
 
 private theorem inputPartEvaluates {env : Environment} {input : Input} {field : StateField} {e : E}
-    {slotValue : InputField → V} (sem : Evaluation tree a ops lookup eval)
-    (bindings : InputBindings tree a env input lookup eval slotValue)
+    {slotValue : InputField → V} (sem : Evaluation tree a ops eval)
+    {fields : List StateField} (bindings : InputBindings tree a env input fields eval slotValue)
+    (member : field ∈ fields)
     (part : InputPart tree a env input field e) :
     ∃ slot, SelectsField input field.name.deref slot ∧
       eval e (ops.array (ops.encode field.packing (slotValue slot))) := by
   obtain ⟨slot, retained, selected, packed, read⟩ := part
   refine ⟨slot, selected, sem.encode packed ?_⟩
   cases shape : field.slot with
-  | Direct => exact bindings.direct selected shape (by simpa only [shape] using read)
+  | Direct => exact bindings.direct member selected shape (by simpa only [shape] using read)
   | Virtual => simp [shape] at read
   | Expanded nested =>
     simp only [shape] at read
     obtain ⟨⟨id, components, opened⟩, named⟩ := read
-    rw [← bindings.expanded selected shape opened]
-    exact sem.ident named
+    exact bindings.expanded member selected shape opened named
 
 private theorem inputPartsEvaluate {env : Environment} {input : Input} {fields : List StateField} {e : E}
-    {slotValue : InputField → V} (sem : Evaluation tree a ops lookup eval)
-    (bindings : InputBindings tree a env input lookup eval slotValue)
+    {slotValue : InputField → V} (sem : Evaluation tree a ops eval)
+    (bindings : InputBindings tree a env input fields eval slotValue)
     (parts : Ordered tree a (InputPart tree a env input) fields e) :
     ∃ payload, InputBytes ops input slotValue fields payload ∧ eval e (ops.array payload) := by
   induction parts with
   | empty shape => exact ⟨[], ⟨[], .nil, rfl⟩, sem.empty shape⟩
   | one part =>
-    obtain ⟨slot, selected, packed⟩ := inputPartEvaluates sem bindings part
+    obtain ⟨slot, selected, packed⟩ := inputPartEvaluates sem bindings (by simp) part
     exact ⟨_, ⟨[_], .cons ⟨slot, selected, rfl⟩ .nil, by simp⟩, packed⟩
   | snoc _ concat _ part recurse =>
     obtain ⟨xs, ⟨chunks, earlier, rfl⟩, packedLeft⟩ := recurse
-    obtain ⟨slot, selected, packedRight⟩ := inputPartEvaluates sem bindings part
+      ⟨fun m => bindings.direct (List.mem_append_left _ m),
+        fun m => bindings.expanded (List.mem_append_left _ m)⟩
+    obtain ⟨slot, selected, packedRight⟩ := inputPartEvaluates sem bindings (by simp) part
     refine ⟨_, ⟨chunks ++ [_], forall₂Append earlier ⟨slot, selected, rfl⟩, ?_⟩,
       sem.concat concat packedLeft packedRight⟩
     simp
@@ -1380,8 +1382,8 @@ theorem input_bytes_unique {input : Input} {slotValue : InputField → V} {field
 declaration order under the binding established by the input prelude. -/
 theorem singleton_executes {env : Environment} {input : Input} {state : State}
     {target payload : E} {slotValue : InputField → V}
-    (sem : Evaluation tree a ops lookup eval)
-    (bindings : InputBindings tree a env input lookup eval slotValue)
+    (sem : Evaluation tree a ops eval)
+    (bindings : InputBindings tree a env input state.fields.val eval slotValue)
     (hash : Hash tree a target payload)
     (parts : Ordered tree a (InputPart tree a env input) state.fields.val payload) :
     ∃ data, InputBytes ops input slotValue state.fields.val data ∧ eval target (ops.array (ops.blake3 data)) := by
