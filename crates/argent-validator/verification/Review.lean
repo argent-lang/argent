@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import InvokedSpec
 import CheckedPathsSpec
 import PathRunSpec
 import EntryPathSpec
@@ -707,6 +708,9 @@ structure Guarantees : Prop where
 
   /-- Every pair in the entry bijection carries the same checked body and boundary. -/
   checkedPaths : CheckedPaths.Sound
+
+  /-- Each selected target has a fixed source path for all qualifying transactions. -/
+  invokedEntry : Invoked.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
