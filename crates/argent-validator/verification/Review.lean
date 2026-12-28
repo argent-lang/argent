@@ -4,6 +4,7 @@ import CallTreeSpec
 import EntryValueSpec
 import WireValueSpec
 import BindReplaySpec
+import EntryScopeSpec
 import StoreSpec
 import RangeUseSpec
 import PreservationSpec
@@ -514,6 +515,11 @@ structure Guarantees : Prop where
   distinct from the executing one, check the entire locking script and
   install that same index in the source and Sil environments. -/
   bindingExecution : BindReplay.Sound
+
+  /-- Traversing a checked entry leaves the enclosing lexical depth and
+  all previously active declarations unchanged. Slots beyond that depth
+  can be reused. This is a claim about the checker, before execution. -/
+  entryScope : EntryScope.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/

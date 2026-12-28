@@ -237,6 +237,11 @@ statements, so $q_{j+1}=q_j$.
   already binds the single authorized continuation under Rule 4. Any
   restrictions on its script come from the authored code.
 
+[`entryScope`](../EntryScopeSpec.lean) proves that the checker restores
+the incoming lexical depth and all previously active declarations.
+At execution time [block exit](../EntryLifetime.lean) must restore the
+same names on both sides even when the statement counts differ.
+
 [Execution across these spans](../SpanRunSpec.lean) composes local
 proofs. If one span returns, both executions must return the same values
 there. Only normal exit supplies the related stores for the next step.
