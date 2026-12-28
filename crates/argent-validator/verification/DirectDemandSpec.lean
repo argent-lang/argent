@@ -1,5 +1,5 @@
 import PathRunSpec
-import PhysicalOperandsSpec
+import InlineCoinSpec
 
 open Aeneas Aeneas.Std Validator
 open Lineage (Hashes Plan)
@@ -22,36 +22,52 @@ def direct (route : check.transport.Route) : Option (RouteDemand.Check V) :=
     | none => none
   | _, _ => none
 
-/-- Specialize only the demanded values of local direct routes. Preserve
-the transaction, target machine, stores, indices and foreign demands. -/
-def context (d : PathRun.Context b) : PathRun.Context b :=
-  { d with effects := { d.effects with demand := fun external x st =>
+/-- Derive local demands from the transport recipe. For an unwrapped
+current-frame singleton, use its authored state in this source store.
+Other materializations and foreign actions keep their own demands. -/
+noncomputable def context (k : EntryPath.Cut b) (d : PathRun.Context b) : PathRun.Context b := by
+  classical
+  exact { d with effects := { d.effects with demand := fun external x st =>
       let original := d.effects.demand external x st
       match external, (b.projection.route (b.projector d.ordinal) x).match with
       | false, .ok (.Ok route) =>
         match direct h p route with
         | some claim => { original with expect := fun _ => claim }
-        | none => original
+        | none =>
+          if ∃ facts, InlineCoin.Uses route facts then
+            match (b.source.route k.bodyFacts.readers.source x).match with
+            | .ok (some plan) =>
+              match plan.state with
+              | some term => { original with
+                  expect := fun _ => InlineState.claim (d.effects.eval st term) }
+              | none => original
+            | _ => original
+          else original
       | _, _ => original } }
 
-/-- Only routes without a direct check still need physical observations.
-No fixed-operand equality or script observation is requested. -/
+/-- For inline storage the reader supplies the source expression,
+aligned layout and codec. The generic operand law remains for other
+materialized routes only. -/
 def Remaining (layouts : PhysicalOperands.Layouts) (bindings : Nat → Assign.Bindings)
     (a : RouteStep.Invocation) : Prop :=
   ∀ {post reached hits}, AuthTrace.Sequence a.api a.q a.view a.sil a.flag a.effects a.serve
       a.nodes a.st (.next post) reached hits →
     ∀ hit ∈ hits, ∀ route, a.project hit.1 = .ok (.Ok route) →
       direct (V := a.V) h p route = none →
-      ∀ j : Nat, j < (a.effects.demand false hit.1 hit.2).indices.length →
-        ∃ values, ∀ code, RouteOutput.project (bindings a.e) values route = some code →
-          PhysicalOperands.Local layouts a.codec h a.entry.caller.val a.env
-            ((a.effects.demand false hit.1 hit.2).expect j) code
+      (∀ facts, InlineCoin.Uses route facts →
+        ∃ plan term, a.api.route a.q hit.1 = .ok (some plan) ∧ plan.state = some term ∧
+          InlineCoin.Storage a.codec (layouts a.entry.caller.val) facts (a.effects.eval hit.2 term)) ∧
+      ((¬ ∃ facts, InlineCoin.Uses route facts) →
+        ∀ j : Nat, j < (a.effects.demand false hit.1 hit.2).indices.length →
+          ∃ values, ∀ code, RouteOutput.project (bindings a.e) values route = some code →
+            PhysicalOperands.Local layouts a.codec h a.entry.caller.val a.env
+              ((a.effects.demand false hit.1 hit.2).expect j) code)
 
 /-- Transport and execution use the same projected recipe at every
 reached source store. Guard execution is a separate obligation. -/
 def Sound : Prop :=
   ∀ {b : Build} {k : EntryPath.Cut b} {d : PathRun.Context b} {h p tx layouts bindings},
-    let a := PathRun.invocation k (context h p d) tx
+    let a := PathRun.invocation k (context h p k d) tx
     Remaining h p layouts bindings a → PhysicalOperands.AtUses layouts h p bindings a
 
 end DirectDemand

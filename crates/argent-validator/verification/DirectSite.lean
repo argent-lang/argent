@@ -1,5 +1,6 @@
 import DirectSiteSpec
 import DirectDemand
+import InlineState
 import ArtifactLock
 import RouteBinding
 
@@ -34,7 +35,7 @@ theorem sound : Sound := by
     chosen origin readers mode runtime body
   have supplies : RouteBinding.Supplies (site h p t k d tx) (policy z h p t k d tx resolved)
       (indices h p t k d tx resolved) := by
-    intro head r _ external node l plan visible ys i result _ _ _ _ items old
+    intro head r _ external node l plan visible ys i result source scope aligned compared items old
     cases external with
     | true => exact old
     | false =>
@@ -51,7 +52,23 @@ theorem sound : Sound := by
         exact claim
       case Current actor =>
         cases kind : TransitionsSpec.Strategy plan.facts actor <;> rw [kind] at localLaw
-        case none => exact localLaw
+        case none =>
+          by_cases eligible : ∃ facts, InlineCoin.Uses ⟨dest, plan.facts⟩ facts
+          · obtain ⟨facts, use⟩ := eligible
+            obtain ⟨term, state, point⟩ := runtime.operand source use aligned
+            obtain ⟨other, target, material⟩ := use.2.1
+            change plan.facts.output = .Current other at target
+            rw [tag] at target
+            cases target
+            apply InlineState.sound (c := site h p t k d tx) tag kind material.2 use.2.2 _ point
+            · exact DirectDemand.inlineExpected (k := k) (d := d) (tx := tx) (h := h) (p := p)
+                read use source state l
+            · intro actual found
+              simp only [AuthRun.StateOperand, found] at compared
+              obtain ⟨_, input, paired⟩ := compared
+              cases Option.some.inj (state.symm.trans input)
+              exact paired
+          · exact localLaw eligible
         case some kindName =>
           cases kindName with
           | ActiveInput =>

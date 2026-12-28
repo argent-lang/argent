@@ -45,6 +45,8 @@ compiler invocation satisfies all of them.
 * **[Routing](spec/Routing.md).** The proofs cover actor separation, selectors,
   destination fields and provider recipes. [Route execution](RouteExecSpec.lean)
   reaches each output check, including every range iteration.
+  For a [singleton in the current frame](spec/Routing.md#inline-state-in-the-current-frame),
+  the proof ties the unwrapped state operand to the authored expression.
   For local typed outputs, [whole-entry replay](PathRunSpec.lean)
   recovers the same count, slots and live index bindings at each reached
   route. [Local history](LocalBuildSpec.lean) carries the routing
@@ -141,10 +143,11 @@ and VM premises in Lean remains open.
 * **Dispatch.** Derive the observations in [`Reply.Sound`](ReplySpec.lean)
   from caller and server executions in that transaction. The service
   input, bus bytes and reached lambda must coincide.
-* **Physical state.** Supply [`DirectDemand.Remaining`](DirectDemandSpec.lean)
-  for materialized outputs from expression arguments, field codecs and
-  the plan. The [storage-only case](StorageSpanSpec.lean) removes one obligation for
-  aligned copies, digests and zero templates. Verify assignments that
+* **Physical state.** [Inline state](InlineStateSpec.lean) now reuses
+  the checked expression in the same source store. Supply the
+  [storage shell and codec](InlineCoinSpec.lean) on an actual build.
+  Derive the remaining [materialized operands](DirectDemandSpec.lean)
+  for wrappers, arrays, template reads and selectors. Verify assignments that
   name generated bindings separately, including observed virtual fields.
 * Prove shared relations once. A new access rule should return its operand
   obligations to the existing traversal. Avoid duplicating the traversal

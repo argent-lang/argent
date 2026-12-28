@@ -162,6 +162,36 @@ Its position need not equal the actor ordinal. No lock value is supplied
 by these reader assumptions. Linked actors and dynamic hashes are
 outside this result.
 
+### Inline state in the current frame
+
+Consider a local singleton that passes its state expression $e$ directly
+to `validateOutputState`. The source, storage and physical types coincide.
+There is no wrapper or selector. Let $G$ be the source store on reaching
+this route. The [source rule](../DirectDemandSpec.lean) requires
+
+$$
+\mathrm{Accept}(f,v,u)\iff
+f=\mathrm{validateOutputState}\land u=[]\land G\vdash e\Downarrow v.
+$$
+
+Here $v$ is the second operand and $u$ is the list of subsequent operands.
+The first operand selects the output. [`inlineState`](../InlineStateSpec.lean)
+recovers the checked expression from that second operand. In this case
+no iteration or generated declaration changes its evaluation store.
+
+For a coin passing this check, [`inlineCoin`](../InlineCoinSpec.lean)
+uses the [Sil validation primitive](../RouteCoinSpec.lean) to conclude
+
+$$
+\exists v,b,\quad (G\vdash e\Downarrow v)\land\mathrm{Encode}(v,b)
+\land K_j'=K(p_t\Vert b\Vert q_t).
+$$
+
+Here $t$ denotes the current actor. The proof
+still needs the expression laws, a storage-only shell aligned with the
+recipe, and per-field packing by the codec. This distinction matters
+for `Foo.bump`. The route invariant alone omits the stored count.
+
 ## Selectors
 
 Write $H(t)$ for the 32-byte hash of $F_t$. A family $f$ has ordered
@@ -476,8 +506,9 @@ $$
 
 The [typed execution laws](../TypedSiteSpec.lean) still assume agreement
 of the entry stores, local operation semantics and the physical operands
-of materialized outputs. [Direct outputs](#direct-routes-in-a-typed-entry)
-use the source demand above. [Terminal coverage](../TerminalGateSpec.lean) follows from
+of general materializations. [Direct outputs](#direct-routes-in-a-typed-entry)
+and [inline current state](#inline-state-in-the-current-frame) use the
+source demands above. [Terminal coverage](../TerminalGateSpec.lean) follows from
 acceptance using the same resolved route ordinals as the replay.
 The [input laws](../InputSiteSpec.lean) assume template operands and
 derive [fixed scripts](#fixed-input-reads). [Entry fallthrough](Entries.md#entry-fallthrough)

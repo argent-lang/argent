@@ -21,12 +21,12 @@ structure Laws (z : ArtifactLock.Objects) (r : BuildStep.Table b) (layouts : Phy
   aligned : DeclaredOutputs.Aligned b.api.SourceInst b.reader handles k.prefixFacts.current.outputs.val
   lookup : CurrentValue.Lookup b.api.SourceInst.SilInst b.reader
     (EntryWindow.prefixModel (PathRun.site k d tx t.fn)) d.call.domain d.effects.world
-  constants : DirectSite.Runtime t k d tx
+  constants : DirectSite.Runtime h p t k d tx
   body : EntryWindow.Body (DirectSite.site h p t k d tx)
     (DirectSite.policy z h p t k d tx resolved)
   primitive : RouteCoin.Primitive d.codec h p seen t.actor.val d.effects.validation
   materialized : DirectDemand.Remaining h p layouts r.bindings
-    (PathRun.invocation k (DirectDemand.context h p d) tx)
+    (PathRun.invocation k (DirectDemand.context h p k d) tx)
 
 /-- Replay and lineage evidence apply to this same retained function and
 matched cut. No second choice of a matching source entry is needed. -/
@@ -43,7 +43,7 @@ def Sound : Prop :=
     b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) →
     PathRun.Setup k d → Laws z r layouts h p seen (ScriptRun.projected vm tx) t d resolved k handles →
     let projected := ScriptRun.projected vm tx
-    let source := DirectDemand.context h p d
+    let source := DirectDemand.context h p k d
     EntryLineage.Spend h p seen r.entries r.bindings live projected d.effects.world.input.outpoint
       (PathRun.site k source projected t.fn) (PathRun.plan k source projected resolved)
 

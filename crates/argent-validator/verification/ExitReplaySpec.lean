@@ -40,7 +40,7 @@ def listed : Option (Slice b.Output) :=
 
 def Replay : Prop :=
   match listed k with
-  | some _ => EntryWindow.Replay (PathRun.invocation k (DirectDemand.context h p d) (project tx)) d.final
+  | some _ => EntryWindow.Replay (PathRun.invocation k (DirectDemand.context h p k d) (project tx)) d.final
   | none => EntryWindow.Replay (PathRun.actions k d d.effects) d.final
 
 /-- All entry modes have the same setup. Only a typed list invokes
