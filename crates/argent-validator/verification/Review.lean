@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import RangeItemsSpec
 import PeerPartitionSpec
 import PeerScheduleSpec
 import PeerVisitSpec
@@ -923,6 +924,9 @@ structure Guarantees : Prop where
 
   /-- Each non-leader position belongs to exactly one source declaration, including at zero range length. -/
   peerPartition : PeerPartition.Sound
+
+  /-- Every range iteration checks the actor of the absolute input at its declared group position. -/
+  rangeItems : RangeItems.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

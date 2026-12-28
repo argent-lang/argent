@@ -20,11 +20,14 @@ structure Fixed (k : EntryPath.Cut b) (xs : Slice b.Input) : Prop where
 
 /-- The handle spelling comes from the exact declaration whose ordinal
 was used to resolve the actor and index the covenant group. -/
-def Names (d : PathRun.Context b) (input : b.Input) (a : InputHandle.Site b d) : Prop :=
+def NamesFor (d : PathRun.Context b) (input : b.Input) (card : ast.Cardinality)
+    (a : InputHandle.Site b d) : Prop :=
   ∃ handle index state,
-    b.api.SourceInst.input b.reader input = .ok (handle, .One) ∧
+    b.api.SourceInst.input b.reader input = .ok (handle, card) ∧
     ast.generated handle ReaderPeers.indexSuffix = .ok index ∧ index.deref = a.index ∧
     ast.generated handle ReaderPeers.stateSuffix = .ok state ∧ state.deref = a.state
+
+abbrev Names (d : PathRun.Context b) (input : b.Input) := NamesFor d input .One
 
 /-- For n singletons, the leader and its checked peers fill exactly n+1
 positions. Each identity check uses the absolute index at position j+1. -/
