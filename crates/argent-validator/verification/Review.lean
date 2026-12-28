@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import CheckedPathsSpec
 import PathRunSpec
 import EntryPathSpec
 import SelectedEntriesSpec
@@ -703,6 +704,9 @@ structure Guarantees : Prop where
 
   /-- Instantiate the replay and output checks from a matched entry and its plain run. -/
   pathExecution : PathRun.Sound
+
+  /-- Every pair in the entry bijection carries the same checked body and boundary. -/
+  checkedPaths : CheckedPaths.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
