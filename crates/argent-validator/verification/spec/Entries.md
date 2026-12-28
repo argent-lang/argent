@@ -252,8 +252,19 @@ heads, markers, bindings and nested control. A loop reuses its checked
 body on every iteration. The lexical depth bound counts syntax nesting
 and places no bound on the number of iterations. This result applies
 to service prefixes as well. It assumes local execution laws, the live
-invariant and call preservation. The surrounding authored constructs
-such as `become` need separate execution proofs.
+invariant and call preservation.
+
+[Authored entry replay](../AuthRunSpec.lean) starts at the checked boundary
+$b$. For related incoming stores, successful execution of the suffix
+$S[b:]$ implies a source execution with the same return values or equal
+global bindings on fallthrough. In an `if`, evaluation of the source
+condition selects the arm that actually ran. Untaken arms contribute
+no effects. A reached `become` executes every listed route in order.
+
+The theorem takes the meaning of a single matched route and a single
+service as local obligations, including their changes to the store.
+[Scope restoration](../AuthLifetimeSpec.lean) assumes that declarations
+inside route expansions introduce only private scratch names.
 
 An ordinary Sil step takes one statement and `bind_input` takes four.
 Typed `become` and foreign routes take the spans required by their
@@ -262,7 +273,8 @@ including both conditional arms. Check [operands](Expressions.md) in scope
 at each step, including inside routes and [service blocks](Dispatch.md).
 
 **Lean correspondence** · `bodyPartition`, `bodyOperands`, `preservation`,
-[`entryValues`](../EntryValueSpec.lean), [`entryStatements`](../EntryTreeSpec.lean).
+[`entryValues`](../EntryValueSpec.lean), [`entryStatements`](../EntryTreeSpec.lean),
+[`authoredBody`](../AuthRunSpec.lean).
 [Steps](../BodySpec.lean) · [Scopes](../OperandSpec.lean) · [Walk](../PreservationSpec.lean)
 
 For the leading run of source `require` statements, keep the supported

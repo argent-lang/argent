@@ -23,7 +23,9 @@ compiler invocation satisfies all of them.
 * **[Authored code](spec/Expressions.md).** Statement, expression, field, state
   and digest proofs share [one relation](PreservationSpec.lean). Accepted
   helper bodies satisfy the recursive walk. Ordinary entry steps use it
-  directly. Control steps use its head rule and a separate child traversal.
+  directly. [Whole suffix replay](AuthRunSpec.lean) combines branches,
+  scopes and route lists. It requires the local effects of each matched
+  transition and service, including their effects on the store.
 * **[Dispatch](spec/Dispatch.md).** The proofs cover receiver selection, frame
   checks, decoding and answer placement. [Service execution](ServeRunSpec.lean) replays
   the lambda and proves fallthrough to the answer check. The [reply proof](ReplySpec.lean)
@@ -50,8 +52,8 @@ compiler invocation satisfies all of them.
    now covers ordinary checked statements and blocks, including local
    updates, requirements, branches, loops and returns. [Nested calls](CallTreeSpec.lean)
    now replay on the unique checked helper under those local laws.
-   Connect these results to the entry traversal and captured serve bodies.
-   Derive the dispatch frame observations from the same transaction.
+   Supply the service block's outgoing store to the entry traversal and
+   derive the dispatch frame observations from the same transaction.
 3. **Discharge the routing step.** For each authorized slot, derive
    [TypedStep](LineageSpec.lean) from the actual selector, authenticated
    inputs, retained assignments and executed output checks. Include every

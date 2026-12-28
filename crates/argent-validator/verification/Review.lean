@@ -6,6 +6,7 @@ import WireValueSpec
 import BindReplaySpec
 import EntryScopeSpec
 import EntryTreeSpec
+import AuthRunSpec
 import NoWriteRunSpec
 import StableLocalSpec
 import WirePairSpec
@@ -533,6 +534,11 @@ structure Guarantees : Prop where
   Generated binding guards, erased markers and all nested control
   flow use the same source and target stores across the sequence. -/
   entryStatements : EntryTree.Sound
+
+  /-- Replay the exact suffix of an accepted entry. The proof composes
+  individual route and service effects in the chosen arms. Their local
+  meaning and the execution invariant remain explicit obligations. -/
+  authoredBody : AuthRun.Sound
 
   /-- A successful protected statement falls through and preserves
   the specified symbol across all executed branches and loop iterations.

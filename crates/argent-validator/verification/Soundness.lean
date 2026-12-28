@@ -79,6 +79,7 @@ import StableLocal
 import AuthLifetime
 import SilArm
 import SilNode
+import AuthRun
 import Evaluation
 import Store
 import RangeUse
@@ -175,6 +176,7 @@ theorem Argent.verified : Argent.Guarantees where
   bindingExecution := BindReplay.sound
   entryScope := EntryScope.sound
   entryStatements := EntryTree.sound
+  authoredBody := AuthRun.sound
   fallthrough := NoWriteRun.sound
   installed := @StableLocal.sound
   serveExecution := ServeRun.sound
@@ -361,6 +363,7 @@ run_cmd do
       `Reply.unique, `Reply.sound,
       `StableLocal.splitPrefix, `StableLocal.sound,
       `AuthLifetime.ending, `EntryTree.single, `SilBranch.elseIf, `SilBranch.empty,
+      `AuthRun.routes, `AuthRun.branch, `AuthRun.statement, `AuthRun.sequence, `AuthRun.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

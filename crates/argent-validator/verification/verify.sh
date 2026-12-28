@@ -169,6 +169,7 @@ check_module DispatchLinkSpec
 check_module ReplySpec
 check_module StableLocalSpec
 check_module AuthLifetimeSpec
+check_module AuthRunSpec
 check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
@@ -191,7 +192,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     HelperLookup ParamRun CallForms HelperRun CallTree EntryValue SpanRun \
     BindRun SilHead BindSlice WireValue BindReplay EntryScope EntryLifetime AuthLifetime WireDecode WireEncode WireReader InputSelect \
     ReaderLookup DispatchLink \
-    EntryCases EntryChild EntryAction EntryTree NoWrite NoWriteStore NoWriteRun StableLocal SilBranch SilArm SilNode WireServer ServeRun \
+    EntryCases EntryChild EntryAction EntryTree NoWrite NoWriteStore NoWriteRun StableLocal SilBranch SilArm SilNode AuthBranch AuthRoutes AuthRun WireServer ServeRun \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair Reply ReaderExpression \
