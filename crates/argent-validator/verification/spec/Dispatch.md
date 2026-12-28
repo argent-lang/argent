@@ -356,7 +356,9 @@ use $\rho_n$ in both cases. Handle bindings have their own lowering.
 [the right operand](../NestedCallSpec.lean) is reached precisely when
 $a$ is true for conjunction or false for disjunction. In those cases
 the observed reply supplies the result. Otherwise the left operand
-determines the result and no service read is needed.
+determines the result and no service read is needed. For a [top-level
+condition](../ConditionalReadSpec.lean), the proof relates this choice
+to the actual arm taken from the corresponding retained store.
 
 The caller's helper check follows from [coverage of the build](#coverage-of-one-build).
 The proof assumes local execution laws, ordered input lists and agreement
