@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import MixedPeersSpec
 import PeerDistanceSpec
 import PeerCountSpec
 import ConsumeShapeSpec
@@ -899,6 +900,9 @@ structure Guarantees : Prop where
 
   /-- Suffix lookups subtract the checked distance from the count of the very same covenant. -/
   peerDistance : PeerDistance.Sound
+
+  /-- The accepted mixed scan checks each singleton against its own actor and forward or reverse index. -/
+  mixedPeers : MixedPeers.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
