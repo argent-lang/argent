@@ -61,14 +61,20 @@ def Site (route : Route) (ys : Slice S) (i : Nat) (result : Matched E)
 /-- Match source indices to prelude bindings and the expected data at
 each position to its actual input state. Prior iterations may have
 changed private temporaries. -/
-structure Ready (scratch : Bytes → Prop) (route : Route) (st : StoreAt V)
-    (visible : Bool) (demand : Demand V) (ys : Slice S) (i : Nat) (result : Matched E) : Prop where
+structure Prepared (scratch : Bytes → Prop) (route : Route) (st : StoreAt V)
+    (visible : Bool) (demand : Demand V) (ys : Slice S) (i : Nat) (result : Matched E)
+    (binding : Prop) : Prop where
   privateWrites : Scratch scratch route
-  bound : Positions dom w scratch st.frame.globals demand.indices route.location
+  bound : binding
   item : ∀ {j first body offset array step}, j < demand.indices.length →
     Kept scratch (start dom st j route.location) first →
     Site api a route ys i result body offset array step →
     Item api a m w route first visible (demand.expect j) body offset array step
+
+abbrev Ready (scratch : Bytes → Prop) (route : Route) (st : StoreAt V)
+    (visible : Bool) (demand : Demand V) (ys : Slice S) (i : Nat) (result : Matched E) :=
+  Prepared api a m dom w scratch route st visible demand ys i result
+    (Positions dom w scratch st.frame.globals demand.indices route.location)
 
 def Sound : Prop :=
   ∀ {A Ty S E K V T : Type} {api : Syntax A Ty S E} {a : A}

@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import RouteBindingSpec
 import SuffixScopeSpec
 import AliasGuardSpec
 import AliasScanSpec
@@ -655,6 +656,9 @@ structure Guarantees : Prop where
 
   /-- The suffix model marks exactly the stores reached after the prelude. -/
   suffixScope : SuffixScope.Sound
+
+  /-- Index evidence supplied at live route heads suffices in every executed arm. -/
+  routeBinding : RouteBinding.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

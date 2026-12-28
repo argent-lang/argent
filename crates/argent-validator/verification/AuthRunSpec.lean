@@ -103,11 +103,22 @@ def Service (x : Authored) (stmts : Slice S) (answer : E) (l post : State Usize 
     ServeRun.Source functionsApi values bindings namesApi readers names key call scripts eff.eval
       method stmts answer l received provided post
 
+/-- A policy for the output index needed at a route. The execution theorem
+uses the concrete positions below. A separate proof can discharge them
+from declaration names and the checked prelude. -/
+abbrev Binding (R V : Type) :=
+  Bool → R → State Usize V → State Bytes V → check.transition.Location → Prop
+
+def positions (external : Bool) (x : SourceRoute) (l : State Usize V)
+    (r : State Bytes V) (loc : check.transition.Location) : Prop :=
+  RouteDemand.Positions call.domain eff.world eff.scratch r.frame.globals
+    (eff.demand external x l).indices loc
+
 /-- Interpret the prelude bindings and the physical data sent to a
 validation primitive at a reached route site. The source operand pair
 is supplied by the checker. These laws do not assume that a validation
 call succeeds or that even one output satisfies the source check. -/
-def Routes (external : Bool) (routes : Slice SourceRoute) (ys : Slice S)
+def RoutesWith (binding : Binding SourceRoute V) (external : Bool) (routes : Slice SourceRoute) (ys : Slice S)
     (before : BodyState) (cursor : Usize) : Prop :=
   RouteBody.Context transitions readers.transitions view call.runtime call.domain eff.world eff.validation ∧
   RouteLoop.Schedule call.domain call.runtime ∧
@@ -127,8 +138,12 @@ def Routes (external : Bool) (routes : Slice SourceRoute) (ys : Slice S)
           (ValuesSpec.Access values.TermsInst.accessSyntaxInst readers.values) authored actual) →
     ∀ {l r s}, ys.val[a.val]? = some s → Related before.1 l r → call.runtime.valid s r →
       RouteCount.Length transitions readers.transitions call.runtime call.domain r eff.size ∧
-      RouteCover.Ready transitions readers.transitions call.runtime call.domain eff.world
+      RouteCover.Prepared transitions readers.transitions call.runtime call.domain eff.world
         eff.scratch plan.facts r visible (eff.demand external x l) ys a.val result
+        (binding external x l r plan.facts.location)
+
+abbrev Routes := RoutesWith functionsApi values transitions bindings codec namesApi sourceApi readers names key call eff
+  (positions call eff)
 
 /-- Local semantics for an if and its else-if chain. The then arm
 restores the incoming scope before the checker visits the else arm. -/
@@ -151,7 +166,8 @@ def Branch (nested : Slice Authored → Slice S → BodyState → Prop) :
 
 /-- Obligations at a visited source position. Only the matching source
 constructor and the retained statements in its own span are relevant. -/
-structure Node (nested : Slice Authored → Slice S → BodyState → Prop)
+structure NodeWith (binding : Binding SourceRoute V)
+    (nested : Slice Authored → Slice S → BodyState → Prop)
     (ys : Slice S) (ep : Option F) (x : Authored) (i : Usize)
     (before : BodyState) (a : Usize) (after : BodyState) (b : Usize) : Prop where
   embed : ∀ {s}, sourceApi.authored readers.source x = .ok (.Sil s) →
@@ -165,7 +181,7 @@ structure Node (nested : Slice Authored → Slice S → BodyState → Prop)
     ys.val[a.val]? = some t → ∃ depth, Branch functionsApi values transitions bindings codec namesApi sourceApi readers names key call eff nested depth c y z t before
   routes : ∀ {external : Bool} {routes}, sourceApi.authored readers.source x =
     .ok (if external then .ForeignBecome routes else .Become routes) →
-    Routes functionsApi values transitions bindings codec namesApi sourceApi readers names key call eff external routes ys before a
+    RoutesWith functionsApi values transitions bindings codec namesApi sourceApi readers names key call eff binding external routes ys before a
   serve : ∀ {stmts answer f t},
     sourceApi.authored readers.source x = .ok (.Serve stmts answer) →
     ep = some f → ys.val[a.val]? = some t →
@@ -184,16 +200,23 @@ structure Node (nested : Slice Authored → Slice S → BodyState → Prop)
       ∀ {r}, call.runtime.valid t r →
         ∃ data, eff.payload x method data ∧ r.frame.globals bus = some (call.domain.bytes data)
 
+abbrev Node := NodeWith functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff
+  (positions call eff)
+
 /-- The depth bounds source nesting only. No bound is placed on the
 size of a retained span or on the number of loop iterations. -/
-def Ready : Nat → Slice Authored → Slice S → Option F → BodyState → Prop
+def ReadyWith (binding : Binding SourceRoute V) : Nat → Slice Authored → Slice S → Option F → BodyState → Prop
   | 0, _, _, _, _ => False
   | n+1, xs, ys, ep, initial =>
     AuthLifetime.Context functionsApi values transitions bindings codec namesApi sourceApi readers names key eff.scratch xs ys ∧
     ∀ {x i before a after b},
       SpanRun.At xs.val ys.val.length (checkedStep ys ep) 0#usize initial 0#usize i before a →
       xs.val[i.val]? = some x → checkedStep ys ep x i before a after b →
-      Node functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff (fun ls rs start => Ready n ls rs none start) ys ep x i before a after b
+      NodeWith functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff
+        binding (fun ls rs start => ReadyWith binding n ls rs none start) ys ep x i before a after b
+
+abbrev Ready := ReadyWith functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff
+  (positions call eff)
 
 end
 
