@@ -46,6 +46,14 @@ structure Checked (id : b.Id) (entries : Slice b.Decl) (resolved : b.Resolved)
   current : check.current.check_outputs b.api.SourceInst.SilInst b.reader
     k.prefixFacts.current k.body k.start = .ok (some k.stop)
   boundary : k.stop.val ≤ k.cursor.val
+  /-- The alias and declaration readers start and end at the same positions
+  in the selected contract. Their interval precedes the authored suffix. -/
+  locals : ∃ contract first last,
+    b.contracts.contract b.compiled id = .ok (.Ok contract) ∧
+    check.current.check_locals b.api.SourceInst.SilInst b.reader k.prefixFacts.current.locals
+      k.body first = .ok (some last) ∧
+    check.prelude.templates.local_aliases b.prelude b.reader contract target
+      first k.prefixFacts.templates = .ok (some last) ∧ last.val ≤ k.cursor.val
   fallthrough : ∀ s ∈ k.body.val, ast.falls_through b.api.SourceInst.SilInst b.reader s = .ok true
   terminal : ∀ handles, b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) →
     Terminal.Named b.source k.bodyFacts.readers.source k.group
@@ -56,7 +64,7 @@ structure Checked (id : b.Id) (entries : Slice b.Decl) (resolved : b.Resolved)
 
 def Sound : Prop :=
   ∀ {b : Build} {id contract entries families expansions resolved target},
-    Selection.Readers b →
+    Selection.Readers b → b.contracts.contract b.compiled id = .ok (.Ok contract) →
     b.dispatch.ModelInst.entries b.model id = .ok (.Ok entries) →
     SelectedEntries.Both b id contract entries families expansions resolved target →
     ∃ k : Cut b, Checked id entries resolved target k

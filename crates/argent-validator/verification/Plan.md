@@ -119,7 +119,8 @@ and VM premises in Lean remains open.
    executed arguments, including reused selectors, field encodings,
    generated fields and stable fixed aliases. [Terminal coverage](TerminalGateSpec.lean)
    and [entry fallthrough](NoWriteRunSpec.lean) follow from acceptance.
-   Use the latter to supply the alias scan's control-flow condition.
+   [Fixed locals](EntryFixedSpec.lean) now use the actual matched
+   entry's scans. Connect the initial script constants to the artifact.
 4. **Join the build.** Quantify once over the app, selected contracts,
    backend results and artifact. Account for every reader and layout
    premise. Verify the selection and order of checks or identify the

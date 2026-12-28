@@ -2,13 +2,16 @@ import EntryPathSpec
 import Spawn
 import TerminalGate
 import NoWrite
+import Current
+import Observed
+import ExpansionCursor
 
 open Aeneas Aeneas.Std Validator
 
 namespace EntryPath
 
 theorem sound : Sound := by
-  intro b id contract entries families expansions resolved target readers declared both
+  intro b id contract entries families expansions resolved target readers compiled declared both
   obtain ⟨index, decl, authored, atDecl, lookup, owner, xs, gate, joined⟩ := both
   obtain ⟨_, pre, bodyFacts, cursor, authoredAgain, preludeRead, factsRead, front, back⟩ := joined
   cases Option.some.inj (Result.ok_injective (xs.symm.trans authoredAgain))
@@ -26,9 +29,20 @@ theorem sound : Sound := by
   have current := sections.outputs
   rw [readers.current] at current
   obtain ⟨_, _, boundary, _, _⟩ := Spawn.matchAt_sound sections.spawnOk
+  have locals := sections.locals
+  rw [readers.current] at locals
+  have inputs := (Current.inputsSound _ _ _ _ _ _ sections.inputs).advances
+  have observations := (Observed.sound _ _ _ _ _ _ _ sections.observations).1
+  have expansion : ends.afterObservations.val ≤ ends.afterExpansions.val := by
+    rw [ExpansionCursor.sound sections.expansions]
+    exact Nat.le_add_right _ _
+  have outputEnd := (Current.outputsSound _ _ _ _ _ _ current).advances
+  have ordered := inputs.trans (observations.trans (expansion.trans (outputEnd.trans boundary)))
   exact ⟨⟨index, decl, authored, pre, bodyFacts, body, ends.afterExpansions,
     ends.afterOutputs, cursor, before, after⟩, atDecl, lookup, owner, xs,
     preludeRead, factsRead, retained, same.trans retained, outputs, current,
-    boundary, NoWrite.bodySafe noReturn, fun handles read => TerminalGate.sound (terminal handles read), scope, coverage⟩
+    boundary, ⟨contract, _, _, compiled, locals, sections.localAliases, ordered⟩,
+    NoWrite.bodySafe noReturn, fun handles read => TerminalGate.sound (terminal handles read),
+    scope, coverage⟩
 
 end EntryPath

@@ -18,7 +18,7 @@ theorem sound : Sound := by
   intro j
   obtain ⟨label, target, resolved, sourceName, named, lookup, owner, both⟩ := paired j
   exact ⟨label, target, resolved, sourceName, named, lookup, owner, both,
-    EntryPath.sound readers entriesRead both⟩
+    EntryPath.sound readers contractRead entriesRead both⟩
 
 /-- Recover the checked cut for the actual invoked target at a flagged
 position, with its exact source slot and declaration. -/

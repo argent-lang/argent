@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryFixedSpec
 import ExpansionCursorSpec
 import TerminalGateSpec
 import CheckedTransactionSpec
@@ -963,6 +964,9 @@ structure Guarantees : Prop where
 
   /-- Each expansion advances past one digest check and all its unpacked fields. -/
   expansionCursor : ExpansionCursor.Sound
+
+  /-- Fixed script locals retain the initial constant throughout the matched entry suffix. -/
+  entryFixed : EntryFixed.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

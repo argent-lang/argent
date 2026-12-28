@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import EntryFixed
 import ExpansionCursor
 import TerminalGate
 import CheckedTransaction
@@ -385,6 +386,7 @@ theorem Argent.verified : Argent.Guarantees where
   checkedTransaction := CheckedTransaction.sound
   terminalGate := TerminalGate.sound
   expansionCursor := ExpansionCursor.sound
+  entryFixed := EntryFixed.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -678,6 +680,7 @@ run_cmd do
       `CheckedTransaction.sound,
       `TerminalGate.sound,
       `ExpansionCursor.sound,
+      `EntryFixed.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

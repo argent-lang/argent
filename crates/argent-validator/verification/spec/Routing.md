@@ -78,8 +78,11 @@ G_s[l]=K(b_t)
 $$
 
 at every reached site $s$ after the prelude, including inside a branch
-or loop. The [write check](../AliasGuardSpec.lean) uses fallthrough
-because the alias scan itself permits a return. Relating the initial
+or loop. [`entryFixed`](../EntryFixedSpec.lean) uses the selected
+contract's two scans over the same interval. Their end precedes the
+authored suffix by the [section bounds](Entries.md#checking-the-generated-entry).
+The [write check](../AliasGuardSpec.lean) also uses entry fallthrough
+because the alias scan alone permits a return. Relating the initial
 constant to the artifact and matching the two plans remain separate
 obligations.
 
