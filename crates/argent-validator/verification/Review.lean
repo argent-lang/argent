@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ServedTraceSpec
 import ServiceBusSpec
 import BusInputSpec
 import BusGuardsSpec
@@ -1042,6 +1043,9 @@ structure Guarantees : Prop where
 
   /-- Each checked serve uses the declared method and the bytes at its own absolute input. -/
   serviceBus : ServiceBus.Sound
+
+  /-- A matched service executes between its own source prefix and suffix and checks its answer against its input. -/
+  servedTrace : ServedTrace.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

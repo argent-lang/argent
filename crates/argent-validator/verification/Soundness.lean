@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import ServedTrace
 import ServiceBus
 import BusInput
 import BusGuards
@@ -424,6 +425,7 @@ theorem Argent.verified : Argent.Guarantees where
   busGuards := BusGuards.sound
   busInput := BusInput.sound
   serviceBus := ServiceBus.sound
+  servedTrace := ServedTrace.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -742,6 +744,7 @@ run_cmd do
       `BusGuards.sound,
       `BusInput.sound,
       `ServiceBus.sound,
+      `ServedTrace.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
