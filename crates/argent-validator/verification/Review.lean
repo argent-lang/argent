@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import CoordinatedInputSpec
 import OwnershipTraceSpec
 import EmptyGuardSpec
 import LedgerProjectionSpec
@@ -779,6 +780,9 @@ structure Guarantees : Prop where
 
   /-- A coordinated leader’s executed guards leave zero continuations for every other input. -/
   executedOwnership : OwnershipTrace.Sound
+
+  /-- Every continuation of a coordinated entry is authorized by the executing input at its absolute position. -/
+  leaderAuthorizer : CoordinatedInput.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

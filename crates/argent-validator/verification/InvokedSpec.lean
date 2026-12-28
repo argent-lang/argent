@@ -34,6 +34,8 @@ structure Origin (entries : Slice b.Decl) (resolved : b.Resolved) (k : EntryPath
   names : ∃ label, b.api.SourceInst.entry_name b.reader k.decl = .ok label ∧
     b.api.func_name b.reader t.fn = .ok label
   checked : EntryPath.Checked t.owner entries resolved t.fn k
+  gate : Gate.ChecksPassed b.gate b.dispatch b.bounds b.routes b.reader b.model t.owner t.contract
+    entries k.decl resolved k.xs t.fn
 
 /-- For a selected target, one source path works for all executions of
 that target satisfying the leader, source and local interpreter laws.

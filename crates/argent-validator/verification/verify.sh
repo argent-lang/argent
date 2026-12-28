@@ -244,6 +244,7 @@ check_module StorageSpanSpec
 check_module LocalBuildSpec
 check_module EmptyGuardSpec
 check_module OwnershipTraceSpec
+check_module CoordinatedInputSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -270,7 +271,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     SuffixScope RouteBinding GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection \
     EntryBijection SelectedEntries EntryPath EntryFrame DeclaredOutputs PathRun CheckedPaths Invoked \
     BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot EmbeddedInput LedgerProjection ScriptRun \
-    PhysicalOperands StorageSpan LocalBuild EmptyGuard OwnershipTrace; do
+    PhysicalOperands StorageSpan LocalBuild EmptyGuard OwnershipTrace CoordinatedInput; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
