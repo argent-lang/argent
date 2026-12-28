@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DelegateSiteSpec
 import GroupRulesSpec
 import GroupSourceSpec
 import GroupTraceSpec
@@ -819,6 +820,9 @@ structure Guarantees : Prop where
 
   /-- Prove ordinary group rules and exclude substitutes for delegates in a coordinated spend. -/
   entryGroups : GroupRules.Sound
+
+  /-- A delegate checks a different input at covenant slot zero using its actual bound index. -/
+  delegateSite : DelegateSite.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
