@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import InlineReturn
 import InlineTrace
 import InlineCoin
 import InlineState
@@ -407,6 +408,7 @@ theorem Argent.verified : Argent.Guarantees where
   inlineState := InlineState.sound
   inlineCoin := InlineCoin.sound
   inlineTrace := InlineTrace.sound
+  inlineReturn := InlineReturn.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -714,6 +716,7 @@ run_cmd do
       `InlineState.sound,
       `InlineCoin.sound,
       `InlineTrace.sound,
+      `InlineReturn.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

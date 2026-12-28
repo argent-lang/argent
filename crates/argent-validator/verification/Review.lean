@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import InlineReturnSpec
 import InlineTraceSpec
 import InlineCoinSpec
 import InlineStateSpec
@@ -1007,6 +1008,9 @@ structure Guarantees : Prop where
 
   /-- All authorized outputs share one source trace, with the stored value for inline updates. -/
   inlineTrace : InlineTrace.Sound
+
+  /-- A terminal inline successor encodes the result of the preceding source computation. -/
+  inlineReturn : InlineReturn.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
