@@ -174,6 +174,11 @@ direction and of the result in the other. It [remains open](../Plan.md)
 to derive the frame observations and these encoding and decoding steps
 from execution of the checked reader and service block.
 
+[Encoding](../WireEncodeSpec.lean) uses the field accesses and width
+guards in the retained program. An array's type alone does not establish
+its runtime length. The proof needs the primitive cast laws, typed
+record projections and a stable store during the guards and packing.
+
 [Decoding](../WireDecodeSpec.lean) connects a successfully evaluated
 decoder to its exact byte slice. For the service parameters this also
 proves that the declarations install their values under the specified

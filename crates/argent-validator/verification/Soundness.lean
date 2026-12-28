@@ -65,6 +65,7 @@ import EntryLifetime
 import WireDecode
 import EntryCases
 import EntryTree
+import WireEncode
 import Evaluation
 import Store
 import RangeUse
@@ -331,6 +332,7 @@ run_cmd do
       `EntryScope.sound, `EntryScope.silControl, `EntryLifetime.ending,
       `WireDecode.sound,
       `EntryCases.step, `EntryTree.sound, `EntryTree.sequence,
+      `WireEncode.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
