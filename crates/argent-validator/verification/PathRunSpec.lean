@@ -1,10 +1,11 @@
 import EntryPathSpec
+import EntryFrameSpec
 import EntryLineageSpec
 
 open Aeneas Aeneas.Std Validator ControlRun Statements
 open Selection (Build)
 open EntryPath (Cut)
-open FrameRun (State Related)
+open FrameRun (State)
 
 namespace PathRun
 
@@ -129,9 +130,11 @@ law, entry matching or control-flow split is requested here. -/
 structure Laws (resolved : b.Resolved) (target : b.F) : Prop where
   entry : d.call.runtime.entry = true
   calls : CheckedRun.Calls d.call
-  prelude : ∀ {mid}, Run (view k) d.call.runtime.entry (Plain (view k) d.call.runtime)
+  targetStack : EntryFrame.Empty d.initial
+  sourceStack : EntryFrame.Empty d.source
+  globals : ∀ {mid}, Run (view k) d.call.runtime.entry (Plain (view k) d.call.runtime)
       (.sequence (k.body.val.take k.cursor.val)) d.initial (.next mid) →
-    Related k.before d.source mid
+    ∀ label, d.source.frame.globals label = mid.frame.globals label
   source : OutputReady.Source b.api.SourceInst b.bounds b.reader k.decl resolved
     k.prefixFacts.current.outputs.val
   order : Current.RangeLayout k.prefixFacts.current.outputs.val id d.range

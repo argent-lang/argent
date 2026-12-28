@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryFrameSpec
 import BuildStepSpec
 import InvokedSpec
 import CheckedPathsSpec
@@ -715,6 +716,9 @@ structure Guarantees : Prop where
 
   /-- Use the same checked build, invoked entry and transport row to preserve a typed lineage. -/
   buildLineage : BuildStep.Sound
+
+  /-- Entry preludes preserve empty stacks. Named values still have to agree. -/
+  entryStack : EntryFrame.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
