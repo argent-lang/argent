@@ -118,7 +118,7 @@ theorem sound : Sound := by
       have same := Option.some.inj (Result.ok_injective (required.symm.trans read))
       subst source
       exact allowed
-    refine ⟨?_, fun _ leader _ => alone leader, ?_⟩
+    refine ⟨?_, fun _ leader _ => alone leader, ?_, consumes, inputRead⟩
     · intro xs reads nonempty
       cases actual reads
       exact (nonempty empty).elim
@@ -135,7 +135,7 @@ theorem sound : Sound := by
         subst source
         exact allowed ⟨rfl, rfl⟩
   · have coordinated := consuming inputRead empty required allowed
-    refine ⟨?_, ?_, fun _ _ _ => coordinated.1⟩
+    refine ⟨?_, ?_, fun _ _ _ => coordinated.1, consumes, inputRead⟩
     · intro xs reads _
       cases actual reads
       exact coordinated

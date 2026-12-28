@@ -33,7 +33,7 @@ private theorem follower {b : Build} {tx : Transaction} {t : Invoked.Target b}
   · exact kind
   · obtain ⟨pos, _, here, _, rules⟩ := ordinary kind
     rw [noneOwned member different owns, List.length_nil] at allowed
-    have zero := rules.2.2 delegate declared allowed
+    have zero := rules.2.2.1 delegate declared allowed
     rw [zero] at here
     exact False.elim (different (Option.some.inj (here.symm.trans first)))
 

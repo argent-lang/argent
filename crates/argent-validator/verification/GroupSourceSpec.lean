@@ -17,7 +17,8 @@ def Permits {A B Decl Input Output Auth Route S E : Type}
     consumes.val = [] → size = 1) ∧
   (∀ {emits}, (∃ other ∈ entries.val, api.kind a other = .ok .Delegate) →
     check.outputs.declared api boundsApi a entry bounds = .ok (some emits) →
-    Outputs.allowed 0 emits → position = 0)
+    Outputs.allowed 0 emits → position = 0) ∧
+  (∃ consumes, api.inputs a entry = .ok consumes)
 
 def Sound : Prop :=
   ∀ {A B Decl Input Output Auth Route S E : Type}
