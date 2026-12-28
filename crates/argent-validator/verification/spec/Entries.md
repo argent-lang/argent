@@ -146,13 +146,16 @@ the absolute ledger position. A range's generated count must hold
 $N-(m-1)$, where $m$ is the declaration count. The
 [prelude proof](../OutputEnvSpec.lean) executes the checked initializer,
 uses the stable binding scan to rule out intervening writes and derives
-both values. It assumes the matching output scans, handle names, reader
-agreement, group order and primitive evaluations. [Nested preservation](../NoWriteRunSpec.lean)
+both values. [`liveOutputs`](../OutputReadySpec.lean) derives the
+scans and group order from both output checks on one retained body,
+given consistent source declarations, guard execution, primitive laws
+and the ledger view. [Nested preservation](../NoWriteRunSpec.lean)
 carries the same bindings to every statement reached from that boundary,
 including later iterations of a loop. Only the selected branch contributes
 reads.
 
-**Lean correspondence** · `slotReads`, `nestedPreservation`, `outputBindings`, `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
+**Lean correspondence** · `scannedSingletons`, `scannedRange`, `scannedOutputs`,
+`slotReads`, `nestedPreservation`, `outputBindings`, `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
 `readerOutputs`, `outputCount`, `exactOutputGuard`,
 `outputSlots`, `readerSuccessor`. [Count and direct guards](../ReaderSpec.lean) ·
 [Output slots](../Semantics.lean) · [Route traversal](../BodyRouteSpec.lean)

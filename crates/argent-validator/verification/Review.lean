@@ -26,6 +26,8 @@ import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import RouteCoinSpec
+import OutputScansSpec
+import OutputReadySpec
 import AliasGuardSpec
 import AliasScanSpec
 import FixedEnvSpec
@@ -643,6 +645,20 @@ structure Guarantees : Prop where
   /-- The spent input's own row and the demanded arguments identify the
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
+
+  /-- The fixed output list supplies a stable scan for every handle. -/
+  scannedSingletons : OutputScans.Fixed
+
+  /-- Both singleton runs and the range binding cover the mixed list. -/
+  scannedRange : OutputScans.Mixed
+
+  /-- The same checked groups used for lineage supply live output indices
+  at every reached site of the retained body. -/
+  liveOutputs : OutputReady.Installed
+
+  /-- The accepted source guard and slot reader recover stable names
+  and the partition for this output declaration. -/
+  scannedOutputs : OutputReady.Sound
 
   /-- When a statement falls through, the alias scan rules out writes
   to the protected name throughout that statement. -/
