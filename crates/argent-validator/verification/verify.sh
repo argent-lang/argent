@@ -334,6 +334,7 @@ check_module ShellHitSpec
 check_module ArmFocusSpec
 check_module LogicalReadsSpec
 check_module ArmCallSpec
+check_module SourceCallsSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -373,7 +374,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall IdentityShell StorageCodec StatementCall NestedCall JointBranch ConditionalRead ShellHit ArmFocus LogicalReads ArmCall; do
+    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall IdentityShell StorageCodec StatementCall NestedCall JointBranch ConditionalRead ShellHit ArmFocus LogicalReads ArmCall SourceCalls; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

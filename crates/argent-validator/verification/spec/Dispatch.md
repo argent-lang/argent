@@ -318,6 +318,24 @@ Sil run. [This trace](../ServedTraceSpec.lean) comes from that input's
 entry replay. Both receiver modes determine one $j$, so both sides
 observe the same script in $T$.
 
+**Source semantics.** For a fixed store and transaction,
+[the source evaluator](../SourceCallsSpec.lean) gives an exact rule for
+a resolved dispatch root $q$ of method $m$. Write $D$ for evaluation
+with this rule, the two short-circuit rules and the remaining expression
+rules. Then
+
+$$
+D(q,v)\iff \exists k,r,\vec a,\quad
+\mathrm{Request}_D(q,m,k,r,\vec a)\land
+\mathrm{Service}_T(m,k,r,\vec a,v).
+$$
+
+Here $k$ is the receiver mode, $r$ its value and $\vec a$ the ordered
+arguments. The request evaluates operands recursively. The other
+expression rules cannot assign a value to a dispatch or logical root.
+This defines the source side independently of the target. Instantiating
+the entire entry interpreter with these rules remains open.
+
 **Top-level conditions.** Suppose statement $n$ of a tracked entry is
 `if (q)` and $q$ is a resolved method call. Let $c_n$ be its retained
 cursor. The [matched input](../MatchedFocusSpec.lean) fixes the service

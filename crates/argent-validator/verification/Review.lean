@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import SourceCallsSpec
 import ArmCallSpec
 import LogicalReadsSpec
 import ArmFocusSpec
@@ -1149,6 +1150,9 @@ structure Guarantees : Prop where
 
   /-- A requirement or local in the selected authored block receives its own wire result. -/
   armCall : ArmCall.Sound
+
+  /-- Resolved source calls require a reply for their own recursively evaluated arguments. -/
+  sourceCalls : SourceCalls.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
