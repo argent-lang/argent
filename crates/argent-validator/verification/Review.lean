@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import NestedCallSpec
 import StatementCallSpec
 import StorageCodecSpec
 import IdentityShellSpec
@@ -1121,6 +1122,9 @@ structure Guarantees : Prop where
 
   /-- A top-level requirement or initialized local receives the reply at its live operand. -/
   statementCall : StatementCall.Sound
+
+  /-- A short-circuit expression reads its right-hand service only on the evaluating path. -/
+  nestedCall : NestedCall.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

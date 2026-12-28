@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import NestedCall
 import StatementCall
 import StorageCodec
 import IdentityShell
@@ -464,6 +465,7 @@ theorem Argent.verified : Argent.Guarantees where
   identityShell := IdentityShell.sound
   storageCodec := StorageCodec.sound
   statementCall := StatementCall.sound
+  nestedCall := NestedCall.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -805,6 +807,7 @@ run_cmd do
       `IdentityShell.sound,
       `StorageCodec.sound,
       `StatementCall.sound,
+      `NestedCall.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

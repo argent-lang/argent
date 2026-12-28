@@ -345,6 +345,12 @@ A successful requirement gives $v=\mathrm{true}$ and preserves $\sigma_n$.
 A declaration of $x$ leaves $\sigma_n[x\mapsto v]$. The argument reads
 use $\rho_n$ in both cases. Handle bindings have their own lowering.
 
+**Short-circuit calls.** For $a\land q$ and $a\lor q$ with a call $q$,
+[the right operand](../NestedCallSpec.lean) is reached precisely when
+$a$ is true for conjunction or false for disjunction. In those cases
+the observed reply supplies the result. Otherwise the left operand
+determines the result and no service read is needed.
+
 The caller's helper check follows from [coverage of the build](#coverage-of-one-build).
 The proof assumes local execution laws, ordered input lists and agreement
 of the resolved method table with the reader schemas. Extending this
