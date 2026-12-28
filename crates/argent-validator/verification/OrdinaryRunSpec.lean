@@ -62,7 +62,7 @@ def Retained (repr : Ty → T) (e : E) (h : Head) (sym : Symbol T) : Prop :=
 function this requires the same result for the same evaluated arguments,
 an obligation to discharge using its body. Type representations are explicit
 so the rule cannot silently discard an array type. -/
-structure Laws (src dst : Eval E V) (leftType : Site → Ty → T) (rightType : Ty → T)
+structure Laws (scope : check.values.Scope) (src dst : Eval E V) (leftType : Site → Ty → T) (rightType : Ty → T)
     (leftOp rightOp : Action T V) : Prop where
   types : ∀ {site x y}, TypeFidelity terms names a model key site x y → leftType site x = rightType y
   operations : ∀ k n i sym args v, rightOp k n i sym args v → leftOp k n i sym args v
@@ -70,7 +70,7 @@ structure Laws (src dst : Eval E V) (leftType : Site → Ty → T) (rightType : 
     ∃ sym args, Retained terms a rightType e h sym ∧ Reads terms a dst e h.arity args ∧
       rightOp h.kind h.arity h.number sym args v
   source : ∀ {e h site sym args v}, head terms a e = .ok h → terms.term_site a e = .ok site →
-    OrdinarySite terms names a model key e site h →
+    Fallback terms a scope e → OrdinarySite terms names a model key e site h →
     Authored terms names a model key leftType e site h sym → Reads terms a src e h.arity args →
     leftOp h.kind h.arity h.number sym args v → src e v
 

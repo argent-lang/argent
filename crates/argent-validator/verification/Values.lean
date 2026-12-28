@@ -1143,6 +1143,7 @@ private theorem ordinaryLayer {access : AccessMode → Environment → E → E �
     {source target : E} {l r : Head} {site : Site} {children : Result Bool}
     (src : head terms a source = .ok l) (dst : head terms a target = .ok r)
     (siteRead : terms.term_site a source = .ok site)
+    (fallback : FallbackAt terms a scope source target)
     (ordinary : OrdinarySite terms names a model key source site l)
     (childrenSound : children = .ok true →
       ∀ i : Usize, i.val < l.arity.val → PairedOperand terms a R source target i)
@@ -1164,12 +1165,13 @@ private theorem ordinaryLayer {access : AccessMode → Environment → E → E �
     (kindEq (bne_eq_false_iff_eq.mp (Bool.eq_false_of_not_eq_true code)))
     (bne_eq_false_iff_eq.mp (Bool.eq_false_of_not_eq_true arity))
     (bne_eq_false_iff_eq.mp (Bool.eq_false_of_not_eq_true number))
-    (payloadSound siteRead matched) (childrenSound run)
+    (payloadSound siteRead matched) (childrenSound run) fallback
 
 private theorem ordinaryLayerFromTag {access : AccessMode → Environment → E → E → Matched E → Prop}
     {source target : E} {l r : Head} {site : Site} {children : Result Bool} {kind : Kind}
     (src : head terms a source = .ok l) (dst : head terms a target = .ok r)
     (siteRead : terms.term_site a source = .ok site) (same : l.kind = kind)
+    (fallback : FallbackAt terms a scope source target)
     (ordinary : OrdinarySite terms names a model key source site l)
     (childrenSound : children = .ok true →
       ∀ i : Usize, i.val < l.arity.val → PairedOperand terms a R source target i)
@@ -1185,7 +1187,7 @@ private theorem ordinaryLayerFromTag {access : AccessMode → Environment → E 
     Layer terms names a model key scope access R source target := by
   rw [restoreHead same, ← same] at run
   simp only [lift, bind_ok] at run
-  exact ordinaryLayer src dst siteRead ordinary childrenSound run
+  exact ordinaryLayer src dst siteRead fallback ordinary childrenSound run
 
 private def Consumed (access : AccessMode → Environment → E → E → Matched E → Prop)
     (source target : E) : Prop :=
@@ -1263,6 +1265,10 @@ theorem soundAt : ValuesSpec.SoundAt := by
         case some hit =>
           exact .access environment (accessSound _ _ _ _ accessChecked) (accessIH _ _ _ run)
     all_goals
+      have fallback : FallbackAt terms a scope s t := by
+        intro active present
+        rw [environment] at present
+        first | contradiction | cases Option.some.inj present; assumption
       dsimp only at run
       read_result run as l with src
       read_result run as r with dst
@@ -1282,7 +1288,7 @@ theorem soundAt : ValuesSpec.SoundAt := by
             (eqIH _ _ run)
         | false =>
           simp only [Bool.false_eq_true, ite_false, lift, bind_ok] at run
-          refine ordinaryLayer src dst siteRead ?_ (fun ok => childrenIH s t ok l src) ?_
+          refine ordinaryLayer src dst siteRead fallback ?_ (fun ok => childrenIH s t ok l src) ?_
           · simp only [OrdinarySite, lk]
             intro isEnum
             exact Bool.false_ne_true ((enumDomainSound domain).mpr isEnum)
@@ -1308,7 +1314,7 @@ theorem soundAt : ValuesSpec.SoundAt := by
           | some m => exact .dispatch src lk siteRead methodRead (dispatchIH _ _ _ run)
           | none =>
             simp only [lift, bind_ok] at run
-            refine ordinaryLayer src dst siteRead ?_ (fun ok => childrenIH s t ok l src) ?_
+            refine ordinaryLayer src dst siteRead fallback ?_ (fun ok => childrenIH s t ok l src) ?_
             · simp only [OrdinarySite, lk]
               exact ⟨fun eq => noByteEq spentName (congrArg Slice.val eq), methodRead⟩
             · simpa only [restoreHead lk, lk, Kind.read_discriminant] using run
@@ -1317,7 +1323,7 @@ theorem soundAt : ValuesSpec.SoundAt := by
         cases actor with
         | false =>
           simp only [lift, bind_ok, Bool.false_eq_true, ite_false] at run
-          refine ordinaryLayer src dst siteRead ?_ (fun ok => childrenIH s t ok l src) ?_
+          refine ordinaryLayer src dst siteRead fallback ?_ (fun ok => childrenIH s t ok l src) ?_
           · simpa [OrdinarySite, lk] using actorRead
           · simpa only [restoreHead lk, lk, Kind.read_discriminant] using run
         | true =>
@@ -1328,7 +1334,7 @@ theorem soundAt : ValuesSpec.SoundAt := by
           read_true run with selfField
           obtain ⟨receiver, h, operand, hread, hk, ha, hn⟩ := selfSound selfField
           exact .actorField src lk dst rk (by assumption) siteRead actorRead operand hread hk ha hn
-            (referenceSound run)
+            (referenceSound run) fallback
       case' Ident =>
         read_result run as binding with bound
         cases binding
@@ -1336,14 +1342,14 @@ theorem soundAt : ValuesSpec.SoundAt := by
           read_true run with tag
           have rk : r.kind = .Int := by kind_from tag on r.kind
           take_success run
-          exact .ordinal src lk dst rk (by simpa using run) (by assumption) siteRead bound
+          exact .ordinal src lk dst rk (by simpa using run) (by assumption) siteRead bound fallback
         all_goals
           read_true run with tag
           have rk : r.kind = .Ident := by kind_from tag on r.kind
           take_success run
-          exact .ident src lk dst rk (by assumption) siteRead bound (referenceSound run)
+          exact .ident src lk dst rk (by assumption) siteRead bound (referenceSound run) fallback
       all_goals
-        refine ordinaryLayerFromTag src dst siteRead lk (by simp [OrdinarySite, lk])
+        refine ordinaryLayerFromTag src dst siteRead lk fallback (by simp [OrdinarySite, lk])
           (fun ok => childrenIH s t ok l src) ?_
         simp only [Kind.read_discriminant]
         exact run

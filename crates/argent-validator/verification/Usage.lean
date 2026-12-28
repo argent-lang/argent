@@ -43,8 +43,8 @@ theorem restrict (closed : Closed terms a scope P) (live : P x)
     Layer terms names a model key scope (ValuesSpec.Access terms.accessSyntaxInst a)
       (fun l r => R l r ∧ P l) x y := by
   cases layer with
-  | ordinary left right site ordinary kind arity number payload children =>
-    refine .ordinary left right site ordinary kind arity number payload ?_
+  | ordinary left right site ordinary kind arity number payload children fallback =>
+    refine .ordinary left right site ordinary kind arity number payload ?_ fallback
     intro i inside
     obtain ⟨label, l, r, lhs, rhs, rel⟩ := children i inside
     exact ⟨label, l, r, lhs, rhs, rel, closed.child live (i := i) ⟨label, lhs⟩⟩

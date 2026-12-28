@@ -132,11 +132,12 @@ theorem ident {source target l r site binding}
     (right : head terms a target = .ok r) (rk : r.kind = .Ident) (arity : r.arity = 0#usize)
     (atSite : terms.term_site a source = .ok site)
     (bound : names.binding model key site .Value = .ok binding)
-    (ref : Values.Reference scope l.name r.name binding) :
+    (ref : Values.Reference scope l.name r.name binding)
+    (fallback : Values.FallbackAt terms a scope source target) :
     Preserves src dst source target := by
   intro value run
   obtain ⟨_, _, related, fromSource, fromTarget⟩ := sem.frames
-  apply fromSource.identifier left lk atSite bound
+  apply fromSource.identifier left lk atSite bound ⟨target, fallback⟩
   have empty := fun spelling eq => sem.entryScope site spelling (bound.trans (congrArg Result.ok eq))
   rw [referenceReads related empty ref]
   exact fromTarget.identifier right rk arity run
@@ -145,11 +146,12 @@ theorem ordinal {source target l r site n}
     (left : head terms a source = .ok l) (lk : l.kind = .Ident)
     (right : head terms a target = .ok r) (rk : r.kind = .Int) (arity : r.arity = 0#usize)
     (number : r.number = n) (atSite : terms.term_site a source = .ok site)
-    (bound : names.binding model key site .Value = .ok (.EnumVariant n)) :
+    (bound : names.binding model key site .Value = .ok (.EnumVariant n))
+    (fallback : Values.FallbackAt terms a scope source target) :
     Preserves src dst source target := by
   intro value run
   obtain ⟨_, _, _, fromSource, fromTarget⟩ := sem.frames
-  apply fromSource.identifier left lk atSite bound
+  apply fromSource.identifier left lk atSite bound ⟨target, fallback⟩
   rw [fromTarget.integer right rk arity run, number]
   rfl
 
@@ -172,11 +174,12 @@ theorem actorField {source target l r site receiver h}
     (resolved : names.actor_field model key site = .ok true)
     (operand : Operand terms a source 0#usize receiver) (read : head terms a receiver = .ok h)
     (kind : h.kind = .Ident) (zero : h.arity = 0#usize) (self : h.name = check.values.term.SELF)
-    (ref : Values.Reference scope l.name r.name (.Named l.name)) :
+    (ref : Values.Reference scope l.name r.name (.Named l.name))
+    (fallback : Values.FallbackAt terms a scope source target) :
     Preserves src dst source target := by
   intro value run
   obtain ⟨_, _, related, fromSource, fromTarget⟩ := sem.frames
-  apply fromSource.field left lk atSite resolved operand read kind zero self
+  apply fromSource.field left lk atSite resolved operand read kind zero self ⟨target, fallback⟩
   obtain ⟨eq, missing⟩ := ref
   have result := fromTarget.identifier right rk arity run
   rw [related.globals, eq]

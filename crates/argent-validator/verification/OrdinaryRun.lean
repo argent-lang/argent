@@ -8,7 +8,7 @@ namespace OrdinaryRun
 
 variable {A Ty S E M K V T : Type} {terms : Terms A Ty S E}
     {names : Names M K} {a : A} {model : M} {key : K}
-    {src dst : Eval E V} {R : E → E → Prop}
+    {scope : check.values.Scope} {src dst : Eval E V} {R : E → E → Prop}
     {leftType : Site → Ty → T} {rightType : Ty → T} {leftOp rightOp : Action T V}
 
 private theorem call {site : Site} {l r : Head}
@@ -20,7 +20,7 @@ private theorem call {site : Site} {l r : Head}
   | nominal arity label nom => rw [label]; exact .nominal arity nom
   | cast arity notNom ty p2sh label => rw [label]; exact .cast arity notNom ty p2sh
 
-private theorem symbol (sem : Laws terms names a model key src dst leftType rightType leftOp rightOp)
+private theorem symbol (sem : Laws terms names a model key scope src dst leftType rightType leftOp rightOp)
     {l r : Head} {x y : E} {site : Site} {sym : Symbol T} (kind : l.kind = r.kind)
     (payload : Payload terms names a model key site l r x y)
     (retained : Retained terms a rightType y r sym) :
@@ -44,18 +44,19 @@ private theorem symbol (sem : Laws terms names a model key src dst leftType righ
 
 /-- Replay the same trace in the source. The call to the induction
 hypothesis is only for demanded operands and preserves each field label. -/
-theorem ordinary (sem : Laws terms names a model key src dst leftType rightType leftOp rightOp)
+theorem ordinary (sem : Laws terms names a model key scope src dst leftType rightType leftOp rightOp)
     (ih : Children src dst R) {source target : E} {l r : Head} {site : Site}
     (lhs : head terms a source = .ok l) (rhs : head terms a target = .ok r)
     (atSite : terms.term_site a source = .ok site)
     (plain : OrdinarySite terms names a model key source site l)
     (kind : l.kind = r.kind) (arity : l.arity = r.arity) (number : l.number = r.number)
     (payload : Payload terms names a model key site l r source target)
-    (pairs : ∀ i : Usize, i.val < l.arity.val → PairedOperand terms a R source target i) :
+    (pairs : ∀ i : Usize, i.val < l.arity.val → PairedOperand terms a R source target i)
+    (fallback : FallbackAt terms a scope source target) :
     Preserves src dst source target := by
   intro v run
   obtain ⟨sym, args, actual, used, result⟩ := sem.target rhs run
-  refine sem.source lhs atSite plain (symbol sem kind payload actual) (args := args) ?_ ?_
+  refine sem.source lhs atSite ⟨target, fallback⟩ plain (symbol sem kind payload actual) (args := args) ?_ ?_
   · intro i label value demand
     obtain ⟨bound, e, read, evaluated⟩ := used i label value demand
     rw [← arity] at bound

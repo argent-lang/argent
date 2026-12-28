@@ -35,17 +35,17 @@ theorem fidelity {x y : E}
     have recur : Children src dst (fun l r => children l r ∧ P l) :=
       fun l r h => ih l r h.1 h.2
     cases Usage.restrict closed live layer with
-    | ordinary left right site plain kind arity number payload pairs =>
+    | ordinary left right site plain kind arity number payload pairs fallback =>
       obtain ⟨_, _, _, _, _, ops⟩ := sem.ordinary
-      exact OrdinaryRun.ordinary ops recur left right site plain kind arity number payload pairs
-    | ident left lk right rk arity site binding ref =>
-      exact BindingRun.ident sem.bindings left lk right rk arity site binding ref
-    | ordinal left lk right rk arity value site bound =>
-      exact BindingRun.ordinal sem.bindings left lk right rk arity value site bound
+      exact OrdinaryRun.ordinary ops recur left right site plain kind arity number payload pairs fallback
+    | ident left lk right rk arity site binding ref fallback =>
+      exact BindingRun.ident sem.bindings left lk right rk arity site binding ref fallback
+    | ordinal left lk right rk arity value site bound fallback =>
+      exact BindingRun.ordinal sem.bindings left lk right rk arity value site bound fallback
     | enumSelection left lk right enum index paired =>
       exact BindingRun.enumSelection sem.bindings recur left lk right enum index paired
-    | actorField left lk right rk arity site actor field recv id size label ref =>
-      exact BindingRun.actorField sem.bindings left lk right rk arity site actor field recv id size label ref
+    | actorField left lk right rk arity site actor field recv id size label ref fallback =>
+      exact BindingRun.actorField sem.bindings left lk right rk arity site actor field recv id size label ref fallback
     | logical read kind op => exact LogicRun.logical sem.logic recur read kind op
     | coSpent read kind size spelling site allowed builtin op =>
       exact LogicRun.coSpent sem.logic recur read kind size spelling site allowed builtin op

@@ -270,6 +270,16 @@ def OrdinarySite (source : E) (site : Site) (h : Head) : Prop :=
   | .Index => ¬ EnumDomain terms names a model key source
   | _ => True
 
+/-- The access matcher precedes ordinary expression comparison in an entry. -/
+def FallbackAt (source target : E) : Prop :=
+  ∀ env, scope.environment = some env →
+    check.access.check terms.accessSyntaxInst a env source target = .ok (.Ok none)
+
+/-- The source rule only needs evidence that the access matcher declined
+the expression. The checked pair provides a witness for the target. -/
+def Fallback (source : E) : Prop :=
+  ∃ target, FallbackAt terms a scope source target
+
 inductive AccessMode where
   | expression
   | consumedReceiver
@@ -284,17 +294,19 @@ inductive Layer (access : AccessMode → Environment → E → E → Matched E �
       l.kind = r.kind → l.arity = r.arity → l.number = r.number →
       Payload terms names a model key site l r source target →
       (∀ i : Usize, i.val < l.arity.val → PairedOperand terms a R source target i) →
-      Layer access R source target
+      FallbackAt terms a scope source target → Layer access R source target
   | ident {source target l r site binding} :
       head terms a source = .ok l → l.kind = .Ident →
       head terms a target = .ok r → r.kind = .Ident → r.arity = 0#usize →
       terms.term_site a source = .ok site → names.binding model key site .Value = .ok binding →
-      Reference scope l.name r.name binding → Layer access R source target
+      Reference scope l.name r.name binding → FallbackAt terms a scope source target →
+      Layer access R source target
   | ordinal {source target l r site n} :
       head terms a source = .ok l → l.kind = .Ident →
       head terms a target = .ok r → r.kind = .Int → r.arity = 0#usize → r.number = n →
       terms.term_site a source = .ok site →
       names.binding model key site .Value = .ok (.EnumVariant n) →
+      FallbackAt terms a scope source target →
       Layer access R source target
   | enumSelection {source target h r ordinal} :
       head terms a source = .ok h → h.kind = .Index → head terms a target = .ok r →
@@ -307,7 +319,8 @@ inductive Layer (access : AccessMode → Environment → E → E → Matched E �
       terms.term_site a source = .ok site → names.actor_field model key site = .ok true →
       Operand terms a source 0#usize receiver → head terms a receiver = .ok h →
       h.kind = .Ident → h.arity = 0#usize → h.name = check.values.term.SELF →
-      Reference scope l.name r.name (.Named l.name) → Layer access R source target
+      Reference scope l.name r.name (.Named l.name) → FallbackAt terms a scope source target →
+      Layer access R source target
   | logical {source target h} :
       head terms a source = .ok h → (h.kind = .And ∨ h.kind = .Or) →
       Logical terms names a model key R source target h.kind → Layer access R source target

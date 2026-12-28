@@ -33,7 +33,7 @@ structure AtPoint (s t : S) (scope : Scope) (st : State Usize V) (rt : State Byt
   target : BindingRun.Target terms b scope call.domain rt.frame (call.runtime.dst t rt)
   logic : LogicRun.Laws terms names b model key call.domain (call.runtime.src s st) (call.runtime.dst t rt)
   dispatch : DispatchRun.Laws terms names b model key call.domain (call.runtime.src s st) (call.runtime.dst t rt)
-  ordinary : OrdinaryRun.Laws terms names b model key (call.runtime.src s st) (call.runtime.dst t rt)
+  ordinary : OrdinaryRun.Laws terms names b model key scope (call.runtime.src s st) (call.runtime.dst t rt)
     call.runtime.lt call.runtime.rt call.sourceOps call.targetOps
   entry : ∀ env, scope.environment = some env → ∃ world, ∃ pre : SlotRun.Prelude V,
     call.world = some world ∧

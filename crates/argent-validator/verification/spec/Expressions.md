@@ -216,6 +216,12 @@ Resolve inputs by source site and outputs by local ID and optional member
 of `local.outputs`. An access rule determines which operands remain to be
 compared. Every returned pair $(x,y)$ must satisfy $x \sim_\sigma y$.
 
+The access matcher runs first. Only a successful result with no match
+permits an ordinary identifier, actor field or ordinary expression rule.
+In particular, a source record reconstructed from its opening can share
+a spelling with its stored commitment. The two reads have different
+meanings. [Fallback condition](../ValuesSpec.lean)
+
 Range length becomes the count binding $c$. For a range of minimum size
 $m$, compare source index $i$ with $j$ and use the relative index
 

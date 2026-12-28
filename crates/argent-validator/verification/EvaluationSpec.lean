@@ -23,7 +23,7 @@ structure Laws : Prop where
   dispatch : DispatchRun.Laws terms names a model key domain src dst
   ordinary : ∃ (T : Type) (leftType : check.values.Site → Ty → T) (rightType : Ty → T)
     (leftOp rightOp : OrdinaryRun.Action T V),
-    OrdinaryRun.Laws terms names a model key src dst leftType rightType leftOp rightOp
+    OrdinaryRun.Laws terms names a model key scope src dst leftType rightType leftOp rightOp
 
 /-- Entry-only subproblems. Each case gets the execution result for its
 compared operands. Authored helpers have no environment, hence no such

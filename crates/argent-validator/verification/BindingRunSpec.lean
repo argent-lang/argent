@@ -63,17 +63,20 @@ variable (terms : Terms A Ty S E) (names : Names M Key) (a : A) (model : M) (key
 variable (scope : Scope) (domain : Domain V)
 
 /-- Source introduction rules. The enum domain is a type, so only the
-ordinal operand evaluates. A self field reads the actor's global environment. -/
+ordinal operand evaluates. Ordinary identifier and self-field reads require
+access fallback because a retained commitment may represent an opened record. -/
 structure Source (frame : Frame V) (src : Eval E V) : Prop where
   identifier : ∀ {e h site binding value},
     head terms a e = .ok h → h.kind = .Ident →
     terms.term_site a e = .ok site → names.binding model key site .Value = .ok binding →
+    Values.Fallback terms a scope e →
     sourceRead scope frame domain h.name binding = some value → src e value
   field : ∀ {e l site receiver h value},
     head terms a e = .ok l → l.kind = .Field →
     terms.term_site a e = .ok site → names.actor_field model key site = .ok true →
     Operand terms a e 0#usize receiver → head terms a receiver = .ok h →
     h.kind = .Ident → h.arity = 0#usize → h.name = check.values.term.SELF →
+    Values.Fallback terms a scope e →
     frame.globals l.name = some value → src e value
   selection : ∀ {e l base h site ordinal value},
     head terms a e = .ok l → l.kind = .Index →
