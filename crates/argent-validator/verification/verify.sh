@@ -146,6 +146,7 @@ check_module ParamRunSpec
 check_module CallFormsSpec
 check_module HelperRunSpec
 check_module CallTreeSpec
+check_module EntryValueSpec
 check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
@@ -165,7 +166,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     ControlShape ActionShape ControlBlocks ControlLoop ControlRun \
     LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun \
     CtorRun FieldRun DigestRun AccessRun Usage Evaluation ScopeReach CheckedRun \
-    HelperLookup ParamRun CallForms HelperRun CallTree \
+    HelperLookup ParamRun CallForms HelperRun CallTree EntryValue \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \

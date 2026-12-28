@@ -243,7 +243,8 @@ Typed `become` and foreign routes take the spans required by their
 including both conditional arms. Check [operands](Expressions.md) in scope
 at each step, including inside routes and [service blocks](Dispatch.md).
 
-**Lean correspondence** · `bodyPartition`, `bodyOperands`, `preservation`.
+**Lean correspondence** · `bodyPartition`, `bodyOperands`, `preservation`,
+[`entryValues`](../EntryValueSpec.lean).
 [Steps](../BodySpec.lean) · [Scopes](../OperandSpec.lean) · [Walk](../PreservationSpec.lean)
 
 For the leading run of source `require` statements, keep the supported

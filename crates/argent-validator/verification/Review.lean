@@ -1,6 +1,7 @@
 import EvaluationSpec
 import CheckedRunSpec
 import CallTreeSpec
+import EntryValueSpec
 import StoreSpec
 import RangeUseSpec
 import PreservationSpec
@@ -496,6 +497,11 @@ structure Guarantees : Prop where
   zero only primitives can run. Each nested helper consumes one level.
   Both interpreters start from the same arguments and globals. -/
   authoredCalls : CallTree.Sound
+
+  /-- Transfer the value of a checked condition, state operand or
+  binding expression. A service answer uses the method result width
+  in the scope at the end of the lambda body. -/
+  entryValues : EntryValue.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/
