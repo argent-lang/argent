@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import InputOpeningSpec
 import DeclaredOutputsSpec
 import RootFramesSpec
 import EntryFrameSpec
@@ -727,6 +728,9 @@ structure Guarantees : Prop where
 
   /-- Recover the count and the unique range position from the two checked output views. -/
   outputDeclarations : DeclaredOutputs.Sound
+
+  /-- A valid lineage supplies the successful decode and expected routing fields of the spent script. -/
+  inputStateRead : InputOpening.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
