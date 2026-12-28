@@ -54,6 +54,7 @@ import CallForms
 import HelperRun
 import CallTree
 import EntryValue
+import SpanRun
 import Evaluation
 import Store
 import RangeUse
@@ -309,6 +310,7 @@ run_cmd do
       `CallForms.expr_call, `CallForms.stmt_call, `HelperRun.step,
       `CallTree.sound,
       `EntryValue.sound, `EntryValue.ofStatement,
+      `SpanRun.partition, `SpanRun.whole,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

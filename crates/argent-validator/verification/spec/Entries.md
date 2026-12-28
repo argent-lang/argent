@@ -237,6 +237,12 @@ statements, so $q_{j+1}=q_j$.
   already binds the single authorized continuation under Rule 4. Any
   restrictions on its script come from the authored code.
 
+[Execution across these spans](../SpanRunSpec.lean) composes local
+proofs. If one span returns, both executions must return the same values
+there. Only normal exit supplies the related stores for the next step.
+The [composition proof](../SpanRun.lean) splits the retained execution at
+the checked cursors. It still requires a local proof for each kind of step.
+
 An ordinary Sil step takes one statement and `bind_input` takes four.
 Typed `become` and foreign routes take the spans required by their
 [successor checks](Routing.md#retained-checks). Recurse into child blocks,
