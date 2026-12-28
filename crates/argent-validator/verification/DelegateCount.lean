@@ -8,10 +8,21 @@ namespace DelegateCount
 
 open Validator.delegate (Guard Seen validate_loop)
 
-/-- Acceptance of the extracted scan needs the actual zero-count observation. -/
+private def pending (seen : Seen) : List Guard :=
+  [.BindActiveCovenant, .MinInputs 2#i64, .ActiveDiffersFromSlot 0#i64,
+    .BindLeaderSlot 0#i64, .UseLeader, .AuthorizedCount 0#i64].drop
+    (match seen with
+    | .Start => 0
+    | .Covenant => 1
+    | .Count => 2
+    | .Position => 3
+    | .LeaderBound => 4
+    | .LeaderUsed => 5)
+
+/-- The accepting scan finds the remaining required guards in order. -/
 private theorem scan (body : Slice Guard) (xs : List Guard) (i : Usize) (seen : Seen)
     (suffix : body.val.drop i.val = xs) (accepted : validate_loop body i seen = .ok true) :
-    Guard.AuthorizedCount 0#i64 ∈ xs := by
+    ∃ tail, strip xs = pending seen ++ tail := by
   induction xs generalizing i seen with
   | nil =>
     have done : ¬ i < body.len := by
@@ -33,7 +44,7 @@ private theorem scan (body : Slice Guard) (xs : List Guard) (i : Usize) (seen : 
     subst actual
     have next (phase : Seen)
         (run : (do let j ← i + 1#usize; validate_loop body j phase) = .ok true) :
-        Guard.AuthorizedCount 0#i64 ∈ g :: rest := by
+        ∃ remaining, strip rest = pending phase ++ remaining := by
       have room : i.val + (1#usize).val ≤ Usize.max := by
         have max := body.property
         simp
@@ -42,22 +53,45 @@ private theorem scan (body : Slice Guard) (xs : List Guard) (i : Usize) (seen : 
       obtain ⟨_, added, val⟩ := specReturn (Usize.add_spec room)
       have index : j.val = i.val + 1 := by
         simpa using (congrArg UScalar.val (Result.ok_injective (read.symm.trans added))).trans val
-      exact List.mem_cons_of_mem _ (ih j phase (by simpa [index] using tail) continued)
+      exact ih j phase (by simpa [index] using tail) continued
+    have more (phase : Seen)
+        (run : (do let j ← i + 1#usize; validate_loop body j phase) = .ok true)
+        (kept : strip (g :: rest) = g :: strip rest)
+        (expected : pending seen = g :: pending phase) :
+        ∃ remaining, strip (g :: rest) = pending seen ++ remaining := by
+      obtain ⟨remaining, ordered⟩ := next phase run
+      refine ⟨remaining, ?_⟩
+      rw [kept, ordered, expected]
+      rfl
     cases g with
     | Unsupported => simp at accepted
     | Unrelated => exact next _ accepted
     | BindActiveCovenant =>
-      cases seen <;> first | exact next _ accepted | simp at accepted
+      cases seen <;> first | exact more _ accepted rfl rfl | simp at accepted
     | UseLeader =>
-      cases seen <;> first | exact next _ accepted | simp at accepted
+      cases seen <;> first | exact more _ accepted rfl rfl | simp at accepted
     | MinInputs literal | ActiveDiffersFromSlot literal | BindLeaderSlot literal =>
       cases seen <;> dsimp only at accepted <;> try solve | simp at accepted
-      split at accepted <;> first | exact next _ accepted | simp at accepted
+      split at accepted <;> first | exact more _ accepted rfl rfl | simp at accepted
     | AuthorizedCount literal =>
       cases seen <;> dsimp only at accepted <;> try solve | simp at accepted
       split at accepted
-      · exact List.mem_cons_self
+      · exact ⟨strip rest, rfl⟩
       · simp at accepted
+
+/-- The scan accepts after the six required guards, with no constraint on
+later observations. -/
+theorem layout {obs : Slice Guard} (h : Validator.delegate.validate obs = .ok true) :
+    ∃ tail, strip obs.val = [.BindActiveCovenant, .MinInputs 2#i64,
+      .ActiveDiffersFromSlot 0#i64, .BindLeaderSlot 0#i64, .UseLeader,
+      .AuthorizedCount 0#i64] ++ tail :=
+  scan obs obs.val 0#usize .Start (by simp) h
+
+private theorem stripSublist (obs : List Guard) : (strip obs).Sublist obs := by
+  induction obs with
+  | nil => exact .slnil
+  | cons guard rest ih =>
+    cases guard <;> first | exact .cons_cons _ ih | exact .cons _ ih
 
 private theorem executes {A S E Ty V T : Type} {sil : ast.Sil A S E} {a : A}
     {d : View S E Ty} {m : Model S E Ty V T} {count : Nat}
@@ -87,6 +121,8 @@ theorem sound : Sound := by
     ReaderDelegate.acceptedProjection a api view model source entry target kind accepted
   have same := Result.ok_injective (context.1.symm.trans bodyRead)
   subst actual
-  exact executes law shapes (scan obs obs.val 0#usize .Start (by simp) checked) run
+  obtain ⟨_, order⟩ := layout checked
+  have zero : Guard.AuthorizedCount 0#i64 ∈ strip obs.val := by simp [order]
+  exact executes law shapes ((stripSublist obs.val).subset zero) run
 
 end DelegateCount

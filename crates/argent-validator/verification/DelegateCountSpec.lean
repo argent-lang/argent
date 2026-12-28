@@ -5,6 +5,13 @@ open FrameRun (State)
 
 namespace DelegateCount
 
+/-- Remove observations the delegate scan skips. All other observations retain
+their original order, including those after the accepting guard. -/
+def strip : List Validator.delegate.Guard → List Validator.delegate.Guard
+  | [] => []
+  | .Unrelated :: rest => strip rest
+  | guard :: rest => guard :: strip rest
+
 /-- The delegate checker requires a zero authorized-output guard in the
 retained body. Only that guard's execution needs an interpretation here. -/
 def Sound : Prop :=
