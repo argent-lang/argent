@@ -34,7 +34,7 @@ theorem sound : Sound := by
     chosen origin readers mode runtime body
   have supplies : RouteBinding.Supplies (site h p t k d tx) (policy z h p t k d tx resolved)
       (indices h p t k d tx resolved) := by
-    intro head r _ external node l plan visible ys i result _ items old
+    intro head r _ external node l plan visible ys i result _ _ _ _ items old
     cases external with
     | true => exact old
     | false =>
@@ -44,7 +44,7 @@ theorem sound : Sound := by
       cases tag : plan.facts.output <;> simp only [tag] at localLaw
       case ExactSelf =>
         obtain ⟨id, rfl⟩ := localLaw
-        intro j first body offset array step _ _ _
+        intro j first body offset array step _ _ _ _
         have claim := DirectDemand.expected (k := k) (d := d) (tx := tx) (h := h) (p := p)
           (claim := .exact) read (by simp [DirectDemand.direct, tag]) l j
         simp only [RouteCover.Item, tag]
@@ -56,7 +56,7 @@ theorem sound : Sound := by
           cases kindName with
           | ActiveInput =>
             obtain ⟨id, rfl⟩ := localLaw
-            intro j first body offset array step _ _ _
+            intro j first body offset array step _ _ _ _
             have claim := DirectDemand.expected (k := k) (d := d) (tx := tx) (h := h) (p := p)
               (claim := .exact) read (by simp [DirectDemand.direct, tag, strategy, kind]) l j
             simp only [RouteCover.Item, tag, kind]
@@ -67,7 +67,7 @@ theorem sound : Sound := by
             have lock := (ArtifactLock.sound (d := d) (tx := tx) selection checked backend compiled
               views fixed chosen origin readers mode atScript identity runtime.initial
               (runtime.lookup script)).1
-            intro j first body offset array step _ _ _
+            intro j first body offset array step _ _ _ _
             simp only [RouteCover.Item, tag, kind]
             intro label same s live
             cases Option.some.inj (key.symm.trans same)

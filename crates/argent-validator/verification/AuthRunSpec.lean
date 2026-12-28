@@ -114,6 +114,15 @@ def positions (external : Bool) (x : SourceRoute) (l : State Usize V)
   RouteDemand.Positions call.domain eff.world eff.scratch r.frame.globals
     (eff.demand external x l).indices route.location ∧ items
 
+/-- A retained state expression is paired with the authored operand
+of this route in the same lexical scope. -/
+def StateOperand (scope : Scope) (authored retained : Option E) : Prop :=
+  match retained with
+  | none => True
+  | some actual => ∃ x, authored = some x ∧
+      Values.Fidelity values.TermsInst namesApi readers.values names key scope
+        (ValuesSpec.Access values.TermsInst.accessSyntaxInst readers.values) x actual
+
 /-- Interpret the prelude bindings and the physical data sent to a
 validation primitive at a reached route site. The source operand pair
 is supplied by the checker. These laws do not assume that a validation
@@ -131,11 +140,7 @@ def RoutesWith (binding : Binding SourceRoute V) (external : Bool) (routes : Sli
      | none => visible = false
      | some id => check.body.Selectors.contains ids id = .ok visible) →
     check.transition.check transitions readers.transitions plan.facts ys a visible = .ok (some result) →
-    (match result.source with
-     | none => True
-     | some actual => ∃ authored, plan.state = some authored ∧
-        Values.Fidelity values.TermsInst namesApi readers.values names key before.1
-          (ValuesSpec.Access values.TermsInst.accessSyntaxInst readers.values) authored actual) →
+    StateOperand values namesApi readers names key before.1 plan.state result.source →
     ∀ {l r s}, ys.val[a.val]? = some s → Related before.1 l r → call.runtime.valid s r →
       RouteCount.Length transitions readers.transitions call.runtime call.domain r eff.size ∧
       RouteStore.Scratch eff.scratch plan.facts ∧

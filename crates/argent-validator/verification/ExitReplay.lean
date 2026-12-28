@@ -34,7 +34,7 @@ theorem sound : Sound := by
     have start := PathRun.start (eff := d.effects) origin.checked spend.ops.entry
       spend.empty localSite.setup run
     exact EntryWindow.sound start (localSite.plain mode) (by
-      intro s st live external x l plan visible ys i result read items bound
+      intro s st live external x l plan visible ys i result read _ _ _ items bound
       exact bound)
   cases ExitKind.sound permits with
   | delegate kind zero =>

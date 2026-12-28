@@ -9,11 +9,14 @@ namespace RouteBinding
 variable {a : Invocation} (c : Site a)
 
 /-- A route policy may be replaced when it supplies the obligations for
-the same source node, recipe, store, matched span and demanded items. -/
+the same source node, recipe, store, matched span and demanded items. Preserve
+the related frames and the operand check from the authored walk. -/
 def Supplies (p q : AuthRun.Binding a.R a.V) : Prop :=
   ∀ {s r}, c.call.runtime.valid s r →
-    ∀ {external x l plan visible ys i result},
+    ∀ {external x l plan visible ys i} {result : check.transition.Matched a.E},
       a.api.route c.readers.source x = .ok (some plan) →
+      ∀ {scope}, FrameRun.Related scope l r →
+      AuthRun.StateOperand c.values c.namesApi c.readers c.names c.key scope plan.state result.source →
       let items := RouteCover.Items c.transitions c.readers.transitions c.call.runtime
         c.call.domain a.effects.world a.effects.scratch plan.facts r visible
         (a.effects.demand external x l) ys i result

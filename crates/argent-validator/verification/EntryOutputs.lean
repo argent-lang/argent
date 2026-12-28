@@ -18,7 +18,7 @@ theorem sound : Sound := by
     OutputReady.sound checked.source checked.leader checked.outputs execution
   obtain ⟨indices, size⟩ := SourceSlots.sound checked.indices (layout p.range checked.order)
   have supplies : RouteBinding.Supplies c (names c p) (AuthRun.positions c.call a.effects) := by
-    intro s r valid external x l plan visible ys i result _ items named
+    intro s r valid external x l plan visible ys i result _ _ _ _ items named
     cases external with
     | true => exact named
     | false =>

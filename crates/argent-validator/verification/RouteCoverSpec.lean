@@ -60,12 +60,14 @@ def Site (route : Route) (ys : Slice S) (i : Nat) (result : Matched E)
     ∃ j, result.next.val = j + 1 ∧ Loop api a r ys j body
 
 /-- Match source indices to prelude bindings and the expected data at
-each position to its actual input state. Prior iterations may have
-changed private temporaries. -/
+each position to its actual input state. A singleton starts at the
+route's incoming store. Prior iterations of a range may change private
+temporaries. -/
 def Items (scratch : Bytes → Prop) (route : Route) (st : StoreAt V)
     (visible : Bool) (demand : Demand V) (ys : Slice S) (i : Nat) (result : Matched E) : Prop :=
   ∀ {j first body offset array step}, j < demand.indices.length →
     Kept scratch (start dom st j route.location) first →
+    (∀ label, route.location = .Single label → first = st) →
     Site api a route ys i result body offset array step →
     Item api a m w route first visible (demand.expect j) body offset array step
 

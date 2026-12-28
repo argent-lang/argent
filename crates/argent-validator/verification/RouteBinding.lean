@@ -56,6 +56,6 @@ theorem sound : Sound := by
         operands l rt s head aligned valid
       obtain ⟨size, writes, prepared⟩ :=
         atRoute index found source selector checkedRoute operands head aligned valid
-      exact ⟨size, writes, supplies valid source prepared⟩
+      exact ⟨size, writes, supplies valid source aligned operands prepared⟩
 
 end RouteBinding
