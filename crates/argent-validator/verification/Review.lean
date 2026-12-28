@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DelegateRoleSpec
 import PeerIdentitySpec
 import LeaderLockSpec
 import DelegateRulesSpec
@@ -843,6 +844,9 @@ structure Guarantees : Prop where
 
   /-- A successful peer check identifies the executing actor under explicit layout and live operand laws. -/
   peerIdentity : PeerIdentity.Sound
+
+  /-- A selected delegate places its target in the app and gives that actor a nonempty reference list. -/
+  delegateRole : DelegateRole.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

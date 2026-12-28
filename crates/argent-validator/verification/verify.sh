@@ -260,6 +260,7 @@ check_module ExpectedIdentitySpec
 check_module DelegateRulesSpec
 check_module LeaderLockSpec
 check_module PeerIdentitySpec
+check_module DelegateRoleSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -289,7 +290,9 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot \
     EmbeddedInput LedgerProjection EmptyGuard DelegateCount ScriptRun \
     PhysicalOperands StorageSpan \
-    LocalBuild OwnershipTrace CoordinatedInput Displaced OutputRules InputOrder GroupShape GroupTrace GroupSource GroupRules DelegateSite LeaderOperand ExpectedIdentity DelegateRules LeaderLock PeerIdentity; do
+    LocalBuild OwnershipTrace CoordinatedInput Displaced OutputRules InputOrder \
+    GroupShape GroupTrace GroupSource GroupRules DelegateSite LeaderOperand \
+    ExpectedIdentity DelegateRules LeaderLock PeerIdentity DelegateRole; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
