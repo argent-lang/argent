@@ -7,6 +7,7 @@ import BindReplaySpec
 import EntryScopeSpec
 import EntryTreeSpec
 import AuthRunSpec
+import RouteGuardSpec
 import NoWriteRunSpec
 import StableLocalSpec
 import WirePairSpec
@@ -539,6 +540,14 @@ structure Guarantees : Prop where
   service blocks and route lists in the chosen arms. Individual route
   effects and the execution invariant remain explicit obligations. -/
   authoredBody : AuthRun.Sound
+
+  /-- An output operand selects its prelude index or its actual slot
+  in the current, observed or spawned range. -/
+  outputSlot : RouteSlot.Sound
+
+  /-- A successful direct route checks that output's locking script
+  against the active input or a fixed local and leaves the store intact. -/
+  outputLock : RouteGuard.Sound
 
   /-- A successful protected statement falls through and preserves
   the specified symbol across all executed branches and loop iterations.

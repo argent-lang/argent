@@ -124,6 +124,16 @@ and spawns use a spawn witness.
 and [direct guards](../ReaderSpec.lean). The [local execution lemmas](../Transitions.lean)
 assume the stated effects of successful primitives.
 
+For a single executed direct guard, [`outputSlot`](../RouteSlotSpec.lean)
+recovers the index from the live binding. With range offset $b$ and loop
+position $j$, the two group lookups use $b+j$. A spawn reads element $j$
+of its own index array. [`outputLock`](../RouteGuardSpec.lean) proves
+the guard falls through without a write and that the selected coin has
+the active script or the script in the named local. This proves the
+[direct locking condition](../RouteGuard.lean) for lineage given the
+binding of that local. The correspondence of live index bindings with
+the output declarations is still required.
+
 ## Transport of routing fields
 
 Enumerate typed current-covenant routes in source order, visiting the

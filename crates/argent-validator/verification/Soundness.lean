@@ -80,6 +80,8 @@ import AuthLifetime
 import SilArm
 import SilNode
 import AuthRun
+import RouteSlot
+import RouteGuard
 import Evaluation
 import Store
 import RangeUse
@@ -177,6 +179,8 @@ theorem Argent.verified : Argent.Guarantees where
   entryScope := EntryScope.sound
   entryStatements := EntryTree.sound
   authoredBody := AuthRun.sound
+  outputSlot := RouteSlot.sound
+  outputLock := RouteGuard.sound
   fallthrough := NoWriteRun.sound
   installed := @StableLocal.sound
   serveExecution := ServeRun.sound
@@ -364,6 +368,7 @@ run_cmd do
       `StableLocal.splitPrefix, `StableLocal.sound,
       `AuthLifetime.ending, `EntryTree.single, `SilBranch.elseIf, `SilBranch.empty,
       `AuthRun.routes, `AuthRun.branch, `AuthRun.statement, `AuthRun.sequence, `AuthRun.sound,
+      `RouteSlot.sound, `RouteGuard.sound, `RouteGuard.exactOutput, `RouteGuard.fixedOutput,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
