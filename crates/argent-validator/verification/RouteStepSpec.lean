@@ -44,7 +44,6 @@ structure Invocation where
   serve : X → Slice S → E → State Usize V → State Usize V → Prop
   nodes : List X
   st : State Usize V
-  post : State Usize V
   read : X → Result (ast.Authored X S R)
   project : R → Result (core.result.Result check.transport.Route Err)
   groups : List (List Nat)
@@ -61,8 +60,8 @@ variable (h : Hashes) (p : Plan) (seen : Presented) (entries : Slice check.trans
 projected route. The projection itself and its validity follow from
 transport acceptance. This premise does not inspect the output lock. -/
 def Operands (h : Hashes) (p : Plan) (bindings : Nat → Assign.Bindings) (a : Invocation) : Prop :=
-  ∀ {reached hits}, AuthTrace.Sequence a.api a.q a.view a.sil a.flag a.effects a.serve
-      a.nodes a.st (.next a.post) reached hits →
+  ∀ {post reached hits}, AuthTrace.Sequence a.api a.q a.view a.sil a.flag a.effects a.serve
+      a.nodes a.st (.next post) reached hits →
     ∀ hit ∈ hits, ∀ route, a.project hit.1 = .ok (.Ok route) →
       ∀ j : Nat, j < (a.effects.demand false hit.1 hit.2).indices.length →
         ∃ values, RouteOutput.FixedOperands h p values route ∧
@@ -70,7 +69,7 @@ def Operands (h : Hashes) (p : Plan) (bindings : Nat → Assign.Bindings) (a : I
             RouteCoin.Describes a.codec h p a.entry.caller.val a.env
               ((a.effects.demand false hit.1 hit.2).expect j) code
 
-structure Replayed (input : Nat) (a : Invocation) : Prop where
+structure Evidence (input : Nat) (a : Invocation) : Prop where
   entryAt : entries.val[a.e]? = some a.entry
   member : a.effects.world.input ∈ live
   spent : a.effects.world.input.outpoint = input
@@ -83,16 +82,20 @@ structure Replayed (input : Nat) (a : Invocation) : Prop where
   readers : TracePaths.Readers a.api a.q a.read
   inventory : Paths.Coverage a.read a.project (.block a.nodes) a.entry.routes.val
   operands : Operands h p bindings a
-  ran : SpanRun.Sequence (AuthRun.Step a.api a.q a.view a.sil a.flag a.effects a.serve)
-    a.nodes a.st (.next a.post)
+
+def Ran (a : Invocation) : Prop :=
+  ∃ post, SpanRun.Sequence (AuthRun.Step a.api a.q a.view a.sil a.flag a.effects a.serve)
+    a.nodes a.st (.next post)
 
 /-- An input without continuations needs no output argument or route
 evidence. A dynamic migration has its own authority and fresh root. -/
-def Spends : Prop :=
+def SpendsUsing (exec : Invocation → Prop) : Prop :=
   ∀ input ∈ tx.spends,
     (tx.authorized input = [] ∧ ∃ coin ∈ live, coin.outpoint = input ∧
       ∃ owner env, Lineage.Active h p seen coin owner env) ∨
-    ∃ a, Replayed h p seen entries bindings live tx input a
+    ∃ a, Evidence h p seen entries bindings live tx input a ∧ exec a
+
+abbrev Spends := SpendsUsing h p seen entries bindings live tx Ran
 
 def Sound : Prop :=
   ∀ {h p seen entries bindings live tx},

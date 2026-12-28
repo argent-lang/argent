@@ -26,6 +26,7 @@ import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import RouteCoinSpec
+import EntryRunSpec
 import ChoiceDigestSpec
 import RouteStepSpec
 import TracePathsSpec
@@ -631,6 +632,10 @@ structure Guarantees : Prop where
   /-- The spent input's own row and the demanded arguments identify the
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
+
+  /-- A successful whole Sil entry that falls through supplies its own
+  source replay for lineage under the stated prelude and execution laws. -/
+  retainedLineage : EntryRun.Sound
 
   /-- The digest installed by a fresh selector is the exact slot used
   by the lineage projection. -/

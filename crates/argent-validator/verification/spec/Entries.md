@@ -285,6 +285,13 @@ global bindings on fallthrough. In an `if`, evaluation of the source
 condition selects the arm that actually ran. Untaken arms contribute
 no effects. A reached `become` executes every listed route in order.
 
+[`retainedLineage`](../EntryRunSpec.lean) starts with the **whole**
+retained body and a normal exit. Its [proof](../EntryRun.lean) splits
+that execution at $b$. The reached store after $S[:b]$ must agree with
+the source entry store. Under this premise and the local execution laws,
+the remaining run supplies the source trace used for [lineage](Routing.md#induction-boundary).
+An early return cannot witness a normal exit.
+
 A reached service uses the payload at its own input. Its
 [lambda](Dispatch.md) supplies both the answer and the store for
 subsequent statements. Each reached route supplies its [ordered output

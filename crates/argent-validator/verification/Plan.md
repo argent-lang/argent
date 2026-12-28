@@ -40,7 +40,9 @@ compiler invocation satisfies all of them.
   [Lineage replay](RouteStepSpec.lean) derives checked operations for all
   authorized slots from normally completed source runs, terminal coverage,
   the checked partition, ledger lookups and operand agreement. Authorized
-  migrations still require fresh roots.
+  migrations still require fresh roots. The [entry proof](EntryRunSpec.lean)
+  supplies those runs by splitting whole Sil executions at their checked
+  cursors under explicit store and local semantics assumptions.
 
 ## Proof obligations in dependency order
 

@@ -24,13 +24,14 @@ in the executed arm. Its index and transport entry refer to that same
 coin even for a range following other outputs. -/
 theorem slot {input k : Nat} {a : Invocation} {coin : Coin}
     (coverage : RouteOutput.Covers h p entries bindings)
-    (spent : Replayed h p seen entries bindings live tx input a)
+    (spent : Evidence h p seen entries bindings live tx input a) (executed : Ran a)
     (atSlot : (tx.authorized input)[k]? = some coin) :
     ∃ code : Lineage.Output, code.Checked h p a.entry.caller.val ∧
       code.Passes h p seen a.env a.entry.caller.val a.effects.world.input coin := by
   obtain ⟨g, j, slots, atGroup, member⟩ :=
     (SlotPartition.sound spent.partition).atSlot k (inside atSlot)
-  obtain ⟨_, hits, trace, holds⟩ := AuthTrace.sound spent.ran
+  obtain ⟨_, run⟩ := executed
+  obtain ⟨_, hits, trace, holds⟩ := AuthTrace.sound run
   obtain ⟨hit, reached, resolves⟩ :=
     Terminal.sound spent.terminal trace g (inside atGroup)
   obtain ⟨r, route, atRoute, projected⟩ :=
@@ -52,9 +53,9 @@ theorem sound : Sound := by
     ⟨step, fun binding compatible before => step.preserves binding compatible before⟩
   refine ⟨substrate, ?_⟩
   intro input consumed
-  rcases spends input consumed with ⟨empty, coin, member, same, actor, env, active⟩ | ⟨a, ran⟩
+  rcases spends input consumed with ⟨empty, coin, member, same, actor, env, active⟩ | ⟨a, ran, exe⟩
   · refine ⟨coin, member, same, actor, env, active, ?_⟩
     simp [empty]
-  · exact ⟨_, ran.member, ran.spent, _, _, ran.active, fun _ _ pos => slot coverage ran pos⟩
+  · exact ⟨_, ran.member, ran.spent, _, _, ran.active, fun _ _ pos => slot coverage ran exe pos⟩
 
 end RouteStep

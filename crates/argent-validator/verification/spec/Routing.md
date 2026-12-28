@@ -291,10 +291,12 @@ the script must identify the same coin. The route's position in the
 transport inventory supplies the checked operation. An input with no
 authorized output contributes only its active opening.
 
-**Open** · Supply these replays from the same accepted build and actual
-Sil executions. In particular, connect the prelude to the declared indices,
-prove agreement of physical operands at each reached store, and establish
-the input openings. Authenticated reads without rechecking push encodings
+[Whole entry execution](../EntryRunSpec.lean) supplies these replays
+for checked bodies with normal exit under the local execution laws.
+
+**Open** · Establish these laws from one accepted build. In particular,
+connect the prelude to the declared indices, prove agreement of physical
+operands at each reached store, and establish the input openings. Authenticated reads without rechecking push encodings
 require the encoding invariant at genesis and every successor.
 
 **Lean correspondence** · `replayedLineage` proves [the step](../RouteStep.lean).
