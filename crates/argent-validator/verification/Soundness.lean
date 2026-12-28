@@ -75,6 +75,7 @@ import NoWrite
 import NoWriteRun
 import DispatchLink
 import Reply
+import StableLocal
 import Evaluation
 import Store
 import RangeUse
@@ -172,6 +173,7 @@ theorem Argent.verified : Argent.Guarantees where
   entryScope := EntryScope.sound
   entryStatements := EntryTree.sound
   fallthrough := NoWriteRun.sound
+  installed := @StableLocal.sound
   serveExecution := ServeRun.sound
   serviceAgreement := WirePair.sound
   selectedScript := InputSelect.sound
@@ -354,6 +356,7 @@ run_cmd do
       `NoWrite.step, `NoWriteRun.sound, `NoWriteRun.service,
       `ReaderLookup.lookup, `DispatchLink.sound,
       `Reply.unique, `Reply.sound,
+      `StableLocal.splitPrefix, `StableLocal.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

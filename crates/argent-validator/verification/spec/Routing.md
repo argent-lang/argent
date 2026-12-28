@@ -57,6 +57,10 @@ The prelude initializes a 37-byte script local from the constant.
 [required slots](../ConstantsSpec.lean) and [in-app checks](../FixedSpec.lean).
 `currentLocals` checks [script initializers](../CurrentSpec.lean).
 `fixedPeer`, `fixedLocal`, `readerSuccessor` cover [bindings and guards](../ReaderSpec.lean).
+For a declaration accepted by the stable binding scan,
+[`installed`](../StableLocalSpec.lean) proves that successful execution
+reaches its initializer and preserves its value at each later top-level
+statement. The initializer check alone does not imply this property.
 
 ## Selectors
 

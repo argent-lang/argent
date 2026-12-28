@@ -7,6 +7,7 @@ import BindReplaySpec
 import EntryScopeSpec
 import EntryTreeSpec
 import NoWriteRunSpec
+import StableLocalSpec
 import WirePairSpec
 import InputSelectSpec
 import DispatchLinkSpec
@@ -537,6 +538,10 @@ structure Guarantees : Prop where
   the specified symbol across all executed branches and loop iterations.
   With no protected name the same checker ensures fallthrough alone. -/
   fallthrough : NoWriteRun.Sound
+
+  /-- A stable binding keeps its initializer's value at every later
+  top-level statement of a successful entry. -/
+  installed : StableLocal.Sound
 
   /-- A successful service block reaches its final check,
   decodes its arguments, runs
