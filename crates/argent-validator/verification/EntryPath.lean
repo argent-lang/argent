@@ -1,0 +1,31 @@
+import EntryPathSpec
+import Spawn
+
+open Aeneas Aeneas.Std Validator
+
+namespace EntryPath
+
+theorem sound : Sound := by
+  intro b id contract entries families expansions resolved target readers declared both
+  obtain ⟨index, decl, authored, atDecl, lookup, owner, xs, gate, joined⟩ := both
+  obtain ⟨_, pre, bodyFacts, cursor, authoredAgain, preludeRead, factsRead, front, back⟩ := joined
+  cases Option.some.inj (Result.ok_injective (xs.symm.trans authoredAgain))
+  obtain ⟨_, _, _, body, _, ends, _, source, retained, _, _, _, _, sections⟩ := front
+  obtain ⟨_, _, _, _, _, ownerAgain, declarations, sourceAt, again, _⟩ := source
+  cases Result.ok_injective (owner.symm.trans ownerAgain)
+  cases Result.ok_injective (declared.symm.trans declarations)
+  cases Option.some.inj (atDecl.symm.trans sourceAt)
+  cases Option.some.inj (Result.ok_injective (xs.symm.trans again))
+  obtain ⟨before, after, scope, same, coverage⟩ := back
+  have outputs := gate.outputs
+  unfold check.outputs.check at outputs
+  rw [readers.program, retained, bind_ok] at outputs
+  have current := sections.outputs
+  rw [readers.current] at current
+  obtain ⟨_, _, boundary, _, _⟩ := Spawn.matchAt_sound sections.spawnOk
+  exact ⟨⟨index, decl, authored, pre, bodyFacts, body, ends.afterExpansions,
+    ends.afterOutputs, cursor, before, after⟩, atDecl, lookup, owner, xs,
+    preludeRead, factsRead, retained, same.trans retained, outputs, current,
+    boundary, scope, coverage⟩
+
+end EntryPath

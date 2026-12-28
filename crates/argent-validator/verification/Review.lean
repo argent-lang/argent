@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryPathSpec
 import SelectedEntriesSpec
 import EntryBijectionSpec
 import SelectionSpec
@@ -695,6 +696,9 @@ structure Guarantees : Prop where
 
   /-- Each actor has an entry bijection whose pairs passed both production gates. -/
   selectedEntries : SelectedEntries.Sound
+
+  /-- The selected function supplies both output checks and the suffix boundary. -/
+  entryPath : EntryPath.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
