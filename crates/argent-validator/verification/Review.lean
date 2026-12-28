@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import MixedSlotsSpec
 import PeerBoundsSpec
 import SingletonPairsSpec
 import SingletonGroupSpec
@@ -875,6 +876,9 @@ structure Guarantees : Prop where
 
   /-- An active range guard describes the retained input count and both inclusive comparisons. -/
   peerBounds : PeerBounds.Sound
+
+  /-- The mixed slot checker covers every singleton and recovers its ordinal or distance from the end. -/
+  mixedSlots : MixedSlots.Sound.{0}
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
