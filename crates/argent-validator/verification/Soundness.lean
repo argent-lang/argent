@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import GateIdentity
 import EntryLineage
 import EntryOutputs
 import SourceSlots
@@ -244,6 +245,7 @@ theorem Argent.verified : Argent.Guarantees where
   sourceSlots := SourceSlots.sound
   checkedOutputUses := EntryOutputs.sound
   checkedLineage := EntryLineage.sound
+  gateIdentity := GateIdentity.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -461,6 +463,7 @@ run_cmd do
       `SourceSlots.sound,
       `EntryOutputs.sound,
       `EntryLineage.sound,
+      `GateIdentity.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

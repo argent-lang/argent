@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import GateIdentitySpec
 import EntryLineageSpec
 import EntryOutputsSpec
 import SourceSlotsSpec
@@ -679,6 +680,9 @@ structure Guarantees : Prop where
 
   /-- The checked entry supplies the output partition and index facts for the lineage step. -/
   checkedLineage : EntryLineage.Sound
+
+  /-- Both validator passes select the same retained position and resolved declaration. -/
+  gateIdentity : GateIdentity.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
