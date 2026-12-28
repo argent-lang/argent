@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import InputOrderSpec
 import OutputRulesSpec
 import DisplacedSpec
 import GuardPrimitivesSpec
@@ -799,6 +800,9 @@ structure Guarantees : Prop where
 
   /-- One executed script establishes both the declared count and exclusive coordinated ownership. -/
   entryPayments : OutputRules.Sound
+
+  /-- Each tracked input has exactly one position within its covenant’s ordered input list. -/
+  inputOrder : InputOrder.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

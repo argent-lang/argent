@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import InputOrder
 import OutputRules
 import Displaced
 import GuardPrimitives
@@ -304,6 +305,7 @@ theorem Argent.verified : Argent.Guarantees where
   guardPrimitives := GuardPrimitives.sound
   displacedSuccessor := Displaced.sound
   entryPayments := OutputRules.sound
+  inputOrder := InputOrder.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -552,6 +554,7 @@ run_cmd do
       `GuardPrimitives.sound,
       `Displaced.sound,
       `OutputRules.sound,
+      `InputOrder.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
