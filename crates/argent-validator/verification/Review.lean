@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerScheduleSpec
 import PeerVisitSpec
 import RangeSidesSpec
 import RangeGroupSpec
@@ -915,6 +916,9 @@ structure Guarantees : Prop where
 
   /-- Each selected tick installs its binder and lifts its body steps back into the same loop run. -/
   peerVisit : PeerVisit.Sound
+
+  /-- The checked consume loop executes exactly the live count and preserves the active covenant. -/
+  peerSchedule : PeerSchedule.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
