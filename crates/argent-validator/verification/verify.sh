@@ -166,6 +166,7 @@ check_module InputSelectSpec
 check_module NoWriteSpec
 check_module NoWriteRunSpec
 check_module DispatchLinkSpec
+check_module ReplySpec
 check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
@@ -191,7 +192,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     EntryCases EntryChild EntryAction EntryTree NoWrite NoWriteStore NoWriteRun SilBranch WireServer ServeRun \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
-    Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair ReaderExpression \
+    Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair Reply ReaderExpression \
     ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput; do
     check_module "$module"
 done

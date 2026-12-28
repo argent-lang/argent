@@ -193,8 +193,16 @@ source answer in the resulting scope. The
 [`fallthrough` proof](../NoWriteRunSpec.lean) excludes an early return
 and proves that the prefix preserves the bus. This uses agreement between
 the syntax readers on write locations, nested statement lists and
-returns. Linking these executions to their positions in one transaction
-is a separate obligation.
+returns.
+
+For a successful [call and matching service](../ReplySpec.lean), let
+$x$ be the receiver and $a$ the arguments. Both sides must select the
+same input. A covenant group has one first input and a P2SH handle
+identifies one index. Under a common schema, if the caller reads $v$,
+the source lambda on $a$ in the server's captured state can produce $v$.
+We still need the entry proof to supply the prelude and service block
+executions from a single run. An arbitrary external script has no such
+guarantee merely because it occupies that input.
 
 [Encoding](../WireEncodeSpec.lean) uses the field accesses and width
 guards in the retained program. An array's type alone does not establish

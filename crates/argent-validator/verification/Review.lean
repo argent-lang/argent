@@ -11,6 +11,7 @@ import WirePairSpec
 import InputSelectSpec
 import DispatchLinkSpec
 import ServeRunSpec
+import ReplySpec
 import StoreSpec
 import RangeUseSpec
 import PreservationSpec
@@ -557,6 +558,10 @@ structure Guarantees : Prop where
   the transaction's scripts. Resolve the invoked function in the checked
   contract and derive its wire observations from its execution. -/
   dispatchCalls : DispatchLink.Sound
+
+  /-- Under a shared typed schema, the reply from the selected input
+  is the source lambda's result on precisely the caller's arguments. -/
+  reply : Reply.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/
