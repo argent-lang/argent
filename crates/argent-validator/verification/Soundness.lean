@@ -73,6 +73,7 @@ import ServeRun
 import InputSelect
 import NoWrite
 import NoWriteRun
+import DispatchLink
 import Evaluation
 import Store
 import RangeUse
@@ -173,6 +174,7 @@ theorem Argent.verified : Argent.Guarantees where
   serveExecution := ServeRun.sound
   serviceAgreement := WirePair.sound
   selectedScript := InputSelect.sound
+  dispatchCalls := DispatchLink.sound
   preservation := Preservation.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
@@ -348,6 +350,7 @@ run_cmd do
       `SilBranch.branch, `SilBranch.block, `WireServer.observe, `WirePair.sound, `ServeRun.sound,
       `InputSelect.sound,
       `NoWrite.step, `NoWriteRun.sound, `NoWriteRun.service,
+      `ReaderLookup.lookup, `DispatchLink.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

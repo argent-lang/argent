@@ -104,6 +104,13 @@ must lower to exactly its bytes at the declared width.
 frame read from parameter zero and the executed reader setup. The
 transaction supplies the ordered covenant input lists and scripts.
 
+[`dispatchCalls`](../DispatchLinkSpec.lean) connects this result to the
+call rule for expressions. The actual function position must match a
+checked helper. The adapter supplies the mapping from resolved methods
+to reader names, receiver modes and wire schemas. A caller alone learns
+the decoded value at the selected script. A matching server establishes
+what that value means.
+
 ## Script binding
 
 Translate `bind_input(p, e)` into four consecutive statements. Bind the

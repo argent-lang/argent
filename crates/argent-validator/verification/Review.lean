@@ -9,6 +9,7 @@ import EntryTreeSpec
 import NoWriteRunSpec
 import WirePairSpec
 import InputSelectSpec
+import DispatchLinkSpec
 import ServeRunSpec
 import StoreSpec
 import RangeUseSpec
@@ -551,6 +552,11 @@ structure Guarantees : Prop where
   picks the leader and excludes the active slot. Input mode uses the
   supplied absolute index, whose identity is checked separately. -/
   selectedScript : InputSelect.Sound
+
+  /-- The expression proof can use a concrete service relation over
+  the transaction's scripts. Resolve the invoked function in the checked
+  contract and derive its wire observations from its execution. -/
+  dispatchCalls : DispatchLink.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/
