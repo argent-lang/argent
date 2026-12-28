@@ -1,5 +1,6 @@
 import EmbeddedInputSpec
 import LedgerProjectionSpec
+import EmptyGuardSpec
 
 open Aeneas Aeneas.Std Validator ControlRun
 open Selection (Build)
@@ -46,9 +47,18 @@ def Faithful : Prop :=
 variable (layouts : Actor → List PhysicalSpan.Field) (r : BuildStep.Table b)
     (h : Hashes) (p : Plan) (seen : Presented)
 
-/-- Select the target and the actual spend without a source declaration.
-Only an input with continuations needs the local route laws. These are
-independent of the proof of a normal retained run. -/
+/-- Determine the required laws from the declaration, even before the
+transaction's number of continuations is known. An exit without output
+handles requires only the individual exact count law. -/
+def NoOutputs (tx : Tx) (d : PathRun.Context b) (k : EntryPath.Cut b) : Prop :=
+  (b.api.SourceInst.kind b.reader k.decl = .ok .Delegate ∨
+    (b.api.SourceInst.kind b.reader k.decl = .ok .Leader ∧
+     b.api.SourceInst.emits b.reader k.decl = .ok .None)) ∧
+  EmptyGuard.ExactLaw b.api.SourceInst.SilInst b.reader (PathRun.view k)
+    d.call.runtime (PathRun.count d tx)
+
+/-- Select the target and the spend independently of the argument about
+the matching source. A dynamic handoff starts a new segment. -/
 def SpendsWith (agreement : RouteStep.Invocation → Prop) (tx : vm.Transaction) : Prop :=
   ∀ i coin, LedgerProjection.spentAt (vm.ledger tx) i = some coin →
     ∃ (t : Invoked.Target b) (d : PathRun.Context b) (script : Lineage.Bytes),
@@ -57,9 +67,9 @@ def SpendsWith (agreement : RouteStep.Invocation → Prop) (tx : vm.Transaction)
       EmbeddedInput.PresentedAt x.artifact layouts h seen d.effects.world.input
         t.actor.val d.env script ∧
       vm.executes tx i script t.position d.call.runtime d.initial d.final ∧
-      ((projected vm tx).authorized coin.outpoint ≠ [] →
-        ∀ {entries resolved k}, Invoked.Origin t entries resolved k →
-          vm.view t.owner t.position = PathRun.view k ∧
+      ∀ {entries resolved k}, Invoked.Origin t entries resolved k →
+        vm.view t.owner t.position = PathRun.view k ∧
+        (NoOutputs (projected vm tx) d k ∨
           BuildStep.LocalLawsFor r h p seen (projected vm tx) agreement t d resolved k)
 
 abbrev Spends := SpendsWith x vm layouts r h p seen (RouteStep.Operands h p r.bindings)

@@ -238,11 +238,12 @@ check_module PhysicalReadSpec
 check_module BackendRootSpec
 check_module EmbeddedInputSpec
 check_module LedgerProjectionSpec
+check_module EmptyGuardSpec
+check_module DelegateCountSpec
 check_module ScriptRunSpec
 check_module PhysicalOperandsSpec
 check_module StorageSpanSpec
 check_module LocalBuildSpec
-check_module EmptyGuardSpec
 check_module OwnershipTraceSpec
 check_module CoordinatedInputSpec
 check_module Review
@@ -270,8 +271,8 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady \
     SuffixScope RouteBinding GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection \
     EntryBijection SelectedEntries EntryPath EntryFrame DeclaredOutputs PathRun CheckedPaths Invoked \
-    BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot EmbeddedInput LedgerProjection ScriptRun \
-    PhysicalOperands StorageSpan LocalBuild EmptyGuard OwnershipTrace CoordinatedInput; do
+    BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot EmbeddedInput LedgerProjection EmptyGuard DelegateCount ScriptRun \
+    PhysicalOperands StorageSpan LocalBuild OwnershipTrace CoordinatedInput; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

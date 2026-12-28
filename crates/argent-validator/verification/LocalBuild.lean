@@ -54,8 +54,8 @@ theorem sound : Sound := by
     intro i coin paid
     obtain ⟨t, d, script, chosen, active, world, presented, executed, atUse⟩ := spends i coin paid
     refine ⟨t, d, script, chosen, active, world, presented, executed, ?_⟩
-    intro next entries resolved k origin
-    obtain ⟨view, site⟩ := atUse next origin
-    exact ⟨view, operands laws coverage origin site⟩
+    intro entries resolved k origin
+    obtain ⟨view, site⟩ := atUse origin
+    exact ⟨view, site.imp_right (operands laws coverage origin)⟩
 
 end LocalBuild
