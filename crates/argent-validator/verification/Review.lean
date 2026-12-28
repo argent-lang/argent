@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ServiceBusSpec
 import BusInputSpec
 import BusGuardsSpec
 import CheckedHistorySpec
@@ -1038,6 +1039,9 @@ structure Guarantees : Prop where
 
   /-- The matched entry reads the frame at its own input throughout the authored suffix. -/
   busInput : BusInput.Sound
+
+  /-- Each checked serve uses the declared method and the bytes at its own absolute input. -/
+  serviceBus : ServiceBus.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

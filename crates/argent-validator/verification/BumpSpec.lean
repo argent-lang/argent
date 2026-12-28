@@ -65,7 +65,7 @@ def FromEntry : Prop :=
       {decl rhs count amount} {record : Int → e.d.V},
     let tx := { Displaced.transaction e.d.effects.world.input successor [decoy] [] with
       sigScripts := scripts }
-    let d := DirectDemand.context h p k e.d
+    let d := DirectDemand.context h p k (ServiceBus.context k tx 0 e.d)
     let site := PathRun.site k d (project tx) e.t.fn
     let frame := p.frame e.t.actor.val
     CheckedSpend.Matched h p seen tx runs 0 e.d.effects.world.input e entries resolved k →

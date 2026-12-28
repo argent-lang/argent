@@ -2,6 +2,7 @@ import CheckedSpendSpec
 import ExitReplay
 import InputClosure
 import InputSite
+import ServiceBus
 
 open Aeneas Aeneas.Std Validator
 
@@ -22,9 +23,15 @@ theorem sound : Sound := by
   have actual := event.reads.active
   rw [event.active] at actual
   have same := Option.some.inj (actual.symm.trans spent)
+  have spend := exec.inputs.valid.spend
+  have bus : ServiceBus.Ready k (vm.ledger tx) i e :=
+    ServiceBus.sound laws.selection spend origin run (exec.service origin)
+  let d := ServiceBus.context k (vm.ledger tx) i e.d
+  have recorded : GroupRules.Spend x vm layouts h seen tx i e.t d e.script e.covenant :=
+    ⟨⟨event.selected, event.active, event.reads, event.presented, event.executed⟩,
+      spend.empty, spend.view, spend.ops, spend.inputs, spend.members⟩
   obtain ⟨active, replay, outcome⟩ := ExitReplay.sound accepted laws.toAssumptions fixed laws.fixed
-    initialized ledger
-    exec.inputs.valid.spend origin run group.1 (exec.body origin)
+    initialized ledger recorded origin run group.1 (exec.body origin bus)
   exact ⟨e, entries, resolved, k, selected, same, origin, run, same ▸ active, group, replay, outcome⟩
 
 end CheckedSpend

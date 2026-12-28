@@ -1,5 +1,6 @@
 import InputSiteSpec
 import ExitReplaySpec
+import ServiceBusSpec
 
 open Aeneas Aeneas.Std Validator
 open Selection (Build)
@@ -27,8 +28,14 @@ script, interpreter and endpoint stores before invoking either proof.
 The remaining local laws are indexed by that record's matched entry. -/
 structure Execution (tx : vm.Transaction) (i : Nat) (e : Input b) : Prop where
   inputs : InputSite.Laws x vm z layouts h p seen tx i e
+  service : ∀ {entries resolved k}, Invoked.Origin e.t entries resolved k →
+    ServiceBus.Laws k vm tx i e resolved
+  /-- The body may use the bus fact derived from this input's VM run.
+  The source interpretation is fixed before applying the body laws. -/
   body : ∀ {entries resolved k}, Invoked.Origin e.t entries resolved k →
-    ExitReplay.Laws h p seen (vm.ledger tx) e.t e.d k z r layouts resolved
+    ServiceBus.Ready k (vm.ledger tx) i e →
+    ExitReplay.Laws h p seen (vm.ledger tx) e.t
+      (ServiceBus.context k (vm.ledger tx) i e.d) k z r layouts resolved
 
 def Events (tx : vm.Transaction) (runs : Nat → Option (Input b)) : Prop :=
   ∀ {i coin}, spentAt (vm.ledger tx) i = some coin →
@@ -45,7 +52,7 @@ structure Matched (tx : Transaction) (runs : Nat → Option (Input b)) (i : Nat)
   run : PathRun.Runs k e.d
   active : Lineage.Active h p seen coin e.t.actor.val e.d.env
   group : InputClosure.Permits tx runs i e entries resolved k
-  replay : ExitReplay.Replay h p tx e.d k e.t.actor.val
+  replay : ExitReplay.Replay h p tx (ServiceBus.context k tx i e.d) k e.t.actor.val
   exit : ExitReplay.Outcome h p seen tx i e.t e.d k
 
 def All (tx : Transaction) (runs : Nat → Option (Input b)) : Prop :=

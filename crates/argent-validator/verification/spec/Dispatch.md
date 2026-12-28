@@ -77,10 +77,18 @@ and [entry observations](../ReaderSpec.lean). `busGuards` derives those
 observations for serving entries. For non-serving entries, the empty
 frame result still uses the [guard execution law](../Semantics.lean).
 
-[The matched server](../BusInputSpec.lean) uses the [VM](../ScriptRunSpec.lean)
-projection $s_j$ at its absolute input index. This includes the pushes
-that precede the redeem script. The same $B$ is visible throughout the
-authored suffix of that run, before assuming any source replay.
+[The matched server](../BusInputSpec.lean) reads $s_j$ from the
+[transaction](../LedgerProjectionSpec.lean) at its absolute input index.
+This includes the pushes that precede the redeem script. The same $B$
+is visible throughout the authored suffix, before assuming a source replay.
+
+For [each tracked spend](../CheckedSpendSpec.lean), fix the
+[source service rule](../ServiceBusSpec.lean) before replay. At a
+`serve` node $x$, allow $(m,B)$ exactly when $x$ is the unique top-level
+service, the source resolves it to $m$, and $s_j$ begins with the frame
+for $m$ carrying $B$. Agreement of the source and codec readers on this
+site, its method header and parameter zero remains an assumption.
+The entry proof supplies the live parameter value from the checked run.
 
 ## Server position
 
