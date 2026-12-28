@@ -2,7 +2,7 @@ import RouteStepSpec
 import Terminal
 import TracePaths
 import AuthTrace
-import SlotPartition
+import IndexMap
 import RouteCoin
 import Lineage
 
@@ -37,7 +37,10 @@ theorem slot {input k : Nat} {a : Invocation} {coin : Coin}
   obtain ⟨r, route, atRoute, projected⟩ :=
     TracePaths.sound spent.readers spent.inventory trace hit reached
   obtain ⟨i, ordinal, atCoin⟩ := spent.ledger (spent.spent.symm ▸ atSlot)
-  have bound := spent.indices hit.1 hit.2 (resolves.symm ▸ atGroup) member
+  have checked := spent.partition
+  rw [← spent.spent] at checked
+  have bound := IndexMap.sound spent.ledger checked spent.indices hit.1 hit.2
+    (resolves.symm ▸ atGroup) member
   have atIndex := bound.trans ordinal
   obtain ⟨values, fixed, data⟩ :=
     spent.operands trace hit reached route projected j (inside atIndex)

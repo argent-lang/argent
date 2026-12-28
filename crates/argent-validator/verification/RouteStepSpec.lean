@@ -1,6 +1,6 @@
 import TerminalSpec
 import TracePathsSpec
-import SlotPartitionSpec
+import IndexMapSpec
 import RouteCoinSpec
 
 open Aeneas Aeneas.Std Validator ControlRun Statements
@@ -8,20 +8,6 @@ open FrameRun (State)
 open Lineage (Coin Tx Plan Hashes Presented Env)
 
 namespace RouteStep
-
-/-- The ledger numbers the active input's authorized outputs in
-transaction order. The script sees their absolute transaction indices. -/
-def Ledger {V : Type} (w : RouteSlot.World V) (tx : Tx) : Prop :=
-  ∀ {k : Nat} {coin}, (tx.authorized w.input.outpoint)[k]? = some coin →
-    ∃ i, w.authorized w.active k = some i ∧ w.outputs[i]? = some coin
-
-/-- For each in-bounds item, the source demand uses the absolute output
-index prescribed by its handle. This is independent of the executing arm. -/
-def Indices {S E X R V : Type} (eff : AuthRun.Effects S E X R V)
-    (groups : List (List Nat)) (group : R → Nat) : Prop :=
-  ∀ (x : R) st {slots} {j k : Nat}, groups[group x]? = some slots →
-    slots[j]? = some k →
-    (eff.demand false x st).indices[j]? = eff.world.authorized eff.world.active k
 
 /-- All types and data for one normal entry replay. Different spends
 can run different actors. The entry ordinal selects both the static
@@ -77,7 +63,7 @@ structure Evidence (input : Nat) (a : Invocation) : Prop where
   ledger : Ledger a.effects.world tx
   primitive : RouteCoin.Primitive a.codec h p seen a.entry.caller.val a.effects.validation
   partition : SlotPartition.Checked (tx.authorized input).length a.groups
-  indices : Indices a.effects a.groups a.group
+  indices : IndexMap.ByGroup a.effects a.groups a.group
   terminal : Terminal.Named a.api a.q a.group a.groups.length a.nodes
   readers : TracePaths.Readers a.api a.q a.read
   inventory : Paths.Coverage a.read a.project (.block a.nodes) a.entry.routes.val

@@ -102,6 +102,8 @@ import SlotPartition
 import RouteStep
 import ChoiceDigest
 import EntryRun
+import GroupOrder
+import IndexMap
 import Evaluation
 import Store
 import RangeUse
@@ -218,6 +220,8 @@ theorem Argent.verified : Argent.Guarantees where
   providers := @Providers.Request.sound
   routeOutput := RouteOutput.sound
   routeCoin := RouteCoin.sound
+  orderedGroups := GroupOrder.sound
+  absoluteIndices := IndexMap.sound
   retainedLineage := EntryRun.sound
   choiceDigest := ChoiceDigest.sound
   replayedLineage := RouteStep.sound
@@ -414,6 +418,7 @@ run_cmd do
       `RouteStep.sound, `RouteStep.slot,
       `ChoiceDigest.sound,
       `EntryRun.sound, `EntryRun.replay,
+      `GroupOrder.sound, `IndexMap.sound, `IndexMap.member,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

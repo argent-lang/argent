@@ -134,8 +134,12 @@ $U_0,\ldots,U_{m-1}$ lists authorized **ordinals** by declaration.
 Fixed declarations give singletons. A range gives a consecutive list,
 possibly empty. Their concatenation is $[0,\ldots,N-1]$, so every
 authorized ordinal has a group and an offset in that group.
+For each group the source requests the absolute transaction indices
+obtained by mapping `OpAuthOutputIdx(i, ·)` over its ordinals. Every
+lookup is defined by the ledger. The [mapping](../IndexMapSpec.lean)
+therefore preserves group lengths and offsets, including an empty range.
 
-**Lean correspondence** · `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
+**Lean correspondence** · `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
 `readerOutputs`, `outputCount`, `exactOutputGuard`,
 `outputSlots`, `readerSuccessor`. [Count and direct guards](../ReaderSpec.lean) ·
 [Output slots](../Semantics.lean) · [Route traversal](../BodyRouteSpec.lean)

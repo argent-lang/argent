@@ -26,6 +26,8 @@ import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import RouteCoinSpec
+import GroupOrderSpec
+import IndexMapSpec
 import EntryRunSpec
 import ChoiceDigestSpec
 import RouteStepSpec
@@ -632,6 +634,13 @@ structure Guarantees : Prop where
   /-- The spent input's own row and the demanded arguments identify the
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
+
+  /-- Each group uses the declared front, range or back ordinals. -/
+  orderedGroups : GroupOrder.Sound
+
+  /-- Converting the authorized ordinals to absolute transaction indices
+  preserves every declaration and range offset. -/
+  absoluteIndices : IndexMap.Sound
 
   /-- A successful whole Sil entry that falls through supplies its own
   source replay for lineage under the stated prelude and execution laws. -/
