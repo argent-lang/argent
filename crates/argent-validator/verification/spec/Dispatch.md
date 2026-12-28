@@ -411,7 +411,14 @@ the selected helper body. A [successful body run](../ReaderBodySpec.lean)
 gives a trace in position order. Each preceding statement is a successful
 guard or an initialized local. The last statement evaluates the returned
 value. Interpreting these events through a single lookup still requires
-agreement with the installed locals. Given the selected script, the local execution
+agreement with the installed locals.
+
+[Call inversion](../ReaderCallSpec.lean) starts at the operand in the
+retained caller. The ordinary invocation rule picks a function position,
+installs the evaluated receiver and arguments, and runs that function's
+body to a return. The inventory identifies this same function as a
+checked reader. The caller's result is the value returned by that run.
+Given the selected script, the local execution
 rules and stable generated names, a successful call implies the prefix
 equality, the encoding of its arguments and decoding of its return value.
 

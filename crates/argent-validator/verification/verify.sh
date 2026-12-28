@@ -338,6 +338,8 @@ check_module SourceCallsSpec
 check_module SourcePointSpec
 check_module CounterTermSpec
 check_module ReaderBodySpec
+check_module RetainedCallSpec
+check_module ReaderCallSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -377,7 +379,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall IdentityShell StorageCodec StatementCall JointBranch ShellHit ArmFocus ArmCall SourceCalls SourcePoint CounterTerm ReaderBody; do
+    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall IdentityShell StorageCodec StatementCall JointBranch ShellHit ArmFocus ArmCall SourceCalls SourcePoint CounterTerm ReaderBody RetainedCall ReaderCall; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

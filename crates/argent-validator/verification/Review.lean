@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ReaderCallSpec
 import ReaderBodySpec
 import CounterTermSpec
 import SourcePointSpec
@@ -1168,6 +1169,9 @@ structure Guarantees : Prop where
 
   /-- A successful checked reader runs every guard and initializer before the final return. -/
   readerBody : ReaderBody.Sound
+
+  /-- Recover the checked reader and its actual body execution from a retained call. -/
+  readerCall : ReaderCall.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
