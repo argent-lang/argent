@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import Displaced
 import GuardPrimitives
 import DelegateCount
 import CoordinatedInput
@@ -300,6 +301,7 @@ theorem Argent.verified : Argent.Guarantees where
   leaderAuthorizer := CoordinatedInput.sound
   delegateCount := DelegateCount.sound
   guardPrimitives := GuardPrimitives.sound
+  displacedSuccessor := Displaced.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -546,6 +548,7 @@ run_cmd do
       `CoordinatedInput.sound,
       `DelegateCount.sound,
       `GuardPrimitives.sound,
+      `Displaced.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

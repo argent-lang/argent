@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DisplacedSpec
 import GuardPrimitivesSpec
 import DelegateCountSpec
 import CoordinatedInputSpec
@@ -791,6 +792,9 @@ structure Guarantees : Prop where
 
   /-- Primitive integer evaluations and the entry store justify the exact and range guard laws. -/
   guardPrimitives : GuardPrimitives.Sound
+
+  /-- A singleton route checks exactly its successor past any number of unrelated payments. -/
+  displacedSuccessor : Displaced.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
