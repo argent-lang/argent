@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import LeaderLockSpec
 import DelegateRulesSpec
 import ExpectedIdentitySpec
 import LeaderOperandSpec
@@ -835,6 +836,9 @@ structure Guarantees : Prop where
 
   /-- A delegate checks its resolved leader handle at the first covenant input and authorizes no continuations. -/
   delegateAccess : DelegateRules.Sound
+
+  /-- A second width-correct opening of a spent lock identifies its executing actor. -/
+  leaderLock : LeaderLock.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

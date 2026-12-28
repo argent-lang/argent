@@ -5,8 +5,8 @@ namespace InputOpening
 
 open Lineage
 
-theorem sound : Sound := by
-  intro h p seen coin a env script binding compatible valid read
+theorem assemble {h p seen coin a env script} (read : Read h p seen coin a env script) :
+    (payload p a script).length = p.width a ∧ (p.frame a).redeem (payload p a script) = script := by
   have width : (payload p a script).length = p.width a := by
     rw [payload, List.length_take, List.length_drop, read.size, Nat.min_eq_left (by omega)]
   have assembled : (p.frame a).redeem (payload p a script) = script := by
@@ -18,6 +18,11 @@ theorem sound : Sound := by
             script.drop ((p.frame a).pre.length + p.width a)) := by
         rw [read.before, read.after, List.append_assoc]
       _ = script := by rw [← List.drop_drop, List.take_append_drop, List.take_append_drop]
+  exact ⟨width, assembled⟩
+
+theorem sound : Sound := by
+  intro h p seen coin a env script binding compatible valid read
+  obtain ⟨width, assembled⟩ := assemble read
   obtain ⟨b, known, original, fields, size, decode, locked, context⟩ := valid
   have same := binding.opensLock b known original script size read.observed (read.lock.symm.trans locked)
   obtain ⟨roles, decoders⟩ :=

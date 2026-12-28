@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import LeaderLock
 import DelegateRules
 import ExpectedIdentity
 import LeaderOperand
@@ -322,6 +323,7 @@ theorem Argent.verified : Argent.Guarantees where
   leaderOperand := LeaderOperand.sound
   expectedIdentity := ExpectedIdentity.sound
   delegateAccess := DelegateRules.sound
+  leaderLock := LeaderLock.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -579,6 +581,7 @@ run_cmd do
       `LeaderOperand.sound,
       `ExpectedIdentity.sound,
       `DelegateRules.sound,
+      `LeaderLock.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
