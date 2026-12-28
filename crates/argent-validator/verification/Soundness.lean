@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import PeerOffset
 import PeerLoop
 import MixedSlots
 import PeerBounds
@@ -346,6 +347,7 @@ theorem Argent.verified : Argent.Guarantees where
   peerBounds := PeerBounds.sound
   mixedSlots := MixedSlots.sound
   peerLoop := PeerLoop.sound
+  peerOffset := PeerOffset.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -615,6 +617,7 @@ run_cmd do
       `PeerBounds.sound,
       `MixedSlots.sound,
       `PeerLoop.sound,
+      `PeerOffset.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

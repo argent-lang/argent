@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerOffsetSpec
 import PeerLoopSpec
 import MixedSlotsSpec
 import PeerBoundsSpec
@@ -883,6 +884,9 @@ structure Guarantees : Prop where
 
   /-- An accepted traversal has the declared loop, stable position, checked input and adjacent actor guard. -/
   peerLoop : PeerLoop.Sound
+
+  /-- Each loop index adds the checked offset to the generated position on this covenant. -/
+  peerOffset : PeerOffset.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
