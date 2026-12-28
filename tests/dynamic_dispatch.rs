@@ -314,6 +314,51 @@ fn serve_block_checks_the_result_and_preserves_assignments_to_entry_locals() {
 }
 
 #[test]
+fn dispatch_condition_uses_the_selected_covenants_reply() {
+    let artifact = portable_inline(
+        "dispatch-condition.ag",
+        r#"
+        interface Gate { fn open() -> bool; }
+        state CallerState { cov_id peer; }
+        state ProviderState { bool ready; }
+        actor Caller owns CallerState {
+            entry choose(bool expected) emits none {
+                if (Gate::open(peer)) { require(expected); }
+                else { require(!expected); }
+            }
+        }
+        actor Provider owns ProviderState implements Gate {
+            entry answer() emits none { serve Gate::open as || => ready; }
+        }
+        "#,
+    );
+    let builder = TxBuilder::new(&artifact).unwrap();
+    let caller = state! { peer: id(41) };
+    let caller_utxo = builder.covenant_utxo("Caller", caller.clone(), 1_000, 0, false, Some(id(40))).unwrap();
+    for ready in [false, true] {
+        let provider = state! { ready: ready };
+        let provider_utxo = builder.covenant_utxo("Provider", provider.clone(), 1_000, 0, false, Some(id(41))).unwrap();
+        let compose = |expected: bool, answer: bool| {
+            let call = EntryCall::new("choose").args(args![expected]);
+            let serve = EntryCall::new("answer").statement(DispatchStatement::new(vec![], answer));
+            builder.build(
+                &TxContext::new().actor_input("Caller", caller.clone(), call, point(40), caller_utxo.clone(), 0).actor_input(
+                    "Provider",
+                    provider.clone(),
+                    serve,
+                    point(41),
+                    provider_utxo.clone(),
+                    0,
+                ),
+            )
+        };
+        all_inputs(&compose(ready, ready).unwrap(), &[caller_utxo.clone(), provider_utxo.clone()]);
+        assert_input_failure(compose(!ready, ready), 0);
+        assert_input_failure(compose(!ready, !ready), 1);
+    }
+}
+
+#[test]
 fn dispatch_in_entries_follows_branches_and_short_circuits() {
     let artifact = portable_inline(
         "dispatch-scope.ag",
