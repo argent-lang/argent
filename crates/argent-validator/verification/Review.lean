@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerBoundsSpec
 import SingletonPairsSpec
 import SingletonGroupSpec
 import PeerSiteSpec
@@ -871,6 +872,9 @@ structure Guarantees : Prop where
 
   /-- A coordinator with only singleton consumes and its peers agree on the executing actors in both directions. -/
   singletonPairs : SingletonPairs.Sound
+
+  /-- An active range guard describes the retained input count and both inclusive comparisons. -/
+  peerBounds : PeerBounds.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

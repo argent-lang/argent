@@ -334,7 +334,7 @@ private theorem opEq {actual expected : expression.Op}
   cases actual <;> cases expected <;>
     simp_all [expression.Op.Insts.CoreCmpPartialEqOp.eq, expression.Op.read_discriminant]
 
-private theorem boundSyntax (s : S) (id : Slice U8) (expected : expression.Op) (n : I64)
+theorem boundSyntax (s : S) (id : Slice U8) (expected : expression.Op) (n : I64)
     (h : check.outputs.bound sil a s id expected = .ok (some n)) :
     BoundSyntax sil a s id expected n := by
   unfold check.outputs.bound at h
