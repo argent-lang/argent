@@ -162,6 +162,16 @@ The empty range performs no writes. The execution result supplies the
 checks on individual coins. Proving coverage of all authorized coins
 also requires matching the prelude bindings to the source declarations.
 
+Let $I$ be the ordered list of transaction indices for a declaration.
+Given the [prelude bindings](../RouteDemandSpec.lean) for $I$ and the
+expected script or state operands at position $j$, [`routeCoverage`](../RouteCoverSpec.lean)
+proves that each $I[j]$ names a coin and that coin passes the required
+check. Route execution [preserves](../RouteStoreSpec.lean) the stack and
+all names outside the private temporaries. In particular, earlier
+iterations cannot redirect a later check by changing its group binding.
+The state operand premise concerns evaluated data only. It does not
+assume that the validation primitive accepted any output.
+
 ## Transport of routing fields
 
 Enumerate typed current-covenant routes in source order, visiting the

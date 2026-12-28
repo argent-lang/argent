@@ -12,6 +12,7 @@ import RouteCallSpec
 import RouteBodySpec
 import RouteExecSpec
 import RouteChoiceSpec
+import RouteCoverSpec
 import NoWriteRunSpec
 import StableLocalSpec
 import WirePairSpec
@@ -569,6 +570,10 @@ structure Guarantees : Prop where
   /-- A fresh selector binds the exact 32-byte slot of the live table
   at the ordinal supplied by the source constant or binding. -/
   selectedTemplate : RouteChoice.Sound
+
+  /-- With the prelude indices and expected data fixed, each prescribed
+  coin satisfies its own check. Only route temporaries may change. -/
+  routeCoverage : RouteCover.Sound
 
   /-- A successful protected statement falls through and preserves
   the specified symbol across all executed branches and loop iterations.

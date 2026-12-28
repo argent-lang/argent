@@ -33,7 +33,9 @@ compiler invocation satisfies all of them.
   result to this source execution under a shared schema.
 * **[Routing](spec/Routing.md).** The proofs cover actor separation, selectors,
   destination fields and provider recipes. [Route execution](RouteExecSpec.lean)
-  reaches each actual output check, including every range iteration.
+  reaches each output check, including every range iteration.
+  [Per-declaration coverage](RouteCoverSpec.lean) requires the live
+  prelude bindings and agreement of physical state and template operands.
   The live-set induction holds
   given a checked operation for every executed output and fresh roots for
   authorized migrations.
