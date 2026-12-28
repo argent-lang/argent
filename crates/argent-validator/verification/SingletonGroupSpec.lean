@@ -44,6 +44,6 @@ def Sound : Prop :=
       ∀ {j : Usize} {input}, xs.val[j.val]? = some input →
         ∃ peer coin target a, group[j.val + 1]? = some peer ∧ peer ≠ i ∧
           spentAt ledger peer = some coin ∧ Names d input a ∧
-          InputHandle.Check t k j d world i peer target a
+          InputHandle.Check t k j d world i peer target a false
 
 end SingletonGroup

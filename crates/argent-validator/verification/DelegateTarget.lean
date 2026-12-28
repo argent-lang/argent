@@ -10,10 +10,10 @@ open Selection (Build)
 /-- Both directions use the same physical layout and live operand
 obligations once the target has been located in the application. -/
 theorem operands {b : Build} {x : BackendRoot.Products b} {p layouts h t k ordinal}
-    {d : PathRun.Context b} {world width i peer target a slot label}
+    {d : PathRun.Context b} {world width i peer target a slot label optional}
     (views : BackendRoot.Readers x p) (counts : FieldCount b layouts)
     (models : ∀ j ∈ p.actors, PhysicalSpan.Models p j (layouts j))
-    (selected : Invoked.Selected t) (access : InputHandle.Check t k ordinal d world i peer target a)
+    (selected : Invoked.Selected t) (access : InputHandle.Check t k ordinal d world i peer target a optional)
     (found : b.dispatch.ModelInst.actor b.model slot = .ok (some (target, label)))
     (known : slot.val ∈ p.actors)
     (live : ∀ {j key}, b.dispatch.ModelInst.actor b.model j = .ok (some (target, key)) →

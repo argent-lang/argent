@@ -27,7 +27,7 @@ structure Site (b : Build) (d : PathRun.Context b) where
 
 structure Check (t : Invoked.Target b) (k : EntryPath.Cut b) (ordinal : Usize)
     (d : PathRun.Context b) (world : LeaderOperand.World b.Stmt d.V)
-    (i peer : Nat) (target : b.Id) (a : Site b d) : Prop where
+    (i peer : Nat) (target : b.Id) (a : Site b d) (optional : Bool) : Prop where
   source : b.dispatch.ModelInst.consume_target b.model t.owner k.index ordinal = .ok (some target)
   actorName : b.dispatch.ModelInst.actor_name b.model target = .ok (some a.actorName)
   fields : b.dispatch.ModelInst.physical_fields b.model target = .ok (.Ok a.fields)
@@ -37,8 +37,8 @@ structure Check (t : Invoked.Target b) (k : EntryPath.Cut b) (ordinal : Usize)
   stepped : GuardTrace.Step (PathRun.view k) d.call.runtime a.stmt a.before a.after
   empty : EntryFrame.Empty a.before
   index : a.before.frame.globals a.index = some (d.call.domain.num peer)
-  guard : ReaderDelegate.LeaderUse b.api.SourceInst.SilInst b.reader a.index a.state a.stmt a.identity
-  used : LeaderOperand.Uses world a.stmt i peer a.state a.before a.after a.identity
+  guard : ReaderDelegate.InputUse b.api.SourceInst.SilInst b.reader a.index a.state a.stmt optional a.identity
+  used : LeaderOperand.InputUses world a.stmt i peer a.state a.before a.after optional a.identity
 
 end InputHandle
 
@@ -50,7 +50,7 @@ variable {b : Build}
 structure Access (t : Invoked.Target b) (resolved : b.Resolved) (k : EntryPath.Cut b)
     (d : PathRun.Context b) (world : LeaderOperand.World b.Stmt d.V)
     (i peer : Nat) (target : b.Id) (a : InputHandle.Site b d) : Prop
-    extends InputHandle.Check t k 0#usize d world i peer target a where
+    extends InputHandle.Check t k 0#usize d world i peer target a false where
   handle : ReaderDelegate.Context b.api b.dispatch.ModelInst b.reader b.model k.decl resolved
     t.fn k.body a.index a.state a.identity
 

@@ -24,7 +24,7 @@ def Live (h : Lineage.Hashes) (p : Lineage.Plan) (layouts : Lineage.Actor → Li
     (i : Nat) (e : Input b) (k : EntryPath.Cut b) (xs : Slice b.Input) : Prop :=
   ∀ {j : Usize} {input peer target a} {slot : Usize} {label}, xs.val[j.val]? = some input →
     SingletonGroup.Names e.d input a →
-    InputHandle.Check e.t k j e.d e.world i peer target a →
+    InputHandle.Check e.t k j e.d e.world i peer target a false →
     b.dispatch.ModelInst.actor b.model slot = .ok (some (target, label)) →
     slot.val ∈ p.actors → DelegateTarget.Live h p layouts e.t e.d e.world e.width a slot.val
 

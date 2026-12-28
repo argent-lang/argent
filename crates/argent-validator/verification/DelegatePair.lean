@@ -23,10 +23,10 @@ theorem identifies (readers : Selection.Readers b) (accepted : Selection.Accepte
     (models : ∀ j ∈ p.actors, PhysicalSpan.Models p j (layouts j))
     (binding : Lineage.Binding h p seen) (initialized : Lineage.Initialized h p live)
     (ledger : LedgerProjection.Valid (vm.ledger tx) live)
-    {i peer e other k ordinal target a slot label}
+    {i peer e other k ordinal target a slot label optional}
     (facts : Valid x vm layouts h p seen tx i e)
     (info : Valid x vm layouts h p seen tx peer other)
-    (access : InputHandle.Check e.t k ordinal e.d e.world i peer target a)
+    (access : InputHandle.Check e.t k ordinal e.d e.world i peer target a optional)
     (actorAt : b.dispatch.ModelInst.actor b.model slot = .ok (some (target, label)))
     (known : slot.val ∈ p.actors)
     (operands : PeerIdentity.Operands h p e.t.actor.val slot.val e.d.env e.d.effects.world
@@ -42,7 +42,7 @@ theorem identifies (readers : Selection.Readers b) (accepted : Selection.Accepte
   rw [event.active] at theirsAt
   have used := access.used
   rw [← active.active] at used
-  have slotEq := PeerIdentity.sound binding separate ours
+  have slotEq := PeerIdentity.inputSound binding separate ours
     (initialized _ (ledger.member active.reads.active)) active.reads.active theirs theirsAt
     known facts.reads operands used
   obtain ⟨_, _, _, _, _, read, _⟩ := event.selected
