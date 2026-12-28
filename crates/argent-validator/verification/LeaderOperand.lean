@@ -8,7 +8,7 @@ open TermRun (Domain)
 namespace LeaderOperand
 
 variable {A S E Ty V T : Type} {sil : ast.Sil A S E} {a : A}
-  {d : View S E Ty} {m : Model S E Ty V T} {domain : Domain V} {world : World V}
+  {d : View S E Ty} {m : Model S E Ty V T} {domain : Domain V} {world : World S V}
   {active total authorized peer : Nat} {covenant : V} {s : S}
   {index state : Slice U8} {before after : State Bytes V}
 
