@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import SourceSlotsSpec
 import EntryWindowSpec
 import GuardTraceSpec
 import RouteBindingSpec
@@ -667,6 +668,9 @@ structure Guarantees : Prop where
 
   /-- Split a plain retained execution and supply validity only on its reached suffix. -/
   suffixReplay : EntryWindow.Sound
+
+  /-- Source declaration order and the ledger determine the indices of every group. -/
+  sourceSlots : SourceSlots.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
