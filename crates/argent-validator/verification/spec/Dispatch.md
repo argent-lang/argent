@@ -160,9 +160,18 @@ $$
 **Lean correspondence** · `dispatchBytes` proves this
 [byte agreement](../WireSpec.lean) with $|X|=R-32$ and $|Y|=W$.
 
-It [remains open](../Plan.md) to derive those observations from execution
-of both checked programs and prove that the caller obtains the authored
-lambda's value.
+For every schema $u$, [`dispatchValues`](../WireValueSpec.lean) proves
+
+$$
+E_u(v)=b \\Longrightarrow D_u(b)=v.
+$$
+
+The proof splits records at their schema widths, using the primitive
+integer cast law and the two canonical Boolean values. Applied to the
+actual frame slices, this gives equality of the arguments in one
+direction and of the result in the other. It [remains open](../Plan.md)
+to derive the frame observations and these encoding and decoding steps
+from execution of the checked reader and service block.
 
 The caller enforces canonical argument bytes and the server enforces
 canonical result bytes. Decoding alone imposes no such check. A server

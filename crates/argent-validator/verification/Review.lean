@@ -2,6 +2,7 @@ import EvaluationSpec
 import CheckedRunSpec
 import CallTreeSpec
 import EntryValueSpec
+import WireValueSpec
 import StoreSpec
 import RangeUseSpec
 import PreservationSpec
@@ -502,6 +503,11 @@ structure Guarantees : Prop where
   binding expression. A service answer uses the method result width
   in the scope at the end of the lambda body. -/
   entryValues : EntryValue.Sound
+
+  /-- On the same checked frame, decoding recovers the sent arguments
+  and the server's answer. Encoding on the sending side is essential.
+  This includes nested records with fixed-width fields. -/
+  dispatchValues : WireValue.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/
