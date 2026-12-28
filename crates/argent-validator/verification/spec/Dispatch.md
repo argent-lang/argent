@@ -333,8 +333,12 @@ $$
 Here $k$ is the receiver mode, $r$ its value and $\vec a$ the ordered
 arguments. The request evaluates operands recursively. The other
 expression rules cannot assign a value to a dispatch or logical root.
-This defines the source side independently of the target. Instantiating
-the entire entry interpreter with these rules remains open.
+[Term preservation](../SourcePointSpec.lean) instantiates $D$ at one
+program point. A successful retained evaluation yields $D(q,v)$ using
+the checked reader inventory, its execution laws, and the local rules
+for names, builtins, ordinary operations and field accesses. The service
+relation and the source rules for calls and short circuits are derived.
+Extending this interpretation to every entry store remains open.
 
 **Top-level conditions.** Suppose statement $n$ of a tracked entry is
 `if (q)` and $q$ is a resolved method call. Let $c_n$ be its retained

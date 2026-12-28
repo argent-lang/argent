@@ -12,17 +12,9 @@ def Binary (e : E) (op : check.terms.Kind) (left right : E) : Prop :=
   (∃ h, head terms a e = .ok h ∧ h.kind = op) ∧
   Operand terms a e 0#usize left ∧ Operand terms a e 1#usize right
 
-/-- One-node source rules and inversions of successful Sil evaluations.
-The source needs the right value only when the left value permits it.
-A Sil binary operation is eager. A conditional with a Boolean arm has
-Boolean type and evaluates only the selected arm. -/
-structure Laws : Prop where
-  sourceAnd : ∀ {e l r b out}, Binary terms a e .And l r →
-    src l (domain.flag b) → (if b then src r (domain.flag out) else out = false) →
-    src e (domain.flag out)
-  sourceOr : ∀ {e l r b out}, Binary terms a e .Or l r →
-    src l (domain.flag b) → (if b then out = true else src r (domain.flag out)) →
-    src e (domain.flag out)
+/-- Builtins and inversions of successful Sil evaluations. Sil binary
+operators are eager. A conditional evaluates only the selected arm. -/
+structure Primitives : Prop where
   sourceCast : ∀ {e h site arg cov inputs}, head terms a e = .ok h → CovCastHead h →
     terms.term_site a e = .ok site → names.binding model key site .Call = .ok .Builtin →
     Operand terms a e 0#usize arg → src arg cov → domain.inputs cov = some inputs → src e cov
@@ -52,5 +44,15 @@ structure Laws : Prop where
       value = domain.num inputs.length
   targetZero : ∀ {e h value}, head terms a e = .ok h → h.kind = .Int →
     h.arity = 0#usize → h.number = 0#i64 → dst e value → value = domain.num 0
+
+/-- On the source side a logical operation demands the right value only
+when the left value permits it. -/
+structure Laws : Prop extends Primitives terms names a model key domain src dst where
+  sourceAnd : ∀ {e l r b out}, Binary terms a e .And l r →
+    src l (domain.flag b) → (if b then src r (domain.flag out) else out = false) →
+    src e (domain.flag out)
+  sourceOr : ∀ {e l r b out}, Binary terms a e .Or l r →
+    src l (domain.flag b) → (if b then out = true else src r (domain.flag out)) →
+    src e (domain.flag out)
 
 end LogicRun

@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import SourcePointSpec
 import SourceCallsSpec
 import ArmCallSpec
 import LogicalReadsSpec
@@ -1153,6 +1154,9 @@ structure Guarantees : Prop where
 
   /-- Resolved source calls require a reply for their own recursively evaluated arguments. -/
   sourceCalls : SourceCalls.Sound
+
+  /-- Successful retained evaluation agrees with the transaction-dependent source call rules. -/
+  sourcePoint : SourcePoint.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
