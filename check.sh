@@ -4,21 +4,26 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
 regen_examples=false
+verify_translation=false
 
 case "${1:-}" in
     "")
         ;;
-    --regen-examples|--full)
+    --regen-examples|--full|--verify)
         regen_examples=true
+        if [ "$1" = "--verify" ]; then
+            verify_translation=true
+        fi
         ;;
     -h|--help)
         cat <<'USAGE'
-Usage: ./check.sh [--regen-examples|--full]
+Usage: ./check.sh [--regen-examples|--full|--verify]
 
 Runs the standard local verification loop.
 
 Options:
   --regen-examples, --full  Regenerate tracked example build outputs first.
+  --verify                  Run --full and replay the translation proofs (Linux x86-64).
   -h, --help                Show this help.
 USAGE
         exit 0
@@ -54,3 +59,7 @@ else
 fi
 cargo clippy --workspace --all-targets -- -D warnings
 git diff --check
+
+if [ "$verify_translation" = true ]; then
+    ./crates/argent-validator/verification/verify.sh
+fi

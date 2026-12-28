@@ -1,0 +1,506 @@
+import Preservation
+import ProviderMap
+import RouteOutput
+import Providers
+import ValueGate
+import Complete
+import Assign
+import Paths
+import Transport
+import Structs
+import DigestUse
+import Destinations
+import Body
+import Witness
+import Backend
+import Lineage
+import Links
+import Operand
+import BodyRoute
+import Observed
+import Constants
+import Transitions
+import Access
+import Current
+import Prefix
+import Evidence
+import Wire
+import Schema
+import ReaderBind
+import Spawn
+import Shell
+import Interactions
+import Signature
+import Leader
+import IndexRun
+import SlotRun
+import StateRun
+import LocalRun
+import CtorRun
+import FieldRun
+import DigestRun
+import Arguments
+import DeclareRun
+import StatementInfo
+import ActionRun
+import LayoutRun
+import Lifetime
+import FrameRun
+import ControlRun
+import CheckedRun
+import HelperLookup
+import ParamRun
+import CallForms
+import HelperRun
+import CallTree
+import EntryValue
+import SpanRun
+import SilHead
+import BindRun
+import BindSlice
+import WireValue
+import BindReplay
+import EntryScope
+import EntryLifetime
+import WireDecode
+import EntryCases
+import EntryTree
+import WireEncode
+import WireReader
+import WireServer
+import WirePair
+import ServeRun
+import InputSelect
+import NoWrite
+import NoWriteRun
+import DispatchLink
+import Reply
+import StableLocal
+import AuthLifetime
+import SilArm
+import SilNode
+import AuthRun
+import RouteSlot
+import RouteGuard
+import WireAlias
+import RouteCall
+import RoutePart
+import RouteBody
+import RouteCount
+import RouteLoop
+import RouteTicks
+import RouteExec
+import RouteChoice
+import RouteStore
+import RouteDemand
+import RouteCover
+import RouteCoin
+import AuthTrace
+import Terminal
+import TracePaths
+import SlotPartition
+import RouteStep
+import ChoiceDigest
+import EntryRun
+import GroupOrder
+import IndexMap
+import OutputEnv
+import ScanSlots
+import AliasGuard
+import AliasScan
+import FixedEnv
+import OutputScans
+import OutputReady
+import Evaluation
+import Store
+import RangeUse
+import RouteProgram
+import Functions
+import ReaderPeers
+import ReaderSuccessor
+import ReaderDelegate
+import Gate
+import Roles
+import Fixed
+import FixedProgram
+import ReaderOutputs
+import ReaderBus
+import ReaderExpression
+import Review
+import Binding
+import ReaderGroups
+import ReaderFrames
+import Coverage
+import Matching
+import Expressions
+import Bus
+import Routes
+import Peers
+import Groups
+import Delegate
+import Frames
+import FrameSpan
+import Outputs
+import Exact
+import Mixed
+import ReaderRule5
+import Delegation
+import Transition
+
+open Aeneas Aeneas.Std Validator
+
+/-- The complete set of claims in Review.lean, with the proof of each
+field checked against its stated type. Adding a claim requires a proof. -/
+theorem Argent.verified : Argent.Guarantees where
+  program := Gate.programVerification
+  dispatchRole := Roles.busSound
+  delegateRoles := Roles.delegateSound
+  helpers := Functions.programCoverage
+  routeProgram := RouteProgram.sound
+  signatures := Signature.sound
+  interactions := Interactions.sound
+  shell := Shell.sound
+  spawn := Spawn.matchAt_sound
+  bindInput := ReaderBind.accepted
+  schema := Schema.sound
+  dispatchReaders := Wire.sound
+  dispatchServe := Wire.serveSound
+  dispatchBytes := Wire.frameAgreement
+  proofSource := ProofSource.sound
+  prologue := Prefix.sound
+  currentLocals := Current.localsSound
+  currentInputs := Current.inputsSound
+  currentOutputs := Current.outputsSound
+  rangeHelper a source := Helpers.range_checked a source
+  rangeUse := RangeUse.sound
+  rangedDispatch := Access.sound
+  transition := Transitions.sound
+  constants := Constants.sound
+  observations := Observed.sound
+  bodyRoutes := @BodyRoute.sound
+  bodyOperands := @Operand.sound
+  links := Links.sound
+  importKeys := @Links.soundKeys
+  lineage := Lineage.sound
+  backend := Backend.sound
+  witnesses := Witness.sound
+  bodyPartition := @Body.sound
+  destinations := Destinations.sound
+  digestCatalog := @DigestCatalog.checked
+  inventory := Inventory.sound
+  abi := Structs.sound
+  transport := Transport.sound
+  paths := Paths.sound
+  assignment := @Assign.sound
+  serverPosition := fun sil a source => Leader.position sil a source
+  complete := @Complete.sound
+  fieldReads := FieldRead.sound
+  stateReads := StateRead.sound
+  digest := Digest.sound
+  digestUse := DigestUse.sound
+  termExecution := TermRun.sound
+  stores := Store.sound
+  statementExecution := CheckedRun.sound
+  authoredCalls := CallTree.sound
+  entryValues := EntryValue.sound
+  dispatchValues := WireValue.sound
+  bindingExecution := BindReplay.sound
+  entryScope := EntryScope.sound
+  entryStatements := EntryTree.sound
+  authoredBody := AuthRun.sound
+  outputSlot := RouteSlot.sound
+  outputLock := RouteGuard.sound
+  outputCall := RouteCall.sound
+  delivered := RouteBody.sound
+  routeExecution := RouteExec.sound
+  selectedTemplate := RouteChoice.sound
+  routeCoverage := RouteCover.sound
+  fallthrough := NoWriteRun.sound
+  nestedPreservation := NoWriteRun.reached
+  installed := @StableLocal.sound
+  serveExecution := ServeRun.sound
+  serviceAgreement := WirePair.sound
+  selectedScript := InputSelect.sound
+  dispatchCalls := DispatchLink.sound
+  reply := Reply.sound
+  preservation := Preservation.sound
+  helperValues := ValueGate.sound
+  providers := @Providers.Request.sound
+  routeOutput := RouteOutput.sound
+  routeCoin := RouteCoin.sound
+  scannedSingletons := OutputScans.fixed
+  scannedRange := OutputScans.mixed
+  liveOutputs := OutputReady.installed
+  scannedOutputs := OutputReady.sound
+  aliasPreserved := AliasGuard.sound
+  fixedAliases := AliasScan.sound
+  fixedAtUse := FixedEnv.sound
+  slotReads := ScanSlots.sound
+  outputBindings := OutputEnv.sound
+  orderedGroups := GroupOrder.sound
+  absoluteIndices := IndexMap.sound
+  retainedLineage := EntryRun.sound
+  choiceDigest := ChoiceDigest.sound
+  replayedLineage := RouteStep.sound
+  tracedRoutes := TracePaths.sound
+  outputPartition := SlotPartition.sound
+  authoredTrace := AuthTrace.sound
+  namedOutputs := Terminal.sound
+  providerMap := @ProviderMap.sound
+  fixedProgram := FixedProgram.sound
+  fixedPeer := Fixed.needsFixedScriptIff
+  fixedLocal := Fixed.validDeclaredBinding
+  readerOutputs a api boundsApi entry bounds target body mine ordinary readBody accepted run := by
+    rw [check.outputs.check, readBody, bind_ok] at accepted
+    exact ReaderOutputs.allowedOfExecution a api.SourceInst boundsApi entry bounds body mine ordinary accepted run
+  readerDelegate := ReaderDelegate.verified
+  readerSuccessor := ReaderSuccessor.verified
+  readerPeers := ReaderPeers.verified
+  readerDispatch := ReaderBus.verified
+  readerRequirements := ReaderExpression.verified
+  binding := Binding.sound
+  readerGroup api boundsApi a entry bounds entries leader target body position size ordinary readBody accepted run := by
+    rw [check.groups.check, readBody, bind_ok] at accepted
+    exact ReaderGroups.acceptedOrdinary api.SourceInst boundsApi a entry bounds entries leader body position size ordinary accepted run
+  soloLeader api boundsApi a entry bounds entries target body position size inputs ordinary reads empty readBody accepted run := by
+    rw [check.groups.check, readBody, bind_ok] at accepted
+    exact ReaderGroups.onlyInput api.SourceInst boundsApi a entry bounds entries body position size inputs ordinary reads empty accepted run
+  entryCount := Matching.countSpec
+  entryMatch := Matching.uniqueSpec
+  artifactCoverage := Coverage.sound
+  frameReader := ReaderFrames.sound
+  frameSpan bytecode offset len := FrameSpan.checkedSpanEnd bytecode.len offset len
+  frameIdentity := Frames.app
+  routeActor := Routes.actorName
+  routeOrder := Routes.sound
+  routeSelection := Routes.selected
+  delegatePosition := Delegate.sound
+  inputGroup := Groups.sound
+  peerSlots := Peers.orderedSound
+  peerRange := Peers.rangedSound
+  peerTraversal := Peers.traversalSound
+  outputCount := Outputs.sound
+  exactOutputGuard := Exact.sound
+  outputSlots := Outputs.orderedSound
+  aroundRange := Mixed.sound
+  ownership := Rule5.onlyLeader
+  readerOwnership := ReaderRule5.onlyLeaderOfExecution
+  leaderIntegrity := Transition.leaderIntegrity
+  noOrdinarySubstitute := Delegation.noOrdinarySubstitute
+  expressionValue := Expressions.sound
+  dispatchFrame := Bus.sound
+  serviceMethod := Bus.selectorSound
+
+-- Require all implementations from this run's extracted module.
+open Lean in
+run_cmd do
+  let env ← getEnv
+  let some id := env.getModuleIdx? `Validator | throwError "missing extraction"
+  let checkAxioms := fun decl => do
+    let axioms ← collectAxioms decl
+    for ax in axioms do
+      unless #[`propext, `Classical.choice, `Quot.sound].contains ax do
+        throwError m!"Unexpected axiom {ax} in {decl}"
+    pure axioms
+  for fn in #[
+      `Validator.rule5.validate, `Validator.rule5.validate_loop, `Validator.expression.equivalent,
+      `Validator.bus.frame, `Validator.bus.selector, `Validator.routes.slot_access,
+      `Validator.routes.selector_fits, `Validator.routes.selector_fits_loop,
+      `Validator.peers.ordered, `Validator.peers.ranged, `Validator.peers.traverses, `Validator.groups.enforces,
+      `Validator.groups.batchable, `Validator.delegate.validate,
+      `Validator.delegate.validate_loop, `Validator.frames.separated, `Validator.frames.different,
+      `Validator.frames.different_loop, `Validator.frames.first_conflict,
+      `Validator.frames.pairwise_loop, `Validator.frames.conflict_after_loop,
+      `Validator.check.frames.verify,
+      `Validator.check.coverage.check,
+      `Validator.check.roles.check,
+      `Validator.check.matching.unique,
+      `Validator.check.matching.count,
+      `Validator.check.check_entry,
+      `Validator.check.actor,
+      `Validator.check.functions.check,
+      `Validator.check.spawn.check,
+      `Validator.check.helpers.check, `Validator.check.helpers.unique_function_loop,
+      `Validator.check.helpers.range_function, `Validator.check.helpers.range_body,
+      `Validator.check.helpers.check_digests, `Validator.check.helpers.digest_function,
+      `Validator.check.helpers.digest_payload, `Validator.check.helpers.digest_fields,
+      `Validator.check.helpers.packed_field, `Validator.check.helpers.unpack_cast,
+      `Validator.check.helpers.projection_loop,
+      `Validator.check.signature.check,
+      `Validator.check.signature.check_artifact,
+      `Validator.check.shell.check,
+      `Validator.check.shell.artifact.check_artifact,
+      `Validator.check.interactions.check,
+      `Validator.check.codec.check,
+      `Validator.check.codec.check_serve,
+      `Validator.check.leader.program,
+      `Validator.check.current.check,
+      `Validator.check.observe.locate,
+      `Validator.check.schema.check,
+      `Validator.check.values.check,
+      `Validator.check.values.term.equivalent, `Validator.check.values.types.equivalent,
+      `Validator.check.values.statements.statement_head,
+      `Validator.check.values.statements.statement, `Validator.check.values.statements.block,
+      `Validator.check.access.check, `Validator.check.access.field,
+      `Validator.check.access.state.state, `Validator.check.access.state.constructor,
+      `Validator.check.access.digest.digest,
+      `Validator.check.prelude.check,
+      `Validator.check.prelude.route_prefix,
+      `Validator.check.prelude.dispatch_end,
+      `Validator.check.body.check,
+      `Validator.check.constants.check,
+      `Validator.check.prefix.check,
+      `Validator.check.evidence.check,
+      `Validator.check.backend.check,
+      `Validator.check.linked.check,
+      `Validator.check.inventory.check,
+      `Validator.check.structs.check,
+      `Validator.check.witness.check,
+      `Validator.check.destinations.check,
+      `Validator.check.transport.check,
+      `Validator.check.transport.authored_routes,
+      `Validator.check.complete.check,
+      `Validator.check.program,
+      `Validator.check.routes.checked_actor_id, `Validator.check.routes.check,
+      `Validator.check.fixed.needs_fixed_script,
+      `Validator.check.fixed.valid_constant,
+      `Validator.check.fixed.valid_binding,
+      `Validator.check.successor.check,
+      `Validator.check.delegate.check,
+      `Validator.check.peers.check,
+      `Validator.check.outputs.check,
+      `Validator.check.expression.check,
+      `Validator.check.groups.check,
+      `Validator.check.bus.check,
+      `Validator.ast.binding,
+      `Validator.check.fixed.check,
+      `Validator.check.frames.checked_span_end,
+      `Validator.check.outputs.exact, `Validator.check.outputs.equal,
+      `Validator.check.rule5.check, `Validator.check.rule5.check_loop,
+      `Validator.check.rule5.source, `Validator.check.rule5.project, `Validator.check.rule5.count,
+      `Validator.ast.COV, `Validator.ast.unary, `Validator.ast.active, `Validator.ast.named,
+      `Validator.ast.preserves, `Validator.ast.writes,
+      `Validator.ast.reaches_next, `Validator.ast.reaches_next_loop,
+      `Validator.ast.body_reaches_next, `Validator.ast.body_reaches_next_loop,
+      `Validator.outputs.enforces, `Validator.outputs.ordered, `Validator.outputs.ordered_at,
+      `Validator.outputs.ordered_at_loop, `Validator.mixed.ordered
+    ] do
+    unless env.getModuleIdxFor? fn == some id && env.hasExposedBody fn do
+      throwError m!"Missing generated body for {fn}"
+    let _ ← checkAxioms fn
+  for decl in #[
+      `Argent.verified, `Gate.programVerification, `Binding.sound, `ReaderGroups.acceptedOrdinary, `ReaderGroups.onlyInput,
+      `Roles.busSound,
+      `Roles.delegateSound,
+      `Helpers.range_checked, `RangeUse.sound, `Helpers.invocation, `Helpers.range_function_sound, `Helpers.range_body_sound,
+      `IndexRun.bounded, `SlotRun.consumed,
+      `StateRun.state, `LocalRun.activeField, `LocalRun.count,
+      `CtorRun.constructor, `CtorRun.permutation,
+      `FieldRun.field,
+      `DigestRun.digest,
+      `Arguments.operands, `Arguments.nominal, `DeclareRun.sound,
+      `StatementInfo.transfer, `ActionRun.head,
+      `LayoutRun.declarations, `Lifetime.sound,
+      `HelperLookup.sound, `ParamRun.start, `ParamRun.install,
+      `CallForms.expr_call, `CallForms.stmt_call, `HelperRun.step,
+      `CallTree.sound,
+      `EntryValue.sound, `EntryValue.ofStatement,
+      `SpanRun.partition, `SpanRun.whole,
+      `BindRun.step, `BindSlice.run,
+      `WireValue.roundTrip, `WireValue.roundTripList, `WireValue.sound,
+      `BindReplay.sound,
+      `EntryScope.sound, `EntryScope.silControl, `EntryLifetime.ending,
+      `WireDecode.sound,
+      `EntryCases.step, `EntryTree.sound, `EntryTree.sequence,
+      `WireEncode.sound,
+      `WireReader.sound,
+      `SilBranch.branch, `SilBranch.block, `WireServer.observe, `WirePair.sound, `ServiceNames.ending, `ServiceAnswer.preserved, `ServeRun.sound,
+      `InputSelect.sound,
+      `NoWrite.step, `NoWriteRun.sound, `NoWriteRun.reached, `PreludeLet.later, `NoWriteRun.service,
+      `ReaderLookup.lookup, `DispatchLink.sound,
+      `Reply.unique, `Reply.sound,
+      `StableLocal.splitPrefix, `StableLocal.sound,
+      `AuthLifetime.ending, `EntryTree.single, `SilBranch.elseIf, `SilBranch.empty,
+      `AuthRun.routes, `AuthRun.branch, `AuthRun.statement, `AuthRun.sequence, `AuthRun.sound,
+      `RouteSlot.sound, `RouteGuard.sound, `RouteGuard.exactOutput, `RouteGuard.fixedOutput,
+      `WireAlias.observed, `WireAlias.refl,
+      `SilHead.called, `RouteCall.sound,
+      `RoutePart.authored, `RoutePart.layout, `RoutePart.selected, `RouteBody.sound,
+      `RouteCount.sound, `RouteLoop.scheduled, `RouteTicks.sound, `RouteTicks.covers, `RouteExec.sound,
+      `RouteChoice.sound,
+      `RouteStore.executed, `RouteStore.item, `RouteDemand.unique, `RouteDemand.position, `RouteCover.sound,
+      `RouteCoin.sound,
+      `AuthTrace.sound, `Terminal.sound, `AuthTrace.step,
+      `TracePaths.sound, `SlotPartition.sound, `SlotPartition.fixedOfReader, `SlotPartition.mixedOfReader,
+      `RouteStep.sound, `RouteStep.slot,
+      `ChoiceDigest.sound,
+      `EntryRun.sound, `EntryRun.replay,
+      `GroupOrder.sound, `IndexMap.sound, `IndexMap.member,
+      `OutputEnv.sound, `PreludeLet.stable, `PreludeLet.sound, `CurrentValue.singleton, `CurrentValue.bounds,
+      `ScanSlots.sound, `ScanSlots.outputBinding, `Current.generatedShape,
+      `AliasGuard.sound, `AliasScan.sound, `FixedEnv.sound,
+      `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
+      `CheckedRun.sound, `ControlRun.annotate,
+      `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
+      `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
+      `Usage.restrict, `AccessRun.access, `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
+      `DigestUse.sound, `PackedExecution.helper_executes,
+      `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,
+      `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,
+      `Functions.programCoverage, `Functions.blockCoverage,
+      `Signature.sound, `Interactions.sound, `Shell.sound, `Spawn.matchAt_sound,
+      `ReaderBind.accepted,
+      `Schema.sound,
+      `Wire.sound, `Wire.serveSound, `Wire.frameAgreement,
+      `ProofSource.sound,
+      `Prefix.sound,
+      `Current.sound, `Current.localsSound, `Current.inputsSound, `Current.outputsSound,
+      `Access.sound,
+      `Transitions.sound,
+      `Constants.sound,
+      `Observed.sound,
+      `BodyRoute.sound,
+      `Operand.sound,
+      `Links.sound, `Links.soundKeys,
+      `Lineage.sound,
+      `Backend.sound, `Backend.receipt_reassembles,
+      `Witness.sound,
+      `Body.sound, `Body.authoredStepSound, `Body.silStepSound, `Body.visitRetained, `Body.visitSource,
+      `Destinations.sound,
+      `Inventory.sound,
+      `Structs.sound,
+      `Transport.sound,
+      `Paths.sound, `Paths.authoredRoutesIff,
+      `Assign.sound, `Assign.Assigned.checked_recipe,
+      `Leader.position,
+      `Complete.sound,
+      `FieldRead.sound, `StateRead.sound, `Digest.sound,
+      `Digest.inline_executes, `Digest.singleton_executes,
+      `Values.soundWithAccess, `Values.typeSound,
+      `Statements.headSound, `Statements.statementSound, `Statements.sound,
+      `Statements.Walk.blockScope, `Statements.Walk.loopScope,
+      `Preservation.sound, `ValueGate.sound,
+      `Providers.Request.sound,
+      `RouteOutput.sound,
+      `ProviderMap.sound, `ProviderMap.assigned_recipe,
+      `RouteProgram.sound, `FixedProgram.sound, `Fixed.needsFixedScriptIff,
+      `Fixed.validDeclaredBinding,
+      `ReaderOutputs.allowedOfExecution,
+      `ReaderDelegate.verified,
+      `ReaderSuccessor.verified,
+      `ReaderPeers.verified,
+      `ReaderBus.verified,
+      `ReaderExpression.verified,
+      `ReaderFrames.sound, `Coverage.sound,
+      `Matching.countSpec, `Matching.uniqueSpec, `Rule5.sound, `Rule5.onlyLeader, `Expressions.sound, `Bus.sound,
+      `Bus.selectorSound, `Routes.actorName, `Routes.sound, `Routes.selected, `Peers.orderedSound,
+      `Peers.rangedSound, `Peers.traversalSound, `Groups.sound, `Delegation.zeroMustLead,
+      `Transition.leaderIntegrity, `Transition.examplePasses,
+      `Delegation.noOrdinarySubstitute, `Delegate.sound, `Frames.sound, `Frames.app,
+      `FrameSpan.checkedSpanEnd, `FrameSpan.acceptedSpan,
+      `ReaderRule5.projectShape, `ReaderRule5.acceptedProjection, `ReaderRule5.projectsShape,
+      `ReaderRule5.onlyLeader, `ReaderRule5.onlyLeaderOfExecution,
+      `Exact.sound, `Outputs.sound, `Outputs.orderedAtSound, `Outputs.orderedSound, `Mixed.sound
+    ] do
+    let axioms ← checkAxioms decl
+    logInfo m!"{decl} checked with axioms {axioms}"

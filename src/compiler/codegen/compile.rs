@@ -7,9 +7,26 @@ use crate::compiler::syntax::node::{DeclId, SymbolKind};
 use crate::compiler::versioned_p2sh_script;
 use crate::error::{ArgentError, Result};
 use silverscript_lang::ast::{ContractAst, Expr};
-use silverscript_lang::compiler::{CompileOptions, CompiledContract, compile_contract_ast};
+use silverscript_lang::compiler::{CompileOptions, CompiledContract, CompiledStateLayout, compile_contract_ast};
 
 use super::sil::{AnnotatedContractAst, ContractLowerer};
+
+pub(super) mod coverage;
+pub(super) mod fixed;
+pub(super) mod interactions;
+pub(super) mod routes;
+mod validator;
+
+pub(super) use validator::backend::check as check_backend;
+
+pub(super) type BaseScripts = BTreeMap<DeclId, BaseScript>;
+
+/// Preserve the backend's base script while projecting the portable ABI.
+pub(super) struct BaseScript {
+    pub(super) name: String,
+    pub(super) bytecode: Vec<u8>,
+    pub(super) layout: CompiledStateLayout,
+}
 
 /// Complete versioned P2SH scripts for already lowered and compiled actors.
 pub(super) type FixedActorScripts = BTreeMap<DeclId, Vec<u8>>;
@@ -60,7 +77,9 @@ impl<'src> CompiledActors<'src> {
             let lowerer = ContractLowerer::new(actor, model)?;
             contracts.insert(actor, lowerer.annotate_actor(lowerer.lower_actor(&fixed_scripts)?)?);
         }
-        Self::from_contracts(contracts, &model.types.display_names)
+        let actors = Self::from_contracts(contracts, &model.types.display_names)?;
+        validator::check(model, &actors)?;
+        Ok(actors)
     }
 
     pub(super) fn format_actor(&self, actor: DeclId) -> Result<String> {
@@ -71,10 +90,7 @@ impl<'src> CompiledActors<'src> {
     }
 
     /// Retain the final actor ASTs used for both source formatting and compilation.
-    pub(super) fn from_contracts(
-        contracts: BTreeMap<DeclId, AnnotatedContractAst<'src>>,
-        names: &BTreeMap<DeclId, String>,
-    ) -> Result<Self> {
+    fn from_contracts(contracts: BTreeMap<DeclId, AnnotatedContractAst<'src>>, names: &BTreeMap<DeclId, String>) -> Result<Self> {
         for (actor, contract) in &contracts {
             if actor.kind() != SymbolKind::Actor {
                 return Err(ArgentError::new(format!("generated Silverscript has non-actor identity `{actor:?}`")));

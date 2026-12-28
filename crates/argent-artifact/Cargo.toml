@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+argent-validator = { path = "../argent-validator" }
 blake2b_simd = { workspace = true }
 blake3 = { workspace = true }
 faster-hex = { workspace = true }

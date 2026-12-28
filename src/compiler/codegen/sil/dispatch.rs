@@ -1,6 +1,10 @@
 //! Lower dispatch to ordinary Sil helpers, argument decoding and frame checks.
 
-use argent_artifact::dispatch::{BUS_PARAMETER, DispatchType, METHOD_ID_WIDTH, bus_parameter_name};
+use argent_artifact::dispatch::{DispatchType, METHOD_ID_WIDTH};
+use argent_validator::generated_names::{
+    DISPATCH_ARG_PREFIX, DISPATCH_BUS, DISPATCH_FRAME as FRAME, DISPATCH_INPUT as INPUT, DISPATCH_PEER as SERVICE,
+    DISPATCH_READER_PREFIX, DISPATCH_SERVER_ID as SERVER_ID,
+};
 use silverscript_lang::ast::visit::{AstVisitorMut, walk_expr_mut};
 
 use crate::compiler::model::dispatch::{DispatchTarget, MethodKey, MethodPlan};
@@ -11,11 +15,7 @@ use crate::compiler::syntax::node::{DeclId, EntryId};
 use super::body::{P2SH_SCRIPT_LEN, SPK_VERSION_LEN};
 use super::{ContractLowerer, ast as sil, state_types::StateValueTypes};
 
-const SERVICE: &str = "gen__dispatch_peer";
-const SERVER_ID: &str = "gen__dispatch_server_id";
-const INPUT: &str = "gen__dispatch_input";
-const FRAME: &str = "gen__dispatch_frame";
-pub(super) const ANSWER: &str = "gen__dispatch_answer";
+pub(super) use argent_validator::generated_names::DISPATCH_ANSWER as ANSWER;
 const VERSIONED_P2SH_SPK_LEN: i64 = (SPK_VERSION_LEN + P2SH_SCRIPT_LEN) as i64;
 
 pub(super) fn helper_name(key: MethodKey, target: DispatchTarget) -> String {
@@ -23,7 +23,7 @@ pub(super) fn helper_name(key: MethodKey, target: DispatchTarget) -> String {
         DispatchTarget::CovenantId => "",
         DispatchTarget::P2shInput => "_p2sh",
     };
-    format!("gen__dispatch_read_{}_{}_{}{suffix}", key.0.module.index(), key.0.index, key.1)
+    format!("{DISPATCH_READER_PREFIX}{}_{}_{}{suffix}", key.0.module.index(), key.0.index, key.1)
 }
 
 pub(super) fn lower_calls(model: &AppCompilationContext<'_>, owner: DeclId, statements: &mut [sil::Statement<'_>]) {
@@ -226,8 +226,8 @@ fn read_script<'ast>(input: sil::Expr<'ast>, end: usize) -> sil::Expr<'ast> {
 
 pub(super) fn bus_parameter(model: &AppCompilationContext<'_>, entry: EntryId) -> Option<String> {
     model.dispatch.has_bus.then(|| match model.dispatch.serves.get(&entry) {
-        Some(&key) => bus_parameter_name(model.dispatch.method_ordinal(&model.types, key)),
-        None => BUS_PARAMETER.to_string(),
+        Some(&key) => format!("{DISPATCH_BUS}_{}", model.dispatch.method_ordinal(&model.types, key)),
+        None => DISPATCH_BUS.to_string(),
     })
 }
 
@@ -303,7 +303,7 @@ fn reader(codec: &Codec<'_, '_, '_>, key: MethodKey, target: DispatchTarget, met
     let header_len = layout.push_header.len();
     let end = header_len + layout.statement_len;
     let result_start = header_len + layout.result_offset;
-    let names = (0..method.params.len()).map(|index| format!("gen__dispatch_arg_{index}")).collect::<Vec<_>>();
+    let names = (0..method.params.len()).map(|index| format!("{DISPATCH_ARG_PREFIX}{index}")).collect::<Vec<_>>();
     let (target_param, mut body) = match target {
         DispatchTarget::CovenantId => (
             sil::param(sil::ty_bytes32(), SERVICE),

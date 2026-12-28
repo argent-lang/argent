@@ -2,13 +2,13 @@
 //!
 //! Tokens retain the source spans used by parsing and later lowering.
 
+pub use argent_validator::generated_names::{RESERVED_GENERATED_PREFIX, RESERVED_INTERNAL_AS_CAST_PREFIX};
+
 use super::word;
 use crate::error::{ArgentError, Result};
 
-pub const RESERVED_GENERATED_PREFIX: &str = "gen__";
 pub const RESERVED_GENERATED_TYPE_PREFIX: &str = "Gen__";
 pub const RESERVED_GENERATED_MODULE_NAME_PREFIX: &str = "gen__module__";
-pub const RESERVED_INTERNAL_AS_CAST_PREFIX: &str = "__as_cast_";
 
 #[derive(Debug, Clone)]
 pub struct Token {

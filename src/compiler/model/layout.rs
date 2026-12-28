@@ -1132,3 +1132,4 @@ pub(crate) fn packed_field_len(ty: &TypeRef) -> Result<usize> {
         (name, None) => Err(ArgentError::new(format!("unsupported type `{name}`"))),
     }
 }
+mod shell;

@@ -5,12 +5,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use argent_validator::generated_names::{DIGEST_PREFIX, INIT_PREFIX};
+
 use crate::compiler::model::{
     ActorValuePlan, AppCompilationContext, BoundRouteActor, CallableId, CallableSignaturePlan, ContractStateLowering,
     FixedArrayLength, PhysicalFieldId, PhysicalStateLayout, PlannedStateValue, ResolvedSuccessor, ResolvedType, ResolvedTypeBase,
     SilStateType, SourceFieldId, SourceStateId, StateValueShape,
 };
-use crate::compiler::syntax::lexer::RESERVED_GENERATED_PREFIX;
 use crate::compiler::syntax::node::{DeclId, EntryId, RootSlot};
 use crate::compiler::syntax::{ActorDecl, ArrayDim as ArgentArrayDim, TypeRef as ArgentTypeRef, word};
 use crate::error::{ArgentError, Result};
@@ -49,7 +50,7 @@ impl<'m> StateValueTypes<'m> {
     }
 
     pub(in crate::compiler::codegen) fn digest_helper_name(&self, source: &SourceStateId) -> String {
-        format!("{RESERVED_GENERATED_PREFIX}digest_{}", source.as_str())
+        format!("{DIGEST_PREFIX}{}", source.as_str())
     }
 
     pub(in crate::compiler::codegen) fn sil_type_ref(&self, value: &PlannedStateValue) -> sil::TypeRef {
@@ -322,7 +323,7 @@ pub(in crate::compiler::codegen) fn contract_state_shell<'src>(
         fields.push(sil::contract_field(type_ref, name, sil::ident(init_name)));
     }
     for field in &state.fields {
-        let init_name = format!("init_{}", field.name);
+        let init_name = format!("{INIT_PREFIX}{}", field.name);
         let type_ref = lower_planned_type(&field.ty, false);
         params.push(sil::param(type_ref.clone(), &init_name));
         fields.push(sil::contract_field(type_ref, &field.name, sil::ident(init_name)));

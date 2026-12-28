@@ -10,7 +10,7 @@ use crate::error::{ArgentError, Result};
 use silverscript_lang::ast::Expr as SilExpr;
 use silverscript_lang::compiler::{COMPILER_VERSION, sil_abi_artifact_from_compiled};
 
-use super::compile::CompiledActors;
+use super::compile::{BaseScript, BaseScripts, CompiledActors};
 use super::sil::render_sil_state_type;
 
 #[cfg(test)]
@@ -22,7 +22,10 @@ enum AbiStructIdentity {
     Physical { source: SourceStateId, fields: Vec<PhysicalFieldId> },
 }
 
-pub(super) fn sil_abi_artifact(model: &AppCompilationContext<'_>, compiled_actors: &CompiledActors<'_>) -> Result<SilAbiArtifact> {
+pub(super) fn sil_abi_artifact(
+    model: &AppCompilationContext<'_>,
+    compiled_actors: &CompiledActors<'_>,
+) -> Result<(SilAbiArtifact, BaseScripts)> {
     let mut combined = SilAbiArtifact {
         schema_version: SIL_ABI_SCHEMA_VERSION,
         compiler_version: COMPILER_VERSION.to_string(),
@@ -30,6 +33,7 @@ pub(super) fn sil_abi_artifact(model: &AppCompilationContext<'_>, compiled_actor
         contracts: BTreeMap::new(),
     };
     let mut struct_sources = BTreeMap::new();
+    let mut bases = BaseScripts::new();
 
     for (actor_id, _) in model.app_actors.iter_with_ids() {
         let actor = model.actor_by_decl(actor_id)?;
@@ -85,9 +89,11 @@ pub(super) fn sil_abi_artifact(model: &AppCompilationContext<'_>, compiled_actor
             record_identity(name, identity)?;
         }
         combined = merge_sil_abi_artifacts(combined, artifact, &mut struct_sources, incoming_sources)?;
+        bases
+            .insert(actor_id, BaseScript { name: compiled.contract_name, bytecode: compiled.bytecode, layout: compiled.state_layout });
     }
 
-    Ok(combined)
+    Ok((combined, bases))
 }
 
 /// Remove contract-local `State` references from globally stored Sil structs.

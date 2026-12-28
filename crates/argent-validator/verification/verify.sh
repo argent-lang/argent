@@ -1,0 +1,240 @@
+#!/usr/bin/env bash
+# Replay the translation proofs with the tools installed by setup.sh.
+set -euo pipefail
+crate=$(cd "$(dirname "$0")/.." && pwd -P)
+home=${AENEAS_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/argent/aeneas-6aaefc2}
+if [[ ! -x $home/bin/charon || ! -x $home/bin/aeneas || ! -s $home/leanpath ]]; then
+    echo 'Run crates/argent-validator/verification/setup.sh or set AENEAS_HOME to an existing installation.' >&2
+    exit 1
+fi
+home=$(cd "$home" && pwd -P)
+export PATH="$home/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+export RUSTUP_HOME="$home/rustup" RUSTUP_TOOLCHAIN=nightly-2026-11-25
+lean="$home/lean-4.36.0-linux/bin/lean"
+out=$(mktemp -d)
+trap 'rm -rf -- "$out"' EXIT
+cd "$out"
+export LEAN_PATH="$out:$(<"$home/leanpath")"
+
+# Start only at the production entry points called by the compiler
+# and artifact loader. A helper used by a proof must be reachable from one
+# of them. Soundness.lean also checks for each expected generated body.
+charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
+    --start-from crate::check::program \
+    --start-from crate::check::coverage::check \
+    --start-from crate::check::routes::check \
+    --start-from crate::check::fixed::check \
+    --start-from crate::check::frames::verify \
+    --start-from crate::check::functions::check \
+    --start-from crate::check::spawn::check \
+    --start-from crate::check::helpers::check \
+    --start-from crate::check::helpers::check_digests \
+    --start-from crate::check::signature::check \
+    --start-from crate::check::signature::check_artifact \
+    --start-from crate::check::shell::check \
+    --start-from crate::check::shell::artifact::check_artifact \
+    --start-from crate::check::interactions::check \
+    --start-from crate::check::codec::check \
+    --start-from crate::check::codec::check_serve \
+    --start-from crate::check::leader::program \
+    --start-from crate::check::current::check \
+    --start-from crate::check::observe::locate \
+    --start-from crate::check::schema::check \
+    --start-from crate::check::values::check \
+    --start-from crate::check::prelude::check \
+    --start-from crate::check::prelude::route_prefix \
+    --start-from crate::check::prelude::dispatch_end \
+    --start-from crate::check::body::check \
+    --start-from crate::check::constants::check \
+    --start-from crate::check::prefix::check \
+    --start-from crate::check::evidence::check \
+    --start-from crate::check::backend::check \
+    --start-from crate::check::linked::check \
+    --start-from crate::check::inventory::check \
+    --start-from crate::check::structs::check \
+    --start-from crate::check::witness::check \
+    --start-from crate::check::destinations::check \
+    --start-from crate::check::transport::check \
+    --start-from crate::check::transport::authored_routes \
+    --start-from crate::check::complete::check \
+    --dest-file "$out/validator.llbc" -- \
+    "$crate/src/lib.rs" --crate-name validator --crate-type lib --edition 2024 \
+    --target x86_64-unknown-linux-gnu -C overflow-checks=yes --out-dir "$out"
+aeneas -backend lean -namespace Validator -dest "$out" -no-progress-bar \
+    -loops-to-rec -all-computable -warnings-as-errors "$out/validator.llbc"
+"$lean" -DwarningAsError=true -o Validator.olean Validator.lean
+check_module() {
+    local module=$1
+    "$lean" -DwarningAsError=true --root="$crate/verification" \
+        -o "$module.olean" "$crate/verification/$module.lean"
+}
+
+# Keep review definitions independent from proof files. Always start in
+# a fresh directory so old .olean files cannot provide missing definitions.
+check_module Semantics
+check_module ReaderSpec
+check_module FixedSpec
+check_module FunctionSpec
+check_module RouteSpec
+check_module SignatureSpec
+check_module InteractionsSpec
+check_module ShellSpec
+check_module SpawnSpec
+check_module BindSpec
+check_module SchemaSpec
+check_module WireSpec
+check_module EvidenceSpec
+check_module PrefixSpec
+check_module CurrentSpec
+check_module HelperSpec
+check_module AccessSpec
+check_module RangeUseSpec
+check_module TransitionsSpec
+check_module ConstantsSpec
+check_module ObservedSpec
+check_module BodyRouteSpec
+check_module OperandSpec
+check_module LinksSpec
+check_module LineageSpec
+check_module BackendSpec
+check_module WitnessSpec
+check_module DigestSpec
+check_module FieldReadSpec
+check_module StatementsSpec
+check_module StateReadSpec
+check_module ValuesSpec
+check_module UsageSpec
+check_module TermRunSpec
+check_module BindingRunSpec
+check_module StoreSpec
+check_module ArgumentsSpec
+check_module DeclareRunSpec
+check_module StatementInfoSpec
+check_module ActionRunSpec
+check_module LayoutRunSpec
+check_module LifetimeSpec
+check_module FrameRunSpec
+check_module ControlRunSpec
+check_module ControlContextSpec
+check_module LogicRunSpec
+check_module DispatchRunSpec
+check_module OrdinaryRunSpec
+check_module IndexRunSpec
+check_module SlotRunSpec
+check_module StateRunSpec
+check_module LocalRunSpec
+check_module CtorRunSpec
+check_module FieldRunSpec
+check_module PreservationSpec
+check_module ValueGateSpec
+check_module BodySpec
+check_module DestinationsSpec
+check_module InventorySpec
+check_module DigestDeclSpec
+check_module PackedFieldSpec
+check_module PackedPayloadSpec
+check_module DigestCatalogSpec
+check_module PackedExecutionSpec
+check_module DigestUseSpec
+check_module DigestRunSpec
+check_module AccessRunSpec
+check_module EvaluationSpec
+check_module ScopeReachSpec
+check_module CheckedRunSpec
+check_module HelperLookupSpec
+check_module ParamRunSpec
+check_module CallFormsSpec
+check_module HelperRunSpec
+check_module CallTreeSpec
+check_module EntryValueSpec
+check_module SpanRunSpec
+check_module BindRunSpec
+check_module BindSliceSpec
+check_module WireValueSpec
+check_module BindReplaySpec
+check_module EntryScopeSpec
+check_module EntryLifetimeSpec
+check_module WireDecodeSpec
+check_module EntryCasesSpec
+check_module EntryTreeSpec
+check_module WireEncodeSpec
+check_module WireReaderSpec
+check_module NoWriteSpec
+check_module NoWriteRunSpec
+check_module WireServerSpec
+check_module WirePairSpec
+check_module ServeRunSpec
+check_module InputSelectSpec
+check_module DispatchLinkSpec
+check_module WireAliasSpec
+check_module ReplySpec
+check_module StableLocalSpec
+check_module AuthLifetimeSpec
+check_module RouteSlotSpec
+check_module RouteGuardSpec
+check_module RouteCallSpec
+check_module RoutePartSpec
+check_module RouteBodySpec
+check_module RouteCountSpec
+check_module RouteLoopSpec
+check_module RouteTicksSpec
+check_module RouteExecSpec
+check_module RouteChoiceSpec
+check_module RouteStoreSpec
+check_module RouteDemandSpec
+check_module RouteCoverSpec
+check_module AuthRunSpec
+check_module StructsSpec
+check_module TransportSpec
+check_module PathsSpec
+check_module AssignSpec
+check_module LeaderSpec
+check_module CompleteSpec
+check_module ProvidersSpec
+check_module RouteOutputSpec
+check_module ProviderMapSpec
+check_module RouteCoinSpec
+check_module AuthTraceSpec
+check_module TerminalSpec
+check_module TracePathsSpec
+check_module SlotPartitionSpec
+check_module GroupOrderSpec
+check_module IndexMapSpec
+check_module RouteStepSpec
+check_module ChoiceDigestSpec
+check_module EntryRunSpec
+check_module CurrentValueSpec
+check_module PreludeLetSpec
+check_module OutputEnvSpec
+check_module ScanSlotsSpec
+check_module AliasGuardSpec
+check_module AliasScanSpec
+check_module FixedEnvSpec
+check_module OutputScansSpec
+check_module OutputReadySpec
+check_module Review
+for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
+    Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
+    Observed Constants Transitions Current Prefix Evidence Wire Schema ReaderBind Operand \
+    Spawn Shell Interactions Signature Functions Helpers RangeUse Leader Gate Binding Matching Coverage Roles \
+    DigestDecl PackedField PackedPayload DigestCatalog PackedExecution DigestUse \
+    BindingRun Store Arguments DeclareRun StatementInfo ActionRun LayoutRun Lifetime FrameRun \
+    ControlShape ActionShape ControlBlocks ControlLoop ControlRun \
+    LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun \
+    CtorRun FieldRun DigestRun AccessRun Usage Evaluation ScopeReach CheckedRun \
+    HelperLookup ParamRun CallForms HelperRun CallTree EntryValue SpanRun \
+    BindRun SilHead RouteSlot RouteGuard SilCall RouteCall RoutePart RouteBody \
+    SilFor RouteCount RouteLoop RouteTicks RouteExec RouteChoice RouteStore RouteDemand RouteCover \
+    BindSlice WireValue BindReplay EntryScope EntryLifetime AuthLifetime WireDecode WireEncode WireReader InputSelect \
+    ReaderLookup DispatchLink \
+    EntryCases EntryChild EntryAction EntryTree NoWrite NoWriteStore NoWriteRun StableLocal SilBranch SilArm SilNode WireServer \
+    ServiceNames ServiceAnswer ServeRun AuthBranch AuthRoutes AuthRun \
+    Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
+    Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
+    Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair WireAlias Reply ReaderExpression \
+    ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput \
+    RouteCoin AuthTrace Terminal TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
+    CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady; do
+    check_module "$module"
+done
+"$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

@@ -192,6 +192,27 @@ the actor-specific commitment plan.
   the same actor cut.
 - Selector variants use one table order and one cut transition.
 
+### Selector order validation
+
+At artifact finalization the compiler compares each resolved actor enum
+with the selecting actor's runtime table. The [validator](../crates/argent-validator/src/routes.rs)
+checks that ordinal `i` names the declared actor at byte offset `32 * i` and
+its 32-byte slot fits in the table. Additional family members may follow
+the enum variants. [Routes.Prefix](../crates/argent-validator/verification/Semantics.lean)
+defines this property. The adapter maps actors by name and trusts the
+runtime role to describe the actual order of template bytes.
+
+The compiler also checks the retained Sil entry. Each selector use must
+pass the checked template to the expected output validation in its scope.
+The adapter recognizes the index binding, two guards, table field and
+slice. The adapter compares the nesting of then and else arms per selector.
+[Routes.selected](../crates/argent-validator/verification/Routes.lean)
+proves that if both extracted checks succeed,
+the guards admit exactly the enum ordinals and the slice selects their
+slots. The proof assumes the AST projection and successful Sil arithmetic.
+Source branch conditions and the computation of the ordinal are outside
+this check.
+
 ## Current limits and reference cases
 
 The current heuristic is coarse and creates only one-level families. Each

@@ -255,6 +255,58 @@ fn rule_5_rejects_parallel_continuations_in_compiled_scripts() {
 }
 
 #[test]
+fn brew_batch_checks_both_delegate_positions_at_the_consume_limit() {
+    let (_, artifact) = compile_coffee_shop(COFFEE_SHOP);
+    let builder = TxBuilder::new(&artifact).unwrap();
+    let id = Hash::from_bytes([55; 32]);
+    let machine = state! { water_ml: 1_000 };
+    let cup = state! { capacity_ml: 250 };
+    let coffee = state! { volume_ml: 200 };
+    let choices = [("Cup", "fill", &cup), ("Cup", "discard", &cup), ("Cup", "wash", &cup), ("Coffee", "discard", &coffee)];
+
+    for first in choices {
+        for second in choices {
+            let peers = [first, second];
+            let mut context = TxContext::new();
+            for (index, (actor, entry, state)) in [("CoffeeMachine", "brew_batch", &machine), first, second].into_iter().enumerate() {
+                let utxo = builder.covenant_utxo(actor, state.clone(), 10_000, 0, false, Some(id)).unwrap();
+                let point = TransactionOutpoint::new(TransactionId::from_bytes([56; 32]), index as u32);
+                context = context.actor_input(actor, state.clone(), entry, point, utxo, 0);
+            }
+            context = context.actor_output("CoffeeMachine", state! { water_ml: 600 }, CovenantBinding::new(0, id), 5_000);
+            for (index, (_, entry, _)) in [(1, first), (2, second)] {
+                context = context.actor_output("Coffee", coffee.clone(), CovenantBinding::new(0, id), 5_000);
+                if entry == "wash" {
+                    context = context.actor_output("Cup", cup.clone(), CovenantBinding::new(index, id), 5_000);
+                }
+            }
+
+            // The leader authenticates both actors and owns all continuations. Only the
+            // peer's own script can distinguish outputless Cup::discard from Cup::fill.
+            let wrong_actor = peers.iter().any(|&(actor, _, _)| actor != "Cup");
+            let parallel_output = peers.iter().any(|&(_, entry, _)| entry == "wash");
+            let expected_failure = if wrong_actor || parallel_output {
+                Some(0)
+            } else {
+                peers.iter().position(|&(_, entry, _)| entry != "fill").map(|i| i + 1)
+            };
+            let actual_failure = match builder.build(&context) {
+                Ok(_) => None,
+                Err(BuilderError::InputScript { input_index, source }) => {
+                    // A different actor's shorter script can fail during frame extraction.
+                    if !wrong_actor {
+                        assert_eq!(source, kaspa_txscript_errors::TxScriptError::VerifyError, "{peers:?}");
+                    }
+                    Some(input_index)
+                }
+                Err(err) => panic!("{peers:?}: {err}"),
+            };
+            assert_eq!(actual_failure, expected_failure, "{peers:?}");
+        }
+    }
+}
+
+#[test]
 fn rule_5_keeps_interleaved_covenant_groups_independent() {
     let (_, artifact) = compile_coffee_shop(COFFEE_SHOP);
     let builder = TxBuilder::new(&artifact).expect("artifact verifies");
