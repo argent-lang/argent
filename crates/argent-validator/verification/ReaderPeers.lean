@@ -347,6 +347,12 @@ private theorem countSlices {S : Type} (body bounds after : Slice S)
     (Result.ok_injective (onAfter.symm.trans afterResult))).trans atAfter.1
   exact ⟨by simpa [stopVal] using b, by simpa [stopVal] using a⟩
 
+private theorem acceptedBounds {bound : Bool} {n lo hi : I64} {guard : outputs.Guard}
+    (accepted : peers.ranged bound n lo hi guard = .ok true) :
+    bound = true ∧ guard = .Bounded true n lo hi := by
+  cases bound <;> cases guard <;> simp [peers.ranged, outputs.enforces] at accepted
+  split_ifs at accepted <;> simp_all
+
 private theorem rangedVerified : RangedSound := by
   intro A Func Contract Decl Input Output Auth Route S E M Id Err Entry EntryModel
     api modelApi boundsApi a model source entry target handles range ordinary inputs selected inside accepted
@@ -369,14 +375,24 @@ private theorem rangedVerified : RangedSound := by
     obtain ⟨operand, unaryRead, accepted⟩ := bindOk accepted
     have rangeInside : range < handles.len := inside
     cases operand
-    case' none => let bound := false
-    case' some active => obtain ⟨bound, fromActive, accepted⟩ := bindOk accepted
+    case' none =>
+      let bound := false
+      have fromActive : bound = true → ∃ active,
+          ast.unary api.SourceInst.SilInst a init covenantOp = .ok (some active) ∧
+          api.SourceInst.SilInst.expr a active = .ok .ActiveInputIndex := by simp [bound]
+    case' some active =>
+      obtain ⟨bound, isActive, accepted⟩ := bindOk accepted
+      have fromActive : bound = true → ∃ arg,
+          ast.unary api.SourceInst.SilInst a init covenantOp = .ok (some arg) ∧
+          api.SourceInst.SilInst.expr a arg = .ok .ActiveInputIndex :=
+        fun yes => ⟨active, unaryRead, activeRead _ _ _ (yes ▸ isActive)⟩
     all_goals
       simp only [selected, bind_ok, rangeInside, ↓reduceIte] at accepted
       obtain ⟨mixed, mixedRead, accepted⟩ := bindOk accepted
       split at accepted
       swap
       · simp at accepted
+      rename_i mixedOk
       obtain ⟨input, inputAt, accepted⟩ := bindOk accepted
       obtain ⟨⟨handle, card⟩, inputRead, accepted⟩ := bindOk accepted
       obtain ⟨resolved, boundsRead, accepted⟩ := bindOk accepted
@@ -397,7 +413,8 @@ private theorem rangedVerified : RangedSound := by
             simp only [Bool.false_eq_true, ↓reduceIte] at accepted
             split at accepted
             · simp at accepted
-            · obtain ⟨remaining, sub, accepted⟩ := bindOk accepted
+            · rename_i later
+              obtain ⟨remaining, sub, accepted⟩ := bindOk accepted
               split at accepted
               · simp at accepted
               · rename_i enough
@@ -424,6 +441,8 @@ private theorem rangedVerified : RangedSound := by
                         cases valid with
                         | false => simp at accepted
                         | true =>
+                          obtain ⟨boundOk, guardEq⟩ := acceptedBounds ranged
+                          obtain ⟨activeInput, unary, fromInput⟩ := fromActive boundOk
                           have handlesFit := checkedLength handles.len countFits
                           have totalVal := (spec_ok _).mp
                             (UScalar.hcast_inBounds_spec .I64 handles.len handlesFit)
@@ -452,7 +471,10 @@ private theorem rangedVerified : RangedSound := by
                             refine ⟨body, bounds, after, countAt, countInit, input, handle, card,
                               lo, hi, guard, code, actor, bodyRead, indexed inputAt, inputRead,
                               handleEq ▸ boundsRead, ⟨count, countName, stable⟩, boundsVal, afterVal, guardRead,
-                              actorRead, codeRead, rangeVal, ?_, ?_, (spec_ok _).mp traversal rfl⟩
+                              actorRead, codeRead, rangeVal, ?_, ?_, (spec_ok _).mp traversal rfl,
+                              guardEq, boundAt, init, activeInput, Binding.sound _ _ _ _ _ _ _ boundRead,
+                              unary, fromInput,
+                              Nat.lt_of_not_ge later, mixedOk ▸ mixedRead⟩
                             · simpa [Slice.len] using totalVal
                             · intro total
                               have size := Peers.rangedSound bound (UScalar.hcast .I64 handles.len)

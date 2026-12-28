@@ -916,7 +916,16 @@ def RangedSound : Prop :=
       (UScalar.hcast .I64 handles.len).val = handles.val.length ∧
       (∀ total, Outputs.passes total guard →
         Peers.groupSize (UScalar.hcast .I64 handles.len) lo hi total) ∧
-      Peers.traversal (UScalar.hcast .I64 range) hi code
+      Peers.traversal (UScalar.hcast .I64 range) hi code ∧
+      guard = .Bounded true (UScalar.hcast .I64 handles.len) lo hi ∧
+      ∃ boundAt cov current,
+        Binding.Matches api.SourceInst.SilInst a body ast.COV (.FixedBytes 32#usize) boundAt cov ∧
+        ast.unary api.SourceInst.SilInst a cov covenantOp = .ok (some current) ∧
+        api.SourceInst.SilInst.expr a current = .ok .ActiveInputIndex ∧
+        boundAt.val < countAt.val ∧
+        check.mixed.check (check.peers.PeerSlots.Insts.ValidatorCheckMixedReadSlot
+          api.SourceInst modelApi) handles.len range true
+          ⟨a, model, entry, body, handles, boundAt⟩ = .ok true
 
 def Sound : Prop := SingletonSound ∧ RangedSound
 
