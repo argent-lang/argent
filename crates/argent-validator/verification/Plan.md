@@ -22,9 +22,11 @@ compiler invocation satisfies all of them.
   [Rules 4 and 5](OutputRulesSpec.lean) follow together from one
   selected VM event under reader and primitive laws. [Group execution](GroupRulesSpec.lean)
   also derives the ordinary entry's group position, fixed size and
-  exclusion of ordinary substitutes for delegates. Delegate-side
-  authentication, position and ranged peer counts still need the
-  same connection.
+  exclusion of ordinary substitutes for delegates. [Rule 2](DelegatePairSpec.lean)
+  joins a delegate to the coordinating entry at the first covenant input
+  in the same transaction. It needs [live operand facts](DelegateTargetSpec.lean)
+  for fixed aliases and template reads. The reverse direction still needs
+  executed peer authentication and range counts on the coordinator.
 * **[Authored code](spec/Expressions.md).** Statement, expression, field, state
   and digest proofs share [one relation](PreservationSpec.lean). Accepted
   helper bodies satisfy the recursive walk. Ordinary entry steps use it

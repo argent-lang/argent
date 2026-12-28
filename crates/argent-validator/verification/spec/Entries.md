@@ -60,10 +60,35 @@ checked alternatives for the authenticated input at slot zero, it must
 run a coordinated entry. A delegate cannot run first and a solo entry
 cannot admit $d$.
 
-**Lean correspondence** · `readerDelegate`, `delegatePosition`,
-`leaderIntegrity`. [Delegate guards](../ReaderSpec.lean) · [Entry choices](../Semantics.lean).
-For the count, [`delegateCount`](../DelegateCountSpec.lean) derives
-$U_d=\varnothing$ from execution of the retained zero guard.
+**Lean correspondence** · [`delegatePair`](../DelegatePairSpec.lean).
+Fix the run at each tracked input before recovering the source entries.
+Write $e_j$ for the matched entry at $j$ and $t(e_d,0)$ for its first
+resolved consume target. Given a valid, initialized live set and the
+execution laws in `Valid`, a successful delegate also implies
+
+$$
+\mathrm{owner}(e_\ell)=t(e_d,0),\qquad
+\mathrm{coordinated}(e_\ell),\qquad U_\ell=O_C.
+$$
+
+* [`delegateAccess`](../DelegateRulesSpec.lean) follows the binding of
+  $\ell$ to the executed check and proves $d\ne\ell$, $|I_C|\ge 2$ and
+  $|U_d|=0$. The check uses the handle from this source entry.
+* [`delegateTarget`](../DelegateTargetSpec.lean) and
+  [`peerIdentity`](../PeerIdentitySpec.lean) identify the actor in the
+  other execution. A fixed self comparison uses the active lock. A
+  plain state read suffices only when the admitted app has one actor.
+  A different fixed actor needs its live script alias. A template read
+  needs the retained state width and the route field or table slot
+  supplying the live digest. These last two cases still require the
+  [operand facts](../DelegateTargetSpec.lean) at the reached statement.
+* [`delegateRole`](../DelegateRoleSpec.lean) finds a reference at ordinal
+  zero on the named leader. [`leaderEntry`](../LeaderEntrySpec.lean)
+  excludes a delegate at $\ell$ by the index inequality and a solo entry
+  by the group size. Rule 5 then gives $U_\ell=O_C$.
+
+The converse check, in which the coordinator authenticates each consumed
+input in order, is a separate obligation under Rules 1 and 3.
 
 ## Rule 3 · Input group closure
 
