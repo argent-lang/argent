@@ -264,11 +264,20 @@ Sil run. [This trace](../ServedTraceSpec.lean) comes from that input's
 entry replay. Both receiver modes determine one $j$, so both sides
 observe the same script in $T$.
 
-The caller proof starts at an evaluated root call. It assumes the local
-execution laws, the ordered input lists, the method table and the
-helper check on the caller's contract. Connecting these to every
-reached call in an accepted build remains open. A raw external script
-alone supplies no source execution guarantee.
+**First condition.** Suppose the first authored statement of a tracked
+input is `if (q)` and $q$ is a resolved method call. At this site
+[the transaction proof](../BranchCallSpec.lean) starts with the checked
+build and the VM records. It recovers a Boolean $v$ satisfying the read
+above and the execution of the arm selected by $v$. The
+[operand and incoming store](../FirstConditionSpec.lean) come from
+the [matched input](../MatchedConditionSpec.lean), including when the
+entry creates typed successors. A false answer selects the other arm.
+
+This uses the local execution laws, ordered input lists, method table
+and the [adapter's codec check](../../../../src/compiler/codegen/compile/validator/codec.rs)
+on each retained contract. Connecting these to every reached call
+remains open. A raw external script alone supplies no source execution
+guarantee.
 
 [Encoding](../WireEncodeSpec.lean) uses the field accesses and width
 guards in the retained program. An array's type alone does not establish

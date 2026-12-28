@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import BranchCallSpec
 import MatchedConditionSpec
 import FirstConditionSpec
 import FirstNodeSpec
@@ -1070,6 +1071,9 @@ structure Guarantees : Prop where
 
   /-- Recover the first condition from the execution of the matched input for every exit class. -/
   matchedCondition : MatchedCondition.Sound
+
+  /-- A matched entry’s first dispatch condition selects the branch explained by the reply. -/
+  branchCall : BranchCall.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

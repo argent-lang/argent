@@ -149,10 +149,11 @@ and execution laws on the actual compiled fixture remains open.
   [`Batch.distribute`](../../../tests/fixtures/emit/entry_range_outputs/app.ag)
   for a range with singletons on both sides. Include the zero-length case
   where permitted.
-* **Dispatch.** Recover the live evaluation from the caller's checked
-  statement and store. Tie the reader catalog, helper check and covenant
-  input order to the same build and transaction. Cover nested calls and
-  distinguish skipped branches from executed ones.
+* **Dispatch.** [A call as the first condition](BranchCallSpec.lean)
+  now starts at a checked transaction. Extend this to calls in statement
+  operands, nested terms and later positions. Preserve the actual path
+  through branches and loops. Derive helper coverage for the actor and
+  tie the covenant input order to the transaction.
 * **Physical state.** [Unwrapped current-frame state](InlineStateSpec.lean)
   now covers direct identifiers and scalar initializers. Supply the
   [storage shell and codec](InlineCoinSpec.lean) on an actual build.
