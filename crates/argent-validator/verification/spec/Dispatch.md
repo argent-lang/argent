@@ -170,9 +170,18 @@ $$
 The proof splits records at their schema widths, using the primitive
 integer cast law and the two canonical Boolean values. Applied to the
 actual frame slices, this gives equality of the arguments in one
-direction and of the result in the other. It [remains open](../Plan.md)
-to derive the frame observations and these encoding and decoding steps
-from execution of the checked reader and service block.
+direction and of the result in the other. The [combined proof](../WirePairSpec.lean)
+uses the server prelude, the caller's selected script and the two
+independently computed result offsets. Typed equality assumes the same
+schema, including field labels. Two independently named records can
+share a wire layout without being the same typed value.
+
+[`serveExecution`](../ServeRunSpec.lean) installs the decoded parameters
+over the captured store, replays the lambda statements and evaluates the
+source answer in the resulting scope. This requires a normally completed
+service block. The remaining work includes obtaining that completion
+and the bus preservation law from the checked control flow, then linking
+both sides to their positions in one transaction.
 
 [Encoding](../WireEncodeSpec.lean) uses the field accesses and width
 guards in the retained program. An array's type alone does not establish

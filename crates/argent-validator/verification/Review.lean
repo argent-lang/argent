@@ -6,6 +6,8 @@ import WireValueSpec
 import BindReplaySpec
 import EntryScopeSpec
 import EntryTreeSpec
+import WirePairSpec
+import ServeRunSpec
 import StoreSpec
 import RangeUseSpec
 import PreservationSpec
@@ -526,6 +528,16 @@ structure Guarantees : Prop where
   Generated binding guards, erased markers and all nested control
   flow use the same source and target stores across the sequence. -/
   entryStatements : EntryTree.Sound
+
+  /-- A normally completed service block decodes its arguments, runs
+  the authored lambda in the captured frame and checks its answer.
+  This applies even if no other input calls the service. -/
+  serveExecution : ServeRun.Sound
+
+  /-- A matching caller and server reading the same input script agree
+  on the typed arguments and the result. Both sides use the same schema
+  and the same value representation. -/
+  serviceAgreement : WirePair.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/

@@ -67,6 +67,9 @@ import EntryCases
 import EntryTree
 import WireEncode
 import WireReader
+import WireServer
+import WirePair
+import ServeRun
 import Evaluation
 import Store
 import RangeUse
@@ -163,6 +166,8 @@ theorem Argent.verified : Argent.Guarantees where
   bindingExecution := BindReplay.sound
   entryScope := EntryScope.sound
   entryStatements := EntryTree.sound
+  serveExecution := ServeRun.sound
+  serviceAgreement := WirePair.sound
   preservation := Preservation.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
@@ -335,6 +340,7 @@ run_cmd do
       `EntryCases.step, `EntryTree.sound, `EntryTree.sequence,
       `WireEncode.sound,
       `WireReader.sound,
+      `WireServer.observe, `WirePair.sound, `ServeRun.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

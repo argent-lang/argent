@@ -25,8 +25,10 @@ compiler invocation satisfies all of them.
   helper bodies satisfy the recursive walk. Ordinary entry steps use it
   directly. Control steps use its head rule and a separate child traversal.
 * **[Dispatch](spec/Dispatch.md).** The proofs cover receiver selection, frame
-  checks, decoding and answer placement. Given matching frame observations,
-  both sides select the same result bytes.
+  checks, decoding and answer placement. [Service execution](ServeRunSpec.lean) replays
+  a normally completed lambda. The [paired proof](WirePairSpec.lean)
+  obtains equal typed values from its codec observations and the
+  caller's observations on the same script.
 * **[Routing](spec/Routing.md).** The proofs cover actor separation, selectors,
   destination fields and provider recipes. The live-set induction holds
   given a checked operation for every executed output and fresh roots for
