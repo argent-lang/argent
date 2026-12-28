@@ -24,14 +24,14 @@ private theorem closure (sem : Target terms b dst ops) :
     rw [known x actual]
   empty empty _ run := sem.empty empty run
   concat read left right _ run := by
-    obtain ⟨xs, ys, l, r, rfl⟩ := sem.concat read run
-    rw [sem.array_inj (left _ l), sem.array_inj (right _ r)]
+    obtain ⟨x, y, l, r, bytes⟩ := sem.concat read run
+    exact bytes _ _ (left x l) (right y r)
   encode read known _ run := by
     obtain ⟨x, actual, rfl⟩ := sem.encode read run
     rw [known x actual]
   hash read known _ run := by
-    obtain ⟨xs, actual, rfl⟩ := sem.hash read run
-    rw [sem.array_inj (known _ actual)]
+    obtain ⟨x, actual, bytes⟩ := sem.hash read run
+    exact bytes _ (known x actual)
 
 private theorem projection {t : check.terms.Tree B Ty S E} {env input slot e}
     (read : Projection t b env input slot e) : FieldReadSpec.Projection t b env input slot e := by

@@ -39,18 +39,20 @@ def Readable : Prop :=
 /-- Inversion of individual Sil operations. A failed expression has no
 result. In particular no lookup is assumed for an unbound identifier. -/
 structure Target (ops : Primitives V) : Prop where
-  array_inj : Function.Injective ops.array
   ident : ∀ {e e' label v}, Named tree b e .Ident 0#usize label →
     Named tree b e' .Ident 0#usize label → dst e v → dst e' v
   field : ∀ {e receiver label v}, Field tree b e receiver label → dst e v →
     ∃ x, dst receiver x ∧ v = ops.field x label
   empty : ∀ {e v}, Empty tree b e → dst e v → v = ops.array []
+  /-- Addition is overloaded. Its concatenation law applies only after
+  the two operand proofs establish byte values. -/
   concat : ∀ {e left right v}, Concat tree b e left right → dst e v →
-    ∃ xs ys, dst left (ops.array xs) ∧ dst right (ops.array ys) ∧ v = ops.array (xs ++ ys)
+    ∃ x y, dst left x ∧ dst right y ∧
+      ∀ xs ys, x = ops.array xs → y = ops.array ys → v = ops.array (xs ++ ys)
   encode : ∀ {e arg packing v}, Encoding tree b e arg packing → dst e v →
     ∃ x, dst arg x ∧ v = ops.array (ops.encode packing x)
   hash : ∀ {e arg v}, Hash tree b e arg → dst e v →
-    ∃ xs, dst arg (ops.array xs) ∧ v = ops.array (ops.blake3 xs)
+    ∃ x, dst arg x ∧ ∀ xs, x = ops.array xs → v = ops.array (ops.blake3 xs)
 
 /-- A direct slot carries the exposed value. An expanded slot carries
 the commitment stored alongside the components of its opening. -/
