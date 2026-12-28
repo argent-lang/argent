@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import BackendRootSpec
 import PhysicalReadSpec
 import PhysicalSpanSpec
 import RootReplaySpec
@@ -743,6 +744,9 @@ structure Guarantees : Prop where
 
   /-- Length-based state reads recover the same generated fields as a successful physical decoder. -/
   physicalInputReads : PhysicalRead.Sound
+
+  /-- Match each selected retained contract’s backend result to its exact embedded artifact slot. -/
+  compiledFrames : BackendRoot.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

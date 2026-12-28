@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import BackendRoot
 import PhysicalRead
 import PhysicalSpan
 import RootReplay
@@ -276,6 +277,7 @@ theorem Argent.verified : Argent.Guarantees where
   localHistory := RootReplay.sound
   physicalLayout := PhysicalSpan.sound
   physicalInputReads := PhysicalRead.sound
+  compiledFrames := BackendRoot.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -510,6 +512,7 @@ run_cmd do
       `RootReplay.sound,
       `PhysicalSpan.sound,
       `PhysicalRead.sound,
+      `BackendRoot.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
