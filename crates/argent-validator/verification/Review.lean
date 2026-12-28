@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import GroupTraceSpec
 import GroupShapeSpec
 import InputOrderSpec
 import OutputRulesSpec
@@ -807,6 +808,9 @@ structure Guarantees : Prop where
 
   /-- The group scan reports only operand shapes present in the retained syntax. -/
   groupShape : GroupShape.Sound.{0,0,0}
+
+  /-- The executed group guards observe the actual group size and relative position. -/
+  executedGroups : GroupTrace.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
