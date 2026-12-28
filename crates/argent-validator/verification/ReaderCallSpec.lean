@@ -31,12 +31,10 @@ structure Primitives : Prop where
     WireEncode.Typed world.codec wire schema v
   frame : ∀ {e stop v}, Wire.FrameRead (Wire.sil api) a e stop → wire.eval e v →
     v = world.codec.domain.bytes (script.take stop.val)
-  equal : ∀ {stmt l r}, Wire.ByteEquality (Wire.sil api) a stmt l r → wire.passed stmt →
-    ∃ bytes, wire.packed l bytes ∧ wire.packed r bytes
   slice : ∀ {e first last bytes}, Wire.ByteSlice (Wire.sil api) a e check.codec.FRAME first last →
     wire.packed e bytes → wire.eval e (world.codec.domain.bytes bytes)
   bytes : Function.Injective world.codec.domain.bytes
-  encode : WireEncode.Laws (Wire.sil api) a world.codec wire
+  encode : WireEncode.Operations (Wire.sil api) a world.codec wire
   decode : ∀ data, wire.lookup check.codec.FRAME = some (world.codec.domain.bytes data) →
     WireDecode.Laws api a world.codec check.codec.FRAME data wire.eval
   integer : ∀ {e n v}, (Wire.sil api).expr a e = .ok (.Int n) →
@@ -52,15 +50,33 @@ structure Primitives : Prop where
       wire.eval id peer ∧ wire.eval slot (world.codec.domain.num position) ∧
       world.codec.domain.inputs peer = some inputs ∧ inputs[position.toNat]? = some j ∧
       v = world.codec.domain.num (j : Int)
-  requireNe : ∀ {stmt test left right}, (Wire.sil api).stmt a stmt = .ok (.Require test) →
-    (Wire.sil api).expr a test = .ok (.Binary .Ne left right) → wire.passed stmt →
-    ∃ x y, wire.eval left x ∧ wire.eval right y ∧ x ≠ y
   frameInput : ∀ {e stop op args input lo hi v}, Wire.FrameRead (Wire.sil api) a e stop →
     (Wire.sil api).expr a e = .ok (.Call op args) → args.val = [input, lo, hi] → wire.eval e v →
     ∃ j : Nat, wire.eval input (world.codec.domain.num (j : Int)) ∧ world.scripts[j]? = some script
 
 variable (view : Statements.View S E Ty) (runtime : ControlRun.Model S E Ty V T)
     (globals : Bytes → Option V)
+
+/-- The interpreter supplies the meanings of inequality, byte equality
+and length tests in their own frames. Whether the tests ran and whether
+they held both follow from the enclosing reader execution. -/
+structure Comparisons (points : List (ReaderBody.Point S V)) (packed : E → List U8 → Prop) : Prop where
+  different : ∀ {i : Nat} {s before test l r}, points[i]? = some (s, before) →
+    (Wire.sil api).expr a test = .ok (.Binary .Ne l r) →
+    runtime.dst s before test (runtime.ops.flag true) →
+    ∃ x y, runtime.dst s before l x ∧ runtime.dst s before r y ∧ x ≠ y
+  equal : ∀ {i : Nat} {s before test lhs rhs l r}, points[i]? = some (s, before) →
+    (Wire.sil api).expr a test = .ok (.Binary .Eq lhs rhs) →
+    ast.unary (Wire.sil api) a lhs Wire.bytesCast = .ok (some l) →
+    ast.unary (Wire.sil api) a rhs Wire.bytesCast = .ok (some r) →
+    runtime.dst s before test (runtime.ops.flag true) →
+    ∃ data, packed l data ∧ packed r data
+  length : ∀ {i : Nat} {s before test l r cast n}, points[i]? = some (s, before) →
+    (Wire.sil api).expr a test = .ok (.Binary .Eq l r) →
+    (Wire.sil api).expr a l = .ok (.Length cast) →
+    (Wire.sil api).expr a r = .ok (.Int n) →
+    runtime.dst s before test (runtime.ops.flag true) →
+    ∃ data, packed cast data ∧ n.val = data.length
 
 /-- These observations apply to the callee trace recovered from the
 invocation. The wire machine inherits its evaluation and passed statements
@@ -73,6 +89,7 @@ def Interprets : Prop :=
     ReaderBody.Trace view runtime body.val initial points returned →
     ∃ lookup project raw packed script,
       ReaderBody.InstalledLookup api a points lookup ∧
+      Comparisons api a runtime points packed ∧
       Primitives api a world helper.method initial sent
         (ReaderBody.machine runtime points lookup project raw packed) script
 

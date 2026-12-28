@@ -336,6 +336,25 @@ theorem control {lookup project raw packed}
     · exact ⟨i, s, before, atPoint, returned readers read one terminal⟩
     · omega
 
+/-- Every requirement in the trace was actually evaluated to true
+in the frame entering that statement. -/
+theorem guard {lookup project raw packed s test} (readers : Readers api a d)
+    (trace : Trace d m body.val initial points result)
+    (read : (Wire.sil api).stmt a s = .ok (.Require test))
+    (passed : (machine m points lookup project raw packed).passed s) :
+    ∃ i : Nat, ∃ before, points[i]? = some (s, before) ∧ m.dst s before test (m.ops.flag true) := by
+  obtain ⟨i, before, atPoint⟩ := passed
+  have located : body.val[i]? = some s := by
+    rw [← trace.statements, List.getElem?_map, atPoint]
+    rfl
+  obtain ⟨_, same, event⟩ := trace.position located
+  cases Option.some.inj (atPoint.symm.trans same)
+  have trueTest : m.dst s before test (m.ops.flag true) := by
+    rcases event with ⟨_, terminal⟩ | ⟨_, _, _, _, step⟩
+    · exact required readers read terminal
+    · exact required readers read step
+  exact ⟨i, before, atPoint, trueTest⟩
+
 /-- The comparison inversion is an expression law at the visited guard.
 The successful require and both lifted operand runs come from this trace. -/
 theorem requireNe {lookup project raw packed s test lhs rhs} (readers : Readers api a d)
@@ -347,16 +366,7 @@ theorem requireNe {lookup project raw packed s test lhs rhs} (readers : Readers 
     (passed : (machine m points lookup project raw packed).passed s) :
     ∃ x y, (machine m points lookup project raw packed).eval lhs x ∧
       (machine m points lookup project raw packed).eval rhs y ∧ x ≠ y := by
-  obtain ⟨i, before, atPoint⟩ := passed
-  have located : body.val[i]? = some s := by
-    rw [← trace.statements, List.getElem?_map, atPoint]
-    rfl
-  obtain ⟨_, same, event⟩ := trace.position located
-  cases Option.some.inj (atPoint.symm.trans same)
-  have trueTest : m.dst s before test (m.ops.flag true) := by
-    rcases event with ⟨_, terminal⟩ | ⟨_, _, _, _, step⟩
-    · exact required readers read terminal
-    · exact required readers read step
+  obtain ⟨i, before, atPoint, trueTest⟩ := guard readers trace read passed
   obtain ⟨x, y, left, right, different⟩ := comparison atPoint trueTest
   exact ⟨x, y, ⟨i, s, before, atPoint, left⟩, ⟨i, s, before, atPoint, right⟩, different⟩
 

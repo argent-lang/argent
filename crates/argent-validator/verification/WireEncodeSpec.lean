@@ -21,7 +21,7 @@ variable {A S E V : Type} (view : ast.Sil A S E) (a : A)
 
 /-- Invert the primitive operations in a successful evaluation. A byte
 cast need only have its canonical value after the width check. -/
-structure Laws : Prop where
+structure Operations : Prop where
   ident : ∀ {e root x}, view.expr a e = .ok (.Ident root) →
     m.eval e x → m.lookup root = some x
   field : ∀ {e p label v}, view.expr a e = .ok (.Field p label) →
@@ -37,13 +37,16 @@ structure Laws : Prop where
     m.packed e data → ∃ v, m.eval x v ∧ m.raw v = some data
   byte : ∀ b data, m.raw (c.byte b) = some data → data.length = 1 → data = [b]
   fixed : ∀ bytes data, m.raw (c.domain.bytes bytes) = some data → data = bytes
+  append : ∀ {e x y data}, view.expr a e = .ok (.Binary .Add x y) →
+    m.packed e data → ∃ first rest, m.packed x first ∧ m.packed y rest ∧ data = first ++ rest
+  literal : ∀ {e bytes data}, Wire.LiteralBytes view a e bytes → m.packed e data → data = bytes
+
+/-- A width guard succeeds on the bytes it actually measures. -/
+structure Laws : Prop extends Operations view a c m where
   length : ∀ {stmt test left right cast n}, view.stmt a stmt = .ok (.Require test) →
     view.expr a test = .ok (.Binary .Eq left right) →
     view.expr a left = .ok (.Length cast) → view.expr a right = .ok (.Int n) →
     m.passed stmt → ∃ data, m.packed cast data ∧ n.val = data.length
-  append : ∀ {e x y data}, view.expr a e = .ok (.Binary .Add x y) →
-    m.packed e data → ∃ first rest, m.packed x first ∧ m.packed y rest ∧ data = first ++ rest
-  literal : ∀ {e bytes data}, Wire.LiteralBytes view a e bytes → m.packed e data → data = bytes
 
 /-- Source shape and record reconstruction. The fixed byte array constructor
 does not assume the declared width. A field name cannot contain the path separator. -/

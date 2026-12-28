@@ -24,7 +24,7 @@ theorem inputSelect {fn helper body initial receiver sent result}
       (receiver :: sent) [result] body initial) :
     InputSelect.Run api a world.codec fn helper.method world.active world.scripts receiver sent result := by
   obtain ⟨points, trace⟩ := ReaderBody.sound readers checked exec.bodyRead exec.returned
-  obtain ⟨lookup, project, raw, packed, script, stable, prim⟩ := semantics checked exec trace
+  obtain ⟨lookup, project, raw, packed, script, stable, tests, prim⟩ := semantics checked exec trace
   let wire := ReaderBody.machine runtime points lookup project raw packed
   have control : ReaderBody.Control api a body wire result :=
     ReaderBody.control readers trace stable
@@ -43,16 +43,25 @@ theorem inputSelect {fn helper body initial receiver sent result}
     localValue := control.localValue
     finish := control.finish
     frame := prim.frame
-    equal := prim.equal
+    equal := by
+      rintro s l r ⟨test, lhs, rhs, read, eq, left, right⟩ ok
+      obtain ⟨_, _, atPoint, value⟩ := ReaderBody.guard readers trace read ok
+      exact tests.equal atPoint eq left right value
     slice := prim.slice
     bytes := prim.bytes
-    encode := prim.encode
+    encode := ⟨prim.encode, by
+      intro s test l r cast n read eq len number ok
+      obtain ⟨_, _, atPoint, value⟩ := ReaderBody.guard readers trace read ok
+      exact tests.length atPoint eq len number value⟩
     decode := prim.decode
     paramZero := ?_
     integer := prim.integer
     activeIndex := prim.activeIndex
     covIndex := prim.covIndex
-    requireNe := prim.requireNe
+    requireNe := by
+      intro s test left right read ne ok
+      exact ReaderBody.requireNe readers trace
+        (fun atPoint value => tests.different atPoint ne value) read ok
     frameInput := prim.frameInput }⟩
   · intro n found
     cases Result.ok_injective (readCount.symm.trans found)

@@ -413,8 +413,10 @@ record projections and a stable store during the guards and packing.
 the selected helper body. A [successful body run](../ReaderBodySpec.lean)
 gives a trace in position order. Each preceding statement is a successful
 guard or an initialized local. The last statement evaluates the returned
-value. Interpreting these events through a single lookup still requires
-agreement with the installed locals.
+value. Each guard evaluates to true in the frame entering that statement.
+The interpreter supplies the rules for inequality, byte equality and length
+in that frame. Interpreting these events through a single lookup still
+requires agreement with the installed locals.
 
 [Call inversion](../ReaderCallSpec.lean) starts at the operand in the
 retained caller. The ordinary invocation rule picks a function position,
