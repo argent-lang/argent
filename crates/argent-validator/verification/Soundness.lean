@@ -38,6 +38,7 @@ import StateRun
 import LocalRun
 import CtorRun
 import FieldRun
+import DigestRun
 import Evaluation
 import Store
 import RangeUse
@@ -282,6 +283,7 @@ run_cmd do
       `StateRun.state, `LocalRun.activeField, `LocalRun.count,
       `CtorRun.constructor, `CtorRun.permutation,
       `FieldRun.field,
+      `DigestRun.digest,
       `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,
       `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,

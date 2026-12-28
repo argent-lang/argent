@@ -295,6 +295,12 @@ the same identifier at one program point. Singleton packing needs slot
 bindings only for fields in the selected declaration. No value is
 required for an identifier absent from the packing.
 
+[The execution proof](../DigestRun.lean) works backward from the hash
+result through exactly the demanded operands. It assumes that a resolved
+inline source variable has a unique live value. Direct singleton slots
+use the state projection proof. Expanded slots use the commitment binding
+established by the prelude. [Local laws](../DigestRunSpec.lean)
+
 **Proved.** Each digest call in the inventory resolves to a unique
 [declaration](../DigestDeclSpec.lean). Its [return expression](../PackedPayloadSpec.lean)
 selects the fields in storage order and applies each [declared encoding](../PackedFieldSpec.lean).
