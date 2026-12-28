@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerVisitSpec
 import RangeSidesSpec
 import RangeGroupSpec
 import MixedPeersSpec
@@ -911,6 +912,9 @@ structure Guarantees : Prop where
 
   /-- Mixed singleton checks reach the correct slots on both sides of a possibly empty range. -/
   rangeSides : RangeSides.Sound
+
+  /-- Each selected tick installs its binder and lifts its body steps back into the same loop run. -/
+  peerVisit : PeerVisit.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
