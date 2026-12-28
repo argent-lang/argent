@@ -46,6 +46,35 @@ private theorem equalBytes {s st next x y}
   have passed := SilHead.required (m := { m with valid := fun _ _ => True }) cmd operand step
   exact ops.equal eq lhs rhs passed.1
 
+private theorem firstStep {xs : List S} {s : S}
+    (run : Run d m.entry (Plain d m) (.sequence xs) initial (.next final))
+    (read : xs[0]? = some s) : ∃ next, GuardTrace.Step d m s initial next := by
+  cases xs with
+  | nil => simp at read
+  | cons _ _ =>
+    cases Option.some.inj read
+    cases run with
+    | step hit _ => exact ⟨_, hit⟩
+
+/-- The frame guard is statement zero. Its read sees the entry argument
+directly, even when the body may later assign to that name. -/
+theorem frame {body : Slice S} {key data suffix header width literal active start stop}
+    (ops : Laws api.SourceInst.SilInst a d m bytes script)
+    (empty : EntryFrame.Empty initial)
+    (ran : Run d m.entry (Plain d m) (.sequence body.val) initial (.next final))
+    (guard : ReaderBus.FrameGuard api a target body key ReaderBus.busName suffix
+      header width literal active start stop)
+    (stored : initial.frame.globals key = some (bytes data)) :
+    Bus.runs script data literal active true start stop := by
+  obtain ⟨_, _, stmt, _, _, _, _, _, indexed, eq, read, append, left, rfl, _, _, _, right⟩ := guard
+  rintro rfl _ zero
+  obtain ⟨_, step⟩ := firstStep ran (sliceIndex indexed)
+  obtain ⟨buf, lhs, rhs⟩ := equalBytes ops eq step
+  obtain ⟨bound, content⟩ := ops.read read zero lhs
+  obtain ⟨rest, value, concat⟩ := ops.append append left rhs
+  have same := ops.named empty right stored value
+  exact ⟨bound, content.symm.trans (by simp [concat, same, alloc.vec.Vec.deref])⟩
+
 theorem sound : Sound := by
   intro A F C Decl Input Output Auth Route S E Ty V T M Id Err Entry Resolved
     api a target dispatch model entry source position body d m bytes script initial final
@@ -60,18 +89,11 @@ theorem sound : Sound := by
       st.frame.globals key = some (bytes data) :=
     fun hit => (NoWriteRun.reached ops.readers (NoWrite.bodySafe safe) hit).trans initialValue
   refine ⟨key, data, param, initialValue, ⟨?_, ?_⟩, protectedAt⟩
-  · rintro sil key' suffix header width literal active start stop
-      ⟨same, _, stmt, _, _, _, _, _, indexed, eq, read, append, left, rfl, first, _, _, right⟩
-      rfl _ zero
-    cases Result.ok_injective (code.symm.trans same)
-    cases (Prod.mk.inj (Option.some.inj (Result.ok_injective (param.symm.trans first)))).1
-    obtain ⟨_, _, stack, hit, step⟩ := visit mode empty ran
-      (List.mem_of_getElem? (sliceIndex indexed))
-    obtain ⟨buf, lhs, rhs⟩ := equalBytes ops eq step
-    obtain ⟨bound, content⟩ := ops.read read zero lhs
-    obtain ⟨rest, value, concat⟩ := ops.append append left rhs
-    have sameValue := ops.named stack right (protectedAt hit) value
-    exact ⟨bound, content.symm.trans (by simp [concat, sameValue, alloc.vec.Vec.deref])⟩
+  · intro sil key' suffix header width literal active start stop guard
+    cases Result.ok_injective (code.symm.trans guard.1)
+    have other := ReaderBus.FrameGuard.parameter api a target guard
+    cases (Prod.mk.inj (Option.some.inj (Result.ok_injective (param.symm.trans other)))).1
+    exact BusGuards.frame ops empty ran guard initialValue
   · rintro sil key' method literal first lo hi binding
       ⟨same, _, _, stmt, _, _, _, _, _, _, _, indexed, eq, slice, start, stop, named, lit, rfl⟩
       rfl zero

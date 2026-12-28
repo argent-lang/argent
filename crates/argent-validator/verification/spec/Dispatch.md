@@ -74,8 +74,12 @@ parameter contains bytes. Their content follows from the frame guard.
 
 **Lean correspondence** · `dispatchRole`, `readerDispatch` cover the bus
 and [entry observations](../ReaderSpec.lean). `busGuards` derives those
-observations for serving entries. For non-serving entries, the empty
-frame result still uses the [guard execution law](../Semantics.lean).
+observations for serving entries.
+For a non-serving entry, [the first statement](../EmptyBusSpec.lean)
+reads parameter zero directly from the initial store. The equality
+forces both an empty value and `00` at the start of $s_j$, regardless
+of later writes. No successful reader whose header begins with a
+nonzero byte can select that script. The adapter supplies the header.
 
 [The matched server](../BusInputSpec.lean) reads $s_j$ from the
 [transaction](../LedgerProjectionSpec.lean) at its absolute input index.

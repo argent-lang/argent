@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import EmptyBus
 import BranchCall
 import MatchedCondition
 import FirstCondition
@@ -440,6 +441,7 @@ theorem Argent.verified : Argent.Guarantees where
   firstCondition := FirstCondition.sound
   matchedCondition := MatchedCondition.sound
   branchCall := BranchCall.sound
+  emptyBus := EmptyBus.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -765,7 +767,8 @@ run_cmd do
       `FirstNode.sound,
       `FirstCondition.sound,
       `MatchedCondition.sound,
-      `BranchCall.sound,
+      `BranchCall.sound, `BusGuards.frame,
+      `EmptyBus.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

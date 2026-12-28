@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EmptyBusSpec
 import BranchCallSpec
 import MatchedConditionSpec
 import FirstConditionSpec
@@ -1074,6 +1075,9 @@ structure Guarantees : Prop where
 
   /-- A matched entry’s first dispatch condition selects the branch explained by the reply. -/
   branchCall : BranchCall.Sound
+
+  /-- A successful non-serving input starts with OP_0 and excludes a reader with a nonzero header. -/
+  emptyBus : EmptyBus.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
