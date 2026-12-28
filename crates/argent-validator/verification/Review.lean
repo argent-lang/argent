@@ -42,7 +42,7 @@ open Aeneas Aeneas.Std Aeneas.Std.WP Validator
 /-!
 # Argent translation checks
 
-Start with Spec.md for the requirements and the trust boundary. Each
+Start with `spec/README.md` for the requirements and the trust boundary. Each
 field below is a separate implication. Soundness.lean proves the whole
 list. Follow a definition into the corresponding Spec file for the
 precise conditions. The production compiler must run the checks on the

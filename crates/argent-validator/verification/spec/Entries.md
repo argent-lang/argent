@@ -1,0 +1,245 @@
+# Entry execution
+
+A covenant can spend several inputs in one transaction. Some act
+independently. Others form a single transition in which one input leads
+and the rest participate. The [six rules](../../../../docs/security-invariants/leader-delegate-input-groups.md)
+below distinguish these cases.
+
+Fix a transaction $T$ and a covenant ID $C$. In transaction order, let
+$I_C$ list the input indices carrying $C$ and $O_C$ the indices of its
+continuation outputs. Genesis outputs are separate. Put $\ell=I_C[0]$
+and let $i\in I_C$ be the executing input. These are absolute indices.
+For example, $\ell$ can be input 7.
+
+The ledger gives each continuation exactly one authorizer. Write
+
+$$
+a:O_C\to I_C,\qquad
+U_i=\lbrace o\in O_C\mid a(o)=i\rbrace,\qquad
+O_C=\bigsqcup_{i\in I_C} U_i .
+$$
+
+Keep transaction order when indexing $U_i$. An ordinary entry authorizes
+its own $U_i$. An ordinary entry with `consumes` coordinates the group,
+even when its range can be empty. A delegate names a leader actor.
+An actor can both lead delegates and declare delegates of its own.
+
+Each execution claim in [Review.lean](../Review.lean) assumes acceptance of
+the relevant checks and successful execution under the specified guard
+semantics. Applying it to a transaction requires faithful observations
+of its indices, counts and actor identities.
+
+## Rule 1 · Actor identity
+
+For every input handle $h$ with declared actor $t_h$ and selected slot $k$
+in its covenant $D$, require
+
+$$
+\mathrm{actor}(T,I_D[k])=t_h.
+$$
+
+Authenticate the expected template or fixed script as specified in
+[routing](Routing.md). A template check relies on the lineage invariant
+for correct state encoding. The same script can expose several entrypoints.
+Rules 2, 3 and 6 constrain which of them can run together.
+
+**Lean correspondence** · `readerPeers`, `readerDelegate`, `frameIdentity`.
+[Actor reads](../ReaderSpec.lean) · [Frame separation](../Semantics.lean)
+
+## Rule 2 · Delegate shape
+
+A delegate at $d$ naming leader actor $t$ requires
+
+$$
+|I_C|\ge 2,\quad d\ne\ell,\quad
+\mathrm{actor}(T,\ell)=t,\quad U_d=\varnothing .
+$$
+
+The source disallows `become` and `spawns` in a delegate. Given the
+checked alternatives for the authenticated input at slot zero, it must
+run a coordinated entry. A delegate cannot run first and a solo entry
+cannot admit $d$.
+
+**Lean correspondence** · `readerDelegate`, `delegatePosition`,
+`leaderIntegrity`. [Delegate guards](../ReaderSpec.lean) · [Entry choices](../Semantics.lean)
+
+## Rule 3 · Input group closure
+
+Let $n_j$ be the actual cardinality of declaration $j$, counting from zero.
+A singleton has $n_j=1$. At most one range $r$ is allowed. For a
+coordinated entry with $q$ singletons, require
+
+$$
+i=\ell,\quad |I_C|=1+\sum_j n_j,\quad
+L_r\le n_r=|I_C|-1-q\le R_r\quad\text{if a range exists}.
+$$
+
+For member $s$ of declaration $j$, define its slot by
+
+$$
+k_b(j,s)=b+\sum_{h\lt j} n_h+s,\qquad 0\le s\lt n_j .
+$$
+
+Use $b=1$ for consumed inputs. This visits every position after the
+leader exactly once. An empty range consumes no slot. Singletons after
+it still occupy the next available positions.
+
+An ordinary entry without `consumes` on an actor named as a leader
+requires $|I_C|=1$. Other ordinary entries can batch subject to Rule 6
+and the [server position rule](Dispatch.md#server-position).
+
+**Lean correspondence** · `readerGroup`, `inputGroup`, `soloLeader`,
+`readerPeers`, `peerSlots`, `peerRange`, `peerTraversal`, `aroundRange`.
+[Group checks](../ReaderGroups.lean) · [Slots and traversal](../Semantics.lean)
+
+## Rule 4 · Authorized outputs
+
+For an ordinary entry, measure $N=|U_i|$ with `OpAuthOutputCount(i)`.
+With $q$ singleton outputs, require
+
+$$
+\begin{cases}
+N=0 & \text{for no continuations},\\
+N=1 & \text{for a dynamic handoff},\\
+N=q & \text{for fixed declarations only},\\
+L_r\le N-q\le R_r & \text{with a range}.
+\end{cases}
+$$
+
+For fixed counts compare the active input's count directly to the
+literal. Both range bounds must use the same count binding. Map each
+member to $U_i[k_0(j,s)]$ via `OpAuthOutputIdx`. Validate its
+[successor](Routing.md) at that output. Independent inputs can therefore
+enforce different output counts in one batch.
+
+**Lean correspondence** · `readerOutputs`, `outputCount`, `exactOutputGuard`,
+`outputSlots`, `readerSuccessor`. [Count and direct guards](../ReaderSpec.lean) ·
+[Output slots](../Semantics.lean) · [Route traversal](../BodyRouteSpec.lean)
+
+## Rule 5 · Continuation ownership
+
+For a coordinated entry the required property is
+
+$$
+\forall o\in O_C,\quad a(o)=\ell .
+$$
+
+Rule 3 puts the active input first. Bind $C$ to that input's covenant ID
+and check `OpCovOutputCount(C) == OpAuthOutputCount(this.activeInputIndex)`.
+The partition above gives
+
+$$
+|O_C|=|U_\ell|
+\ \Longrightarrow
+\sum_{i\in I_C,\ i\ne\ell}|U_i|=0
+\ \Longrightarrow
+\forall i\in I_C,\ i\ne\ell\Rightarrow U_i=\varnothing .
+$$
+
+Each summand is nonnegative. If the authorizers are $[7,7]$ and the
+leader is 7, both counts are 2. For $[7,11]$ they are 2 and 1, so the
+guard fails. With no continuations the property holds vacuously.
+
+**Lean correspondence** · `ownership` uses the [projected guard](../Rule5.lean).
+`readerOwnership` uses the [retained Sil nodes](../ReaderRule5.lean).
+Both conclude that every other input owns zero continuations.
+
+## Rule 6 · Zero-continuation position
+
+Let $m(e)$ be the minimum permitted by Rule 4. For an otherwise batchable
+ordinary entry $e$ on an actor that declares a delegate, require
+
+$$
+m(e)=0\ \Longrightarrow\ i=\ell .
+$$
+
+This includes spawn-only entries and a range with minimum zero and no
+fixed outputs. A spawn creates a new covenant.
+
+Suppose a later input of a coordinated group tried an ordinary entry on
+such an actor. If $m(e)\gt 0$, Rule 5 forbids the required continuation.
+If $m(e)=0$, the position guard forbids that slot. Rule 3 already
+excludes ordinary entries that must lead or run alone. This eliminates
+ordinary substitutes without identifying a unique delegate entry.
+
+**Lean correspondence** · `readerGroup`, `inputGroup`, `noOrdinarySubstitute`.
+[Position checks](../ReaderGroups.lean) · [Combined claims](../Review.lean)
+
+## Checking the generated entry
+
+Let $b$ mark the start of the authored body in a retained entry of length
+$N$. The generated prefix has boundaries $0=p_0\le\cdots\le p_8=b$.
+Each section takes $[p_j,p_{j+1})$ in order.
+
+1. Dispatch and any explicit server position guard.
+2. Template bindings.
+3. Generated locals and their aliases, checked over the same interval.
+4. Current inputs.
+5. Observations.
+6. State expansions.
+7. Authorized outputs.
+8. Spawns.
+
+A required stable local must have a top-level initializer of the expected
+name and type before use. Every other statement must pass the preservation
+test for that name. This prevents a later check from referring to a
+different binding, assuming the test models Sil scope faithfully.
+
+**Lean correspondence** · `prologue`, `currentLocals`, `currentInputs`,
+`currentOutputs`, `binding`. [Boundaries](../PrefixSpec.lean) ·
+[Current covenant](../CurrentSpec.lean) · [Stable bindings](../ReaderSpec.lean)
+
+### Observations and spawns
+
+For each observed covenant $D$, check the identity, bounds, slots and cache
+writes against $I_D$ and $O_D$ separately, using $k_0$ on each side.
+An observed input range with minimum zero cannot guarantee a template.
+
+For a spawn with $n$ outputs at indices $j_0,\ldots,j_{n-1}$, check the
+declared bounds and the ordered commitment
+
+$$
+\begin{aligned}
+x&=\mathrm{header}(\mathrm{outpoint}(i),n)
+\Vert\mathrm{record}(j_0)\Vert\cdots\Vert\mathrm{record}(j_{n-1}),\\
+\mathrm{covID}(j_0)&=\mathrm{blake2bWithKey}(x,\texttt{CovenantID}).
+\end{aligned}
+$$
+
+Each record encodes the output index, value, script version zero, length
+35 and script bytes $[2,37)$. First indices increase strictly across
+spawn groups. The checker verifies the construction and the guard on the
+first output. The ledger enforces the genesis commitment.
+
+**Lean correspondence** · `observations`, `spawn`.
+[Observation groups](../ObservedSpec.lean) · [Spawn encoding](../SpawnSpec.lean)
+
+### Authored body
+
+For $m$ source steps, require boundaries $b=q_0\le\cdots\le q_m=N$.
+Step $j$ accounts for exactly $[q_j,q_{j+1})$. An `unrestricted` marker
+takes zero statements, `bind_input` takes four and an ordinary Sil step
+takes one. Recurse into child blocks, including both conditional arms.
+Check [operands](Expressions.md) in the scope at each step, including
+those inside [routes](Routing.md) and [service blocks](Dispatch.md).
+
+**Lean correspondence** · `bodyPartition`, `bodyOperands`, `preservation`.
+[Steps](../BodySpec.lean) · [Scopes](../OperandSpec.lean) · [Walk](../PreservationSpec.lean)
+
+For the leading run of source `require` statements, keep the supported
+projections $r_1,\ldots,r_k$. Skip unsupported expressions and stop at the
+first other statement. Match target requirements in order. Each intervening
+statement must fall through and preserve the parameter environment $\rho$.
+Under the execution and projection laws, including correct amount reads,
+
+$$
+\mathrm{success}(T,i)\ \Longrightarrow
+\forall j\in\lbrace 1,\ldots,k\rbrace,\quad
+\mathrm{eval}_\rho(r_j)=\mathrm{true}.
+$$
+
+**Lean correspondence** · `readerRequirements`, `expressionValue`.
+[Leading requirements](../ReaderSpec.lean) · [Modeled evaluation](../Semantics.lean)
+
+**Open.** Derive these premises from full execution and preserve every
+source requirement on every path, including expressions outside this model.

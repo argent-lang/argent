@@ -1,0 +1,165 @@
+# Dispatch
+
+Input $i$ calls a method by reading a proposed answer from input $j$ in the
+same transaction $T$. The caller checks the arguments. The server checks
+the answer against its own computation, even if nobody calls it. Several
+callers can read one statement. Execution order is immaterial.
+
+## Statement and frame
+
+For a resolved method with parameter schemas $t_1,\ldots,t_n$ and
+result schema $u$, let $E_t,D_t,w(t)$ denote encoding, decoding and byte
+width. The [version 1 codec](../../../argent-artifact/src/dispatch.rs) encodes
+a Boolean as `00` or `01`, an integer as eight little-endian signed-magnitude
+bytes, and a byte or fixed array as raw bytes. Records concatenate field
+encodings in declaration order. Widths add. The 32-byte selector $d$ is the
+BLAKE3 digest of the UTF-8 signature `Interface::method(T1,...,Tn)->Result`.
+Record types use braces around their ordered types and omit field names.
+
+Write $\Vert$ for concatenation. The receiver selects the input. Only the
+method arguments $x_k$ enter $X$. A canonical statement proposing $y$ has
+
+$$
+X=E_{t_1}(x_1)\Vert\cdots\Vert E_{t_n}(x_n),\quad B=d\Vert X\Vert E_u(y).
+$$
+
+The result starts at payload offset $R$, has width $W$ and ends at $L$.
+
+$$
+R=32+\sum_k w(t_k),\qquad W=w(u)>0,\qquad L=R+W.
+$$
+
+The frame is $h\Vert B$, where $h$ is the exact canonical push header for
+$L$ bytes and $H=|h|$. Use the direct length through 75 bytes, then
+`PUSHDATA1`, `PUSHDATA2` or `PUSHDATA4` with the shortest fitting
+little-endian length. Require $H\le 5$ and $H+L\lt 2^{32}$ in addition to the
+codec's script limits.
+
+**Lean correspondence** · `dispatchReaders`, `dispatchServe` in
+[Review](../Review.lean) use [Wire](../WireSpec.lean). The codec supplies
+the selector and header. The checks compare their bytes.
+
+## Entry prologue
+
+The bus is enabled exactly when some selected actor of $P$ implements an
+interface. Then every entry takes the payload $B$ as its uniquely named
+first `byte[]` parameter. Write $s_j$ for the SigScript of input $j$ and
+use half-open slices. Statement zero of the retained entry in $S$ requires
+
+$$
+s_j[0,H+L)=h\Vert B.
+$$
+
+The read must fit, so $|B|=L$. Without a top-level `serve`, set $h$ to
+the single byte `00` and $L=0$. This forces $B$ empty and excludes a
+forged service statement. A serving entry must have exactly one top-level
+`serve` and require $B[0,32)=d$ for its resolved method. Later SigScript
+items lie outside the frame.
+
+**Lean correspondence** · `dispatchRole`, `readerDispatch` cover the bus
+and [entry observations](../ReaderSpec.lean). `dispatchFrame` and `serviceMethod` assume the
+[guard execution laws](../Semantics.lean).
+
+## Server position
+
+Let $I_T(C,k)$ be the absolute index of input $k$ within covenant $C$,
+counting from zero. Only ordinary entries may serve. A server with physical
+fields or any declared outputs, including observed and spawned outputs,
+must satisfy $j=I_T(C_j,0)$ for its own covenant $C_j$.
+
+The [group rules](Entries.md) already force this when the entry has a
+`consumes` clause, the actor leads delegates, or the actor has a delegate
+entry and the server can authorize zero continuations. Otherwise, when
+slot zero is required, bind $C_j$ and assert the equality immediately
+after the frame guard. The selector moves from statement 1 to statement 3.
+A fixed, outputless server needs no extra guard. Without a selector,
+the dispatch prefix consists only of the empty frame check if the bus
+is enabled, and is empty otherwise.
+
+**Lean correspondence** · `prologue`, `serverPosition`, `readerGroup`
+cover [prefix boundaries](../PrefixSpec.lean), the
+[explicit guard](../LeaderSpec.lean) and [ordinary groups](../ReaderGroups.lean).
+
+## Receiver and call
+
+Resolve the method and receiver in $P$. Preserve arity and compare the
+receiver and each argument in order under the [expression rules](Expressions.md)
+in scope $\sigma$. A string literal at a fixed-byte argument or result
+must lower to exactly its bytes at the declared width.
+
+* For a covenant ID $C$, the covenant reader selects $j=I_T(C,0)$ and
+  requires $j\ne i$. A delegate can call its own group's leader.
+* For a bound or consumed handle, the input reader takes $j$ directly.
+  The binding or consume establishes the input identity. A singleton uses
+  its resolved index. For a consumed range beginning at $a$ with relative
+  index $q$, select $I_T(C,a+\delta+q)$, where $\delta=1$ for the current
+  covenant and $0$ otherwise. Compare $q$ recursively. Only a literal
+  $0\le q\lt \mathrm{minimum}$ may bypass the guard against the actual count.
+
+**Lean correspondence** · `preservation`, `rangedDispatch` cover
+[call operands](../ValuesSpec.lean) and [range selection](../AccessSpec.lean).
+The dynamic index helper's implementation is a separate obligation.
+
+## Script binding
+
+Translate `bind_input(p, e)` into four consecutive statements. Bind the
+absolute index $j$ from $e$, require $j\ne i$, require a 37-byte locking
+script at $j$, then compare all 37 bytes with the expected versioned P2SH.
+All tests use that local, even when no call follows. For a dynamic hash
+$p$, expect `ScriptPubKeyP2SH(p)`. For a fixed actor, expect its declared
+script constant. Compare $e$ and any dynamic $p$ in the incoming scope.
+
+**Lean correspondence** · `bindInput`, `bodyOperands`, `fixedLocal`.
+[Binding shape](../BindSpec.lean) and [operand checks](../OperandSpec.lean)
+identify the expected operand. The [fixed local guarantee](../ReaderSpec.lean)
+ties a stable local to the completed empty-layout target given the constant
+declaration and separate constant and binding checks.
+
+## Caller and server checks
+
+Match the generated readers in $S$ one-to-one with the expected helpers
+by name, receiver mode and method schema. Each takes the receiver followed
+by the declared arguments and returns one result. Read $F=s_j[0,H+L)$,
+check each byte and fixed-array argument width recursively, then require
+
+$$
+F[0,H+R)=h\Vert d\Vert X.
+$$
+
+Return $D_u(F[H+R,H+L))$. The server must retain a single unconditional
+block at the authored `serve` site. Decode the parameters from adjacent
+slices of $B[32,R)$ into the declared binders. Run the lambda with those
+parameters and its captured bindings. Compare the authored statements
+in order and the answer expression in the scope left by those statements.
+Bind the computed answer $z$, check its byte and fixed-array widths
+recursively and require $E_u(z)=B[R,L)$. Protect the bus and generated
+answer names from intervening writes or shadowing. Restore the outer
+lexical scope on exit.
+
+**Lean correspondence** · `dispatchReaders`, `dispatchServe` cover the
+[reader and block](../WireSpec.lean). `bodyOperands` and `preservation` cover
+[answer scope](../OperandSpec.lean) and
+[structural comparisons](../PreservationSpec.lean).
+
+## Agreement and limits
+
+Suppose the same method layout, script and payload satisfy the frame,
+prefix and answer equalities above. Writing $Y$ for the server's checked
+answer bytes, cancellation and the fixed widths give
+
+$$
+B=d\Vert X\Vert Y,\qquad s_j[H+R,H+L)=B[R,L)=Y.
+$$
+
+**Lean correspondence** · `dispatchBytes` proves this
+[byte agreement](../WireSpec.lean) with $|X|=R-32$ and $|Y|=W$.
+
+It [remains open](../Plan.md) to derive those observations from execution
+of both checked programs and prove that the caller obtains the authored
+lambda's value. Decoding alone does not enforce canonical bytes. A server
+without a caller can accept noncanonical arguments.
+
+The application must trust the selected script or covenant lineage to
+enforce the advertised method on every relevant spend path. Script
+identity alone establishes neither UTXO origin nor pairing. Check any
+required relationship between inputs separately.

@@ -1,0 +1,229 @@
+# Statements and expressions
+
+An identifier can keep its spelling and still refer to the wrong local.
+Conversely, `co_spent(c)` and a comparison against an input count can
+mean the same thing. The validator tracks which declaration each name
+refers to and allows specific changes of syntax.
+
+Fix a resolved app $P$, its retained Sil $S$, one callable and readers of
+both trees. Write $e \sim_\sigma t$ when $t$ represents expression $e$ in
+scope $\sigma$, and $\tau \leadsto_p \theta$ when type $\tau$ lowers to
+$\theta$ at source site $p$. The following rules generate these relations
+inductively. Compare all operands of an expression in the same scope.
+
+**Proved.** Successful comparisons imply these structural relations.
+Applying them to the actual program assumes faithful readers, resolution,
+layout and prelude bindings.
+
+**Open.** For the same transaction $T$ and corresponding binding values,
+successful evaluation of $t$ must yield the Sil representation of the
+value of $e$. Executed statements must maintain that correspondence and
+agree on control flow and effects.
+
+**Lean correspondence** · `preservation` in [Review](../Review.lean).
+[Structural relations](../PreservationSpec.lean) · [Proof](../Preservation.lean)
+
+## Scope and statements
+
+Let $\sigma=(L,E)$, where $L$ lists active pairs of source declaration
+IDs and Sil names in lexical order. $E$ supplies entry accesses and is
+absent in authored helpers. Append a local $(d,x)$ only if every earlier
+$(d_i,x_i)$ satisfies
+
+$$
+\mathrm{name}(d_i)=\mathrm{name}(d) \iff x_i=x.
+$$
+
+Renaming preserves shadowing. Reading or writing $d$ through $x$
+requires the last pair named $x$ to have ID $d$. Entry
+bindings keep their spelling and leave $L$ unchanged. Named and linked
+values use their resolved names, builtins their original names. All three
+require an unshadowed target name at the reference.
+
+A statement comparison $\sigma \vdash s \sim u \Rightarrow \sigma'$
+relates source $s$ to target $u$ and returns scope $\sigma'$.
+
+1. Match kind, operand and binder counts, ordered modifiers, resolved
+   callee, structure name and write target, including absence. Compare
+   all operands in $\sigma$. Introduce binders in order, matching field
+   labels and optional types. The one change of statement kind is a
+   single binding of builtin `cov_id(e)` or `p2sh(e)`. It becomes an
+   unmodified `let` initialized by the `byte[32]` cast of $t$, where
+   $e \sim_\sigma t$.
+2. Pair statements in order to the ends of both sequences, passing each
+   resulting scope to the next statement. Match all child blocks in order,
+   including presence of `else`. Block exit restores the incoming active
+   prefix, isolating the two arms. A loop binder is visible in the body
+   and disappears on exit.
+
+A head comparison stops after step 1. The [entry traversal](Entries.md)
+checks the child blocks separately when it uses a control head.
+
+**Lean correspondence** · `preservation`.
+[Head and walk](../StatementsSpec.lean) · [Entry traversal](../BodySpec.lean)
+
+## Types and ordinary expressions
+
+For $\tau \leadsto_p \theta$, preserve builtins and compare tuple members
+recursively in order. Lower enums to `int`, state types to their resolved
+Sil names, and custom `cov_id`, `p2sh` and `actor_type` to `byte[32]`.
+Other custom names stay fixed. The nominal byte base alone maps to `byte`.
+After any inserted width, pair all dimensions in order. A named dimension
+at position $i$ uses its resolved spelling at $(p,i)$ if present. All
+other dimensions remain unchanged.
+
+Ordinary nodes agree on operator, arity, numeric payload and child labels.
+Require $e_i \sim_\sigma t_i$ at each position $i$. Preserve the remaining
+payload, using the resolved name for functions and states, the lowered type
+for arrays and the designated cast for unary conversions. Use `byte[32]`
+for builtin `cov_id` and `p2sh` conversions and for casts marked `p2sh`.
+
+An enum variant becomes its integer ordinal. In `D[i]` with enum domain
+`D`, compare only `i` with the target. A resolved actor field `self.f`
+becomes the unshadowed name `f`. Approved builtin `co_spent(c)` becomes
+`OpCovInputCount(x) > 0`. Compare `c` with `x` after stripping a unary
+`cov_id` wrapper only if it resolves to the builtin.
+
+For example, if `c` and `x` denote the same covenant $C$ and both
+read the same input list $I_C$, the last rewrite preserves truth because
+
+```math
+\mathrm{co\_spent}(C)\iff I_C\ne [\,]
+\iff |I_C|>0 .
+```
+
+**Lean correspondence** · `preservation` covers the [structural rewrite](../ValuesSpec.lean).
+`expressionValue` proves equal results in the [shared evaluation model](../Semantics.lean).
+The [entry rules](Entries.md#authored-body) explain when this applies to a running program.
+
+## Dispatch and short circuiting
+
+A resolved method with $n$ argument widths requires $n+1$ operands on
+both sides. The first operand selects the reader. A covenant uses the
+covenant reader. Bound and consumed inputs use the input reader. An
+identifier takes its resolved mode. Indexing a consumed base gives a
+consumed input. Other expressions use covenant mode. A consumed handle
+becomes its input slot as defined below. Compare other receivers and
+all arguments recursively in order, except that a string at fixed width
+$w$ must become an array of exactly its $w$ bytes.
+
+A skipped call must stay skipped. For example, if the left side of a
+conjunction is false, the right side must never demand a service input.
+Let $D(b)$ mean that $b$ or a descendant is a resolved method call.
+Given $a \sim_\sigma a'$ and $b \sim_\sigma b'$, guard the dispatch
+on the right by using these forms when $D(b)$ holds.
+
+$$
+\begin{aligned}
+a \land b &\sim_\sigma (a' \ ?\  b' : \mathrm{false}) \\
+a \lor b &\sim_\sigma (a' \ ?\  \mathrm{true} : b')
+\end{aligned}
+$$
+
+Otherwise retain the binary operator. The conditional form implies $D(b)$.
+The converse requires the reader to supply every earlier operand whenever
+it supplies a later one.
+
+**Lean correspondence** · `preservation`.
+[Method and logical rules](../ValuesSpec.lean) · [Dispatch](Dispatch.md)
+
+## Handles, ranges and fields
+
+An entry access requires $E$. Use the first matching row for each lookup.
+Resolve inputs by source site and outputs by local ID and optional member
+of `local.outputs`. An access rule determines which operands remain to be
+compared. Every returned pair $(x,y)$ must satisfy $x \sim_\sigma y$.
+
+Range length becomes the count binding $c$. For a range of minimum size
+$m$, compare source index $i$ with $j$ and use the relative index
+
+$$
+r =
+\begin{cases}
+n & i\text{ is a literal }n,\ 0 \le n < m \\
+\mathrm{guard}(j,c) & \text{otherwise}.
+\end{cases}
+$$
+
+The first case requires $j$ to be the same literal. It is safe whenever
+the count meets the minimum. The second calls `gen__checked_range_index`.
+Apply offsets **after** the guard, omitting addition of zero.
+
+* A singleton input uses the active index or its bound external index.
+  A range uses `OpCovInputIdx` with its covenant and ordinal $(s+\delta)+r$,
+  where $s$ is the start and $\delta=1$ for the current covenant, $0$
+  otherwise. Use these slots for `value`, `cov_id` and consumed receivers.
+* A singleton output uses its bound index for `value` and, for dynamic
+  outputs only, `scriptPubKey`. A range exposes `value`. At ordinal $s+r$,
+  authorized outputs use `OpAuthOutputIdx` with the active input and
+  observed outputs use `OpCovOutputIdx` with the covenant. Spawned
+  outputs read the index cache at $r$.
+* A physical field uses its active binding or a projection of the bound
+  external state when read. Rebuild an opened field from its labeled
+  component bindings in order. A selected opened member uses its binding
+  directly. Unqualified fields resolve against input zero.
+
+**Lean correspondence** · `fieldReads`, `preservation`.
+[Fields](../FieldReadSpec.lean) · [Consumed ranges](../AccessSpec.lean) ·
+[Access operands](../ValuesSpec.lean)
+
+## State and constructors
+
+For `state(h)` on an authored singleton, use its external state binding
+if read and marked direct. Otherwise rebuild the record from all labeled
+projections in input order. A range is complete exactly when it is
+authored, its external state is read and all fields are available.
+`state(h[i])` requires completeness and reads the authored cache at $r$.
+Project fields of a complete range from that cache. For an incomplete
+range, index the available field's own cache at $r$.
+
+A state constructor uses the source type site's resolved state name and
+preserves kind and arity. Pair positional arguments and array elements by
+index. Preserve array rank and dimensions. For named records, traverse
+declarations in order. Skip omissions and pair the first source occurrence
+of each supplied label with the next equally labeled target field. The
+number paired must equal the arity. Virtual fields cannot be supplied,
+and expanded fields exclude anonymous struct literals. Compare every
+paired expression recursively.
+
+**Lean correspondence** · `stateReads`, `preservation`.
+[State and constructors](../StateReadSpec.lean) · [Proof](../StateRead.lean)
+
+## Digests
+
+For `digest(e)`, let $f_1,\ldots,f_n$ be the fields in declaration order,
+$B_f$ the declared encoding and $v_f$ the contribution of field $f$.
+Write $\Vert$ for left-associated concatenation. No fields give the empty
+byte array.
+
+$$
+H = \mathrm{blake3}\left(\mathrm{bytes}\left(
+B_{f_1}(v_{f_1}) \Vert \cdots \Vert B_{f_n}(v_{f_n})\right)\right).
+$$
+
+Integers use eight bytes, temporal values first convert to integers,
+booleans convert through a signed integer to one byte, and bytes use
+`byte[]`. Virtual fields and unsupported encodings have no packing rule.
+
+* For an authored singleton input, use each direct projection or the
+  bound digest of an opened expanded slot.
+* Inline an identifier or resolved active physical field by projecting
+  direct fields and recursively hashing expanded records. All paths
+  share one identifier compared to the source operand. No comparison is
+  needed if packing is independent of the root.
+* A helper call requires a finite, recursively packable schema selected
+  by a resolved digest site or indexed state. Call that state's
+  designated unary helper on $t$ with $e \sim_\sigma t$.
+
+**Proved conditionally.** Inline and singleton packing evaluate to $H$
+under the stated lookup, projection, concatenation, encoding and hash
+laws. Inline packing assumes deterministic evaluation and that the shared
+identifier, if used, evaluates to the record. Singleton packing assumes
+the prelude bindings agree with input slot values.
+
+**Open.** Link each call to its [checked helper](../../src/check/helpers.rs).
+Prove that a successful guard returns its argument $k$ with $0 \le k \lt c$
+and that the digest helper computes $H$. See the [proof plan](../Plan.md).
+
+**Lean correspondence** · `digest`, `preservation`.
+[Packing and premises](../DigestSpec.lean) · [Evaluation proofs](../Digest.lean)

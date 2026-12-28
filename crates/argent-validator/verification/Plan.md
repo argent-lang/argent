@@ -1,6 +1,6 @@
 # Translation validation plan
 
-**Release criterion.** Derive the [required property](Spec.md) from one
+**Release criterion.** Derive the [required property](spec/README.md) from one
 successful build and one successful transaction, under an explicit list of
 external assumptions. A rejected translation cannot be published by that
 build. This criterion is still open.
@@ -8,26 +8,26 @@ build. This criterion is still open.
 ## Current result
 
 [Review.lean](Review.lean) states the claims. [Soundness.lean](Soundness.lean)
-constructs `Argent.verified` from the extracted checkers. Read a rule in
-the tables, then its named field and the linked Lean predicate. Each field
+constructs `Argent.verified` from the extracted checkers. Each rule's
+**Lean correspondence** names the fields and links to their definitions. Each field
 has its own hypotheses. Their conjunction does not yet prove that a single
 compiler invocation satisfies all of them.
 
-* **[Build](Spec.md).** The compiler invokes checks over the resolved app,
+* **[Build](spec/README.md).** The compiler invokes checks over the resolved app,
   retained contracts and artifact. The proofs cover entry matching, the
   exact prologue/body boundary, signatures, schemas, helper coverage,
   witnesses, imports and agreement with supplied backend results.
-* **[Entries](Entries.md).** The proofs cover group and delegate guards,
+* **[Entries](spec/Entries.md).** The proofs cover group and delegate guards,
   continuation ownership, counts, positions and body coverage. Execution
   results apply to the modeled guards and supported leading requirements.
-* **[Authored code](Expressions.md).** Statement, expression, field, state
+* **[Authored code](spec/Expressions.md).** Statement, expression, field, state
   and digest proofs share [one relation](PreservationSpec.lean). Accepted
   helper bodies satisfy the recursive walk. Ordinary entry steps use it
   directly. Control steps use its head rule and a separate child traversal.
-* **[Dispatch](Dispatch.md).** The proofs cover receiver selection, frame
+* **[Dispatch](spec/Dispatch.md).** The proofs cover receiver selection, frame
   checks, decoding and answer placement. Given matching frame observations,
   both sides select the same result bytes.
-* **[Routing](Routing.md).** The proofs cover actor separation, selectors,
+* **[Routing](spec/Routing.md).** The proofs cover actor separation, selectors,
   destination fields and provider recipes. The live-set induction holds
   given a checked operation for every executed output and fresh roots for
   authorized migrations.
@@ -70,7 +70,7 @@ From the repository root run `./check.sh --full` and
 `bash crates/argent-validator/verification/verify.sh` with the pinned
 toolchain. Review the generated-body and axiom checks in
 [Soundness.lean](Soundness.lean). The proof applies to the extracted Rust.
-The compiler adapters, extraction tools and the [external assumptions](Spec.md#assumptions)
+The compiler adapters, extraction tools and the [external assumptions](spec/README.md#assumptions)
 remain review boundaries.
 
 Keep [mutation tests](../../../src/compiler/codegen/compile/validator/tests)

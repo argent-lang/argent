@@ -1,0 +1,204 @@
+# Routing and lineage
+
+A typed continuation of covenant $C$ must lock to the declared actor
+and carry the right templates for its next spend. Fix the resolved app
+$P$, retained Sil $S$ and artifact $A$ of the [same build](README.md).
+
+## Actor identity
+
+For actor $t$, split bytecode $b_t$ in $A$ at state offset $a_t$ and
+width $w_t$. Require $a_t+w_t\le |b_t|$ without overflow. The remaining
+prefix and suffix form the frame $F_t=(p_t,q_t)$. Writing $\Vert$ for
+concatenation, the set of possible redeem scripts is
+
+$$
+\mathcal R_t=\lbrace p_t\Vert s\Vert q_t\mid |s|=w_t\rbrace.
+$$
+
+Require $\mathcal R_t\cap\mathcal R_u=\varnothing$ for distinct local
+actor positions $t,u$. No complete script can fit both frames, even with
+arbitrary state bytes. State validity is a separate obligation.
+
+**Lean correspondence** · `frameReader`, `frameSpan`, `frameIdentity`
+in [Review](../Review.lean) cover [frame separation](../Semantics.lean)
+and [artifact reads](../ReaderFrames.lean).
+
+## Fixed scripts
+
+Let $K$ be the versioned P2SH construction and $N_t$ the number of physical
+fields, including generated routing fields. For a consume by actor $u$,
+
+$$
+\mathrm{needsFixed}(u,t)\iff t\ne u\land N_t=0.
+$$
+
+For each such peer, check that the target artifact has zero runtime fields
+and $w_t=0$. The consuming contract must declare a unique constant with
+the exact bytes and width of $K(b_t)$. The entry initializes a stable,
+unshadowed local from it before binding the covenant ID. Identifying the
+constant's target with the peer assumes faithful actor ID comparison.
+
+**Lean correspondence** · `fixedProgram`, `fixedPeer`, `fixedLocal` cover
+[all consumes](../FixedSpec.lean) and [constant bindings](../ReaderSpec.lean).
+
+## Selectors
+
+Write $H(t)$ for the 32-byte hash of $F_t$. A family $f$ has ordered
+members $(t_0,\ldots,t_{m-1})$ and table $B_f=H(t_0)\Vert\cdots\Vert H(t_{m-1})$.
+For an enum $V$ of length $n\ge 2$, require $n\le m$ and $V_j=t_j$ for
+every $0\le j\lt n$. For signed ordinal $j$, require these bounds and a
+half-open byte slice.
+
+$$
+\begin{aligned}
+\mathrm{admit}(j)&\iff 0\le j\lt n,\\
+\mathrm{admit}(j)&\implies B_f[32j,32j+32)=H(V_j).
+\end{aligned}
+$$
+
+Extra slots are outside this enum. For entries with selectors, check the
+owner's unique family, state type, variant order, selector count and fixed
+choice against $A$. Verify actor ordinals against name bytes and offsets
+against table width. Compare selector uses in $P$ and $S$. The byte
+equality assumes an authentic table and the checked access pattern.
+
+**Lean correspondence** · `routeActor`, `routeProgram`, `routeOrder`,
+`routeSelection` cover [metadata and use checks](../RouteSpec.lean)
+and [slot bounds and offsets](../Routes.lean).
+
+## Source destinations
+
+At each route site, including both conditional arms, preserve the bound
+group, output declaration and cardinality. Current routes must retain
+actor and state sites, selector identity and ordinal order. A current
+selector requires a singleton. For observed or spawned outputs use the
+bound group's first matching declaration and its template.
+
+With $d$ declarations and $M$ actual outputs, singleton $j$ uses slot $j$
+unless it follows a range, when its slot is $M-(d-j)$. The range starts
+at its declaration index and covers $M-(d-1)$ slots. Indices start at zero.
+
+**Lean correspondence** · `destinations` checks the [binding and relative
+location](../DestinationsSpec.lean) at each source site.
+
+## Retained checks
+
+Match routes in order to contiguous intervals of $S$ in the enclosing
+block. Compare each returned state operand [in scope](Expressions.md).
+A fresh selector binds the ordinal, checks both bounds and reads the slot.
+Reuse requires a visible binding. A range checks any supplied array length
+against the count and matches the entire loop body. For direct top-level
+successors the stable output index must precede the proof guard.
+
+When constructing state, self uses the current frame. Other named actors
+require a matching witness or authenticated input with positive minimum
+count. Reuse the first input of a range, adding one for the current leader
+and zero for an observation. Runtime observations require a witness or
+reuse with matching group and binding. Selectors use their own binding
+and spawns use a spawn witness.
+
+**Lean correspondence** · `bodyRoutes`, `proofSource`, `transition`,
+`readerSuccessor` cover [traversal](../BodyRouteSpec.lean),
+[evidence](../EvidenceSpec.lean), [transition syntax](../TransitionsSpec.lean)
+and [direct guards](../ReaderSpec.lean). The [local execution lemmas](../Transitions.lean)
+assume the stated effects of successful primitives.
+
+## Transport of routing fields
+
+Enumerate typed current-covenant routes in source order, visiting the
+then arm before the else arm. Keep duplicates. Foreign routes and handoffs
+contribute none. Check the static target, the single valid fixed choice
+or every legal ordinal of a variable selector. For each materialized target
+match all physical field names in order and write routing fields explicitly.
+The same assignments must work for every possible target and range item.
+
+**Lean correspondence** · `paths`, `transport` cover
+[enumeration](../PathsSpec.lean) and [destination layouts](../TransportSpec.lean).
+
+## Field values
+
+Each routing role $r$ fixes a value $v(r)$. Write $D$ for the table hash.
+
+- A template for $t$ requires $H(t)$. Read the matching caller field or
+  its slot in an authenticated table.
+- A table for $f$ requires $B_f$. Read the full table field, open a witness
+  $x$ of length $32m$ with $D(x)$ equal to the stored commitment, or
+  concatenate exactly the template operands in family order.
+- A commitment for $f$ requires $D(B_f)$. Carry the matching commitment
+  field or hash the read or assembled table.
+
+Given unique actor and family names, accurate layouts and slot resolution,
+faithful lookup of caller fields and prologue bindings, and correct fixed
+script locals, each accepted route projects to a statically checked
+operation on the supplied operands.
+
+**Lean correspondence** · `assignment`, `providers`, `providerMap`,
+`routeOutput` relate [assignments](../AssignSpec.lean) and
+[providers](../ProvidersSpec.lean) to [binding lookup](../ProviderMapSpec.lean)
+and the [projected operation](../RouteOutputSpec.lean).
+
+## Live outputs
+
+A root $R$ fixes the admitted actors, frames, widths, family rows, routing
+roles and decoders. A coin $o$ is valid for $t$ if $t$ is admitted and
+there exist state bytes $s$ of width $w_t$ and decoded fields $z$ satisfying
+
+$$
+\begin{aligned}
+\mathrm{lock}(o)&=K(p_t\Vert s\Vert q_t),\\
+\mathrm{decode}_t(s)&=z,\\
+z[k]&=v(r)\quad\text{whenever }\mathrm{role}_t(k)=r.
+\end{aligned}
+$$
+
+Let $I_R(L)$ mean every live coin in $L$ is valid
+for some admitted actor. Assume hashes bind presented tables, frames and
+redeem scripts to their expected values. Across all versions admitted by
+$R$, interpretations of the same redeem script must agree on roles and
+decoded routing fields. Disjoint frames suffice.
+
+## Induction boundary
+
+Project transaction $T$ onto $C$. Every spend must come from $L$ and
+each continuation must have one spending input as authorizer. Let $L'$
+be the survivors followed by all continuations in transaction order.
+Survivors keep their original proof of validity. Only new outputs need
+a proof from a spending input.
+A **typed step** requires each spending input $i$ to open its live coin
+under an admitted actor and decode its fields. Let $O_i$ list the
+continuations authorized by $i$ in transaction order. Each $O_i[j]$,
+including every range iteration, must pass a checked operation in that
+input's environment.
+
+- Exact self preserves the input lock.
+- A fixed output has the checked lock of an empty layout.
+- A constructed output uses the current frame or a presented frame whose
+  hash equals the expected named or selected template. The lock commits
+  to that frame and state of the required width. Decoding recovers the
+  evaluated assignments, with every required routing field defined.
+
+The induction proves preservation under these premises.
+
+$$
+I_R(L)\land\mathrm{TypedStep}_R(L,T)\implies I_R(L').
+$$
+
+Genesis supplies $I_R(L_0)$. A spawn starts a separate lineage. An open
+actor may hand off to an arbitrary script after a successful dynamic entry
+with exactly one continuation authorized by that input. External approval and
+$I_{R'}(L')$ under the next root **including survivors** are premises.
+The receiver may be closed. A handoff changes the root, so even a
+survivor must now be valid under $R'$. The resulting theorem for any
+finite history of typed steps and approved handoffs is
+
+$$
+\mathrm{Reachable}(R_0,L_0,R,L)\ \Longrightarrow\ I_R(L).
+$$
+
+**Open** · Derive the typed step from successful execution of $S$ on $T$,
+including actual bindings, output positions and state encoding. Relying
+on authenticated state reads without rechecking push encodings requires
+that encoding invariant at genesis and every successor.
+
+**Lean correspondence** · `lineage` proves [the induction](../Lineage.lean)
+under the [step and handoff premises](../LineageSpec.lean).
