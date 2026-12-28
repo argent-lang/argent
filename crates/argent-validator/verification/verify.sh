@@ -309,6 +309,7 @@ check_module BumpSpec
 check_module DynamicExitSpec
 check_module CheckedHistorySpec
 check_module ServedTraceSpec
+check_module MatchedReplySpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -348,7 +349,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace; do
+    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
