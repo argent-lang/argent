@@ -16,15 +16,16 @@ fn retained_constructor_fields_are_checked_in_order() {
     sources
         .with_resolved(|program| {
             let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
-            let compiled = CompiledActors::from_model(&model)?;
+            let mut compiled = CompiledActors::from_model(&model)?;
             let id = model.types.names["ReserveAsset"];
-            let contract = compiled.contract(id)?;
-            check(&model, id, contract)?;
+            let contract = compiled.contract(id)?.clone();
+            check(&model, &compiled)?;
 
-            let rejects = |change: fn(&mut ContractAst<'_>)| {
+            let mut rejects = |change: fn(&mut ContractAst<'_>)| {
                 let mut bad = contract.clone();
                 change(&mut bad);
-                assert!(check(&model, id, &bad).is_err());
+                compiled.contracts.get_mut(&id).unwrap().contract = bad;
+                assert!(check(&model, &compiled).is_err());
             };
             rejects(|ast| ast.pragma = None);
             rejects(|ast| ast.pragma.as_mut().unwrap().value = "0.1.0".to_string());
@@ -37,6 +38,34 @@ fn retained_constructor_fields_are_checked_in_order() {
             rejects(|ast| ast.fields[2].type_ref.base = TypeBase::Temporal);
             rejects(|ast| ast.fields[0].expr = Expr::bytes(vec![0; 32]));
             rejects(|ast| ast.fields[2].expr = ast.fields[5].expr.clone());
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
+fn shell_program_checks_later_actors_and_preserves_diagnostics() {
+    let sources = SourceSet::discover_inline(LABEL.into(), CAPSULE.to_owned()).unwrap();
+    sources
+        .with_resolved(|program| {
+            let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+            let mut compiled = CompiledActors::from_model(&model)?;
+            let (id, _) = model.app_actors.iter_with_ids().nth(1).unwrap();
+            check(&model, &compiled)?;
+
+            compiled.contracts.get_mut(&id).unwrap().contract.name = "Renamed".into();
+            assert!(matches!(
+                shell::program(&Reader, &model, &compiled),
+                Err(shell::ProgramError::Actor(actor, shell::Error::ContractName)) if actor == id
+            ));
+            assert_eq!(
+                check(&model, &compiled).unwrap_err().to_string(),
+                "translation validation failed for actor `Renamed` shell: ContractName"
+            );
+
+            assert!(compiled.contracts.remove(&id).is_some());
+            let missing = compiled.contract(id).unwrap_err();
+            assert_eq!(check(&model, &compiled).unwrap_err().to_string(), missing.to_string());
             Ok(())
         })
         .unwrap();

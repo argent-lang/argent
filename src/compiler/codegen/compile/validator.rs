@@ -20,8 +20,8 @@ pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'
     check::program(&Reader::default(), model, actors).map_err(|error| diagnostic(model, error))?;
     helpers::check(model, actors)?;
     signature::check(model, actors)?;
+    shell::check(model, actors)?;
     for (id, _) in model.app_actors.iter_with_ids() {
-        shell::check(model, id, actors.contract(id)?)?;
         schema::check(model, id, actors.contract(id)?)?;
         inventory::check_actor(model, id, actors.contract(id)?)?;
     }

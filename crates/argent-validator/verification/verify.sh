@@ -31,7 +31,7 @@ charon rustc --preset=aeneas --sysroot=default --error-on-warnings \
     --start-from crate::check::helpers::check_digests \
     --start-from crate::check::signature::check \
     --start-from crate::check::signature::check_artifact \
-    --start-from crate::check::shell::check \
+    --start-from crate::check::shell::program \
     --start-from crate::check::shell::artifact::check_artifact \
     --start-from crate::check::interactions::check \
     --start-from crate::check::codec::program \
@@ -230,6 +230,7 @@ check_module GuardPrimitivesSpec
 check_module PathRunSpec
 check_module CheckedPathsSpec
 check_module InvokedSpec
+check_module ShellProgramSpec
 check_module BuildStepSpec
 check_module RootFramesSpec
 check_module InputOpeningSpec
@@ -379,7 +380,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall IdentityShell StorageCodec StatementCall JointBranch ShellHit ArmFocus ArmCall SourceCalls CounterTerm ReaderBody RetainedCall ReaderCall SourcePoint; do
+    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram ShellProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall IdentityShell StorageCodec StatementCall JointBranch ShellHit ArmFocus ArmCall SourceCalls CounterTerm ReaderBody RetainedCall ReaderCall SourcePoint; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

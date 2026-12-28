@@ -92,12 +92,7 @@ theorem selected {app i id label contract} (accepted : Accepted r)
     (read : b.dispatch.ModelInst.app b.model = .ok app) (bound : i < app.actor_count)
     (owner : b.dispatch.ModelInst.actor b.model i = .ok (some (id, label)))
     (lookup : b.contracts.contract b.compiled id = .ok (.Ok contract)) :
-    Actor r id contract := by
-  obtain ⟨_, read', actors⟩ := sound accepted
-  cases Result.ok_injective (read.symm.trans read')
-  obtain ⟨_, _, _, owner', lookup', checked⟩ := actors i bound
-  cases Option.some.inj (Result.ok_injective (owner.symm.trans owner'))
-  cases Result.ok_injective (lookup.symm.trans lookup')
-  exact checked
+    Actor r id contract :=
+  Complete.selected (sound accepted) read bound owner lookup
 
 end CodecProgram

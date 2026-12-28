@@ -340,4 +340,22 @@ theorem sound (accepted : programCheck = .ok (.Ok ())) :
 
 end CompleteCheck
 
+/-- A second pass over the same app and contract table can reuse the
+actor and retained contract already selected by an entry proof. -/
+theorem selected {M Id Err Decl Resolved Compiled Contract : Type}
+    {api : check.Model M Id Err Decl Resolved} {model : M}
+    {contracts : check.Contracts Compiled Contract Id Err} {compiled : Compiled}
+    {covered : Id → Contract → Prop} {app i id label contract}
+    (program : CompleteSpec.Program api model contracts compiled covered)
+    (read : api.app model = .ok app) (bound : i < app.actor_count)
+    (owner : api.actor model i = .ok (some (id, label)))
+    (lookup : contracts.contract compiled id = .ok (.Ok contract)) :
+    covered id contract := by
+  obtain ⟨_, read', actors⟩ := program
+  cases Result.ok_injective (read.symm.trans read')
+  obtain ⟨_, _, _, owner', lookup', checked⟩ := actors i bound
+  cases Option.some.inj (Result.ok_injective (owner.symm.trans owner'))
+  cases Result.ok_injective (lookup.symm.trans lookup')
+  exact checked
+
 end Complete

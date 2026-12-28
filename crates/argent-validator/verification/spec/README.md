@@ -207,6 +207,20 @@ $$
 L_t=G_t\Vert D_t.
 $$
 
+For each selected actor slot $i$, let $t_i$ be its ID in $P$ and
+$S[t_i]$ its retained contract. One [shell pass](../ShellProgramSpec.lean)
+over the app must establish
+
+$$
+\forall i<|P.\mathrm{actors}|,\quad
+\mathrm{Shell}(\mathrm{Read}(P,t_i,S[t_i])).
+$$
+
+The traversal obtains the ID and contract from the same tables as the
+entry check. The reader projects the source, lowering plan, ordered
+physical fields and retained constructor. Their fidelity to those
+objects is an adapter assumption.
+
 Constructor arguments, initialized contract fields and runtime fields must
 agree slot by slot with $L_t$ under their respective naming and type rules.
 For example, a generated template field precedes the user's balance in
@@ -227,7 +241,7 @@ All uses of a merged row must agree on its merge key. Equal field widths alone
 do not justify merging distinct nominal types. Check the Argent schema
 against its source declarations and storage representations as well.
 
-**Lean correspondence** · `shell`, `schema`, `abi`.
+**Lean correspondence** · `shellProgram`, `shell`, `schema`, `abi`.
 [Actor layout](../ShellSpec.lean) · [Physical structs](../SchemaSpec.lean) ·
 [Merged schemas](../StructsSpec.lean)
 

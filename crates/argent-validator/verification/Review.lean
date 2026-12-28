@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ShellProgramSpec
 import ReaderCallSpec
 import ReaderBodySpec
 import CounterTermSpec
@@ -1172,6 +1173,9 @@ structure Guarantees : Prop where
 
   /-- Recover the checked reader and its actual body execution from a retained call. -/
   readerCall : ReaderCall.Sound
+
+  /-- Each selected actor passes the shell check with its own retained contract. -/
+  shellProgram : ShellProgram.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

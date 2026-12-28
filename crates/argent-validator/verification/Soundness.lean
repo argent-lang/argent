@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import ShellProgram
 import ReaderCall
 import ReaderBody
 import CounterTerm
@@ -489,6 +490,7 @@ theorem Argent.verified : Argent.Guarantees where
   counterTerm := CounterTerm.counter
   readerBody := ReaderBody.sound
   readerCall := ReaderCall.sound
+  shellProgram := ShellProgram.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -587,6 +589,7 @@ run_cmd do
       `Validator.check.helpers.projection_loop,
       `Validator.check.signature.check,
       `Validator.check.signature.check_artifact,
+      `Validator.check.shell.program, `Validator.check.shell.program_loop,
       `Validator.check.shell.check,
       `Validator.check.shell.artifact.check_artifact,
       `Validator.check.interactions.check,
@@ -842,6 +845,7 @@ run_cmd do
       `CounterTerm.counter,
       `ReaderBody.sound, `ReaderBody.control, `ReaderBody.requireNe,
       `RetainedCall.reader, `ReaderCall.inputSelect, `ReaderCall.sound,
+      `ShellProgram.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

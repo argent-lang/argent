@@ -11,6 +11,7 @@ use argent_validator::check::shell::{
 };
 use silverscript_lang::ast::{self as sil, ContractAst, ExprKind, TypeBase};
 
+use super::CompiledActors;
 use crate::compiler::codegen::sil::{hidden_actor_suffix, route_family_suffix_by_id};
 use crate::compiler::model::{
     AppCompilationContext, GeneratedFieldId, PhysicalFieldId, RouteRootLeaf, SourceFieldLowering, SourceStateId,
@@ -28,12 +29,25 @@ pub(in crate::compiler::codegen) use artifact::check_artifact;
 #[path = "tests/shell.rs"]
 mod tests;
 
-pub(super) fn check(model: &AppCompilationContext<'_>, id: DeclId, retained: &ContractAst<'_>) -> Result<()> {
-    let source = source(model, id)?;
-    let plan = state_layout(model, id)?;
-    let layout = model.state_lowering_by_id(id)?.active().physical();
-    let fields = physical_fields(model, layout)?;
-    shell::check(&source, &plan, &fields, &contract(retained)).map_err(|error| diagnostic(retained.name.as_str(), error))
+struct Reader;
+
+impl<'m, 'i> shell::Reader<AppCompilationContext<'m>, DeclId, ContractAst<'i>, ArgentError> for Reader {
+    fn read(&self, model: &AppCompilationContext<'m>, id: DeclId, retained: &ContractAst<'i>) -> Result<shell::Inputs> {
+        let source = source(model, id)?;
+        let plan = state_layout(model, id)?;
+        let layout = model.state_lowering_by_id(id)?.active().physical();
+        let physical = physical_fields(model, layout)?;
+        Ok(shell::Inputs { source, plan, physical, contract: contract(retained) })
+    }
+}
+
+pub(super) fn check(model: &AppCompilationContext<'_>, actors: &CompiledActors<'_>) -> Result<()> {
+    match shell::program(&Reader, model, actors) {
+        Ok(()) => Ok(()),
+        Err(shell::ProgramError::MissingActor) => Err(ArgentError::new("translation validation failed: missing selected actor")),
+        Err(shell::ProgramError::Lookup(error)) => Err(error),
+        Err(shell::ProgramError::Actor(id, error)) => Err(diagnostic(actors.contract(id)?.name.as_str(), error)),
+    }
 }
 
 fn physical_fields(

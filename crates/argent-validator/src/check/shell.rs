@@ -5,6 +5,7 @@
 use alloc::vec::Vec;
 
 use crate::ast::generated;
+use crate::check::{Contracts, Model};
 use crate::generated_names::{GENERATED_INIT_PREFIX, INIT_PREFIX, RESERVED_GENERATED_PREFIX};
 
 mod artifact;
@@ -133,6 +134,51 @@ pub enum Error {
     StateLayout,
     ArtifactSchema,
     ArtifactRuntime,
+}
+
+/// The inputs for one shell check, projected from the selected actor and its retained contract.
+pub struct Inputs {
+    pub source: Source,
+    pub plan: SourceLayout,
+    pub physical: Vec<PhysicalField>,
+    pub contract: Contract,
+}
+
+pub trait Reader<M, Id, C, E> {
+    fn read(&self, model: &M, id: Id, contract: &C) -> Result<Inputs, E>;
+}
+
+pub enum ProgramError<Id, E> {
+    MissingActor,
+    Lookup(E),
+    Actor(Id, Error),
+}
+
+/// Check every selected actor in app order, using the same model and contract
+/// table as the other validator passes.
+pub fn program<M: Model, C>(
+    reader: &impl Reader<M, M::Id, C, M::Error>,
+    model: &M,
+    compiled: &impl Contracts<C, M::Id, M::Error>,
+) -> Result<(), ProgramError<M::Id, M::Error>> {
+    let count = model.app().actor_count;
+    let mut index = 0;
+    while index < count {
+        let Some((id, _)) = model.actor(index) else { return Err(ProgramError::MissingActor) };
+        let contract = match compiled.contract(id) {
+            Ok(contract) => contract,
+            Err(error) => return Err(ProgramError::Lookup(error)),
+        };
+        let inputs = match reader.read(model, id, contract) {
+            Ok(inputs) => inputs,
+            Err(error) => return Err(ProgramError::Lookup(error)),
+        };
+        match check(&inputs.source, &inputs.plan, &inputs.physical, &inputs.contract) {
+            Ok(()) => index += 1,
+            Err(error) => return Err(ProgramError::Actor(id, error)),
+        }
+    }
+    Ok(())
 }
 
 enum Role {
