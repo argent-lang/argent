@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DelegatePairSpec
 import LeaderEntrySpec
 import DelegateTargetSpec
 import DelegateRoleSpec
@@ -855,6 +856,9 @@ structure Guarantees : Prop where
 
   /-- The first input of a multi-input group on an actor with delegates must coordinate. -/
   leaderEntry : LeaderEntry.Sound
+
+  /-- Rule 2 links a delegate to the actual coordinated leader in the same transaction. -/
+  delegatePair : DelegatePair.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
