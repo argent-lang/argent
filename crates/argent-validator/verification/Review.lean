@@ -1140,6 +1140,9 @@ structure Guarantees : Prop where
   /-- A checked condition sends short-circuit and service results to the corresponding arm. -/
   conditionalRead : ConditionalRead.Sound
 
+  /-- The condition fixes the stores and selected arm before any logical path is chosen. -/
+  conditionalPaths : ConditionalRead.PathSound
+
   /-- One checked shell supplies physical storage evidence for all of its inline routes. -/
   shellHit : ShellHit.Sound
 

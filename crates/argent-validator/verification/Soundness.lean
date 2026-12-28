@@ -476,6 +476,7 @@ theorem Argent.verified : Argent.Guarantees where
   nestedCall := NestedCall.sound
   jointBranch := JointBranch.sound
   conditionalRead := ConditionalRead.sound
+  conditionalPaths := ConditionalRead.paths
   shellHit := ShellHit.sound
   armFocus := ArmFocus.matched
   logicalReads := LogicalReads.sound
@@ -825,7 +826,7 @@ run_cmd do
       `StatementCall.sound,
       `NestedCall.sound,
       `JointBranch.sound,
-      `ConditionalRead.sound,
+      `ConditionalRead.sound, `ConditionalRead.paths,
       `ShellHit.sound,
       `ArmFocus.matched,
       `LogicalReads.sound,

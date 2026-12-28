@@ -390,7 +390,9 @@ The same rule applies along any [path](../LogicalReadsSpec.lean) through
 binary conjunctions and disjunctions. A left step uses the evaluated
 left operand. A right step either ends at a short circuit or continues
 with the right operand. At a reached leaf the replay exhibits the
-observation in this transaction. Each path has such a witness. Excluding
+observation in this transaction. The [condition proof](../ConditionalReadSpec.lean)
+fixes the stores, result and arm before the path is chosen. The empty
+path gives the root call. Each path has its own replay witness. Excluding
 extra reads by the interpreter still relies on Sil conditional semantics.
 
 The caller's helper check follows from [coverage of the build](#coverage-of-one-build).

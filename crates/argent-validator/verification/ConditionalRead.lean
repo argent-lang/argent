@@ -3,6 +3,7 @@ import MatchedFocus
 import CodecProgram
 import CheckedSpend
 import NestedCall
+import LogicalReads
 
 open Aeneas Aeneas.Std Validator
 
@@ -25,6 +26,14 @@ theorem atCondition : AtConditionSound := by
     exact point
   · rw [localLaws.domain, ← e.d.call.flags]
     exact run
+
+theorem paths : PathSound := by
+  intro b x r t vm z layouts h p seen live tx runs i coin entries resolved e k n node test yes no
+    accepted fixed checked laws ledger exec matched read branch localLaws
+  obtain ⟨lo, l, mid, s, y, scope, flag, helpers, trace, index, _, arm, compared, point, ctx, run⟩ :=
+    atCondition accepted fixed checked laws ledger exec matched read branch localLaws
+  exact ⟨lo, l, mid, s, flag, trace, index, arm,
+    fun path => (LogicalReads.sound ctx compared point run path).2⟩
 
 theorem sound : Sound := by
   intro b x r t vm z layouts h p seen live tx runs accepted fixed checked laws initialized
