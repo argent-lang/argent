@@ -138,19 +138,60 @@ fn edited<'i>(
     assert!(!body::entry_at(model, entry, &changed, at).unwrap(), "accepted {label}");
 }
 
-// These are the adapter facts exercised by Bump.FromEntry and InlineState.Shape.
+// These are the reader facts used by CounterTerm.Shape, Bump.FromEntry and InlineState.Shape.
 // Keep the source identical to the builder's displaced-output VM regression.
 #[test]
 fn counter_update_checks_the_current_frame_and_exact_state_operand() {
-    use argent_validator::check::transition::{FieldValue, Location, Output, Proof, State};
+    use argent_validator::check::{
+        access::{Packing, Slot, Syntax as _},
+        terms::{Kind, Tree as _},
+        transition::{FieldValue, Location, Output, Proof, State},
+        values::{Binding, Names as _, Role, Terms as _},
+    };
 
     let source = include_str!("../../../../../../tests/fixtures/runtime/displaced_counter/app.ag");
     with_entry(source, "bump", |model, entry, target, at| {
         let authored = model.resolution.entry_body(entry.id).unwrap();
-        let [AuthoredEntryStatement::Sil(_), AuthoredEntryStatement::Sil(_), AuthoredEntryStatement::Become { routes, .. }] = authored
+        let [AuthoredEntryStatement::Sil(_), AuthoredEntryStatement::Sil(declaration), AuthoredEntryStatement::Become { routes, .. }] =
+            authored
         else {
             panic!("expected a marker, declaration and become")
         };
+        let body_facts = body::facts(model, entry).unwrap();
+        let reader = &body_facts.readers.values;
+        let initializer = reader.operand(declaration, 0).expect("counter initializer");
+        let head = reader.head(initializer);
+        assert!(matches!(head.kind, Kind::Struct));
+        assert_eq!(head.arity, 1);
+        let (field, sum) = reader.child(initializer, 0).expect("counter field");
+        assert_eq!(field, b"count");
+
+        let head = reader.head(sum);
+        assert!(matches!(head.kind, Kind::Add));
+        assert_eq!(head.arity, 2);
+        let (left_label, left) = reader.child(sum, 0).expect("active count operand");
+        let (right_label, right) = reader.child(sum, 1).expect("increment operand");
+        assert!(left_label.is_empty() && right_label.is_empty());
+        for (expr, name) in [(left, field), (right, b"amount".as_slice())] {
+            let head = reader.head(expr);
+            assert!(matches!(head.kind, Kind::Ident));
+            assert_eq!((head.arity, head.name), (0, name));
+        }
+
+        let env = &body_facts.environment;
+        let active = env.active_fields.iter().find(|(site, _)| *site == reader.site(left)).expect("resolved active field");
+        assert_eq!(active.1, field);
+        assert!(
+            matches!(model.binding(body_facts.key, reader.term_site(right), Role::Value), Binding::Entry(name) if name == b"amount")
+        );
+
+        let type_site = reader.type_site(initializer).expect("counter type site");
+        let &(_, state) = env.type_sites.iter().find(|(site, _)| *site == type_site).expect("resolved counter type");
+        let state = &env.states[state];
+        let [component] = state.fields.as_slice() else { panic!("one counter field") };
+        assert_eq!(component.name, field);
+        assert!(matches!(component.slot, Slot::Direct) && matches!(component.packing, Packing::Int));
+
         let [route] = routes.as_slice() else { panic!("single counter successor") };
         let recipe = super::super::transition::facts(model, entry, route).unwrap().route;
         assert!(matches!(recipe.location, Location::Single(_)));
@@ -161,6 +202,7 @@ fn counter_update_checks_the_current_frame_and_exact_state_operand() {
         assert!(matches!(facts.proof, Proof::Current) && facts.selector.is_none());
         assert!(facts.layout.source_storage_identity && facts.layout.storage_physical_identity);
         assert_eq!(facts.layout.ty, facts.source_type);
+        assert_eq!(facts.source_type, state.sil_name);
         assert_eq!(facts.layout.fields.len(), 1);
         assert!(matches!(&facts.layout.fields[0].value, FieldValue::Copy(key) if key == b"count"));
 
