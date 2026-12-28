@@ -64,11 +64,9 @@ private theorem enforces {k : EntryPath.Cut b} {d : PathRun.Context b} {script l
   simp only [strategy] at checked
   obtain ⟨ident, key, guard⟩ := checked
   cases Option.some.inj (localKey.symm.trans key)
-  obtain ⟨_, j, coin, position, read, same⟩ :=
+  obtain ⟨_, ⟨s, reached⟩, j, coin, position, read, same⟩ :=
     RouteGuard.sound (m := m) syntaxView ops guard run
-  obtain ⟨width, _, _, _, _, _, ⟨s, atS, _⟩, _⟩ := guard
-  rw [RouteGuard.atOne atS width] at run
-  have present := live s st (SilHead.live (RouteGuard.single run))
+  have present := live s st reached
   change st.frame.globals script.name.deref = some (w.script coin.lockingScript) at same
   exact ⟨j, coin, position, read, w.script_inj (Option.some.inj (same.symm.trans present))⟩
 

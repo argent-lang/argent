@@ -41,7 +41,8 @@ theorem material {facts : Materialized} (ctx : Context api a d m dom w ops)
 theorem sound : Sound := by
   intro A Ty S E K V T api a d m dom w ops ys i route array visible result st out ctx checked run
   have direct : ∀ {fixed}, ScriptGuard api a route.location ys i fixed result →
-      out = .next st ∧ result.source = none ∧ RouteGuard.Locked dom w st.frame.globals route.location fixed := by
+      out = .next st ∧ result.source = none ∧ (∃ s, m.valid s st) ∧
+      RouteGuard.Locked dom w st.frame.globals route.location fixed := by
     intro fixed guard
     obtain ⟨done, lock⟩ := RouteGuard.sound ctx.views ctx.live guard run
     exact ⟨done, guard.2.1, lock⟩

@@ -66,6 +66,6 @@ def Sound : Prop :=
     (∀ {s}, m.valid s st → Laws api a m dom w st (m.dst s st)) →
     ScriptGuard api a loc ys i fixed matchResult →
     Run d m.entry (right d m) (.sequence (code ys i matchResult.next.val)) st out →
-    out = .next st ∧ Locked dom w st.frame.globals loc fixed
+    out = .next st ∧ (∃ s, m.valid s st) ∧ Locked dom w st.frame.globals loc fixed
 
 end RouteGuard

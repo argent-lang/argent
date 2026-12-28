@@ -63,7 +63,7 @@ theorem item
     ∃ coin, w.outputs[index]? = some coin ∧ Passes w ops coin claim := by
   cases tag : route.output <;> simp only [RouteBody.Delivered, Item, tag] at agrees delivery
   case ExactSelf =>
-    obtain ⟨_, rfl, lock⟩ := delivery
+    obtain ⟨_, rfl, _, lock⟩ := delivery
     exact direct slot agrees lock
   case Foreign => exact material slot agrees delivery
   case Current actor =>
@@ -74,11 +74,11 @@ theorem item
     case some script =>
       cases script with
       | ActiveInput =>
-        obtain ⟨_, rfl, lock⟩ := delivery
+        obtain ⟨_, rfl, _, lock⟩ := delivery
         exact direct slot agrees lock
       | Fixed =>
-        obtain ⟨_, choice, _, rfl, lock⟩ := delivery
-        exact direct slot (agrees _ choice) lock
+        obtain ⟨_, choice, _, rfl, ⟨s, live⟩, lock⟩ := delivery
+        exact direct slot (agrees _ choice s live) lock
 
 theorem sound : Sound := by
   intro A Ty S E K V T api a d m dom w ops size route ys i visible result st post scratch demand

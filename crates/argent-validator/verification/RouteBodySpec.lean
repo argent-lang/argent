@@ -38,11 +38,11 @@ def Built (route : Route) (facts : Materialized) (ys : Slice S) (i : Nat)
     RouteCall.Applied api a m dom w ops route facts wrapped actual result.source post
 
 /-- One loop iteration or a singleton transition. Direct script checks
-make no writes. Other routes expose each generated declaration. -/
+make no writes and identify a live guard state even inside a range. Other routes expose each generated declaration. -/
 def Delivered (route : Route) (ys : Slice S) (i : Nat) (array : Option E)
     (visible : Bool) (result : Matched E) (st post : StoreAt V) : Prop :=
   let direct := fun fixed => result.source = none ∧ post = st ∧
-    RouteGuard.Locked dom w st.frame.globals route.location fixed
+    (∃ s, m.valid s st) ∧ RouteGuard.Locked dom w st.frame.globals route.location fixed
   let built := fun facts => Built api a m dom w ops route facts ys i array visible result st post
   match route.output with
   | .ExactSelf => direct none

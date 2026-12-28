@@ -36,7 +36,7 @@ theorem sound : Sound := by
   obtain ⟨trueTest, done⟩ := SilHead.required cmd operand stmtRun
   obtain ⟨v, left, right⟩ := eval.equal eq trueTest
   obtain ⟨k, coin, coinAt, indexValue, rfl⟩ := eval.output output left
-  refine ⟨done, k, coin, RouteSlot.sound eval.slot position indexValue, coinAt, ?_⟩
+  refine ⟨done, ⟨s, SilHead.live stmtRun⟩, k, coin, RouteSlot.sound eval.slot position indexValue, coinAt, ?_⟩
   cases fixed with
   | none =>
     obtain ⟨_, input, active⟩ := script

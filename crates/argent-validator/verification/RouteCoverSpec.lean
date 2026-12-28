@@ -46,7 +46,8 @@ def Item (route : Route) (st : StoreAt V) (visible : Bool) (claim : Check V)
   | .Current actor =>
     match Strategy route actor with
     | some .ActiveInput => Direct w st claim none
-    | some .Fixed => ∀ id, actor.fixed = some id → Direct w st claim (some (bytes id))
+    | some .Fixed => ∀ id, actor.fixed = some id → ∀ s, m.valid s st →
+      Direct w st claim (some (bytes id))
     | none => ∀ facts, actor.materialized = some facts → built facts
 
 /-- The retained code for the requested item is either the singleton
