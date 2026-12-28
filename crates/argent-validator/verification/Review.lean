@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ScriptRunSpec
 import EmbeddedInputSpec
 import BackendRootSpec
 import PhysicalReadSpec
@@ -751,6 +752,9 @@ structure Guarantees : Prop where
 
   /-- An opening at the selected artifact slot supplies the compiled frame and offset-only routing reads. -/
   embeddedInput : EmbeddedInput.Sound
+
+  /-- Connect the executed script and its exact function position to the retained run for that input. -/
+  scriptExecution : ScriptRun.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

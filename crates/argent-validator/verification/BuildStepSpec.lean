@@ -43,19 +43,24 @@ variable (live : List Coin) (tx : Tx) (opened : Coin → Lineage.Actor → Linea
 /-- Remaining execution and source obligations for a spend. The slot is
 looked up by owner and local source index, and the opening and primitive
 refer to the actor selected by the executing contract. -/
-structure Use (input : Nat) (t : Invoked.Target b) (d : PathRun.Context b)
+structure LocalLaws (t : Invoked.Target b) (d : PathRun.Context b)
     (resolved : b.Resolved) (k : EntryPath.Cut b) : Prop where
   idAt : r.ids[d.ordinal]? = some (t.owner, k.index)
   row : r.entries.val[d.ordinal]? = some d.transport
-  member : d.effects.world.input ∈ live
-  spent : d.effects.world.input.outpoint = input
-  active : opened d.effects.world.input t.actor.val d.env
   primitive : RouteCoin.Primitive d.codec h p seen t.actor.val d.effects.validation
   terminal : Terminal.Named b.source k.bodyFacts.readers.source d.group
     k.prefixFacts.current.outputs.val.length k.xs.val
   laws : PathRun.Laws k d tx resolved t.fn
-  run : PathRun.Runs k d
   operands : RouteStep.Operands h p r.bindings (PathRun.invocation k d tx)
+
+/-- A checked translation needs both local laws and execution evidence. -/
+structure Use (input : Nat) (t : Invoked.Target b) (d : PathRun.Context b)
+    (resolved : b.Resolved) (k : EntryPath.Cut b) : Prop
+    extends LocalLaws r h p seen tx t d resolved k where
+  member : d.effects.world.input ∈ live
+  spent : d.effects.world.input.outpoint = input
+  active : opened d.effects.world.input t.actor.val d.env
+  run : PathRun.Runs k d
 
 /-- Select the invoked target and the execution first. The theorem must
 find a matching source path before it can use the local laws. -/

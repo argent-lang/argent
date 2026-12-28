@@ -1,0 +1,72 @@
+import EmbeddedInputSpec
+
+open Aeneas Aeneas.Std Validator ControlRun
+open Selection (Build)
+open Lineage (Actor Coin Tx Plan Hashes Presented)
+open FrameRun (State)
+open Statements (View Bytes)
+
+namespace ScriptRun
+
+/-- The VM event records the actual redeem script, the input being
+spent, and the position of the selected function in the retained list.
+The interpreter data includes the transaction view and both stores. -/
+structure VM (b : Build) where
+  view : b.Id → Nat → View b.Stmt b.Expr b.TypeId
+  executes : Tx → Nat → Lineage.Bytes → Nat → {V D : Type} →
+    ControlRun.Model b.Stmt b.Expr b.TypeId V D → State Bytes V → State Bytes V → Prop
+
+variable {b : Build} (x : BackendRoot.Products b) (vm : VM b)
+
+/-- Trust boundary of Sil compilation and execution. When the script fits
+the compiled frame, execution at this position runs the corresponding
+retained function. This law mentions only the target language. -/
+def Faithful : Prop :=
+  ∀ {id contract} {base : check.backend.Compiled} {funcs : Slice b.F} {pos : Nat}
+    {fn} {body : Slice b.Stmt} {script : Lineage.Bytes} {tx input} {V D : Type}
+    {m : ControlRun.Model b.Stmt b.Expr b.TypeId V D} {initial final},
+    x.compile id contract = some base →
+    b.api.funcs b.reader contract = .ok funcs →
+    funcs.val[pos]? = some fn → b.api.entrypoint b.reader fn = .ok true →
+    b.api.body b.reader fn = .ok body →
+    script.length = base.frame.bytecode.val.length →
+    RootFrames.bytes (script.take base.frame.offset.val) =
+      base.frame.bytecode.val.take base.frame.offset.val →
+    RootFrames.bytes (script.drop (Backend.stateEnd base.frame)) =
+      base.frame.bytecode.val.drop (Backend.stateEnd base.frame) →
+    vm.executes tx input script pos m initial final →
+    Run (vm.view id pos) m.entry (Plain (vm.view id pos) m)
+      (.sequence body.val) initial (.next final)
+
+variable (layouts : Actor → List PhysicalSpan.Field) (r : BuildStep.Table b)
+    (h : Hashes) (p : Plan) (seen : Presented)
+
+/-- Select the target and the actual spend without a source declaration.
+Only an input with continuations needs the local route laws. These are
+independent of the proof of a normal retained run. -/
+def Spends (live : List Coin) (tx : Tx) : Prop :=
+  ∀ input ∈ tx.spends,
+    ∃ (t : Invoked.Target b) (d : PathRun.Context b) (script : Lineage.Bytes),
+      Invoked.Selected t ∧ d.effects.world.input ∈ live ∧
+      d.effects.world.input.outpoint = input ∧
+      EmbeddedInput.PresentedAt x.artifact layouts h seen d.effects.world.input
+        t.actor.val d.env script ∧
+      vm.executes tx input script t.position d.call.runtime d.initial d.final ∧
+      (tx.authorized input ≠ [] →
+        ∀ {entries resolved k}, Invoked.Origin t entries resolved k →
+          vm.view t.owner t.position = PathRun.view k ∧
+          BuildStep.LocalLaws r h p seen tx t d resolved k)
+
+/-- This step uses the normal-exit part of the VM semantics. The
+artifact and compiler checks are fixed before selecting any spends. -/
+def Sound : Prop :=
+  ∀ {b : Build} {x : BackendRoot.Products b} {vm : VM b} {layouts : Actor → List PhysicalSpan.Field}
+    {r : BuildStep.Table b} {h p seen},
+    Selection.Readers b → Selection.Accepted b →
+    BackendRoot.Readers x p → BackendRoot.Accepted x → Faithful x vm →
+    (∀ a ∈ p.actors, PhysicalSpan.Models p a (layouts a)) →
+    RootReplay.Checked p x.artifact ∧
+      ∀ {live tx}, Lineage.Substrate live tx → Spends x vm layouts r h p seen live tx →
+        RootReplay.Step r h p seen live tx
+
+end ScriptRun
