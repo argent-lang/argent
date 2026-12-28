@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import LiveCallSpec
 import DispatchSiteSpec
 import MatchedReplySpec
 import ServedTraceSpec
@@ -1054,6 +1055,9 @@ structure Guarantees : Prop where
 
   /-- A compared root call exposes its request and reply, including consumed receivers. -/
   dispatchSite : DispatchSite.Sound
+
+  /-- A successful checked caller reads the reply of any matching service at its selected input. -/
+  liveCall : LiveCall.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

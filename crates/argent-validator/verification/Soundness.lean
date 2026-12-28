@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import LiveCall
 import DispatchSite
 import MatchedReply
 import ServedTrace
@@ -430,6 +431,7 @@ theorem Argent.verified : Argent.Guarantees where
   servedTrace := ServedTrace.sound
   matchedReply := MatchedReply.sound
   dispatchSite := DispatchSite.sound
+  liveCall := LiveCall.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -751,6 +753,7 @@ run_cmd do
       `ServedTrace.sound,
       `MatchedReply.sound,
       `DispatchSite.sound,
+      `LiveCall.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

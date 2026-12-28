@@ -10,9 +10,9 @@ namespace MatchedReply
 
 /-- Use the transaction's absolute input order. Both ends interpret the
 same values. Their local names for record types can still differ. -/
-def world {b : Build} (tx : Transaction) (e : Input b) (active : Nat)
-    (schema : check.values.dispatch.Method → check.codec.Method) : DispatchLink.World e.d.V :=
-  ⟨e.d.effects.wire, active, tx.sigScripts, schema⟩
+def world {V : Type} (tx : Transaction) (wire : WireValue.Codec V) (active : Nat)
+    (schema : check.values.dispatch.Method → check.codec.Method) : DispatchLink.World V :=
+  ⟨wire, active, tx.sigScripts, schema⟩
 
 /-- A matching source service on this input ran on the caller's values
 and produced the result the caller actually read. External scripts need
@@ -32,7 +32,7 @@ def Sound : Prop :=
   ∀ {b : Build} {tx : Transaction} {e : Input b} {active i}
     {schema : check.values.dispatch.Method → check.codec.Method} {method mode receiver args result},
     InputSelect.Selected e.d.effects.wire active (DispatchLink.target mode) receiver i →
-    DispatchLink.service (world tx e active schema) method mode receiver args result →
+    DispatchLink.service (world tx e.d.effects.wire active schema) method mode receiver args result →
     Answers tx e i (schema method) args result
 
 end MatchedReply
