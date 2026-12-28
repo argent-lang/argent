@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import InlineTraceSpec
 import InlineCoinSpec
 import InlineStateSpec
 import InputSiteSpec
@@ -1003,6 +1004,9 @@ structure Guarantees : Prop where
 
   /-- Inline storage values determine the encoded state inside the current output lock. -/
   inlineCoin : InlineCoin.Sound
+
+  /-- All authorized outputs share one source trace, with the stored value for inline updates. -/
+  inlineTrace : InlineTrace.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
