@@ -46,6 +46,7 @@ import ActionRun
 import LayoutRun
 import Lifetime
 import FrameRun
+import ControlRun
 import Evaluation
 import Store
 import RangeUse
@@ -294,6 +295,7 @@ run_cmd do
       `Arguments.operands, `Arguments.nominal, `DeclareRun.sound,
       `StatementInfo.transfer, `ActionRun.head,
       `LayoutRun.declarations, `Lifetime.sound,
+      `ControlRun.walk, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
       `AccessRun.access, `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,

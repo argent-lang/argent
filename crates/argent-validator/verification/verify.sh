@@ -113,6 +113,8 @@ check_module ActionRunSpec
 check_module LayoutRunSpec
 check_module LifetimeSpec
 check_module FrameRunSpec
+check_module ControlRunSpec
+check_module ControlContextSpec
 check_module LogicRunSpec
 check_module DispatchRunSpec
 check_module OrdinaryRunSpec
@@ -151,7 +153,9 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     Observed Constants Transitions Current Prefix Evidence Wire Schema ReaderBind Operand \
     Spawn Shell Interactions Signature Functions Helpers RangeUse Leader Gate Binding Matching Coverage Roles \
     DigestDecl PackedField PackedPayload DigestCatalog PackedExecution DigestUse \
-    BindingRun Store Arguments DeclareRun StatementInfo ActionRun LayoutRun Lifetime FrameRun LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun \
+    BindingRun Store Arguments DeclareRun StatementInfo ActionRun LayoutRun Lifetime FrameRun \
+    ControlShape ActionShape ControlBlocks ControlLoop ControlRun \
+    LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun \
     CtorRun FieldRun DigestRun AccessRun Evaluation \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \

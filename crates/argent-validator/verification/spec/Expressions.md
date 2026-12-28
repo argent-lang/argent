@@ -126,6 +126,15 @@ and type information](../StatementInfoSpec.lean) from the two readers.
 It assumes common primitive operations on those resolved inputs, including
 function results and loop scheduling. It stops before the store update.
 
+**Control flow.** A [run](../ControlRunSpec.lean) ends in a live frame
+or returns a list of values. If the input frames agree, every successful
+Sil run must yield a source run with a related final frame or the same
+return values. A return skips every remaining statement and loop
+iteration. A normal iteration restores the enclosing stack before
+installing the next index. The [induction](../ControlRun.lean) uses
+[lexical and evaluation facts](../ControlContextSpec.lean) at each
+visited head.
+
 **Lean correspondence** · `preservation`, `stores`.
 [Store transitions](../StoreSpec.lean) · [Head and walk](../StatementsSpec.lean) · [Entry traversal](../BodySpec.lean)
 
