@@ -83,8 +83,9 @@ $$
   plain state read suffices only when the admitted app has one actor.
   A different fixed actor needs its live script alias. A template read
   needs the retained state width and the route field or table slot
-  supplying the live digest. These last two cases still require the
-  [operand facts](../DelegateTargetSpec.lean) at the reached statement.
+  supplying the live digest. The [local proof](../DelegateTargetSpec.lean)
+  uses both operand facts at the reached statement. The [transaction
+  proof](Routing.md#fixed-input-reads) derives the fixed script.
 * [`delegateRole`](../DelegateRoleSpec.lean) finds a reference at ordinal
   zero on the named leader. [`leaderEntry`](../LeaderEntrySpec.lean)
   excludes a delegate at $\ell$ by the index inequality and a solo entry
@@ -179,8 +180,9 @@ the coordinator from that peer's own check.
   proves uniqueness and excludes gaps.
 
 The proof assumes agreement of the actor table, the target semantics
-of group lookups, arithmetic and loops, and [live operands](../DelegateTargetSpec.lean)
-for fixed scripts and template reads. For a template check in a range
+of group lookups, arithmetic and loops, and [live template operands](../DelegateTargetSpec.lean).
+The [fixed input proof](../InputSiteSpec.lean) supplies the script at each
+executed singleton and range check. For a template check in a range
 with minimum zero, the lengths may come from named bindings or directly
 from the prefix and suffix. Each executed check still reads the generated
 template tag.

@@ -113,6 +113,25 @@ $$
 Here $r$ is the checked location for a singleton or one range iteration.
 The guard uses the actual store of that iteration.
 
+### Fixed input reads
+
+A delegate can check its leader in the prelude. A leader can check a
+peer inside a loop. Let $G_0,G_f$ be the initial and final stores of
+the complete entry and $l$ the generated script local. Its declaration
+is the only write. At every reached statement $s$, [this implies](../UniqueWriteSpec.lean)
+
+$$
+G_s[l]\in\{G_0[l],G_f[l]\}.
+$$
+
+Assume $G_0[l]$ is unbound. A [successful read](../FixedReadSpec.lean)
+then gives $G_s[l]=G_f[l]=K(p_t\Vert q_t)$. This also rules out a
+successful read before initialization. [`inputSite`](../InputSiteSpec.lean)
+applies the result to either direction of the check for a distinct
+fixed actor $t$. The resolved handle and the prelude must identify the
+same local and unique constant for $t$. Literal initialization, lookup
+and the byte-array cast must preserve the script bytes.
+
 ### Direct routes in a typed entry
 
 Let $J(x)$ be the ordered output indices of local route $x$ in a
@@ -460,8 +479,8 @@ of the entry stores, local operation semantics and the physical operands
 of materialized outputs. [Direct outputs](#direct-routes-in-a-typed-entry)
 use the source demand above. [Terminal coverage](../TerminalGateSpec.lean) follows from
 acceptance using the same resolved route ordinals as the replay.
-The [input laws](../InputClosureSpec.lean)
-include template and fixed-script operands. [Entry fallthrough](Entries.md#entry-fallthrough)
+The [input laws](../InputSiteSpec.lean) assume template operands and
+derive [fixed scripts](#fixed-input-reads). [Entry fallthrough](Entries.md#entry-fallthrough)
 follows from the matched body's scan. All four exits still need the
 [local laws](../ExitReplaySpec.lean) for embedded statements, services
 and foreign effects.

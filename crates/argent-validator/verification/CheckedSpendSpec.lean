@@ -1,4 +1,4 @@
-import InputClosureSpec
+import InputSiteSpec
 import ExitReplaySpec
 
 open Aeneas Aeneas.Std Validator
@@ -26,10 +26,7 @@ structure Assumptions : Prop extends LocalBuild.Assumptions x r vm layouts h p s
 script, interpreter and endpoint stores before invoking either proof.
 The remaining local laws are indexed by that record's matched entry. -/
 structure Execution (tx : vm.Transaction) (i : Nat) (e : Input b) : Prop where
-  valid : DelegatePair.Valid x vm layouts h p seen tx i e
-  consumes : ∀ {entries resolved k xs}, Invoked.Origin e.t entries resolved k →
-    b.api.SourceInst.inputs b.reader k.decl = .ok xs →
-    ReaderRule5.Coordinated b.api.SourceInst b.reader k.decl → InputClosure.Laws h p layouts i e k xs
+  inputs : InputSite.Laws x vm z layouts h p seen tx i e
   body : ∀ {entries resolved k}, Invoked.Origin e.t entries resolved k →
     ExitReplay.Laws h p seen (vm.ledger tx) e.t e.d k z r layouts resolved
 

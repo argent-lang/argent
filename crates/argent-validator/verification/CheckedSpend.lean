@@ -1,6 +1,7 @@
 import CheckedSpendSpec
 import ExitReplay
 import InputClosure
+import InputSite
 
 open Aeneas Aeneas.Std Validator
 
@@ -13,16 +14,17 @@ theorem sound : Sound := by
       laws.backend accepted.products laws.sil laws.counts laws.spans laws.binding initialized
       ledger (runs := runs) (fun hit => by
         obtain ⟨input, pos, exec⟩ := events hit
-        exact ⟨input, pos, exec.valid, exec.consumes⟩) spent
+        exact ⟨input, pos, InputSite.sound laws.selection accepted.selection laws.backend
+          accepted.products laws.fixed fixed exec.inputs⟩) spent
   obtain ⟨_, atInput, exec⟩ := events spent
   cases Option.some.inj (selected.symm.trans atInput)
-  have event := exec.valid.spend.event
+  have event := exec.inputs.valid.spend.event
   have actual := event.reads.active
   rw [event.active] at actual
   have same := Option.some.inj (actual.symm.trans spent)
   obtain ⟨active, replay, outcome⟩ := ExitReplay.sound accepted laws.toAssumptions fixed laws.fixed
     initialized ledger
-    exec.valid.spend origin run group.1 (exec.body origin)
+    exec.inputs.valid.spend origin run group.1 (exec.body origin)
   exact ⟨e, entries, resolved, k, selected, same, origin, run, same ▸ active, group, replay, outcome⟩
 
 end CheckedSpend

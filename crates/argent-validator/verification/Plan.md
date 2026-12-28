@@ -27,9 +27,9 @@ compiler invocation satisfies all of them.
   [Input closure](InputClosureSpec.lean) covers every consumed slot
   in the same transaction, including empty ranges and singletons on
   either side. The selected actors, delegate targets and continuation
-  guards agree under the target execution laws and
-  [live operand assumptions](DelegateTargetSpec.lean). Deriving fixed
-  aliases and template operands at these sites remains open.
+  guards agree under the target execution laws. [Fixed input reads](InputSiteSpec.lean)
+  recover the checked artifact lock from the unique local declaration.
+  [Template operands](DelegateTargetSpec.lean) remain an assumption.
 * **[Authored code](spec/Expressions.md).** Statement, expression, field, state
   and digest proofs share [one relation](PreservationSpec.lean). Accepted
   helper bodies satisfy the recursive walk. Ordinary entry steps use it
