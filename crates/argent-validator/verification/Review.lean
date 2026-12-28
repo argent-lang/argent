@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerPartitionSpec
 import PeerScheduleSpec
 import PeerVisitSpec
 import RangeSidesSpec
@@ -919,6 +920,9 @@ structure Guarantees : Prop where
 
   /-- The checked consume loop executes exactly the live count and preserves the active covenant. -/
   peerSchedule : PeerSchedule.Sound
+
+  /-- Each non-leader position belongs to exactly one source declaration, including at zero range length. -/
+  peerPartition : PeerPartition.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
