@@ -290,6 +290,7 @@ check_module CheckedSpendSpec
 check_module CheckedTransactionSpec
 check_module ExpansionCursorSpec
 check_module EntryFixedSpec
+check_module ConstantLookupSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -312,7 +313,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair WireAlias Reply ReaderExpression \
     ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput \
     RouteCoin AuthTrace Terminal TerminalGate TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
-    CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady \
+    CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan ConstantLookup FixedEnv OutputScans OutputReady \
     SuffixScope RouteBinding EntryFrame GuardTrace EntryWindow SourceSlots EntryOutputs \
     EntryLineage GateIdentity Selection \
     EntryBijection SelectedEntries ExpansionCursor EntryPath DeclaredOutputs GuardPrimitives PathRun CheckedPaths Invoked \

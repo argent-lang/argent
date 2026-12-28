@@ -11,7 +11,7 @@ theorem sound : Sound := by
     atScript lookup initial s rt reached
   obtain ⟨_, _, _, _, _, _, selected, _⟩ := chosen
   obtain ⟨_, first, last, compiled, locals, aliases, before⟩ := origin.checked.locals
-  cases Result.ok_injective (selected.symm.trans compiled)
+  cases Result.ok_injective (compiled.symm.trans selected)
   obtain ⟨mid, front, visit⟩ := reached
   have ran := EntryWindow.annotatePrefix (c := c) front
   have later : PreludeLet.Later (PathRun.view k) (EntryWindow.prefixModel c)

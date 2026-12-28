@@ -37,7 +37,8 @@ private theorem unique {pos : Usize} {label : Slice U8}
 theorem checkedAt {pos width : Usize} {item : Alias}
     (bodyRead : api.astProgramInst.body a func = .ok body)
     (hit : check.prelude.templates.alias api a contract func pos item width false = .ok true) :
-    At sil a body pos item := by
+    At sil a body pos item ∧ ∃ expected, check.prelude.constant api.astProgramInst a contract
+      item.constant.deref (some width) expected = .ok true := by
   unfold check.prelude.templates.alias at hit
   rw [bodyRead, bind_ok] at hit
   obtain ⟨init, read, hit⟩ := bindOk hit
@@ -51,10 +52,10 @@ theorem checkedAt {pos width : Usize} {item : Alias}
     obtain ⟨_, tail⟩ := thenOk tail
     obtain ⟨named, tail⟩ := thenOk tail
     obtain ⟨exclusive, tail⟩ := thenOk tail
-    obtain ⟨_, tail⟩ := thenOk tail
+    obtain ⟨provider, tail⟩ := thenOk tail
     obtain ⟨_, tail⟩ := thenOk tail
     obtain ⟨_, stable⟩ := thenOk tail
-    exact ⟨⟨value, read, named⟩, unique bodyRead exclusive, stable⟩
+    exact ⟨⟨⟨value, read, named⟩, unique bodyRead exclusive, stable⟩, _, provider⟩
 
 private theorem scan {xs : Slice Alias} {width stop : Usize} {j : Nat} {item : Alias}
     (cursor i : Usize) (lower : i.val ≤ j) (found : xs.val[j]? = some item)
@@ -96,7 +97,7 @@ theorem sound : Sound := by
   | some fixedStop =>
     obtain ⟨pos, eq, checked⟩ := scan (xs := plan.fixed.deref) start 0#usize
       (by simp) (by simpa [alloc.vec.Vec.deref] using found) fixedRead
-    exact ⟨pos, by simpa using eq, checkedAt bodyRead checked⟩
+    exact ⟨pos, by simpa using eq, (checkedAt bodyRead checked).1⟩
 
 /-- Invert a successful alias scan by absolute statement position. This
 direction needs no assumption about the length of the supplied alias list. -/

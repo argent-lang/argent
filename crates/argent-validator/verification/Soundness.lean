@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import ConstantLookup
 import EntryFixed
 import ExpansionCursor
 import TerminalGate
@@ -387,6 +388,7 @@ theorem Argent.verified : Argent.Guarantees where
   terminalGate := TerminalGate.sound
   expansionCursor := ExpansionCursor.sound
   entryFixed := EntryFixed.sound
+  constantLookup := ConstantLookup.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -503,6 +505,7 @@ run_cmd do
       `Validator.check.access.digest.digest,
       `Validator.check.prelude.check,
       `Validator.check.prelude.route_prefix,
+      `Validator.check.prelude.constant, `Validator.check.prelude.constant_loop,
       `Validator.check.prelude.templates.local_aliases, `Validator.check.prelude.templates.aliases_loop,
       `Validator.check.prelude.templates.alias,
       `Validator.check.prelude.dispatch_end,
@@ -683,6 +686,7 @@ run_cmd do
       `TerminalGate.sound,
       `ExpansionCursor.sound,
       `EntryFixed.sound,
+      `ConstantLookup.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

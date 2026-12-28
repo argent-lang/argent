@@ -1,6 +1,7 @@
 import FixedEnvSpec
 import AliasGuard
 import AliasScan
+import ConstantLookup
 import PreludeLet
 import StableLocal
 import ReaderProof
@@ -118,14 +119,16 @@ private theorem matched {F C Entry Input Output Auth Route : Type}
     (decl : Current.ScriptBinding api.astProgramInst.SourceInst.SilInst a body pos.val script)
     (ok : check.prelude.templates.alias api a contract func pos item width cast = .ok true) :
     AliasScan.At api.astProgramInst.SourceInst.SilInst a body pos item ∧
-      item.local.deref = script.name.deref ∧ item.constant.deref = script.constant.deref := by
+      item.local.deref = script.name.deref ∧ item.constant.deref = script.constant.deref ∧
+      ∃ ty expr, Fixed.DeclaredConstant api.astProgramInst a contract item.constant.deref ty expr := by
   cases cast
-  · have checked := AliasScan.checkedAt retained ok
+  · obtain ⟨checked, _, provider⟩ := AliasScan.checkedAt retained ok
     obtain ⟨_, read, named⟩ := checked.initializer
     obtain ⟨same, ident⟩ := sameScript decl read
     have constant := Current.namedShape _ _ named
     unfold Current.Ident at constant
-    exact ⟨checked, same, ast.Expr.Ident.inj (Result.ok_injective (constant.symm.trans ident))⟩
+    exact ⟨checked, same, ast.Expr.Ident.inj (Result.ok_injective (constant.symm.trans ident)),
+      ConstantLookup.sound provider⟩
   · -- A length alias needs an int(...) call. The script reads a bare identifier.
     unfold check.prelude.templates.alias at ok
     rw [retained, bind_ok] at ok
@@ -145,7 +148,9 @@ theorem sound : Sound := by
   have inside : start.val + j < stop.val := by split at tail <;> omega
   obtain ⟨pos, item, _, _, eq, hit⟩ := AliasScan.covered (Nat.le_add_right _ _) inside aliases
   rw [← eq] at decl earlier
-  obtain ⟨checked, sameLocal, sameConstant⟩ := matched bodyRead decl hit
+  obtain ⟨checked, sameLocal, sameConstant, ty, expr, provider⟩ := matched bodyRead decl hit
+  rw [sameConstant] at provider
+  specialize expected ty expr provider
   have early : pos.val < cursor := by
     split at tail <;> omega
   have kept := checked.noOtherWrite

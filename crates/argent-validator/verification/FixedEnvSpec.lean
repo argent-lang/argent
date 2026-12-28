@@ -1,4 +1,5 @@
 import PreludeLetSpec
+import ReaderSpec
 import RouteSlotSpec
 
 open Aeneas Aeneas.Std Validator Statements ControlRun
@@ -36,7 +37,8 @@ def Sound : Prop :=
     (scripts locals.actors.val)[j]? = some script →
     (∀ s ∈ body.val, ast.falls_through sil a s = .ok true) →
     Lookup sil a m script →
-    initial.frame.globals script.constant.deref = some (w.script lock) →
+    (∀ ty expr, Fixed.DeclaredConstant api.astProgramInst a contract script.constant.deref ty expr →
+      initial.frame.globals script.constant.deref = some (w.script lock)) →
     Run d m.entry (right d m) (.sequence (body.val.take cursor)) initial (.next mid) →
     PreludeLet.Later d m body cursor mid site →
     site.frame.globals script.name.deref = some (w.script lock)

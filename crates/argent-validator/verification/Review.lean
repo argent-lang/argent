@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ConstantLookupSpec
 import EntryFixedSpec
 import ExpansionCursorSpec
 import TerminalGateSpec
@@ -967,6 +968,9 @@ structure Guarantees : Prop where
 
   /-- Fixed script locals retain the initial constant throughout the matched entry suffix. -/
   entryFixed : EntryFixed.Sound
+
+  /-- A required constant is declared at exactly one ordinal in the retained contract. -/
+  constantLookup : ConstantLookup.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

@@ -71,7 +71,9 @@ For a local $l$ copied from constant $c$ at position $p$, let $G_0$ be
 the initial store. The two scans cover the same positions. At $p$
 the declaration reads a bare identifier, so it cannot be a length
 alias initialized by an `int` cast. Reading the same declaration fixes
-both $l$ and $c$. Given a faithful constant lookup,
+both $l$ and $c$. The [constant scan](../ConstantLookupSpec.lean)
+proves that $c$ has a unique declaration in this retained contract.
+Given initialization from this declaration and faithful lookup,
 [`fixedAtUse`](../FixedEnvSpec.lean) proves
 
 $$
