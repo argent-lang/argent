@@ -8,12 +8,10 @@ namespace OwnershipTrace
 
 variable {A S E Ty V T : Type}
 
-/-- Local reader and interpreter agreement for one invocation. The
-owners are the authorizing inputs of the active covenant's continuation
-outputs, counted once each. Both count primitives refer to this list. -/
-structure Laws (sil : ast.Sil A S E) (a : A) (d : View S E Ty)
-    (m : Model S E Ty V T) (domain : TermRun.Domain V) (owners : List Nat)
-    (leader : Nat) (covenant : V) : Prop where
+/-- The two count opcodes read the covenant's total and this input's
+share, respectively. Their equality must follow from execution. -/
+structure Primitives (sil : ast.Sil A S E) (a : A) (d : View S E Ty)
+    (m : Model S E Ty V T) (domain : TermRun.Domain V) (total authorized : Nat) (covenant : V) : Prop where
   entry : m.entry = true
   readers : StableLocal.Readers sil a d
   require {s condition} : sil.stmt a s = .ok (.Require condition) →
@@ -31,11 +29,17 @@ structure Laws (sil : ast.Sil A S E) (a : A) (d : View S E Ty)
   covenantCount {s st e ident value} :
     ReaderRule5.Unary a sil e (ReaderRule5.opcode "OpCovOutputCount") ident →
     m.dst s st e value →
-    ∃ cid, m.dst s st ident cid ∧ (cid = covenant → value = domain.num (owners.length : Int))
+    ∃ cid, m.dst s st ident cid ∧ (cid = covenant → value = domain.num (total : Int))
   authorizedCount {s st e input value} :
     ReaderRule5.Unary a sil e (ReaderRule5.opcode "OpAuthOutputCount") input →
     sil.expr a input = .ok .ActiveInputIndex → m.dst s st e value →
-    value = domain.num (owners.count leader : Int)
+    value = domain.num (authorized : Int)
+
+/-- Each continuation contributes one authorizing input to this list. -/
+abbrev Laws (sil : ast.Sil A S E) (a : A) (d : View S E Ty)
+    (m : Model S E Ty V T) (domain : TermRun.Domain V) (owners : List Nat)
+    (leader : Nat) (covenant : V) :=
+  Primitives sil a d m domain owners.length (owners.count leader) covenant
 
 /-- The execution follows the retained body to its normal exit. No
 postcondition of the Rule 5 guard is needed as an execution premise. -/
