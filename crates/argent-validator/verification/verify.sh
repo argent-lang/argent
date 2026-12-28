@@ -276,6 +276,7 @@ check_module PeerCountSpec
 check_module PeerDistanceSpec
 check_module MixedPeersSpec
 check_module RangeGroupSpec
+check_module RangeSidesSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -310,7 +311,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     ExpectedIdentity DelegateRules LeaderLock PeerIdentity \
     DelegateRole DelegateTarget LeaderEntry DelegatePair \
     PeerSite SingletonGroup SingletonPairs \
-    PeerBounds MixedSlots PeerLoop PeerOffset ConsumeShape PeerCount PeerDistance MixedPeers RangeGroup; do
+    PeerBounds MixedSlots PeerLoop PeerOffset ConsumeShape PeerCount PeerDistance MixedPeers RangeGroup RangeSides; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

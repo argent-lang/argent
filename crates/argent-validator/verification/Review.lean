@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import RangeSidesSpec
 import RangeGroupSpec
 import MixedPeersSpec
 import PeerDistanceSpec
@@ -907,6 +908,9 @@ structure Guarantees : Prop where
 
   /-- The actual group size determines the bounded loop count and its live binding. -/
   rangeGroup : RangeGroup.Sound
+
+  /-- Mixed singleton checks reach the correct slots on both sides of a possibly empty range. -/
+  rangeSides : RangeSides.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
