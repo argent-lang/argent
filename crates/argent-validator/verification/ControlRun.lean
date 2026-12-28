@@ -16,7 +16,7 @@ variable {S E Ty V T : Type} {d : View S E Ty} {m : Model S E Ty V T}
 
 /-- Normal exit from all possible child blocks has the same live prefix. -/
 private theorem finish {out result} (plain : ∀ b, l ≠ .For b)
-    (nested : Walk d (.children (bodies l) (bodies r)) mid after)
+    (extended : Extends mid after) (unchanged : after.used.val = mid.used.val)
     (same : Same (V := V) mid result out) :
     Same (afterStatement l before after) result out := by
   have h : afterStatement l before after = after := by
@@ -24,20 +24,22 @@ private theorem finish {out result} (plain : ∀ b, l ≠ .For b)
   rw [h]
   cases same with
   | returned => exact .returned
-  | next frames => exact .next ((reindex nested.extends (ControlShape.childrenUsed nested)).mp frames)
+  | next frames => exact .next ((reindex extended unchanged).mp frames)
 
-private theorem statement (lh : d.command s = .ok l) (rh : d.command t = .ok r)
+theorem headSim {act : S → FrameRun.State Usize V → Effect V → Prop}
+    (includeHead : ∀ {st effect}, (left d m).action s st effect → act s st effect)
+    (lh : d.command s = .ok l) (rh : d.command t = .ok r)
     (head : Head d s t l r before mid)
-    (nested : Walk d (.children (bodies l) (bodies r)) mid after)
+    (extended : Extends mid after) (unchanged : after.used.val = mid.used.val)
     (point : Point d m s t l before)
-    (children : ∀ i, Sim d m.entry (left d m) (right d m) mid mid
+    (children : ∀ i, Sim d m.entry (withAction d act) (right d m) mid mid
       (.block ((bodies l).getD i [])) (.block ((bodies r).getD i []))) :
-    Sim d m.entry (left d m) (right d m) before (afterStatement l before after)
+    Sim d m.entry (withAction d act) (right d m) before (afterStatement l before after)
       (.statement s) (.statement t) := by
   intro st rt out related run
-  have replay : ∀ {eff}, (right d m).action t rt eff → (left d m).action s st eff :=
-    fun hit => ActionRun.head point.calls point.types (point.casts hit.1) (point.values related hit.1)
-      lh rh head hit.2
+  have replay : ∀ {eff}, (right d m).action t rt eff → act s st eff :=
+    fun hit => includeHead (ActionRun.head point.calls point.types (point.casts hit.1) (point.values related hit.1)
+      lh rh head hit.2)
   obtain ⟨arity, declarations⟩ := ControlShape.headBinders head
   cases run with
   | bind command hit store =>
@@ -46,13 +48,13 @@ private theorem statement (lh : d.command s = .ok l) (rh : d.command t = .ok r)
     obtain ⟨result, install, aligned⟩ :=
       FrameRun.install point.lexical.declarations declarations related store
     exact ⟨_, .bind lh (replay hit) install,
-      finish (ActionShape.bind lh rh head hit.2) nested (.next aligned)⟩
+      finish (ActionShape.bind lh rh head hit.2) extended unchanged (.next aligned)⟩
   | write hit store =>
     obtain ⟨kind, zero, plain⟩ := ActionShape.write lh rh head hit.2
     obtain ⟨result, written, aligned⟩ := FrameRun.write point.lexical.empty point.lexical.write
       (ControlShape.headWrites head kind) related store
     obtain rfl := ControlShape.noBinders head zero
-    exact ⟨_, .write (replay hit) written, finish plain nested (.next aligned)⟩
+    exact ⟨_, .write (replay hit) written, finish plain extended unchanged (.next aligned)⟩
   | finish hit => exact ⟨_, .finish (replay hit), .returned⟩
   | child command hit choice body =>
     cases Result.ok_injective (rh.symm.trans command)
@@ -63,18 +65,21 @@ private theorem statement (lh : d.command s = .ok l) (rh : d.command t = .ok r)
       | no => exact Or.inr ⟨false, rfl⟩)
     obtain rfl := ControlShape.noBinders head zero
     obtain ⟨result, executed, aligned⟩ := children _ related body
-    exact ⟨_, .child lh (replay hit) choice executed, finish plain nested aligned⟩
+    exact ⟨_, .child lh (replay hit) choice executed, finish plain extended unchanged aligned⟩
   | «repeat» command hit loop =>
     cases Result.ok_injective (rh.symm.trans command)
     obtain ⟨_, ls, rfl⟩ := ActionShape.loop lh rh head hit.2
-    have body : Sim d m.entry (left d m) (right d m) mid mid (.block ls.val) _ := children 0
+    have body : Sim d m.entry (withAction d act) (right d m) mid mid (.block ls.val) _ := children 0
     obtain ⟨result, executed, aligned⟩ :=
       loopSim point.lexical.declarations point.lexical.binders declarations body _ related loop
     refine ⟨_, .repeat lh (replay hit) executed, ?_⟩
     cases aligned with
     | returned => exact .returned
     | next frames =>
-      have ext := (Walk.statement lh rh head nested).extends
+      have h := head.extends
+      have ext : Extends before (restore before after) :=
+        ⟨le_rfl, extended.2.1.trans h.2.1, fun i live =>
+          (extended.2.2 i (lt_of_lt_of_le live h.1)).trans (h.2.2 i live)⟩
       exact .next ((reindex ext rfl).mp frames)
 
 theorem walk {root initial final} (ready : Ready d m root initial final)
@@ -85,7 +90,8 @@ theorem walk {root initial final} (ready : Ready d m root initial final)
   induction path with
   | statement lhs rhs header nested ih =>
     intro atNode
-    exact statement lhs rhs header nested (ready.point atNode lhs)
+    exact headSim (act := (left d m).action) (fun hit => hit) lhs rhs header
+      nested.extends (ControlShape.childrenUsed nested) (ready.point atNode lhs)
       (ih (.nested atNode lhs rhs header nested))
   | empty => exact fun _ => emptySim
   | sequence first rest ih tail =>

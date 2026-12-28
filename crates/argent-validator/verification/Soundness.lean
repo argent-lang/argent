@@ -322,7 +322,7 @@ run_cmd do
       `WireValue.roundTrip, `WireValue.roundTripList, `WireValue.sound,
       `BindReplay.sound,
       `CheckedRun.sound, `ControlRun.annotate,
-      `ControlRun.walk, `ControlRun.loopSim,
+      `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
       `Usage.restrict, `AccessRun.access, `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,

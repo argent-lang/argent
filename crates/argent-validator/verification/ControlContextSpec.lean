@@ -44,6 +44,11 @@ structure Model (S E Ty V T : Type) where
 
 variable (m : Model S E Ty V T)
 
+/-- Entry-specific heads can add operations such as bind_input while
+reusing the source interpreter's normal stack and write rules. -/
+abbrev withAction (action : S → State Usize V → ActionRun.Effect V → Prop) : Machine S Usize V :=
+  ⟨action, FrameRun.SourceInstall d, FrameRun.SourceWrite d⟩
+
 abbrev left := source d m.ops m.lt m.src
 abbrev right := target d m.entry { m.ops with apply := m.retained } m.rt m.dst m.valid
 
