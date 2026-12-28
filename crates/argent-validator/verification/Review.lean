@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PhysicalReadSpec
 import PhysicalSpanSpec
 import RootReplaySpec
 import InputOpeningSpec
@@ -739,6 +740,9 @@ structure Guarantees : Prop where
 
   /-- Ordered state pushes and local field values determine total span width and decoded routing fields. -/
   physicalLayout : PhysicalSpan.Sound
+
+  /-- Length-based state reads recover the same generated fields as a successful physical decoder. -/
+  physicalInputReads : PhysicalRead.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
