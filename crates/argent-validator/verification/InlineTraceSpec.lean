@@ -18,7 +18,8 @@ def Value (a : Invocation) (h : Hashes) (p : Plan) (owner : Actor)
     coin.lockingScript = h.lock ((p.frame owner).redeem bytes)
 
 /-- One trace for all authorized coins. Each receipt identifies the
-source route and store, its transport row and the absolute output.
+source route and store, a matching transport row and the absolute
+output. Identical recipes may occur at several row indices.
 Only an unwrapped current-frame singleton carries the value claim. -/
 def Replay (a : Invocation) (final : FrameRun.State Statements.Bytes a.V)
     (h : Hashes) (p : Plan) (owner : Actor) (tx : Tx) : Prop :=

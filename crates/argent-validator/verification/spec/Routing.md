@@ -189,8 +189,10 @@ $$
 
 Here $t$ denotes the current actor. [`inlineTrace`](../InlineTraceSpec.lean)
 fixes one trace for the entire typed exit. For each authorized coin at
-ordinal $k$ it identifies a reached source route and store, the transport
-row, and a demand item pointing to the absolute output $j$. In the
+ordinal $k$ it identifies a reached source route and store, a matching
+transport row, and a demand item pointing to the absolute output $j$.
+If two arms have identical recipes, [row membership](../TracePathsSpec.lean)
+does not distinguish their occurrences in the table. In the
 inline case, the value and bytes above refer to this same coin and store.
 
 The proof still needs the expression laws, a storage-only shell aligned
