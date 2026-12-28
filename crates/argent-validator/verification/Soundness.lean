@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import EntryOutputs
 import SourceSlots
 import EntryWindow
 import GuardTrace
@@ -240,6 +241,7 @@ theorem Argent.verified : Argent.Guarantees where
   guardExecution := GuardTrace.sound
   suffixReplay := EntryWindow.sound
   sourceSlots := SourceSlots.sound
+  checkedOutputUses := EntryOutputs.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -455,6 +457,7 @@ run_cmd do
       `EntryWindow.sound,
       `SourceSlots.canonical_source, `SourceSlots.displaced,
       `SourceSlots.sound,
+      `EntryOutputs.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

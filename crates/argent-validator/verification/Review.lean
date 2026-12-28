@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryOutputsSpec
 import SourceSlotsSpec
 import EntryWindowSpec
 import GuardTraceSpec
@@ -671,6 +672,9 @@ structure Guarantees : Prop where
 
   /-- Source declaration order and the ledger determine the indices of every group. -/
   sourceSlots : SourceSlots.Sound
+
+  /-- Recover local route indices at reached stores from this entry and transaction. -/
+  checkedOutputUses : EntryOutputs.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
