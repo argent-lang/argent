@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryLineageSpec
 import EntryOutputsSpec
 import SourceSlotsSpec
 import EntryWindowSpec
@@ -675,6 +676,9 @@ structure Guarantees : Prop where
 
   /-- Recover local route indices at reached stores from this entry and transaction. -/
   checkedOutputUses : EntryOutputs.Sound
+
+  /-- The checked entry supplies the output partition and index facts for the lineage step. -/
+  checkedLineage : EntryLineage.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
