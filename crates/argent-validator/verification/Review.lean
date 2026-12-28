@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import InputClosureSpec
 import RangeItemsSpec
 import PeerPartitionSpec
 import PeerScheduleSpec
@@ -927,6 +928,9 @@ structure Guarantees : Prop where
 
   /-- Every range iteration checks the actor of the absolute input at its declared group position. -/
   rangeItems : RangeItems.Sound
+
+  /-- All consumed slots, reverse delegate targets and continuation guards agree in one transaction. -/
+  inputClosure : InputClosure.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
