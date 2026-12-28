@@ -89,10 +89,14 @@ a typed segment. It takes the per-spend laws of
    the state width and decoded fields from the individual payloads.
    [`TypedStep.preserves`](Lineage.lean) closes the step.
 
-The [`Foo.bump` VM test](../../../src/builder/tests.rs) spends count 4
-with argument 5. Output 0 is unrelated and carries count 8. The authorized
-output at position 1 carries count 9. The VM accepts it and rejects the
-same transaction with the two locks swapped. [Slot selection](DisplacedSpec.lean)
+The [`Foo.bump` source](../../../tests/fixtures/runtime/displaced_counter/app.ag)
+is shared by two tests. The [compiler test](../../../src/compiler/codegen/compile/validator/tests/body.rs)
+checks the route and layout, then changes the initializer or the validation
+argument. The [VM test](../../../src/builder/tests.rs) spends count 4
+with argument 5. It reconstructs the locks for 8 and 9 directly from the
+spent script. The VM accepts the lock for 9 at authorized output 1 and
+rejects swapping it with the lock for 8 at unrelated output 0.
+[Slot selection](DisplacedSpec.lean)
 allows arbitrarily many unrelated outputs.
 [`Bump.FromEntry`](BumpSpec.lean) specializes the transaction proof to the
 [displaced case](spec/Routing.md#a-counter-at-output-one). Given the body

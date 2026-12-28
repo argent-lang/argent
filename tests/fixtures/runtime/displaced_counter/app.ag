@@ -1,0 +1,24 @@
+state FooState {
+    int count;
+}
+
+actor Foo owns FooState {
+    entry bump(int amount) emits next: Foo {
+        unrestricted(next.value);
+        FooState next_state = {
+            count: count + amount,
+        };
+        become next <- Foo(next_state);
+    }
+}
+
+actor Bar owns FooState {
+    entry noop() emits none {
+        require(1 == 1);
+    }
+}
+
+app Test {
+    actor Foo;
+    actor Bar;
+}

@@ -138,6 +138,45 @@ fn edited<'i>(
     assert!(!body::entry_at(model, entry, &changed, at).unwrap(), "accepted {label}");
 }
 
+// These are the adapter facts exercised by Bump.FromEntry and InlineState.Shape.
+// Keep the source identical to the builder's displaced-output VM regression.
+#[test]
+fn counter_update_checks_the_current_frame_and_exact_state_operand() {
+    use argent_validator::check::transition::{FieldValue, Location, Output, Proof, State};
+
+    let source = include_str!("../../../../../../tests/fixtures/runtime/displaced_counter/app.ag");
+    with_entry(source, "bump", |model, entry, target, at| {
+        let authored = model.resolution.entry_body(entry.id).unwrap();
+        let [AuthoredEntryStatement::Sil(_), AuthoredEntryStatement::Sil(_), AuthoredEntryStatement::Become { routes, .. }] = authored
+        else {
+            panic!("expected a marker, declaration and become")
+        };
+        let [route] = routes.as_slice() else { panic!("single counter successor") };
+        let recipe = super::super::transition::facts(model, entry, route).unwrap().route;
+        assert!(matches!(recipe.location, Location::Single(_)));
+        assert!(matches!(recipe.state, State::Inline));
+        let Output::Current(actor) = recipe.output else { panic!("current actor") };
+        assert!(!actor.empty_self && actor.fixed.is_none());
+        let facts = actor.materialized.unwrap();
+        assert!(matches!(facts.proof, Proof::Current) && facts.selector.is_none());
+        assert!(facts.layout.source_storage_identity && facts.layout.storage_physical_identity);
+        assert_eq!(facts.layout.ty, facts.source_type);
+        assert_eq!(facts.layout.fields.len(), 1);
+        assert!(matches!(&facts.layout.fields[0].value, FieldValue::Copy(key) if key == b"count"));
+
+        assert!(body::entry_at(model, entry, target, at).unwrap());
+        edited(model, entry, target, at, "wrong counter increment", |body| {
+            let Statement::VariableDefinition { expr: Some(expr), .. } = &mut body[at] else { panic!("state declaration") };
+            let ExprKind::StructLiteral { fields, .. } = &mut expr.kind else { panic!("counter state") };
+            fields[0].expr = Expr::int(8);
+        });
+        edited(model, entry, target, at, "different validation operand", |body| {
+            let Statement::FunctionCall { args, .. } = &mut body[at + 1] else { panic!("validation") };
+            args[1] = Expr::identifier("other_state");
+        });
+    });
+}
+
 #[test]
 fn ordered_mixed_entry_body_checks_each_operand_and_nested_range() {
     with_entry(MIXED, "update", |model, entry, target, at| {

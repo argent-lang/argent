@@ -3560,35 +3560,7 @@ fn builder_rejects_route_template_merkle_proof_mismatch() {
 }
 
 fn same_template_shortcut_artifact() -> Artifact {
-    inline_artifact(
-        "same-template-shortcut",
-        r#"
-            state FooState {
-                int count;
-            }
-
-            actor Foo owns FooState {
-                entry bump(int amount) emits next: Foo {
-                    unrestricted(next.value);
-                    FooState next_state = {
-                        count: count + amount,
-                    };
-                    become next <- Foo(next_state);
-                }
-            }
-
-            actor Bar owns FooState {
-                entry noop() emits none {
-                    require(1 == 1);
-                }
-            }
-
-            app Test {
-                actor Foo;
-                actor Bar;
-            }
-            "#,
-    )
+    inline_artifact("same-template-shortcut", include_str!("../../tests/fixtures/runtime/displaced_counter/app.ag"))
 }
 
 #[test]
@@ -3647,6 +3619,17 @@ fn same_template_shortcut_checks_displaced_successor_state() {
     assert_eq!(tx.outputs[0], TransactionOutput::new(decoy_value, decoy.clone()));
     assert_eq!(tx.outputs[1].covenant, Some(binding));
     assert_eq!(tx.outputs[1].script_public_key, expected);
+
+    // Rebuild both locks directly from the spent script and the explicit
+    // eight-byte integer push, independently of the builder's state encoder.
+    let mut script = p2sh_redeem_script(&tx.inputs[0].signature_script);
+    let span = &artifact.sil_abi.contract("Foo").unwrap().compiled.state_span;
+    let state = span.offset..span.offset + span.len;
+    assert_eq!(&script[state.clone()], &[8, 4, 0, 0, 0, 0, 0, 0, 0]);
+    for (index, count) in [(0, 8), (1, 9)] {
+        script[state.start + 1] = count;
+        assert_eq!(tx.outputs[index].script_public_key, kaspa_txscript::pay_to_script_hash_script(&script));
+    }
 
     // Keep the funding, bindings, and witness intact while moving the expected state to the unbound slot.
     tx.outputs[0].script_public_key = expected;

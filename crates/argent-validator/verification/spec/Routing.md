@@ -207,7 +207,8 @@ matters for `Foo.bump`. The route invariant alone omits the stored count.
 
 ### A counter at output one
 
-The [`Foo.bump` fixture](../../../../src/builder/tests.rs) has one tracked
+The [`Foo.bump` program](../../../../tests/fixtures/runtime/displaced_counter/app.ag)
+in the [VM test](../../../../src/builder/tests.rs) has one tracked
 input, one funding input, an unrelated output at position 0 and the
 authorized successor at position 1. Its source body is
 
