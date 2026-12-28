@@ -226,6 +226,7 @@ check_module EntryBijectionSpec
 check_module SelectedEntriesSpec
 check_module EntryPathSpec
 check_module DeclaredOutputsSpec
+check_module GuardPrimitivesSpec
 check_module PathRunSpec
 check_module CheckedPathsSpec
 check_module InvokedSpec
@@ -270,7 +271,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     RouteCoin AuthTrace Terminal TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
     CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady \
     SuffixScope RouteBinding EntryFrame GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection \
-    EntryBijection SelectedEntries EntryPath DeclaredOutputs PathRun CheckedPaths Invoked \
+    EntryBijection SelectedEntries EntryPath DeclaredOutputs GuardPrimitives PathRun CheckedPaths Invoked \
     BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot EmbeddedInput LedgerProjection EmptyGuard DelegateCount ScriptRun \
     PhysicalOperands StorageSpan LocalBuild OwnershipTrace CoordinatedInput; do
     check_module "$module"

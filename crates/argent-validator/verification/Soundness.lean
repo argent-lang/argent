@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import GuardPrimitives
 import DelegateCount
 import CoordinatedInput
 import OwnershipTrace
@@ -298,6 +299,7 @@ theorem Argent.verified : Argent.Guarantees where
   executedOwnership := OwnershipTrace.sound
   leaderAuthorizer := CoordinatedInput.sound
   delegateCount := DelegateCount.sound
+  guardPrimitives := GuardPrimitives.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -543,6 +545,7 @@ run_cmd do
       `OwnershipTrace.sound,
       `CoordinatedInput.sound,
       `DelegateCount.sound,
+      `GuardPrimitives.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

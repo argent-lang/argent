@@ -1,3 +1,4 @@
+import GuardPrimitivesSpec
 import EntryPathSpec
 import EntryFrameSpec
 import DeclaredOutputsSpec
@@ -141,10 +142,12 @@ structure Laws (resolved : b.Resolved) (target : b.F) : Prop where
     DeclaredOutputs.Aligned b.api.SourceInst b.reader handles k.prefixFacts.current.outputs.val
   leader : b.api.SourceInst.kind b.reader k.decl = .ok .Leader
   readers : StableLocal.Readers b.api.SourceInst.SilInst b.reader (view k)
-  guards : GuardTrace.Laws b.api.SourceInst.SilInst b.reader (view k)
-    (call k d).runtime (count d tx)
-  values : CurrentValue.Laws b.api.SourceInst.SilInst b.reader
-    (EntryWindow.prefixModel (site k d tx target)) d.call.domain d.effects.world (count d tx)
+  require {s condition} : b.api.SourceInst.SilInst.stmt b.reader s = .ok (.Require condition) →
+    (view k).command s = .ok .Require ∧ (view k).operand s 0#usize = .ok (some condition)
+  primitives : GuardPrimitives.Primitives b.api.SourceInst.SilInst b.reader
+    (call k d).runtime d.call.domain d.effects.world.active (count d tx)
+  lookup : CurrentValue.Lookup b.api.SourceInst.SilInst b.reader
+    (EntryWindow.prefixModel (site k d tx target)) d.call.domain d.effects.world
   body : EntryWindow.Body (site k d tx target)
     (EntryOutputs.names (site k d tx target) (plan k d tx resolved))
 

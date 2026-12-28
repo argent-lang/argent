@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import GuardPrimitivesSpec
 import DelegateCountSpec
 import CoordinatedInputSpec
 import OwnershipTraceSpec
@@ -787,6 +788,9 @@ structure Guarantees : Prop where
 
   /-- Every normal delegate execution reaches its checked zero-output guard. -/
   delegateCount : DelegateCount.Sound
+
+  /-- Primitive integer evaluations and the entry store justify the exact and range guard laws. -/
+  guardPrimitives : GuardPrimitives.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
