@@ -68,14 +68,14 @@ question of availability.
 [typed step](Routing.md#induction-boundary) must preserve it. An authorized
 handoff establishes it under a new root for the entire resulting live set.
 Induction then supplies the input premise at every reachable step.
-For ordinary typed spends the [local history proof](../LocalBuildSpec.lean)
-derives this induction from the two entry traversals, transport check,
-backend check, artifact frame scan and [remaining premises](Routing.md#checked-local-history).
-It covers one local root at a time.
+The [checked history proof](../CheckedHistorySpec.lean) carries this
+invariant from any reachable checkpoint to the first declared handoff
+under [explicit execution laws](Routing.md#checked-local-history).
 
-**What Lean proves today.** [One checked transaction](Routing.md#one-checked-transaction)
-connects entry matching, input groups, output guards and local lineage
-under explicit execution laws. [Review.lean](../Review.lean) lists the
+**What Lean proves today.** [Each checked transaction](Routing.md#one-checked-transaction)
+connects entry matching, input groups, output guards and local lineage.
+The handoff transaction itself has a matched execution for every tracked
+input. Approval of the new root stays external. [Review.lean](../Review.lean) lists the
 individual claims. [Soundness.lean](../Soundness.lean) proves their
 conjunction. [Remaining work](../Plan.md) includes deriving local operand
 facts, relating source setup to the prelude, linking dispatch across inputs and

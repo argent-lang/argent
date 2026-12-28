@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import CheckedHistory
 import DynamicExit
 import Bump
 import EntryLet
@@ -416,6 +417,7 @@ theorem Argent.verified : Argent.Guarantees where
   bump := Bump.sound
   bumpEntry := Bump.fromEntry
   dynamicExit := DynamicExit.sound
+  checkedHistory := CheckedHistory.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -728,6 +730,7 @@ run_cmd do
       `Bump.sound,
       `Bump.fromEntry,
       `DynamicExit.sound,
+      `CheckedHistory.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

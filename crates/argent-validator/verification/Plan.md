@@ -50,18 +50,19 @@ compiler invocation satisfies all of them.
   to the encoding of the authored expression in its actual store.
   For local typed outputs, [whole-entry replay](PathRunSpec.lean)
   recovers the same count, slots and live index bindings at each reached
-  route. [Local history](LocalBuildSpec.lean) carries the routing
-  invariant through any finite segment under explicit execution and
-  field-level premises. Authorized migrations require fresh roots.
+  route. [Checked history](CheckedHistorySpec.lean) carries the invariant
+  and the matched executions through a sequence of transactions under
+  one build. Authorized migrations require fresh roots.
 
 ## Review checkpoint
 
-Start with [`CheckedTransaction.Sound`](CheckedTransactionSpec.lean)
-and its [mathematical statement](spec/Routing.md#one-checked-transaction).
-One accepted build and one table of input executions give a matched entry
-for every tracked spend. Each one [replays its authored statements](ExitReplaySpec.lean),
-including delegates and dynamic exits. A dynamic boundary identifies the handoff input and
-output. In its absence the proof preserves the current root.
+Start with [`CheckedHistory.Sound`](CheckedHistorySpec.lean)
+and its [mathematical statement](spec/Routing.md#checked-local-history).
+One accepted build covers every checkpoint up to the first
+[declared dynamic call](DynamicExitSpec.lean). At each
+[transaction](CheckedTransactionSpec.lean), including the handoff,
+every tracked spend [replays its authored statements](ExitReplaySpec.lean)
+using the same record as the input checks.
 
 Read [`CheckedSpend.Execution`](CheckedSpendSpec.lean) for the assumptions
 that depend on an input. [`TypedSite.Laws`](TypedSiteSpec.lean) lists the

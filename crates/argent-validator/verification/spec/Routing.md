@@ -563,6 +563,38 @@ and foreign effects.
 
 ## Checked local history
 
+Fix the build, root $R$ and laws of [one checked transaction](#one-checked-transaction).
+Start at any reachable $L_0$. For transactions $T_0,\ldots,T_{n-1}$
+with run tables $E_j$, let $L_{j+1}=T_j.\mathrm{after}(L_j)$.
+Write $D_j$ if a tracked input calls a dynamic leader, looking up the
+invoked name on its own source actor. Define
+
+$$
+\tau=\min\bigl(\{j<n\mid D_j\}\cup\{n\}\bigr).
+$$
+
+Supply valid ledger and execution records up to and including $T_\tau$
+if it exists, or for all $n$ transactions otherwise.
+[The history theorem](../CheckedHistorySpec.lean) gives
+
+$$
+\begin{aligned}
+j\le \tau &\implies \mathrm{Reachable}(R,L_j)\land I_R(L_j),\\
+j<n,\ j\le\tau &\implies \forall i\in I_C(T_j),\
+  \mathrm{Matched}(E_j[i],T_j,i),\\
+j<\tau &\implies \mathrm{TypedStep}_R(L_j,T_j),\\
+\tau<n &\implies \mathrm{Boundary}(T_\tau,E_\tau).
+\end{aligned}
+$$
+
+A single output could be an ordinary typed continuation.
+[Declaration matching](../DynamicExitSpec.lean) proves $D_j$ equivalent
+to a witnessed handoff on each checked transaction. The old root covers
+the inputs of that transaction. Its successor requires fresh approval.
+There is no claim about the remaining suffix.
+
+### Typed routing lemma
+
 Fix a build $B$, a local root $R$ and a corresponding artifact. Assume
 acceptance of `check.program`, `check.complete.check`, `check.transport.check`,
 `check.backend.check` and the artifact frame scan. Let $L_{j+1}$ be the
