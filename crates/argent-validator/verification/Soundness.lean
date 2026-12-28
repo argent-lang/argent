@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import OwnershipTrace
 import EmptyGuard
 import LedgerProjection
 import LocalBuild
@@ -292,6 +293,7 @@ theorem Argent.verified : Argent.Guarantees where
   typedHistory := LocalBuild.sound
   ledgerPositions := LedgerProjection.sound
   leaderCountCases := EmptyGuard.sound
+  executedOwnership := OwnershipTrace.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -534,6 +536,7 @@ run_cmd do
       `LocalBuild.sound,
       `LedgerProjection.sound,
       `EmptyGuard.sound,
+      `OwnershipTrace.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

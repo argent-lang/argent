@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import OwnershipTraceSpec
 import EmptyGuardSpec
 import LedgerProjectionSpec
 import LocalBuildSpec
@@ -775,6 +776,9 @@ structure Guarantees : Prop where
 
   /-- Normal execution of a checked leader authorizes zero outputs for emits none and one for a dynamic handoff. -/
   leaderCountCases : EmptyGuard.Sound
+
+  /-- A coordinated leader’s executed guards leave zero continuations for every other input. -/
+  executedOwnership : OwnershipTrace.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
