@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import GroupRulesSpec
 import GroupSourceSpec
 import GroupTraceSpec
 import GroupShapeSpec
@@ -815,6 +816,9 @@ structure Guarantees : Prop where
 
   /-- Recover the ordinary position and size obligations from the actual source declaration. -/
   groupSource : GroupSource.Sound
+
+  /-- Prove ordinary group rules and exclude substitutes for delegates in a coordinated spend. -/
+  entryGroups : GroupRules.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
