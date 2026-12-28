@@ -208,8 +208,15 @@ $$
 
 Each record encodes the output index, value, script version zero, length
 35 and script bytes $[2,37)$. First indices increase strictly across
-spawn groups. The checker verifies the construction and the guard on the
-first output. The ledger enforces the genesis commitment.
+spawn groups. Within a group containing a range, the script also checks
+that each successive index is greater than the previous one.
+
+Why is the guard on $j_0$ sufficient? The ledger computes the genesis ID
+from the authorizing outpoint and **all** outputs carrying that ID, in
+ascending index order. Assuming the commitment binds its preimage, the
+list used by the script must match the ledger's list exactly. This rules
+out omissions, additions and reordering even for fixed groups without
+pairwise index checks.
 
 **Lean correspondence** · `observations`, `spawn`.
 [Observation groups](../ObservedSpec.lean) · [Spawn encoding](../SpawnSpec.lean)
@@ -217,11 +224,24 @@ first output. The ledger enforces the genesis commitment.
 ### Authored body
 
 For $m$ source steps, require boundaries $b=q_0\le\cdots\le q_m=N$.
-Step $j$ accounts for exactly $[q_j,q_{j+1})$. An `unrestricted` marker
-takes zero statements, `bind_input` takes four and an ordinary Sil step
-takes one. Recurse into child blocks, including both conditional arms.
-Check [operands](Expressions.md) in the scope at each step, including
-those inside [routes](Routing.md) and [service blocks](Dispatch.md).
+Step $j$ accounts for exactly $[q_j,q_{j+1})$. Two markers take no
+statements, so $q_{j+1}=q_j$.
+
+* `unrestricted(next.value)` acknowledges an intentionally unconstrained
+  value. The [body checker](../../src/check/body.rs) matches the call name
+  alone, without resolving the callee or inspecting the argument. The
+  [frontend](../../../../src/compiler/model/outputs.rs) checks the argument
+  and enforces output value awareness. This policy lies outside the
+  translation guarantee.
+* `unsafe become next` must name the declared dynamic output. The prelude
+  already binds the single authorized continuation under Rule 4. Any
+  restrictions on its script come from the authored code.
+
+An ordinary Sil step takes one statement and `bind_input` takes four.
+Typed `become` and foreign routes take the spans required by their
+[successor checks](Routing.md#retained-checks). Recurse into child blocks,
+including both conditional arms. Check [operands](Expressions.md) in scope
+at each step, including inside routes and [service blocks](Dispatch.md).
 
 **Lean correspondence** · `bodyPartition`, `bodyOperands`, `preservation`.
 [Steps](../BodySpec.lean) · [Scopes](../OperandSpec.lean) · [Walk](../PreservationSpec.lean)

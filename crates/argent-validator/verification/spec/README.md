@@ -9,17 +9,39 @@ an accepted translation must never authorize behavior the program forbids.
 
 Fix a build. Let $P$ be the resolved Argent app, $S$ its retained SilverScript
 (Sil) syntax trees, $B$ the backend results and $A$ the runtime artifact.
-Write $\mathrm{Accept}(P,S,B,A)$ when the [compiler checks](../../../../src/compiler/codegen/compile/validator.rs)
-and [artifact checks](../../../../src/compiler/codegen/emitter.rs) all succeed
-on these same objects.
+Write $\mathrm{Accept}(P,S,B,A)$ when the [compiler checks](../../../../src/compiler/codegen/compile/validator.rs),
+[artifact construction](../../../../src/compiler/codegen/artifact.rs) and
+[final checks](../../../../src/compiler/codegen/emitter.rs) all succeed on
+these same objects. Construction calls [`Artifact::check_consistency`](../../../argent-artifact/src/lib.rs),
+which checks [actor frame separation](../../../argent-artifact/src/template_frames.rs).
 
-For an entry $e$, let $f_e$ be its matching Sil entrypoint. A behavior
-$(T,i,x)$ records the transaction and its execution context (including
-spent outputs), the executing input and the visible arguments. Let
-$\mathcal B_S(f_e)$ contain every such behavior for which **some** choice
-of hidden witnesses makes the target succeed.
-Let $\mathcal B_P(e)$ contain the behaviors the source permits, including
-all restrictions on the outputs of $T$.
+Let $T$ be a complete transaction with its execution context, including
+spent outputs and every input's SigScript. Each $T$ fixes the hidden
+witnesses and any dispatch statements. Quantifying over all $T$ covers
+hostile witnesses while caller and server still see the same bytes.
+
+**Translation correctness for one step.** For entry $e$ at input $i$,
+consider each covenant $C$ whose lineage $e$ trusts. Let $L_C$ be its
+live outputs before $T$ and $R_C$ its current trust root.
+Write $\mathrm{ValidInputs}_e(T,i)$ when every such covenant satisfies
+the [lineage invariant](Routing.md#live-outputs) $I_{R_C}(L_C)$ and all
+its spent coins belong to $L_C$. This assumes nothing about the new outputs.
+
+For entry $e$ and its matching Sil entrypoint $f_e$, define
+
+$$
+\begin{aligned}
+\mathrm{Preserves}(e,f_e)\iff{}&\forall T,i,x,\\
+&\mathrm{ValidInputs}_e(T,i)\land\mathrm{SilSucceeds}(f_e,T,i,x)\\
+&\quad\Longrightarrow\mathrm{ArgentPermits}(e,T,i,x).
+\end{aligned}
+$$
+
+Here $x$ denotes the visible arguments. The premise requires that input
+$i$ actually invokes $f_e$ with $x$ and succeeds. Permission includes
+every restriction $e$ places on the outputs of $T$.
+Conclusions involving other inputs, such as [dispatch agreement](Dispatch.md#agreement-and-limits),
+also require those scripts to succeed in the same $T$ under the ledger rules.
 
 **Release target · open.** Under the [assumptions](#assumptions), every
 accepted build must admit a bijection $f$ from selected source entries to
@@ -29,16 +51,22 @@ $$
 \begin{aligned}
 \mathrm{Accept}(P,S,B,A)\ \Longrightarrow\ {}&
 \mathrm{Agrees}(A,P,S,B)\\
-&{}\land \exists f\in\mathrm{Matches}(P,S),
-\forall e,\ \mathcal B_S(f_e)\subseteq\mathcal B_P(e).
+&{}\land \exists f\in\mathrm{Matches}(P,S),\\
+&\qquad\forall e,\ \mathrm{Preserves}(e,f_e).
 \end{aligned}
 $$
 
 Here $\mathrm{Matches}$ is the set of these bijections. Agreement
 means the artifact describes the same actors, layouts, calls, witnesses
-and backend products specified below. The inclusion covers hostile
-witnesses. A single witness that allows an unauthorized spend is a
-counterexample. The reverse inclusion concerns availability.
+and backend products specified below. One unauthorized spend would refute
+preservation. Whether every permitted spend can succeed is a separate
+question of availability.
+
+**Lineage preservation.** Genesis supplies the initial invariant. Each
+[typed step](Routing.md#induction-boundary) must preserve it. An authorized
+handoff establishes it under a new root for the entire resulting live set.
+Induction then supplies the input premise at every reachable step.
+Deriving a typed step from the execution of a checked translation remains open.
 
 **What Lean proves today.** Each field of [Argent.Guarantees](../Review.lean)
 states a separate result. Typically, if a checker accepts two trees then
@@ -105,8 +133,13 @@ $$
 \left|\mathrm{helperMatches}(c)\right|=1.
 $$
 
-This identifies the callee. Proving the behavior of the generated digest
-and range helper bodies remains open.
+This identifies the digest callee. The [Rust checker](../../src/check/helpers.rs)
+also inspects generated digest and range helper bodies. For the range
+helper, [Helpers.lean](../Helpers.lean) proves presence when required and
+the exact body shape — `require(index >= 0)`, `require(index < count)`,
+then `return index`. [Soundness.lean](../Soundness.lean) audits these
+proofs separately from `Review.lean`. Linking calls to checked bodies and
+proving their execution results [remain open](Expressions.md#digests).
 
 For each actor, the constant list must equal the concatenation of shared
 constants, required imported templates, required fixed scripts and any
@@ -176,8 +209,9 @@ $$
 $$
 
 A binding checks name, subject, purpose and permitted usage. Required
-foreign template sites must supply both components. Two slots can share a
-recipe. An orphan recipe or a missing reference fails the check.
+foreign template sites must supply both prefix and suffix, as bytes or
+lengths according to use. Two slots can share a recipe. An orphan recipe
+or a missing reference fails the check.
 
 **Lean correspondence** · `signatures`, `witnesses`.
 [Slot order](../SignatureSpec.lean) · [Recipe bindings](../WitnessSpec.lean)
@@ -232,6 +266,8 @@ Sil-to-opcode correctness remains an assumption.
 
 * Parsing and resolution supply the intended program. The compiler invokes
   every required check on the same objects and propagates every failure.
+  The frontend enforces [output value awareness](Entries.md#authored-body)
+  and prevents [name capture in entries](Expressions.md#scope-and-statements).
 * Readers expose the actual nodes, bindings, layouts, identities and results.
   Repeated reads agree. Any supplied layout or plan is a premise until
   checked independently. A generated name locates evidence. Its spelling alone

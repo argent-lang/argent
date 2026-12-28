@@ -106,14 +106,14 @@ Translate `bind_input(p, e)` into four consecutive statements. Bind the
 absolute index $j$ from $e$, require $j\ne i$, require a 37-byte locking
 script at $j$, then compare all 37 bytes with the expected versioned P2SH.
 All tests use that local, even when no call follows. For a dynamic hash
-$p$, expect `ScriptPubKeyP2SH(p)`. For a fixed actor, expect its declared
-script constant. Compare $e$ and any dynamic $p$ in the incoming scope.
+$p$, expect `ScriptPubKeyP2SH(p)`. For a fixed actor, expect the script
+local initialized from its [checked constant](Routing.md#fixed-scripts).
+Compare $e$ and any dynamic $p$ in the incoming scope.
 
-**Lean correspondence** · `bindInput`, `bodyOperands`, `fixedLocal`.
+**Lean correspondence** · `bindInput`, `bodyOperands`, `currentLocals`.
 [Binding shape](../BindSpec.lean) and [operand checks](../OperandSpec.lean)
-identify the expected operand. The [fixed local guarantee](../ReaderSpec.lean)
-ties a stable local to the completed empty-layout target given the constant
-declaration and separate constant and binding checks.
+identify the expected operand. The [prelude](../CurrentSpec.lean) checks
+the planned script local's initializer.
 
 ## Caller and server checks
 
@@ -156,8 +156,15 @@ $$
 
 It [remains open](../Plan.md) to derive those observations from execution
 of both checked programs and prove that the caller obtains the authored
-lambda's value. Decoding alone does not enforce canonical bytes. A server
-without a caller can accept noncanonical arguments.
+lambda's value.
+
+The caller enforces canonical argument bytes and the server enforces
+canonical result bytes. Decoding alone imposes no such check. A server
+without a matching caller may accept noncanonical arguments. Likewise,
+a caller may decode a noncanonical result from a raw P2SH server.
+If canonicality matters, each side relies on its counterpart to enforce
+it. Otherwise the application can accept any encoding the decoder maps
+to the intended value.
 
 The application must trust the selected script or covenant lineage to
 enforce the advertised method on every relevant spend path. Script

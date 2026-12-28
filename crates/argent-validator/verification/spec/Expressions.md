@@ -2,8 +2,8 @@
 
 An identifier can keep its spelling and still refer to the wrong local.
 Conversely, `co_spent(c)` and a comparison against an input count can
-mean the same thing. The validator tracks which declaration each name
-refers to and allows specific changes of syntax.
+mean the same thing. The validator compares references using the source
+resolver's bindings and allows specific changes of syntax.
 
 Fix a resolved app $P$, its retained Sil $S$, one callable and readers of
 both trees. Write $e \sim_\sigma t$ when $t$ represents expression $e$ in
@@ -25,20 +25,31 @@ agree on control flow and effects.
 
 ## Scope and statements
 
-Let $\sigma=(L,E)$, where $L$ lists active pairs of source declaration
-IDs and Sil names in lexical order. $E$ supplies entry accesses and is
-absent in authored helpers. Append a local $(d,x)$ only if every earlier
-$(d_i,x_i)$ satisfies
+Let $\sigma=(L,E)$. The [name reader](../../../../src/compiler/codegen/compile/validator/values/names.rs)
+uses a different binding kind for each scope.
+
+**Authored helpers.** $E$ is absent. $L$ lists active pairs of source
+declaration IDs and Sil names in lexical order (`Binding::Local`).
+Append $(d,x)$ only if every earlier $(d_i,x_i)$ satisfies
 
 $$
 \mathrm{name}(d_i)=\mathrm{name}(d) \iff x_i=x.
 $$
 
 Renaming preserves shadowing. Reading or writing $d$ through $x$
-requires the last pair named $x$ to have ID $d$. Entry
-bindings keep their spelling and leave $L$ unchanged. Named and linked
-values use their resolved names, builtins their original names. All three
-require an unshadowed target name at the reference.
+requires the last pair named $x$ to have ID $d$.
+
+**Entries.** $E$ supplies entry accesses. Parameters and locals, including
+loop variables, `bind_input` handles and `serve` binders, use `Binding::Entry`.
+The checker requires the resolved spelling on both sides. These bindings
+never enter $L$, so $L$ stays empty throughout an entry.
+
+Named and linked values use their resolved names, builtins their original
+names. [`Unshadowed`](../StatementsSpec.lean) means no active pair in $L$
+uses that target name. In entries this holds vacuously. Preventing capture
+there relies on source name resolution and the reserved `gen__` prefix.
+For example, when `self.f` lowers to `f`, an entry local must not hide the
+actor field.
 
 A statement comparison $\sigma \vdash s \sim u \Rightarrow \sigma'$
 relates source $s$ to target $u$ and returns scope $\sigma'$.
@@ -80,7 +91,7 @@ for builtin `cov_id` and `p2sh` conversions and for casts marked `p2sh`.
 
 An enum variant becomes its integer ordinal. In `D[i]` with enum domain
 `D`, compare only `i` with the target. A resolved actor field `self.f`
-becomes the unshadowed name `f`. Approved builtin `co_spent(c)` becomes
+becomes `f` under the scope rules above. Approved builtin `co_spent(c)` becomes
 `OpCovInputCount(x) > 0`. Compare `c` with `x` after stripping a unary
 `cov_id` wrapper only if it resolves to the builtin.
 

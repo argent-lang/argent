@@ -26,20 +26,37 @@ and [artifact reads](../ReaderFrames.lean).
 ## Fixed scripts
 
 Let $K$ be the versioned P2SH construction and $N_t$ the number of physical
-fields, including generated routing fields. For a consume by actor $u$,
+fields, including generated routing fields. For actor $u$ consuming or
+becoming an in-app target $t$, define
 
 $$
 \mathrm{needsFixed}(u,t)\iff t\ne u\land N_t=0.
 $$
 
-For each such peer, check that the target artifact has zero runtime fields
-and $w_t=0$. The consuming contract must declare a unique constant with
-the exact bytes and width of $K(b_t)$. The entry initializes a stable,
-unshadowed local from it before binding the covenant ID. Identifying the
-constant's target with the peer assumes faithful actor ID comparison.
+When this holds, `consumes` and typed `become` require the target's script
+constant. An explicit `bind_input(t, i)` with a fixed actor also requires
+that constant. Repeated uses in one contract share a single declaration.
 
-**Lean correspondence** · `fixedProgram`, `fixedPeer`, `fixedLocal` cover
-[all consumes](../FixedSpec.lean) and [constant bindings](../ReaderSpec.lean).
+For every in-app fixed constant, check that the completed target artifact
+has zero runtime fields and $w_t=0$. The constant's width and bytes must
+match $K(b_t)$ exactly. This check includes targets used only for outputs
+or dispatch. Linked scripts are checked against the supplied import bytes.
+
+The prelude initializes a 37-byte script local from the constant.
+
+* For a fixed consume, the local must be stable, unshadowed and initialized
+  before binding the covenant ID. Matching the peer assumes faithful actor
+  ID comparison.
+* For a direct fixed successor, the local must precede the output index,
+  which precedes the script check. The [route projection](../RouteOutputSpec.lean)
+  assumes the local evaluates to the correct lock (`FixedOperands`).
+* For fixed [`bind_input`](Dispatch.md#script-binding), the guard must
+  reference the expected script local.
+
+**Lean correspondence** · `constants`, `fixedProgram` cover the
+[required slots](../ConstantsSpec.lean) and [in-app checks](../FixedSpec.lean).
+`currentLocals` checks [script initializers](../CurrentSpec.lean).
+`fixedPeer`, `fixedLocal`, `readerSuccessor` cover [bindings and guards](../ReaderSpec.lean).
 
 ## Selectors
 
@@ -194,6 +211,10 @@ finite history of typed steps and approved handoffs is
 $$
 \mathrm{Reachable}(R_0,L_0,R,L)\ \Longrightarrow\ I_R(L).
 $$
+
+This supplies the lineage premise of [translation correctness](README.md#1-what-we-want-to-prove)
+before each spend. A typed step may assume $I_R(L)$ and must establish
+$I_R(L')$ for the next spend.
 
 **Open** · Derive the typed step from successful execution of $S$ on $T$,
 including actual bindings, output positions and state encoding. Relying
