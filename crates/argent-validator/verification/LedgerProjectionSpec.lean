@@ -15,6 +15,9 @@ outputs, including funding change and outputs of other covenants. -/
 structure Transaction where
   inputs : List (Option Coin)
   outputs : List Payment
+  /-- Preserve the full SigScript of every input at its absolute index,
+  including the positions masked by the covenant projection. -/
+  sigScripts : List (List Aeneas.Std.U8)
 
 variable (t : Transaction)
 

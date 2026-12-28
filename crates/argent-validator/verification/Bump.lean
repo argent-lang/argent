@@ -45,7 +45,7 @@ theorem sound : Sound := by
   exact ⟨atOne, lock⟩
 
 theorem fromEntry : FromEntry := by
-  intro b h p seen runs e entries resolved k handles decoy successor decl rhs count amount record
+  intro b h p seen runs e entries resolved k handles scripts decoy successor decl rhs count amount record
     tx d site frame matched typed body counter current delta
   have replay := matched.replay
   rw [ExitReplay.Replay, typed] at replay

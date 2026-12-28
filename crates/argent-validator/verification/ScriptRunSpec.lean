@@ -17,12 +17,14 @@ The interpreter data includes the transaction view and both stores. -/
 structure VM (b : Build) where
   Transaction : Type
   ledger : Transaction → LedgerProjection.Transaction
-  /-- Full SigScripts in absolute input order, including other covenants.
-  The script passed to executes below is the redeem script instead. -/
-  sigScripts : Transaction → List (List U8)
   view : b.Id → Nat → View b.Stmt b.Expr b.TypeId
   executes : Transaction → Nat → Lineage.Bytes → Nat → {V D : Type} →
     ControlRun.Model b.Stmt b.Expr b.TypeId V D → State Bytes V → State Bytes V → Prop
+
+/-- The executing script is the redeem script. Dispatch reads the
+full SigScript through the same transaction as input selection. -/
+abbrev VM.sigScripts {b : Build} (vm : VM b) (tx : vm.Transaction) :=
+  (vm.ledger tx).sigScripts
 
 variable {b : Build} (x : BackendRoot.Products b) (vm : VM b)
 

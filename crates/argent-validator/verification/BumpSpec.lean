@@ -61,8 +61,10 @@ shape, input values and arithmetic/codec laws are application specific.
 The entry, store, frame and replay all come from that input. -/
 def FromEntry : Prop :=
   ∀ {b : Selection.Build} {h p seen runs} {e : DelegatePair.Input b}
-      {entries resolved k handles} {decoy successor : Coin} {decl rhs count amount record},
-    let tx := Displaced.transaction e.d.effects.world.input successor [decoy] []
+      {entries resolved k handles} {scripts : List (List U8)} {decoy successor : Coin}
+      {decl rhs count amount} {record : Int → e.d.V},
+    let tx := { Displaced.transaction e.d.effects.world.input successor [decoy] [] with
+      sigScripts := scripts }
     let d := DirectDemand.context h p k e.d
     let site := PathRun.site k d (project tx) e.t.fn
     let frame := p.frame e.t.actor.val

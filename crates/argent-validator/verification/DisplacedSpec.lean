@@ -10,6 +10,7 @@ namespace Displaced
 Only the successor is bound to the covenant input. -/
 def transaction (input successor : Coin) (before after : List Coin) : Transaction :=
   { inputs := [some input, none]
+    sigScripts := [[], []]
     outputs := (before.map fun coin => ⟨coin, none⟩) ++
       (⟨successor, some 0⟩ :: (after.map fun coin => ⟨coin, none⟩)) }
 
