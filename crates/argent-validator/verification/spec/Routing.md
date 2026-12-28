@@ -49,7 +49,7 @@ The prelude initializes a 37-byte script local from the constant.
   ID comparison.
 * For a direct fixed successor, the local must precede the output index,
   which precedes the script check. The [route projection](../RouteOutputSpec.lean)
-  assumes the local evaluates to the correct lock (`FixedOperands`).
+  uses that lock in `FixedOperands`.
 * For fixed [`bind_input`](Dispatch.md#script-binding), the guard must
   reference the expected script local.
 
@@ -61,6 +61,23 @@ For a declaration accepted by the stable binding scan,
 [`installed`](../StableLocalSpec.lean) proves that successful execution
 reaches its initializer and preserves its value at each later top-level
 statement. The initializer check alone does not imply this property.
+
+For fixed successors and `bind_input`, the separate [alias scan](../AliasScanSpec.lean)
+protects the constant until initialization and the local everywhere else.
+For a local $l$ copied from constant $c$ at position $p$, let $G_0$ be
+the initial store. Given matching plans and entry statements without
+returns, [`fixedAtUse`](../FixedEnvSpec.lean) proves
+
+$$
+G_0[c]=K(b_t) \Longrightarrow
+G_s[l]=K(b_t)
+$$
+
+at every reached site $s$ after the prelude, including inside a branch
+or loop. The [write check](../AliasGuardSpec.lean) uses fallthrough
+because the alias scan itself permits a return. Relating the initial
+constant to the artifact and matching the two plans remain separate
+obligations.
 
 ## Selectors
 

@@ -26,6 +26,9 @@ import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import RouteCoinSpec
+import AliasGuardSpec
+import AliasScanSpec
+import FixedEnvSpec
 import ScanSlotsSpec
 import OutputEnvSpec
 import GroupOrderSpec
@@ -640,6 +643,17 @@ structure Guarantees : Prop where
   /-- The spent input's own row and the demanded arguments identify the
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
+
+  /-- When a statement falls through, the alias scan rules out writes
+  to the protected name throughout that statement. -/
+  aliasPreserved : AliasGuard.Sound
+
+  /-- Each fixed alias supplies the two scans at its declaration position. -/
+  fixedAliases : AliasScan.Sound
+
+  /-- The checked fixed script remains available to an output or
+  dispatch guard inside any executed arm, given the initial constant. -/
+  fixedAtUse : FixedEnv.Sound
 
   /-- Each collected singleton is backed by a successful read of its
   own declaration, including the reversed traversal after a range. -/

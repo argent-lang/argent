@@ -106,6 +106,9 @@ import GroupOrder
 import IndexMap
 import OutputEnv
 import ScanSlots
+import AliasGuard
+import AliasScan
+import FixedEnv
 import Evaluation
 import Store
 import RangeUse
@@ -223,6 +226,9 @@ theorem Argent.verified : Argent.Guarantees where
   providers := @Providers.Request.sound
   routeOutput := RouteOutput.sound
   routeCoin := RouteCoin.sound
+  aliasPreserved := AliasGuard.sound
+  fixedAliases := AliasScan.sound
+  fixedAtUse := FixedEnv.sound
   slotReads := ScanSlots.sound
   outputBindings := OutputEnv.sound
   orderedGroups := GroupOrder.sound
@@ -426,6 +432,7 @@ run_cmd do
       `GroupOrder.sound, `IndexMap.sound, `IndexMap.member,
       `OutputEnv.sound, `PreludeLet.stable, `PreludeLet.sound, `CurrentValue.singleton, `CurrentValue.bounds,
       `ScanSlots.sound, `ScanSlots.outputBinding, `Current.generatedShape,
+      `AliasGuard.sound, `AliasScan.sound, `FixedEnv.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
