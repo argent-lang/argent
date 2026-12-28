@@ -18,6 +18,51 @@ variable {A S E Ty V T : Type} {sil : ast.Sil A S E} {a : A}
 private abbrev plainModel (m : Model S E Ty V T) : Model S E Ty V T :=
   { m with valid := fun _ _ => True }
 
+variable {total authorized : Nat}
+
+/-- The group and ownership scans use the same active covenant binding.
+A later unrelated statement cannot redirect either scan. -/
+theorem preserveBinding {bound : Bool} {s} {before after : State Bytes V}
+    (laws : Primitives sil a d m domain active total authorized covenant)
+    (live : bound = true → before.frame.globals ast.COV = some covenant)
+    (shape : StatementShape a sil s .Unrelated)
+    (step : GuardTrace.Step d m s before after) :
+    bound = true → after.frame.globals ast.COV = some covenant := by
+  rcases shape with ⟨_, read⟩ | preserving
+  · obtain ⟨cmd, operand⟩ := laws.require read
+    obtain ⟨_, unchanged⟩ := SilHead.required (m := plainModel m) cmd operand step
+    cases unchanged
+    exact live
+  · obtain ⟨_, same, kept⟩ := NoWriteRun.sound (m := plainModel m) (p := some ast.COV)
+      laws.readers.noWrite preserving step
+    cases same
+    exact fun flag => (kept ast.COV rfl).trans (live flag)
+
+theorem installBinding {tag : Bool} {s before after}
+    (laws : Primitives sil a d m domain active total authorized covenant)
+    (shape : StatementShape a sil s (.BindCovenant tag))
+    (step : GuardTrace.Step d m s before after) :
+    tag = true → after.frame.globals ast.COV = some covenant := by
+  intro yes
+  obtain ⟨ty, _, read, activeShape⟩ := shape
+  obtain ⟨_, init, input, _, _, initialized, call, activeInput⟩ := activeShape yes
+  rw [initialized] at read
+  obtain ⟨cmd, operand, binder, bindAt⟩ := laws.readers.declaration read
+  have label : ast.COV = binder.name := laws.readers.noWrite.binder read bindAt
+  obtain ⟨value, evaluated, stored⟩ := SilHead.declared (m := plainModel m)
+    laws.entry cmd operand bindAt step
+  rw [Exit.next.inj stored, ← label, laws.initialCovenant call activeInput evaluated]
+  simp [Store.put]
+
+theorem readBinding {s} {st : State Bytes V} {e value}
+    (laws : Primitives sil a d m domain active total authorized covenant)
+    (empty : EntryFrame.Empty st) (live : st.frame.globals ast.COV = some covenant)
+    (ident : Current.Ident sil a ast.COV e) (read : m.dst s st e value) :
+    value = covenant := by
+  have lookup := laws.guards.identifier ident read
+  simp only [FrameRun.targetLocation, empty.1, LayoutRun.targetSlot, Store.read] at lookup
+  exact Option.some.inj (lookup.symm.trans live)
+
 private theorem countValue {s st e value kind bound n}
     (laws : Laws sil a d m domain owners leader active covenant)
     (empty : EntryFrame.Empty st)
@@ -41,9 +86,7 @@ private theorem countValue {s st e value kind bound n}
       subst n
       obtain ⟨ident, call, nameView⟩ := viewed
       obtain ⟨cid, read, count⟩ := laws.covenantCount call evaluated
-      have lookup := laws.guards.identifier nameView read
-      simp only [FrameRun.targetLocation, empty.1, LayoutRun.targetSlot, Store.read] at lookup
-      exact count (Option.some.inj (lookup.symm.trans (live rfl)))
+      exact count (readBinding laws empty (live rfl) nameView read)
 
 private theorem equality {s st condition left right bound x y}
     (laws : Laws sil a d m domain owners leader active covenant)
@@ -79,31 +122,8 @@ private theorem observations {statements : List S} {obs : List rule5.Statement}
       have next := EntryFrame.stepEmpty laws.entry empty first
       cases o with
       | Unsupported => trivial
-      | Unrelated =>
-        rcases head with ⟨condition, read⟩ | preserving
-        · obtain ⟨cmd, operand⟩ := laws.require read
-          obtain ⟨_, unchanged⟩ := SilHead.required (m := plainModel m) cmd operand first
-          cases unchanged
-          exact ih empty live tail
-        · obtain ⟨_, same, kept⟩ := NoWriteRun.sound (m := plainModel m) (p := some ast.COV)
-            laws.readers.noWrite preserving first
-          cases same
-          exact ih next (fun flag => (kept ast.COV rfl).trans (live flag)) tail
-      | BindCovenant active =>
-        cases active with
-        | false => exact ih next (by simp) tail
-        | true =>
-          obtain ⟨ty, _, read, activeShape⟩ := head
-          obtain ⟨_, init, input, _, _, initialized, call, activeInput⟩ := activeShape rfl
-          rw [initialized] at read
-          obtain ⟨cmd, operand, binder, bindAt⟩ := laws.readers.declaration read
-          have label : ast.COV = binder.name := laws.readers.noWrite.binder read bindAt
-          obtain ⟨value, evaluated, stored⟩ := SilHead.declared (m := plainModel m)
-            laws.entry cmd operand bindAt first
-          have installed : _ := Exit.next.inj stored
-          refine ih (bound := true) next (fun _ => ?_) tail
-          rw [installed, ← label, laws.initialCovenant call activeInput evaluated]
-          simp [Store.put]
+      | Unrelated => exact ih next (preserveBinding laws live head first) tail
+      | BindCovenant tag => exact ih next (installBinding laws head first) tail
       | RequireEq x y =>
         obtain ⟨condition, left, right, read, equal, xShape, yShape⟩ := head
         obtain ⟨cmd, operand⟩ := laws.require read
