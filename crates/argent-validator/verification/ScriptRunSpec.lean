@@ -47,6 +47,17 @@ def Faithful : Prop :=
 variable (layouts : Actor → List PhysicalSpan.Field) (r : BuildStep.Table b)
     (h : Hashes) (p : Plan) (seen : Presented)
 
+/-- One VM event at an absolute input. It specifies the target position
+and script before the validator identifies a matching source entry. -/
+structure Event (tx : vm.Transaction) (i : Nat) (t : Invoked.Target b)
+    (d : PathRun.Context b) (script : Lineage.Bytes) : Prop where
+  selected : Invoked.Selected t
+  active : d.effects.world.active = i
+  reads : LedgerProjection.Reads (vm.ledger tx) d.effects.world
+  presented : EmbeddedInput.PresentedAt x.artifact layouts h seen d.effects.world.input
+    t.actor.val d.env script
+  executed : vm.executes tx i script t.position d.call.runtime d.initial d.final
+
 /-- Determine the required laws from the declaration, even before the
 transaction's number of continuations is known. An exit without output
 handles requires only the individual exact count law. -/
@@ -62,11 +73,7 @@ the matching source. A dynamic handoff starts a new segment. -/
 def SpendsWith (agreement : RouteStep.Invocation → Prop) (tx : vm.Transaction) : Prop :=
   ∀ i coin, LedgerProjection.spentAt (vm.ledger tx) i = some coin →
     ∃ (t : Invoked.Target b) (d : PathRun.Context b) (script : Lineage.Bytes),
-      Invoked.Selected t ∧ d.effects.world.active = i ∧
-      LedgerProjection.Reads (vm.ledger tx) d.effects.world ∧
-      EmbeddedInput.PresentedAt x.artifact layouts h seen d.effects.world.input
-        t.actor.val d.env script ∧
-      vm.executes tx i script t.position d.call.runtime d.initial d.final ∧
+      Event x vm layouts h seen tx i t d script ∧
       ∀ {entries resolved k}, Invoked.Origin t entries resolved k →
         vm.view t.owner t.position = PathRun.view k ∧
         (NoOutputs (projected vm tx) d k ∨

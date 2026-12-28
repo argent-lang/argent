@@ -52,8 +52,8 @@ theorem sound : Sound := by
     rw [List.map_cons, RootReplay.Segment]
     refine ⟨step ledger ?_, ih more⟩
     intro i coin paid
-    obtain ⟨t, d, script, chosen, active, world, presented, executed, atUse⟩ := spends i coin paid
-    refine ⟨t, d, script, chosen, active, world, presented, executed, ?_⟩
+    obtain ⟨t, d, script, event, atUse⟩ := spends i coin paid
+    refine ⟨t, d, script, event, ?_⟩
     intro entries resolved k origin
     obtain ⟨view, site⟩ := atUse origin
     exact ⟨view, site.imp_right (operands laws coverage origin)⟩
