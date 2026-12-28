@@ -49,18 +49,23 @@ inductive Argument (terms : Terms A Ty S E) (a : A) (domain : Domain V)
 variable (terms : Terms A Ty S E) (names : Names M Key) (a : A) (model : M) (key : Key)
   (domain : Domain V)
 
+/-- A source call with its actual receiver and arguments, in source
+order. Its result is deliberately absent. -/
+def Request (src : Eval E V) (e : E) (method : Method) (m : Mode) (actual : V) (args : List V) : Prop :=
+  ∃ h site x receiver,
+    Values.head terms a e = .ok h ∧ h.kind = .Call ∧ terms.term_site a e = .ok site ∧
+    names.method model key site = .ok (some method) ∧ h.arity.val = method.widths.val.length + 1 ∧
+    Values.Operand terms a e 0#usize x ∧ Values.ReceiverOf terms names a model key x receiver ∧
+    mode receiver = m ∧ src x actual ∧ ReceiverValue domain m actual ∧
+    args.length = method.widths.val.length ∧
+    Ordered terms a e args (fun j operand value =>
+      ∃ width, method.widths.val[j]? = some width ∧ Argument terms a domain src operand width value)
+
 /-- Introduction rule for a resolved source method invocation. -/
 def Source (src : Eval E V) (service : Service V) : Prop :=
-  ∀ {e h site method x receiver actual} {args : List V} {result},
-    Values.head terms a e = .ok h → h.kind = .Call → terms.term_site a e = .ok site →
-    names.method model key site = .ok (some method) →
-    h.arity.val = method.widths.val.length + 1 →
-    Values.Operand terms a e 0#usize x → Values.ReceiverOf terms names a model key x receiver →
-    src x actual → ReceiverValue domain (mode receiver) actual →
-    args.length = method.widths.val.length →
-    Ordered terms a e args (fun j operand value =>
-      ∃ width, method.widths.val[j]? = some width ∧ Argument terms a domain src operand width value) →
-    service method (mode receiver) actual args result → src e result
+  ∀ {e method m actual args result},
+    Request terms names a model key domain src e method m actual args →
+    service method m actual args result → src e result
 
 /-- Invert successful Sil execution of a literal and a named reader.
 The reader rule concerns the target alone and the declared method table. -/
