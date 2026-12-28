@@ -158,6 +158,7 @@ check_module WireDecodeSpec
 check_module EntryCasesSpec
 check_module EntryTreeSpec
 check_module WireEncodeSpec
+check_module WireReaderSpec
 check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
@@ -178,7 +179,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun \
     CtorRun FieldRun DigestRun AccessRun Usage Evaluation ScopeReach CheckedRun \
     HelperLookup ParamRun CallForms HelperRun CallTree EntryValue SpanRun \
-    BindRun SilHead BindSlice WireValue BindReplay EntryScope EntryLifetime WireDecode WireEncode \
+    BindRun SilHead BindSlice WireValue BindReplay EntryScope EntryLifetime WireDecode WireEncode WireReader \
     EntryCases EntryChild EntryAction EntryTree \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \

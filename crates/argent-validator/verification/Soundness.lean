@@ -66,6 +66,7 @@ import WireDecode
 import EntryCases
 import EntryTree
 import WireEncode
+import WireReader
 import Evaluation
 import Store
 import RangeUse
@@ -333,6 +334,7 @@ run_cmd do
       `WireDecode.sound,
       `EntryCases.step, `EntryTree.sound, `EntryTree.sequence,
       `WireEncode.sound,
+      `WireReader.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

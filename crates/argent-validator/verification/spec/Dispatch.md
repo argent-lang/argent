@@ -179,6 +179,11 @@ guards in the retained program. An array's type alone does not establish
 its runtime length. The proof needs the primitive cast laws, typed
 record projections and a stable store during the guards and packing.
 
+[Reader execution](../WireReaderSpec.lean) uses the actual statements in
+the selected helper body. Given the selected script, the local execution
+rules and stable generated names, a successful call implies the prefix
+equality, the encoding of its arguments and decoding of its return value.
+
 [Decoding](../WireDecodeSpec.lean) connects a successfully evaluated
 decoder to its exact byte slice. For the service parameters this also
 proves that the declarations install their values under the specified
