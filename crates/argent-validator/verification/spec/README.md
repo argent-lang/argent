@@ -129,11 +129,21 @@ starting in $\sigma_h$, including nested blocks.
 and value checks on the same contract. A call to a resolved helper name
 must select its checked body. With distinct parameter IDs, [binding
 the arguments](../ParamRunSpec.lean) in each interpreter's own order
-gives related initial frames when both read the same globals. Given
-the local laws and agreement of nested calls, the [body proof](../HelperRun.lean)
-preserves the result list, including an empty return. [Call forms](../CallFormsSpec.lean)
-keep positional arguments in order. A failed authored call cannot fall
-back to a primitive of the same name.
+gives related initial frames when both read the same globals. Let $H_D(n,h,x,y)$ mean that
+interpreter $D$ can call $h$ with arguments $x$ and return the list $y$
+using at most $n$ nested authored calls, including $h$ itself.
+
+$$
+\\forall n,h,x,y,\\quad H_S(n,h,x,y)\\Longrightarrow H_P(n,h,x,y).
+$$
+
+At depth zero no authored call can run. At depth $n+1$, the [body
+proof](../HelperRun.lean) uses the depth $n$ result for each nested
+call. [Call forms](../CallFormsSpec.lean) keep arguments in order and
+prevent a failed authored call from falling back to a primitive. The
+[induction](../CallTreeSpec.lean) assumes shared primitives, the local
+execution laws and live invariants at each depth. Those premises still
+need to be established for the actual execution.
 
 Conversely, each retained function must be an entry, an authored helper,
 a declared dispatch helper, a required range helper or a referenced digest
@@ -173,7 +183,7 @@ required current-template sizes. Check the initializers too. For bytecode
 length $n$ and state span $[d,d+m)$ the two sizes are $d$ and $n-d-m$.
 Both must fit the permitted nonnegative 31-bit range.
 
-**Lean correspondence** · `helpers`, `helperValues`, `preservation`,
+**Lean correspondence** · `helpers`, `helperValues`, `authoredCalls`, `preservation`,
 `inventory`, `digestCatalog`, `rangeHelper`, `constants`. [Helper signatures and bodies](../ValueGateSpec.lean) ·
 [Function origins](../InventorySpec.lean) · [Constant slots](../ConstantsSpec.lean)
 

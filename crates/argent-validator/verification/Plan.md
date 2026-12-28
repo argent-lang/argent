@@ -46,8 +46,9 @@ compiler invocation satisfies all of them.
    model. Establish the prelude invariants, semantic rules and call results
    at each reachable program point. [Statement execution](CheckedRunSpec.lean)
    now covers ordinary checked statements and blocks, including local
-   updates, requirements, branches, loops and returns. Connect these to
-   each helper invocation, the entry traversal and captured serve bodies.
+   updates, requirements, branches, loops and returns. [Nested calls](CallTreeSpec.lean)
+   now replay on the unique checked helper under those local laws.
+   Connect these results to the entry traversal and captured serve bodies.
    Derive the dispatch frame observations from the same transaction.
 3. **Discharge the routing step.** For each authorized slot, derive
    [TypedStep](LineageSpec.lean) from the actual selector, authenticated

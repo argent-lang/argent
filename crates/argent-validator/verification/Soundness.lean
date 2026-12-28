@@ -52,6 +52,7 @@ import HelperLookup
 import ParamRun
 import CallForms
 import HelperRun
+import CallTree
 import Evaluation
 import Store
 import RangeUse
@@ -142,6 +143,7 @@ theorem Argent.verified : Argent.Guarantees where
   termExecution := TermRun.sound
   stores := Store.sound
   statementExecution := CheckedRun.sound
+  authoredCalls := CallTree.sound
   preservation := Preservation.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
@@ -303,6 +305,7 @@ run_cmd do
       `LayoutRun.declarations, `Lifetime.sound,
       `HelperLookup.sound, `ParamRun.start, `ParamRun.install,
       `CallForms.expr_call, `CallForms.stmt_call, `HelperRun.step,
+      `CallTree.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

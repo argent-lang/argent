@@ -1,5 +1,6 @@
 import EvaluationSpec
 import CheckedRunSpec
+import CallTreeSpec
 import StoreSpec
 import RangeUseSpec
 import PreservationSpec
@@ -490,6 +491,11 @@ structure Guarantees : Prop where
   extracted comparator. The caller supplies the local execution laws
   and establishes the live invariant at every reached statement. -/
   statementExecution : CheckedRun.Sound
+
+  /-- Replay finite trees of authored calls on checked bodies. At depth
+  zero only primitives can run. Each nested helper consumes one level.
+  Both interpreters start from the same arguments and globals. -/
+  authoredCalls : CallTree.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/
