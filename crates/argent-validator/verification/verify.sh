@@ -138,6 +138,8 @@ check_module DigestUseSpec
 check_module DigestRunSpec
 check_module AccessRunSpec
 check_module EvaluationSpec
+check_module ScopeReachSpec
+check_module CheckedRunSpec
 check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
@@ -156,7 +158,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     BindingRun Store Arguments DeclareRun StatementInfo ActionRun LayoutRun Lifetime FrameRun \
     ControlShape ActionShape ControlBlocks ControlLoop ControlRun \
     LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun \
-    CtorRun FieldRun DigestRun AccessRun Evaluation \
+    CtorRun FieldRun DigestRun AccessRun Evaluation ScopeReach CheckedRun \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \

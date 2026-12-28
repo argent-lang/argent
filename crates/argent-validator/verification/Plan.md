@@ -44,10 +44,11 @@ compiler invocation satisfies all of them.
 2. **Prove execution preserves values.** [Expression induction](EvaluationSpec.lean)
    now covers [all access forms](AccessRunSpec.lean) in one transaction
    model. Establish the prelude invariants, semantic rules and call results
-   at each reachable program point. Lift [store updates](StoreSpec.lean)
-   and expression evaluation to assignments, branches, loops,
-   returns, requirements and the captured serve body. Derive the frame
-   observations from the same transaction.
+   at each reachable program point. [Statement execution](CheckedRunSpec.lean)
+   now covers ordinary checked statements and blocks, including local
+   updates, requirements, branches, loops and returns. Connect these to
+   each helper invocation, the entry traversal and captured serve bodies.
+   Derive the dispatch frame observations from the same transaction.
 3. **Discharge the routing step.** For each authorized slot, derive
    [TypedStep](LineageSpec.lean) from the actual selector, authenticated
    inputs, retained assignments and executed output checks. Include every

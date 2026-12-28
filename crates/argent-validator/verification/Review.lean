@@ -1,4 +1,5 @@
 import EvaluationSpec
+import CheckedRunSpec
 import StoreSpec
 import RangeUseSpec
 import PreservationSpec
@@ -484,6 +485,11 @@ structure Guarantees : Prop where
   /-- Equal right-hand sides give aligned assignments and declarations.
   Block exit restores only the bindings whose lifetime has ended. -/
   stores : Store.Sound
+
+  /-- Replay a successful statement or lexical block checked by the
+  extracted comparator. The caller supplies the local execution laws
+  and establishes the live invariant at every reached statement. -/
+  statementExecution : CheckedRun.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/

@@ -47,6 +47,7 @@ import LayoutRun
 import Lifetime
 import FrameRun
 import ControlRun
+import CheckedRun
 import Evaluation
 import Store
 import RangeUse
@@ -136,6 +137,7 @@ theorem Argent.verified : Argent.Guarantees where
   digestUse := DigestUse.sound
   termExecution := TermRun.sound
   stores := Store.sound
+  statementExecution := CheckedRun.sound
   preservation := Preservation.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
@@ -295,6 +297,7 @@ run_cmd do
       `Arguments.operands, `Arguments.nominal, `DeclareRun.sound,
       `StatementInfo.transfer, `ActionRun.head,
       `LayoutRun.declarations, `Lifetime.sound,
+      `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
       `AccessRun.access, `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,

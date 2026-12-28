@@ -32,8 +32,9 @@ derives access results from the corresponding operand values, range
 minima, helper execution, layout, slot and cache bindings.
 
 **Open.** Derive these premises from a running program. In particular, check
-the named functions' results, establish the live prelude, and show that
-statements maintain the stores and agree on control flow and effects.
+the named functions' results and establish the live prelude. The
+[statement theorem](../CheckedRunSpec.lean) takes these laws at each
+program point reached by a successful [Sil execution](../ScopeReachSpec.lean).
 
 **Lean correspondence** · `preservation`, `termExecution` in [Review](../Review.lean).
 [Structure](../PreservationSpec.lean) · [Premises](../EvaluationSpec.lean) ·
@@ -135,7 +136,8 @@ installing the next index. The [induction](../ControlRun.lean) uses
 [lexical and evaluation facts](../ControlContextSpec.lean) at each
 visited head.
 
-**Lean correspondence** · `preservation`, `stores`.
+**Lean correspondence** · `preservation`, `stores`, `statementExecution`.
+[Statement theorem](../CheckedRunSpec.lean) · [Application to the extracted checker](../CheckedRun.lean) ·
 [Store transitions](../StoreSpec.lean) · [Head and walk](../StatementsSpec.lean) · [Entry traversal](../BodySpec.lean)
 
 ## Types and ordinary expressions
