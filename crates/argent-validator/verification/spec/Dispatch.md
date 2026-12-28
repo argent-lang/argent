@@ -331,6 +331,13 @@ from $\sigma_n$. The same statement can therefore depend on a local
 assigned earlier. This result covers any top-level position, including
 entries with typed successors.
 
+[The joint execution](../JointBranchSpec.lean) fixes these stores, $v$
+and the selected arm before considering a provider. For any compatible
+whole transaction with this caller view, input ordering and method
+header, the read identifies the physical slot $j$. If a matching
+provider is tracked there, its checked service explains this same $v$.
+A caller alone gives no guarantee that such a provider exists.
+
 The [VM example](../../../../tests/dynamic_dispatch.rs)
 `dispatch_condition_uses_the_selected_covenants_reply` exercises both
 outcomes with two different covenants. It checks which input rejects

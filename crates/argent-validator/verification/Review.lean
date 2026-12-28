@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import JointBranchSpec
 import NestedCallSpec
 import StatementCallSpec
 import StorageCodecSpec
@@ -1125,6 +1126,9 @@ structure Guarantees : Prop where
 
   /-- A short-circuit expression reads its right-hand service only on the evaluating path. -/
   nestedCall : NestedCall.Sound
+
+  /-- The Boolean selecting a caller arm matches the checked provider at the read slot. -/
+  jointBranch : JointBranch.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
