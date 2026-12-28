@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import RangeGroup
 import MixedPeers
 import PeerDistance
 import PeerCount
@@ -356,6 +357,7 @@ theorem Argent.verified : Argent.Guarantees where
   peerCount := PeerCount.sound
   peerDistance := PeerDistance.sound
   mixedPeers := MixedPeers.sound
+  rangeGroup := RangeGroup.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -630,6 +632,7 @@ run_cmd do
       `PeerCount.sound,
       `PeerDistance.sound,
       `MixedPeers.sound,
+      `RangeGroup.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

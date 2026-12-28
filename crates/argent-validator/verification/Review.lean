@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import RangeGroupSpec
 import MixedPeersSpec
 import PeerDistanceSpec
 import PeerCountSpec
@@ -903,6 +904,9 @@ structure Guarantees : Prop where
 
   /-- The accepted mixed scan checks each singleton against its own actor and forward or reverse index. -/
   mixedPeers : MixedPeers.Sound
+
+  /-- The actual group size determines the bounded loop count and its live binding. -/
+  rangeGroup : RangeGroup.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
