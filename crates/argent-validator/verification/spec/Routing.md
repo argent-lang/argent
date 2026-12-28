@@ -187,10 +187,15 @@ $$
 \land K_j'=K(p_t\Vert b\Vert q_t).
 $$
 
-Here $t$ denotes the current actor. The proof
-still needs the expression laws, a storage-only shell aligned with the
-recipe, and per-field packing by the codec. This distinction matters
-for `Foo.bump`. The route invariant alone omits the stored count.
+Here $t$ denotes the current actor. [`inlineTrace`](../InlineTraceSpec.lean)
+fixes one trace for the entire typed exit. For each authorized coin at
+ordinal $k$ it identifies a reached source route and store, the transport
+row, and a demand item pointing to the absolute output $j$. In the
+inline case, the value and bytes above refer to this same coin and store.
+
+The proof still needs the expression laws, a storage-only shell aligned
+with the recipe, and per-field packing by the codec. This distinction
+matters for `Foo.bump`. The route invariant alone omits the stored count.
 
 ## Selectors
 

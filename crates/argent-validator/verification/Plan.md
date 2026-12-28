@@ -46,7 +46,8 @@ compiler invocation satisfies all of them.
   destination fields and provider recipes. [Route execution](RouteExecSpec.lean)
   reaches each output check, including every range iteration.
   For a [singleton in the current frame](spec/Routing.md#inline-state-in-the-current-frame),
-  the proof ties the unwrapped state operand to the authored expression.
+  [one source trace](InlineTraceSpec.lean) relates the authorized coin
+  to the encoding of the authored expression in its actual store.
   For local typed outputs, [whole-entry replay](PathRunSpec.lean)
   recovers the same count, slots and live index bindings at each reached
   route. [Local history](LocalBuildSpec.lean) carries the routing

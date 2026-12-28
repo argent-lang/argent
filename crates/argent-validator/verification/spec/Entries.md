@@ -487,9 +487,9 @@ no effects. A reached `become` executes every listed route in order.
 
 Let $X_e$ be the authored statements of the matched entry. Let $D_e$
 be its source effects. For a leader declaring a typed list, use the
-[declared indices](../SourceSlotsSpec.lean) and
-[direct demands](Routing.md#direct-routes-in-a-typed-entry). For a
-delegate, a leader with no local continuations or a dynamic handoff,
+[declared indices](../SourceSlotsSpec.lean), [direct demands](Routing.md#direct-routes-in-a-typed-entry)
+and the [authored inline state](Routing.md#inline-state-in-the-current-frame).
+For a delegate, a leader with no local continuations or a dynamic handoff,
 retain the original effects. A typed range with zero actual outputs
 still uses the typed rule.
 

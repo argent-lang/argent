@@ -1,4 +1,5 @@
 import ExitReplaySpec
+import InlineTrace
 import ExitKind
 import TypedSite
 import EntryWindow
@@ -28,7 +29,7 @@ theorem sound : Sound := by
     have none := List.length_eq_zero_iff.mp (size.trans (by rw [noOutputs]; rfl))
     intro j output present
     simp [none] at present
-  have plain : listed k = none → Replay h p (vm.ledger tx) d k := by
+  have plain : listed k = none → Replay h p (vm.ledger tx) d k t.actor.val := by
     intro mode
     rw [Replay, mode]
     have start := PathRun.start (eff := d.effects) origin.checked spend.ops.entry
@@ -55,11 +56,14 @@ theorem sound : Sound := by
     have site := TypedSite.sound checked laws fixed readers ledger spend origin run active kind emitted
       localSite.setup typed
     obtain ⟨replay, groups, evidence⟩ := EntryLineage.replay site
-    refine ⟨by rw [Replay, mode]; exact replay, .inr ⟨?_, .inr ⟨kind, _, emitted⟩⟩⟩
     have coverage := RouteOutput.sound r.app r.entries h p r.familyId r.bindings
       laws.transport.layout laws.transport.providers checked.transport
     obtain ⟨_, _, _, _, _, actor, _⟩ := event.selected
     have caller := laws.transport.actor typed.idAt typed.row actor
+    refine ⟨?_, .inr ⟨?_, .inr ⟨kind, _, emitted⟩⟩⟩
+    · rw [Replay, mode]
+      exact InlineTrace.sound (k := k) (d := d) (tx := project (vm.ledger tx))
+        replay evidence typed.materialized (congrArg UScalar.val caller)
     intro j output present
     have routed := RouteStep.slot coverage evidence replay.ran present
     change ∃ code : Lineage.Output, code.Checked h p d.transport.caller.val ∧
