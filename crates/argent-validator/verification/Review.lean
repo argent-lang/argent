@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import OutputRulesSpec
 import DisplacedSpec
 import GuardPrimitivesSpec
 import DelegateCountSpec
@@ -795,6 +796,9 @@ structure Guarantees : Prop where
 
   /-- A singleton route checks exactly its successor past any number of unrelated payments. -/
   displacedSuccessor : Displaced.Sound
+
+  /-- One executed script establishes both the declared count and exclusive coordinated ownership. -/
+  entryPayments : OutputRules.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

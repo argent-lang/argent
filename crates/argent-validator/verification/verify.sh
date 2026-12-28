@@ -248,6 +248,7 @@ check_module LocalBuildSpec
 check_module OwnershipTraceSpec
 check_module CoordinatedInputSpec
 check_module DisplacedSpec
+check_module OutputRulesSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -271,10 +272,13 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     ReaderDelegate ReaderSuccessor ReaderPeers Complete ProviderMap RouteOutput \
     RouteCoin AuthTrace Terminal TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
     CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady \
-    SuffixScope RouteBinding EntryFrame GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection \
+    SuffixScope RouteBinding EntryFrame GuardTrace EntryWindow SourceSlots EntryOutputs \
+    EntryLineage GateIdentity Selection \
     EntryBijection SelectedEntries EntryPath DeclaredOutputs GuardPrimitives PathRun CheckedPaths Invoked \
-    BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot EmbeddedInput LedgerProjection EmptyGuard DelegateCount ScriptRun \
-    PhysicalOperands StorageSpan LocalBuild OwnershipTrace CoordinatedInput Displaced; do
+    BuildStep RootFrames InputOpening RootReplay PhysicalSpan PhysicalRead BackendRoot \
+    EmbeddedInput LedgerProjection EmptyGuard DelegateCount ScriptRun \
+    PhysicalOperands StorageSpan \
+    LocalBuild OwnershipTrace CoordinatedInput Displaced OutputRules; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
