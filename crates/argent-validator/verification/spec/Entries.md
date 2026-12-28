@@ -128,7 +128,14 @@ and [named output coverage](../../../../src/compiler/model/validate.rs).
 The [trace](../AuthTraceSpec.lean) excludes foreign routes and untaken
 arms. A return before the final statement does not establish coverage.
 
-**Lean correspondence** · `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
+The [path proof](../TracePathsSpec.lean) locates the reached route in
+the entry's ordered transport inventory. The [partition](../SlotPartitionSpec.lean)
+$U_0,\ldots,U_{m-1}$ lists authorized **ordinals** by declaration.
+Fixed declarations give singletons. A range gives a consecutive list,
+possibly empty. Their concatenation is $[0,\ldots,N-1]$, so every
+authorized ordinal has a group and an offset in that group.
+
+**Lean correspondence** · `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
 `readerOutputs`, `outputCount`, `exactOutputGuard`,
 `outputSlots`, `readerSuccessor`. [Count and direct guards](../ReaderSpec.lean) ·
 [Output slots](../Semantics.lean) · [Route traversal](../BodyRouteSpec.lean)

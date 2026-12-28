@@ -26,6 +26,8 @@ import PreservationSpec
 import ProviderMapSpec
 import RouteOutputSpec
 import RouteCoinSpec
+import TracePathsSpec
+import SlotPartitionSpec
 import AuthTraceSpec
 import TerminalSpec
 import ProvidersSpec
@@ -627,6 +629,13 @@ structure Guarantees : Prop where
   /-- The spent input's own row and the demanded arguments identify the
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
+
+  /-- Each executed local route occurs in the transport inventory. -/
+  tracedRoutes : TracePaths.Sound
+
+  /-- The fixed and ranged declarations partition the authorized slots
+  in order. A range can occupy a declaration without owning a slot. -/
+  outputPartition : SlotPartition.Sound
 
   /-- A source run records each local route and its incoming store.
   Every recorded demand holds. -/

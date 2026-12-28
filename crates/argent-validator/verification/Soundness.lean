@@ -97,6 +97,8 @@ import RouteCover
 import RouteCoin
 import AuthTrace
 import Terminal
+import TracePaths
+import SlotPartition
 import Evaluation
 import Store
 import RangeUse
@@ -213,6 +215,8 @@ theorem Argent.verified : Argent.Guarantees where
   providers := @Providers.Request.sound
   routeOutput := RouteOutput.sound
   routeCoin := RouteCoin.sound
+  tracedRoutes := TracePaths.sound
+  outputPartition := SlotPartition.sound
   authoredTrace := AuthTrace.sound
   namedOutputs := Terminal.sound
   providerMap := @ProviderMap.sound
@@ -400,6 +404,7 @@ run_cmd do
       `RouteStore.executed, `RouteStore.item, `RouteDemand.unique, `RouteDemand.position, `RouteCover.sound,
       `RouteCoin.sound,
       `AuthTrace.sound, `Terminal.sound, `AuthTrace.step,
+      `TracePaths.sound, `SlotPartition.sound, `SlotPartition.fixedOfReader, `SlotPartition.mixedOfReader,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
