@@ -71,6 +71,8 @@ fn bus_translation() {
             ("gen__dispatch_bus_0.slice(0, 32)", "gen__dispatch_bus_0.slice(1, 32)"),
             ("gen__dispatch_bus_0.slice(0, 32)", "gen__dispatch_bus_0.slice(0, 31)"),
             ("gen__dispatch_bus_0.slice(0, 32)", "gen__dispatch_bus_0.slice(0, 33)"),
+            // A nested write can replace the framed payload before the lambda reads it.
+            ("int amount =", "if (check == 0) { gen__dispatch_bus_0 = gen__dispatch_bus_0.slice(0, 32); } int amount ="),
             // Flip the final bit of Fee::quote to catch a truncated ID check.
             ("c861a5bf)", "c861a5be)"),
             ("byte[1](0x00)", "byte[1](0x01)"),

@@ -156,7 +156,7 @@ private theorem frameReadSound {expr : E} {stop : Usize}
   exact ⟨op, args, input, lo, last, l, r, read,
     congrArg Slice.val (byteEq _ _ cmp), argList sz hi hl hr, namedSound view a hn, rl, rr, vl, vr⟩
 
-private theorem equalitySound {stmt : S} {left right : E}
+theorem equalitySound {stmt : S} {left right : E}
     (h : bytes_equality view a stmt = .ok (some (left, right))) :
     ByteEquality view a stmt left right := by
   unfold bytes_equality at h

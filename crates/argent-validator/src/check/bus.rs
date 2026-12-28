@@ -229,6 +229,10 @@ pub fn check<A: Program, M: Dispatch<Auth = A::Auth>>(
             let Some(method) = dispatch.method_at(entry, position) else { return false };
             let Some(ordinal) = ordinal(&dispatch.method_ids(), &method.method_id) else { return false };
             let Some(parameter) = check_frame(a, target, Some((&method, ordinal)), base) else { return false };
+            // The selector and the service must read the payload checked by the first guard.
+            if !ast::body_reaches_next(a, a.body(target), Some(parameter)) {
+                return false;
+            }
             check_selector(a, target, &method, parameter)
         }
         None => check_frame(a, target, None, base).is_some(),

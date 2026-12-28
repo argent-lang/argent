@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import BusGuards
 import CheckedHistory
 import DynamicExit
 import Bump
@@ -418,6 +419,7 @@ theorem Argent.verified : Argent.Guarantees where
   bumpEntry := Bump.fromEntry
   dynamicExit := DynamicExit.sound
   checkedHistory := CheckedHistory.sound
+  busGuards := BusGuards.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -567,7 +569,8 @@ run_cmd do
       `Validator.check.outputs.check,
       `Validator.check.expression.check,
       `Validator.check.groups.check,
-      `Validator.check.bus.check,
+      `Validator.check.bus.check, `Validator.check.bus.equality, `Validator.check.bus.frame_read,
+      `Validator.check.bus.check_frame, `Validator.check.bus.check_selector,
       `Validator.ast.binding,
       `Validator.check.fixed.check,
       `Validator.check.frames.checked_span_end,
@@ -731,6 +734,7 @@ run_cmd do
       `Bump.fromEntry,
       `DynamicExit.sound,
       `CheckedHistory.sound,
+      `BusGuards.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

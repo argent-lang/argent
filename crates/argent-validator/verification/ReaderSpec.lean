@@ -469,6 +469,7 @@ structure Execution (script busBytes : List U8) : Prop where
     FrameGuard api a target sil parameter busName suffix header width literal active start stop →
     Bus.runs script busBytes literal active true start stop
   selector : ∀ sil parameter method literal first lo hi,
+    api.param a target 0#usize = .ok (some (parameter, .Bytes)) →
     SelectorGuard api a target sil parameter method literal first lo hi →
     Bus.selectorRuns busBytes literal first lo hi
 

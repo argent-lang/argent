@@ -56,9 +56,26 @@ forged service statement. A serving entry must have exactly one top-level
 `serve` and require $B[0,32)=d$ for its resolved method. Later SigScript
 items lie outside the frame.
 
+The checked parameter must stay unchanged for the entire serving entry.
+Let $b$ be its name and $\rho$ any retained store reached in a successful
+execution, including inside branches and loops. Then
+
+$$
+\rho[b]=\rho_0[b]=B,\qquad s_j=h\Vert B\Vert s'
+\quad\text{for some suffix }s'.
+$$
+
+This ties the selector and the lambda to the same first push. The
+[validator](../../src/check/bus.rs) checks every potential write to $b$.
+[The execution proof](../BusGuardsSpec.lean) uses the actual `require`
+steps, the primitive byte operations and the
+[no-write theorem](../NoWriteRunSpec.lean). It assumes the first
+parameter contains bytes. Their content follows from the frame guard.
+
 **Lean correspondence** · `dispatchRole`, `readerDispatch` cover the bus
-and [entry observations](../ReaderSpec.lean). `dispatchFrame` and `serviceMethod` assume the
-[guard execution laws](../Semantics.lean).
+and [entry observations](../ReaderSpec.lean). `busGuards` derives those
+observations for serving entries. For non-serving entries, the empty
+frame result still uses the [guard execution law](../Semantics.lean).
 
 ## Server position
 

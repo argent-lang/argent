@@ -331,6 +331,7 @@ theorem acceptedGuards (body : Slice Auth)
       method.statement_len.val ≤ U32.max ∧
       FrameGuard api a target sil parameter busName (some n) (alloc.vec.Vec.deref method.push_header)
         (UScalar.cast .U32 method.statement_len) frameLiteral active start stop ∧
+      ast.body_reaches_next api.SourceInst.SilInst a sil (some parameter) = .ok true ∧
       SelectorGuard api a target sil parameter method selectorLiteral first lo hi := by
   rw [check, enabled] at accepted
   simp only [bind_ok, ite_true] at accepted
@@ -362,13 +363,17 @@ theorem acceptedGuards (body : Slice Auth)
     rename_i parameter
     obtain ⟨sil, literal, active, start, stop, fits, frameGuard⟩ :=
       frameAccepted api a target (some (method, n)) busName parameter frameOk
+    obtain ⟨code, bodyRead, scanRest⟩ := bindOk accepted
+    cases Result.ok_injective (frameGuard.1.symm.trans bodyRead)
+    obtain ⟨safe, protectedBus, passed⟩ := bindOk scanRest
+    cases safe <;> try (solve | simp at passed)
     obtain ⟨selectorBody, selectorLiteral, first, lo, hi, selectorGuard⟩ :=
-      selectorAccepted api a target method parameter accepted
+      selectorAccepted api a target method parameter passed
     have sameBody := Result.ok_injective (selectorGuard.1.symm.trans frameGuard.1)
     subst selectorBody
     refine Or.inr ⟨position, method, ids, n, sil, parameter, literal, active, start, stop,
       selectorLiteral, first, lo, hi, ?_, methodRead, idsRead, ordinalRead, fits,
-      frameGuard, selectorGuard⟩
+      frameGuard, protectedBus, selectorGuard⟩
     intro j
     simpa [eq_comm] using servePosition a api.SourceInst body (some position) scanned j
 
@@ -381,11 +386,18 @@ private theorem frameSound {sil parameter suffix header width literal active sta
   exact acceptedSpec (Bus.sound script busBytes header width literal active true start stop)
     guard.2.1 runs
 
+theorem FrameGuard.parameter {sil param base suffix header width literal active start stop}
+    (guard : FrameGuard api a target sil param base suffix header width literal active start stop) :
+    api.param a target 0#usize = .ok (some (param, .Bytes)) := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, read, _⟩ := guard
+  exact read
+
 private theorem selectorSound {sil parameter method literal first lo hi} {script busBytes : List U8}
+    (param : api.param a target 0#usize = .ok (some (parameter, .Bytes)))
     (guard : SelectorGuard api a target sil parameter method literal first lo hi)
     (execution : Execution api a target script busBytes) :
     Bus.selected busBytes (Array.to_slice method.method_id) := by
-  have runs := execution.selector _ _ _ _ _ _ _ guard
+  have runs := execution.selector _ _ _ _ _ _ _ param guard
   exact (acceptedSpec (Bus.selectorSound busBytes _ literal first lo hi) guard.2.1).2 runs
 
 theorem verified : Sound := by
@@ -394,13 +406,13 @@ theorem verified : Sound := by
   rcases acceptedGuards api a target dispatchApi dispatch entry body enabled accepted with
     ⟨noServe, sil, parameter, literal, active, start, stop, guard⟩ |
     ⟨position, method, ids, n, sil, parameter, frameLiteral, active, start, stop,
-      selectorLiteral, first, lo, hi, unique, boundMethod, _, _, fits, frameGuard, selectorGuard⟩
+      selectorLiteral, first, lo, hi, unique, boundMethod, _, _, fits, frameGuard, _, selectorGuard⟩
   · have framed := frameSound api a target guard execution
     exact Or.inl ⟨noServe, List.length_eq_zero_iff.mp (by simpa using framed.1), framed⟩
   · have framed := frameSound api a target frameGuard execution
     have width : (UScalar.cast .U32 method.statement_len).val = method.statement_len.val := by
       simpa only [lift, spec_ok] using UScalar.cast_inBounds_spec .U32 method.statement_len (by simpa using fits)
     exact Or.inr ⟨position, method, unique, boundMethod, framed.1.trans width, framed,
-      selectorSound api a target selectorGuard execution⟩
+      selectorSound api a target (FrameGuard.parameter api a target frameGuard) selectorGuard execution⟩
 
 end ReaderBus

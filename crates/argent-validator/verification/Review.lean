@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import BusGuardsSpec
 import CheckedHistorySpec
 import DynamicExitSpec
 import BumpSpec
@@ -1030,6 +1031,9 @@ structure Guarantees : Prop where
 
   /-- One build preserves each checkpoint up to the first declared handoff and matches every tracked spend through that transaction. -/
   checkedHistory : CheckedHistory.Sound
+
+  /-- A serving entry reads parameter zero unchanged at both guards and every reached statement. -/
+  busGuards : BusGuards.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
