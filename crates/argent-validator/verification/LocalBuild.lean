@@ -40,7 +40,8 @@ theorem sound : Sound := by
     laws.selection checked.selection laws.backend checked.products laws.sil laws.spans
   refine ⟨paths, ?_⟩
   intro authority genesis initial live txs checkpoint segment
-  apply RootReplay.sound (r := r) laws.selection checked.selection laws.names laws.transport
+  apply RootReplay.sound (r := r) (txs := txs.map (ScriptRun.projected vm))
+    laws.selection checked.selection laws.names laws.transport
     checked.transport artifact laws.binding checkpoint
   clear checkpoint
   induction txs generalizing live with
@@ -48,11 +49,11 @@ theorem sound : Sound := by
   | cons tx rest ih =>
     rw [Segment] at segment
     obtain ⟨ledger, spends, more⟩ := segment
-    rw [RootReplay.Segment]
+    rw [List.map_cons, RootReplay.Segment]
     refine ⟨step ledger ?_, ih more⟩
-    intro i paid
-    obtain ⟨t, d, script, chosen, coin, index, presented, executed, atUse⟩ := spends i paid
-    refine ⟨t, d, script, chosen, coin, index, presented, executed, ?_⟩
+    intro i coin paid
+    obtain ⟨t, d, script, chosen, active, world, presented, executed, atUse⟩ := spends i coin paid
+    refine ⟨t, d, script, chosen, active, world, presented, executed, ?_⟩
     intro next entries resolved k origin
     obtain ⟨view, site⟩ := atUse next origin
     exact ⟨view, operands laws coverage origin site⟩

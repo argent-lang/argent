@@ -23,7 +23,7 @@ theorem sound : Sound := by
   have caller := aligned.actor u.idAt u.row actor
   have inventory := Paths.sound b.api.SourceInst b.projection b.reader (b.projector d.ordinal)
     (aligned.rows u.idAt u.row origin.checked.owner origin.checked.authored)
-  obtain ⟨start, outputs⟩ := PathRun.sound origin.checked u.laws u.run
+  obtain ⟨start, outputs⟩ := PathRun.sound origin.checked u.laws u.ledger u.run
   refine .inr ⟨_, _, _, start, outputs, u.laws.body, u.row, u.member, u.spent, ?_, ?_,
     u.terminal, aligned.agree origin.checked.bodyRead, inventory, u.operands⟩
   · exact (show Lineage.Active h p seen d.effects.world.input d.transport.caller.val d.env

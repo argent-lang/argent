@@ -40,7 +40,7 @@ that target satisfying the leader, source and local interpreter laws.
 The recovered groups are the partition used by the lineage step. -/
 def Replays (resolved : b.Resolved) (k : EntryPath.Cut b) : Prop :=
   ∀ (d : PathRun.Context b) (tx : Lineage.Tx),
-    PathRun.Laws k d tx resolved t.fn → PathRun.Runs k d →
+    PathRun.Laws k d tx resolved t.fn → RouteStep.Ledger d.effects.world tx → PathRun.Runs k d →
     let a := PathRun.invocation k d tx
     RouteStep.Ran a ∧ ∃ groups,
       SlotPartition.Checked (PathRun.count d tx) groups ∧

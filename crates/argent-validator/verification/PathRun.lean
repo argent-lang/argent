@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std Validator
 namespace PathRun
 
 theorem sound : Sound := by
-  intro b k d tx id entries resolved target checked laws run
+  intro b k d tx id entries resolved target checked laws ledger run
   constructor
   · refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, checked.coverage, checked.function,
       laws.entry, ?_, ?_, ?_, run⟩
@@ -24,7 +24,7 @@ theorem sound : Sound := by
     obtain ⟨source, order⟩ := DeclaredOutputs.sound emitted aligned laws.leader
       checked.outputs checked.current
     exact ⟨order, source, laws.leader, checked.outputs, checked.current,
-      checked.boundary, laws.readers, laws.guards, laws.values, laws.ledger,
+      checked.boundary, laws.readers, laws.guards, laws.values, ledger,
       SourceSlots.canonical_source d.effects d.group (count d tx)
         k.prefixFacts.current.outputs.val.length (range k)⟩
 

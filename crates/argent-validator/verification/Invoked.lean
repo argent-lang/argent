@@ -28,8 +28,8 @@ theorem sound : Sound := by
   obtain ⟨entries, resolved, k, origin⟩ :=
     locate (CheckedPaths.sound readers accepted unique) chosen
   refine ⟨entries, resolved, k, origin, ?_⟩
-  intro d tx laws run
-  obtain ⟨start, outputs⟩ := PathRun.sound origin.checked laws run
+  intro d tx laws ledger run
+  obtain ⟨start, outputs⟩ := PathRun.sound origin.checked laws ledger run
   obtain ⟨groups, checked, length, indices, _, replay⟩ :=
     EntryOutputs.sound start outputs laws.body
   exact ⟨replay, groups, checked, length, indices⟩

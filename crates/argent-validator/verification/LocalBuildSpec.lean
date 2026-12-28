@@ -32,13 +32,13 @@ structure Assumptions : Prop where
 /-- Each transaction records the active scripts and function positions.
 Continuations require the local execution laws and field-level operand
 facts. Scripts on inputs without continuations still have to open. -/
-def Segment : List Coin → List Tx → Prop
+def Segment : List Coin → List vm.Transaction → Prop
   | _, [] => True
   | live, tx :: rest =>
-      Lineage.Substrate live tx ∧
+      LedgerProjection.Valid (vm.ledger tx) live ∧
       ScriptRun.SpendsWith x vm layouts r h p seen
-        (PhysicalOperands.AtUses layouts h p r.bindings) live tx ∧
-      Segment (tx.after live) rest
+        (PhysicalOperands.AtUses layouts h p r.bindings) tx ∧
+      Segment ((ScriptRun.projected vm tx).after live) rest
 
 /-- Under one accepted local build, the checked entry bijections and the
 physical routing invariant hold together. The conclusion concerns the
@@ -50,7 +50,7 @@ def Sound : Prop :=
     ∀ {authority genesis initial live txs},
       Lineage.Reachable h seen authority genesis initial p live →
       Segment x r vm layouts h p seen live txs →
-      let final := txs.foldl (fun coins tx => tx.after coins) live
+      let final := (txs.map (ScriptRun.projected vm)).foldl (fun coins tx => tx.after coins) live
       Lineage.Reachable h seen authority genesis initial p final ∧
         Lineage.Initialized h p final
 

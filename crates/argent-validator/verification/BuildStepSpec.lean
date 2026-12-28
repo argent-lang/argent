@@ -62,6 +62,7 @@ structure Use (input : Nat) (t : Invoked.Target b) (d : PathRun.Context b)
   member : d.effects.world.input ∈ live
   spent : d.effects.world.input.outpoint = input
   active : opened d.effects.world.input t.actor.val d.env
+  ledger : RouteStep.Ledger d.effects.world tx
   run : PathRun.Runs k d
 
 /-- Select the invoked target and the execution first. The theorem must

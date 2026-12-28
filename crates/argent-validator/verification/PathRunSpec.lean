@@ -145,7 +145,6 @@ structure Laws (resolved : b.Resolved) (target : b.F) : Prop where
     (call k d).runtime (count d tx)
   values : CurrentValue.Laws b.api.SourceInst.SilInst b.reader
     (EntryWindow.prefixModel (site k d tx target)) d.call.domain d.effects.world (count d tx)
-  ledger : RouteStep.Ledger d.effects.world tx
   body : EntryWindow.Body (site k d tx target)
     (EntryOutputs.names (site k d tx target) (plan k d tx resolved))
 
@@ -160,7 +159,7 @@ def Sound : Prop :=
   ∀ {b : Build} {k : Cut b} {d : Context b} {tx : Lineage.Tx}
     {id entries resolved target},
     EntryPath.Checked id entries resolved target k →
-    Laws k d tx resolved target → Runs k d →
+    Laws k d tx resolved target → RouteStep.Ledger d.effects.world tx → Runs k d →
     EntryWindow.Start (site k d tx target) ∧
     EntryOutputs.Checked (site k d tx target) (plan k d tx resolved) tx
 

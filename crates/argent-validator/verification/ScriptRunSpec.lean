@@ -1,4 +1,5 @@
 import EmbeddedInputSpec
+import LedgerProjectionSpec
 
 open Aeneas Aeneas.Std Validator ControlRun
 open Selection (Build)
@@ -12,11 +13,15 @@ namespace ScriptRun
 spent, and the position of the selected function in the retained list.
 The interpreter data includes the transaction view and both stores. -/
 structure VM (b : Build) where
+  Transaction : Type
+  ledger : Transaction → LedgerProjection.Transaction
   view : b.Id → Nat → View b.Stmt b.Expr b.TypeId
-  executes : Tx → Nat → Lineage.Bytes → Nat → {V D : Type} →
+  executes : Transaction → Nat → Lineage.Bytes → Nat → {V D : Type} →
     ControlRun.Model b.Stmt b.Expr b.TypeId V D → State Bytes V → State Bytes V → Prop
 
 variable {b : Build} (x : BackendRoot.Products b) (vm : VM b)
+
+abbrev projected (tx : vm.Transaction) := LedgerProjection.project (vm.ledger tx)
 
 /-- Trust boundary of Sil compilation and execution. When the script fits
 the compiled frame, execution at this position runs the corresponding
@@ -44,18 +49,18 @@ variable (layouts : Actor → List PhysicalSpan.Field) (r : BuildStep.Table b)
 /-- Select the target and the actual spend without a source declaration.
 Only an input with continuations needs the local route laws. These are
 independent of the proof of a normal retained run. -/
-def SpendsWith (agreement : RouteStep.Invocation → Prop) (live : List Coin) (tx : Tx) : Prop :=
-  ∀ input ∈ tx.spends,
+def SpendsWith (agreement : RouteStep.Invocation → Prop) (tx : vm.Transaction) : Prop :=
+  ∀ i coin, LedgerProjection.spentAt (vm.ledger tx) i = some coin →
     ∃ (t : Invoked.Target b) (d : PathRun.Context b) (script : Lineage.Bytes),
-      Invoked.Selected t ∧ d.effects.world.input ∈ live ∧
-      d.effects.world.input.outpoint = input ∧
+      Invoked.Selected t ∧ d.effects.world.active = i ∧
+      LedgerProjection.Reads (vm.ledger tx) d.effects.world ∧
       EmbeddedInput.PresentedAt x.artifact layouts h seen d.effects.world.input
         t.actor.val d.env script ∧
-      vm.executes tx input script t.position d.call.runtime d.initial d.final ∧
-      (tx.authorized input ≠ [] →
+      vm.executes tx i script t.position d.call.runtime d.initial d.final ∧
+      ((projected vm tx).authorized coin.outpoint ≠ [] →
         ∀ {entries resolved k}, Invoked.Origin t entries resolved k →
           vm.view t.owner t.position = PathRun.view k ∧
-          BuildStep.LocalLawsFor r h p seen tx agreement t d resolved k)
+          BuildStep.LocalLawsFor r h p seen (projected vm tx) agreement t d resolved k)
 
 abbrev Spends := SpendsWith x vm layouts r h p seen (RouteStep.Operands h p r.bindings)
 
@@ -68,7 +73,7 @@ def Sound : Prop :=
     BackendRoot.Readers x p → BackendRoot.Accepted x → Faithful x vm →
     (∀ a ∈ p.actors, PhysicalSpan.Models p a (layouts a)) →
     RootReplay.Checked p x.artifact ∧
-      ∀ {live tx}, Lineage.Substrate live tx → Spends x vm layouts r h p seen live tx →
-        RootReplay.Step r h p seen live tx
+      ∀ {live tx}, LedgerProjection.Valid (vm.ledger tx) live →
+        Spends x vm layouts r h p seen tx → RootReplay.Step r h p seen live (projected vm tx)
 
 end ScriptRun
