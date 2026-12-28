@@ -3,6 +3,7 @@ import EmbeddedInput
 import LedgerProjection
 import EmptyGuard
 import DelegateCount
+import GuardPrimitives
 
 open Aeneas Aeneas.Std Validator
 
@@ -50,8 +51,9 @@ theorem sound : Sound := by
   intro entries resolved k origin
   obtain ⟨view, site⟩ := laws origin
   have run := normal origin view
-  rcases site with ⟨kind, exactLaw⟩ | localLaws
-  · have zero : PathRun.count d (projected vm tx) = 0 := by
+  rcases site with ⟨kind, syntaxView, primitives⟩ | localLaws
+  · have exactLaw : EmptyGuard.ExactLaw _ _ _ _ _ := GuardPrimitives.exactCase syntaxView primitives
+    have zero : PathRun.count d (projected vm tx) = 0 := by
       rcases kind with delegate | ⟨leader, absent⟩
       · have checked := origin.gate.delegate
         rw [readers.program] at checked

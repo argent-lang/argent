@@ -1,5 +1,6 @@
 import GuardPrimitivesSpec
 import SilHead
+import StableLocalSpec
 
 open Aeneas Aeneas.Std Validator Statements ControlRun
 open TermRun (Domain)
@@ -8,6 +9,18 @@ namespace GuardPrimitives
 
 variable {A S E Ty V T : Type} {sil : ast.Sil A S E} {a : A}
   {d : View S E Ty} {m : Model S E Ty V T} {dom : Domain V} {active count : Nat}
+
+/-- The entry reader's binder agreement determines the spelling used by
+both guard comparisons. Only the require operands need a separate view. -/
+theorem readers (stable : StableLocal.Readers sil a d)
+    (req : ∀ {s condition}, sil.stmt a s = .ok (.Require condition) →
+      d.command s = .ok .Require ∧ d.operand s 0#usize = .ok (some condition)) :
+    Readers sil a d := by
+  refine ⟨req, ?_⟩
+  intro s label init stmt
+  obtain ⟨cmd, value, binder, binding⟩ := stable.declaration stmt
+  have named : label = binder.name := stable.noWrite.binder stmt binding
+  exact ⟨cmd, value, binder, binding, named.symm⟩
 
 private abbrev plainModel (m : Model S E Ty V T) : Model S E Ty V T :=
   { m with valid := fun _ _ => True }

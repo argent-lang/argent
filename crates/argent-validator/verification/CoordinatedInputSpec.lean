@@ -27,8 +27,8 @@ def Sound : Prop :=
     LedgerProjection.Valid tx live → LedgerProjection.Reads tx d.effects.world →
     ReaderRule5.Coordinated b.api.SourceInst b.reader k.decl →
     OwnershipTrace.Primitives b.api.SourceInst.SilInst b.reader (PathRun.view k)
-      d.call.runtime d.call.domain (project tx).outputs.length
+      d.call.runtime d.call.domain d.effects.world.active (project tx).outputs.length
       (LedgerProjection.positions d.effects.world.active tx.outputs).length covenant →
-    PathRun.Runs k d → Owns tx d.effects.world.active
+    EntryFrame.Empty d.initial → PathRun.Runs k d → Owns tx d.effects.world.active
 
 end CoordinatedInput

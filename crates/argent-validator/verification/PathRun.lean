@@ -24,12 +24,7 @@ theorem sound : Sound := by
   · obtain ⟨_, emitted, aligned⟩ := laws.declarations
     obtain ⟨source, order⟩ := DeclaredOutputs.sound emitted aligned laws.leader
       checked.outputs checked.current
-    have readers : GuardPrimitives.Readers b.api.SourceInst.SilInst b.reader (view k) := by
-      refine ⟨laws.require, ?_⟩
-      intro s label init stmt
-      obtain ⟨cmd, value, binder, binding⟩ := laws.readers.declaration stmt
-      have named : label = binder.name := laws.readers.noWrite.binder stmt binding
-      exact ⟨cmd, value, binder, binding, named.symm⟩
+    have readers := GuardPrimitives.readers laws.readers laws.require
     refine ⟨order, source, laws.leader, checked.outputs, checked.current,
       checked.boundary, laws.readers, laws.targetStack,
       GuardPrimitives.sound laws.entry readers laws.primitives, ?_, ledger,

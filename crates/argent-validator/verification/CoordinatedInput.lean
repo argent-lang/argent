@@ -18,16 +18,16 @@ private theorem tally (tx : Transaction) (input : Nat) :
     by_cases same : head.owner = input <;> simp [same, ih]
 
 theorem sound : Sound := by
-  intro b t entries resolved k d tx live covenant readers origin valid world together laws run
+  intro b t entries resolved k d tx live covenant readers origin valid world together laws empty run
   obtain ⟨body, retained, guard⟩ := origin.gate.rule5
   rw [readers.program] at retained guard
   cases Result.ok_injective (retained.symm.trans origin.checked.retained)
   have observed : OwnershipTrace.Laws b.api.SourceInst.SilInst b.reader (PathRun.view k)
-      d.call.runtime d.call.domain (owners tx) d.effects.world.input.outpoint covenant := by
+      d.call.runtime d.call.domain (owners tx) d.effects.world.input.outpoint d.effects.world.active covenant := by
     unfold OwnershipTrace.Laws
     rw [tally, ((LedgerProjection.sound valid).2 world).1]
     simpa [owners] using laws
-  have exclusive := OwnershipTrace.onlyLeader together guard observed run
+  have exclusive := OwnershipTrace.onlyLeader together guard observed empty run
   intro out present i coin auth spent
   have projected : (⟨coin.outpoint, out.coin⟩ : Lineage.Continuation) ∈ (project tx).outputs :=
     List.mem_filterMap.mpr ⟨out, present, by simp [continuation, auth, spent]⟩

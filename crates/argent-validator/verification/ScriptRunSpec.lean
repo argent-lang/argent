@@ -1,6 +1,6 @@
 import EmbeddedInputSpec
 import LedgerProjectionSpec
-import EmptyGuardSpec
+import GuardPrimitivesSpec
 
 open Aeneas Aeneas.Std Validator ControlRun
 open Selection (Build)
@@ -60,13 +60,14 @@ structure Event (tx : vm.Transaction) (i : Nat) (t : Invoked.Target b)
 
 /-- Determine the required laws from the declaration, even before the
 transaction's number of continuations is known. An exit without output
-handles requires only the individual exact count law. -/
+handles uses the same primitive count and comparison semantics. -/
 def NoOutputs (tx : Tx) (d : PathRun.Context b) (k : EntryPath.Cut b) : Prop :=
   (b.api.SourceInst.kind b.reader k.decl = .ok .Delegate ∨
     (b.api.SourceInst.kind b.reader k.decl = .ok .Leader ∧
      b.api.SourceInst.emits b.reader k.decl = .ok .None)) ∧
-  EmptyGuard.ExactLaw b.api.SourceInst.SilInst b.reader (PathRun.view k)
-    d.call.runtime (PathRun.count d tx)
+  GuardPrimitives.Readers b.api.SourceInst.SilInst b.reader (PathRun.view k) ∧
+  GuardPrimitives.Primitives b.api.SourceInst.SilInst b.reader d.call.runtime
+    d.call.domain d.effects.world.active (PathRun.count d tx)
 
 /-- Select the target and the spend independently of the argument about
 the matching source. A dynamic handoff starts a new segment. -/
