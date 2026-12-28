@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import InlineStateSpec
 import InputSiteSpec
 import FixedReadSpec
 import UniqueWriteSpec
@@ -995,6 +996,9 @@ structure Guarantees : Prop where
 
   /-- Fixed consumes on either side of a group derive their scripts from the checked artifact. -/
   inputSite : InputSite.Sound
+
+  /-- A current-frame singleton passes the value of its checked inline source expression. -/
+  inlineState : InlineState.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

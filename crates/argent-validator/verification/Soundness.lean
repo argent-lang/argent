@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import InlineState
 import InputSite
 import FixedRead
 import UniqueWrite
@@ -401,6 +402,7 @@ theorem Argent.verified : Argent.Guarantees where
   uniqueWrite := UniqueWrite.sound
   fixedRead := FixedRead.sound
   inputSite := InputSite.sound
+  inlineState := InlineState.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -705,6 +707,7 @@ run_cmd do
       `UniqueWrite.sound,
       `FixedRead.sound,
       `InputSite.sound,
+      `InlineState.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
