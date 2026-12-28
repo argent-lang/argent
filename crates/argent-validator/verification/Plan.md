@@ -42,9 +42,10 @@ compiler invocation satisfies all of them.
    The next step must supply the actual operands, count binding, call
    location and reader agreement from the surrounding program.
 2. **Prove execution preserves values.** [Expression induction](EvaluationSpec.lean)
-   reduces the problem to binding agreement, local semantic rules, call
-   results and entry accesses. Establish these for the actual stores and
-   transaction. Lift the result to assignments, branches, loops,
+   now covers [all access forms](AccessRunSpec.lean) in one transaction
+   model. Establish the prelude invariants, semantic rules and call results
+   at each reachable program point. Lift [store updates](StoreSpec.lean)
+   and expression evaluation to assignments, branches, loops,
    returns, requirements and the captured serve body. Derive the frame
    observations from the same transaction.
 3. **Discharge the routing step.** For each authorized slot, derive

@@ -26,11 +26,13 @@ $$
 **Proved conditionally.** The proof replays the demanded operands, preserving
 their positions, field labels and values. It assumes [related stores](../BindingRunSpec.lean),
 [operation and type agreement](../OrdinaryRunSpec.lean), [Boolean and input-count rules](../LogicRunSpec.lean)
-and a [common service](../DispatchRunSpec.lean). An entry additionally needs
-the result for each transaction access after its operands have been compared.
+and a [common service](../DispatchRunSpec.lean). Every entry access uses
+[one transaction and prelude](../AccessRunSpec.lean). The [case proof](../AccessRun.lean)
+derives access results from the corresponding operand values, range
+minima, helper execution, layout, slot and cache bindings.
 
 **Open.** Derive these premises from a running program. In particular, check
-the named functions' results, supply the entry accesses, and show that
+the named functions' results, establish the live prelude, and show that
 statements maintain the stores and agree on control flow and effects.
 
 **Lean correspondence** · `preservation`, `termExecution` in [Review](../Review.lean).

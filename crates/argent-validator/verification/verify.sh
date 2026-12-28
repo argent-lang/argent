@@ -115,7 +115,6 @@ check_module StateRunSpec
 check_module LocalRunSpec
 check_module CtorRunSpec
 check_module FieldRunSpec
-check_module EvaluationSpec
 check_module PreservationSpec
 check_module ValueGateSpec
 check_module BodySpec
@@ -128,6 +127,8 @@ check_module DigestCatalogSpec
 check_module PackedExecutionSpec
 check_module DigestUseSpec
 check_module DigestRunSpec
+check_module AccessRunSpec
+check_module EvaluationSpec
 check_module StructsSpec
 check_module TransportSpec
 check_module PathsSpec
@@ -143,7 +144,8 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     Observed Constants Transitions Current Prefix Evidence Wire Schema ReaderBind Operand \
     Spawn Shell Interactions Signature Functions Helpers RangeUse Leader Gate Binding Matching Coverage Roles \
     DigestDecl PackedField PackedPayload DigestCatalog PackedExecution DigestUse \
-    BindingRun Store LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun CtorRun FieldRun DigestRun Evaluation \
+    BindingRun Store LogicRun DispatchRun OrdinaryRun IndexRun SlotRun StateRun LocalRun \
+    CtorRun FieldRun DigestRun AccessRun Evaluation \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus ReaderExpression \

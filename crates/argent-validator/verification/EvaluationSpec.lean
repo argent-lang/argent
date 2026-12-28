@@ -1,3 +1,4 @@
+import AccessRunSpec
 import BindingRunSpec
 import OrdinaryRunSpec
 import LogicRunSpec
@@ -32,14 +33,14 @@ def Accesses : Prop :=
     AccessChildren terms a (Preserves src dst) x y hit → Preserves src dst x y
 
 /-- Every successful Sil evaluation yields a permitted source value.
-For an entry, this is a reduction to its state and transaction accesses. -/
+All entry-specific access rules use one transaction and one prelude. -/
 def Sound : Prop :=
   ∀ {A Ty S E M K V : Type}
     (terms : Terms A Ty S E) (names : Names M K) (a : A) (model : M) (key : K)
     (scope : Scope) (domain : Domain V) (src dst : Eval E V) {x y : E},
     check.values.term.equivalent terms names a model key scope x y = .ok true →
     Laws terms names a model key scope domain src dst →
-    Accesses terms a scope src dst →
+    (∀ env, scope.environment = some env → AccessRun.Laws terms a env domain src dst) →
     Preserves src dst x y
 
 end TermRun

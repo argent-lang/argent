@@ -1,4 +1,5 @@
 import EvaluationSpec
+import AccessRun
 import BindingRun
 import OrdinaryRun
 import LogicRun
@@ -51,9 +52,18 @@ theorem fidelity {x y : E}
       exact leaves (mode := .consumedReceiver) here access (operands recur args)
     | access here access args => exact leaves (mode := .expression) here access (operands recur args)
 
+theorem evaluated {x y : E}
+    (checked : Fidelity terms names a model key scope (ValuesSpec.Access terms.accessSyntaxInst a) x y)
+    (sem : Laws terms names a model key scope domain src dst)
+    (entry : ∀ env, scope.environment = some env → AccessRun.Laws terms a env domain src dst) :
+    Preserves src dst x y := by
+  apply fidelity checked sem
+  intro env mode l r hit atEntry matched args
+  exact AccessRun.access (mode := mode) (entry env atEntry) matched args
+
 theorem sound : Sound := by
   intro A Ty S E M K V terms names a model key scope domain src dst x y run laws entry
-  exact fidelity (Values.soundWithAccess terms names a model key scope run) laws entry
+  exact evaluated (Values.soundWithAccess terms names a model key scope run) laws entry
 
 /-- No transaction-access premise is left for ordinary authored helpers. -/
 theorem helper {x y : E}

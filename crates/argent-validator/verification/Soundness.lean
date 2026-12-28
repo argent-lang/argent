@@ -284,7 +284,7 @@ run_cmd do
       `CtorRun.constructor, `CtorRun.permutation,
       `FieldRun.field,
       `DigestRun.digest,
-      `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
+      `AccessRun.access, `TermRun.sound, `TermRun.helper, `Store.sound, `BindingRun.statementReference,
       `DigestUse.sound, `PackedExecution.helper_executes,
       `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,
       `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,

@@ -478,7 +478,7 @@ structure Guarantees : Prop where
 
   /-- Replay the demanded operands of a successful Sil expression in
   Argent. This needs related stores, common operation and call semantics
-  and, for entries, the separate transaction-access obligations. -/
+  and a live prelude and transaction model for entries. -/
   termExecution : TermRun.Sound
 
   /-- Equal right-hand sides give aligned assignments and declarations.
