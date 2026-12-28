@@ -43,9 +43,10 @@ def Sound : Prop :=
       GroupOrder.Matches count cur.outputs.val.length range groups) →
     IndexMap.Total w count →
     Run d m.entry (right d m) (.sequence (body.val.take cursor)) initial (.next final) →
+    ∀ {rt}, PreludeLet.Later d m body cursor final rt →
     ∀ {g : Nat} {handle loc scratch}, cur.outputs.val[g]? = some handle →
       Names scratch g handle loc →
       ∃ slots, groups[g]? = some slots ∧
-        RouteDemand.Positions dom w scratch final.frame.globals (IndexMap.indices w slots) loc
+        RouteDemand.Positions dom w scratch rt.frame.globals (IndexMap.indices w slots) loc
 
 end OutputEnv

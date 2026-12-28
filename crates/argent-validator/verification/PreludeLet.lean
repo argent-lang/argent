@@ -77,4 +77,21 @@ theorem stable {ty' : ast.Ty} {atPos : Usize} {init : E}
   intro k stmt later _ found
   exact others k stmt found (by omega)
 
+/-- The same scan also protects reads inside branches and loops.
+Apply it to the exact incoming store of the later statement. -/
+theorem later {atPos : Usize} {init : E} {rt : State Bytes V}
+    (views : StableLocal.Readers api a d) (beforeCursor : pos < cursor)
+    (checked : Current.Binding api a body pos label ty initShape)
+    (scanned : ast.binding api a body label ty = .ok (some (atPos, init)))
+    (site : Later d m body cursor final rt) :
+    rt.frame.globals label = final.frame.globals label := by
+  rcases site with rfl | ⟨_, _, reached⟩
+  · rfl
+  apply NoWriteRun.reached views.noWrite _ reached
+  intro s hit
+  obtain ⟨j, atIndex⟩ := List.mem_iff_getElem?.mp hit
+  rw [List.getElem?_drop] at atIndex
+  exact (stable (cursor := cursor + j + 1) checked scanned).2 _ s
+    (by omega) (by omega) atIndex
+
 end PreludeLet

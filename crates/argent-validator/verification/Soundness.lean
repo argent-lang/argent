@@ -210,6 +210,7 @@ theorem Argent.verified : Argent.Guarantees where
   selectedTemplate := RouteChoice.sound
   routeCoverage := RouteCover.sound
   fallthrough := NoWriteRun.sound
+  nestedPreservation := NoWriteRun.reached
   installed := @StableLocal.sound
   serveExecution := ServeRun.sound
   serviceAgreement := WirePair.sound
@@ -401,7 +402,7 @@ run_cmd do
       `WireReader.sound,
       `SilBranch.branch, `SilBranch.block, `WireServer.observe, `WirePair.sound, `ServiceNames.ending, `ServiceAnswer.preserved, `ServeRun.sound,
       `InputSelect.sound,
-      `NoWrite.step, `NoWriteRun.sound, `NoWriteRun.service,
+      `NoWrite.step, `NoWriteRun.sound, `NoWriteRun.reached, `PreludeLet.later, `NoWriteRun.service,
       `ReaderLookup.lookup, `DispatchLink.sound,
       `Reply.unique, `Reply.sound,
       `StableLocal.splitPrefix, `StableLocal.sound,

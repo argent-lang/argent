@@ -26,7 +26,7 @@ private theorem less {α : Type} {xs : List α} {i : Nat} {x : α}
 
 theorem sound : Sound := by
   intro A S E Ty V T sil a d m dom w cur body start stop cursor count groups initial final
-    views entry laws checked before scans matchesOrder available run g handle loc scratch atDecl names
+    views entry laws checked before scans matchesOrder available run rt site g handle loc scratch atDecl names
   obtain ⟨range, lo, hi, layout, _, ordered, tail⟩ :=
     Current.outputsSound sil a cur body start stop checked
   have ends : hi ≤ stop.val := by
@@ -51,6 +51,7 @@ theorem sound : Sound := by
     have decl : Current.Binding sil a body pos (bytes id) .Int _ := singleton
     obtain ⟨_, _, _, _, _, indexed, read, _, _, valid, eval, _, _, installed⟩ :=
       PreludeLet.sound views entry beforeCursor decl (PreludeLet.stable decl binding).2 run
+    rw [← PreludeLet.later views beforeCursor decl binding site] at installed
     obtain ⟨k, i, ordinal, value, position⟩ :=
       CurrentValue.singleton laws singleton indexed read valid eval
     have distinct : g ≠ range := by
@@ -76,6 +77,7 @@ theorem sound : Sound := by
     obtain ⟨_, _, binding⟩ := scan _ (by simpa [tag] using correctLabel)
     obtain ⟨_, _, _, _, _, indexed, read, _, _, valid, eval, _, _, installed⟩ :=
       PreludeLet.sound views entry beforeCursor bounds.1 (PreludeLet.stable bounds.1 binding).2 run
+    rw [← PreludeLet.later views beforeCursor bounds.1 binding site] at installed
     have value := CurrentValue.bounds laws bounds indexed read valid eval
     subst range
     simp only [lt_self_iff_false, ↓reduceIte] at atGroup

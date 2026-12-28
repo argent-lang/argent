@@ -591,6 +591,10 @@ structure Guarantees : Prop where
   With no protected name the same checker ensures fallthrough alone. -/
   fallthrough : NoWriteRun.Sound
 
+  /-- Every reached statement in a protected suffix observes the original
+  binding, including nested statements and subsequent loop iterations. -/
+  nestedPreservation : NoWriteRun.ReachedSound
+
   /-- A stable binding keeps its initializer's value at every later
   top-level statement of a successful entry. -/
   installed : StableLocal.Sound
@@ -636,7 +640,7 @@ structure Guarantees : Prop where
   checked operation on the actual output coin, including a range item. -/
   routeCoin : RouteCoin.Sound
 
-  /-- On reaching the authored body, every aligned current-output handle
+  /-- At each reached authored statement, every aligned output handle
   has the index or range count for its own checked group. -/
   outputBindings : OutputEnv.Sound
 

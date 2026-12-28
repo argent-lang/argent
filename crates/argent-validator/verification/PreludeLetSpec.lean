@@ -27,4 +27,10 @@ def Reached {A S E Ty V T : Type} (api : ast.Sil A S E) (a : A)
     Run d m.entry (right d m) (.sequence ((body.val.take cursor).drop (pos + 1))) installed (.next final) ∧
     final.frame.globals label = some value
 
+/-- The boundary itself or a statement reached after that boundary
+during a run of the remaining statements. -/
+def Later {S E Ty V T : Type} (d : View S E Ty) (m : Model S E Ty V T)
+    (body : Slice S) (cursor : Nat) (mid rt : State Bytes V) : Prop :=
+  rt = mid ∨ ∃ out s, Reaches d m (.sequence (body.val.drop cursor)) mid out s rt
+
 end PreludeLet

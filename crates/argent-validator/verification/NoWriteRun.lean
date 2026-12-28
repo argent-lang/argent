@@ -158,4 +158,46 @@ theorem service {xs : List S} {bus : Bytes}
   obtain ⟨r, result, stable⟩ := runSafe views run h
   exact ⟨r, result, stable bus rfl⟩
 
+private theorem plainPreserves (views : Readers api a d) {task : Task S V}
+    {next : State Bytes V} {label : Bytes}
+    (run : Run d m.entry (Plain d m) task st (.next next))
+    (ok : Good api a (some label) task) : next.frame.globals label = st.frame.globals label := by
+  obtain ⟨_, same, preserved⟩ :=
+    runSafe (m := { m with valid := fun _ _ => True }) views run ok
+  cases same
+  exact preserved label rfl
+
+private theorem preservesAt (views : Readers api a d) {task : Task S V}
+    {atSite : State Bytes V} {label : Bytes}
+    (reaches : Reaches d m task st out s atSite) :
+    Good api a (some label) task → atSite.frame.globals label = st.frame.globals label := by
+  induction reaches with
+  | head _ => exact fun _ => rfl
+  | child read _ _ _ ih =>
+    intro ok
+    exact ih (chosen views ok read _)
+  | loop read _ _ ih =>
+    intro ok
+    exact ih ⟨ok, nested views ok read (by simp [bodies])⟩
+  | first _ _ ih | early _ ih =>
+    intro ok
+    exact ih (ok _ (List.mem_cons_self ..))
+  | tail prior _ ih =>
+    intro ok
+    exact (ih (fun _ mem => ok _ (List.mem_cons_of_mem _ mem))).trans
+      (plainPreserves views prior (ok _ (List.mem_cons_self ..)))
+  | block _ _ ih => exact ih
+  | iteration install _ _ _ ih | stop install _ ih =>
+    intro ok
+    exact (ih ok.2).trans (NoWriteStore.install (untouched views ok.1 rfl) install)
+  | later install _ body _ ih =>
+    intro ok
+    apply (ih ok).trans
+    apply NoWriteStore.leave
+    exact (plainPreserves views body ok.2).trans (NoWriteStore.install (untouched views ok.1 rfl) install)
+
+theorem reached : ReachedSound := by
+  intro A S E Ty V T api a d m xs label st out s atSite views ok reaches
+  exact preservesAt views reaches ok
+
 end NoWriteRun

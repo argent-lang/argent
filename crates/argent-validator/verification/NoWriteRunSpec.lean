@@ -1,4 +1,4 @@
-import ControlContextSpec
+import ScopeReachSpec
 
 open Aeneas Aeneas.Std Validator Statements ControlRun
 open FrameRun (State)
@@ -43,5 +43,14 @@ def Sound : Prop :=
     Run d m.entry (right d m) (.statement s) st out →
     ∃ next, out = .next next ∧
       ∀ label, p = some label → next.frame.globals label = st.frame.globals label
+
+/-- Every statement reached inside a checked sequence observes the same
+protected global, including in a selected arm or later loop iteration. -/
+def ReachedSound : Prop :=
+  ∀ {A S E Ty V T : Type} {api : ast.Sil A S E} {a : A} {d : View S E Ty}
+    {m : Model S E Ty V T} {xs : List S} {label : Bytes} {st out s atSite},
+    Readers api a d → (∀ node ∈ xs, ast.preserves api a node label = .ok true) →
+    ControlRun.Reaches d m (.sequence xs) st out s atSite →
+    atSite.frame.globals label = st.frame.globals label
 
 end NoWriteRun
