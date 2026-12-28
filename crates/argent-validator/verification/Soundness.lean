@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import RootReplay
 import InputOpening
 import DeclaredOutputs
 import RootFrames
@@ -270,6 +271,7 @@ theorem Argent.verified : Argent.Guarantees where
   localFrameIdentity := RootFrames.sound
   outputDeclarations := DeclaredOutputs.sound
   inputStateRead := InputOpening.sound
+  localHistory := RootReplay.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -501,6 +503,7 @@ run_cmd do
       `RootFrames.sound,
       `DeclaredOutputs.sound,
       `InputOpening.sound,
+      `RootReplay.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

@@ -38,7 +38,7 @@ structure Aligned : Prop where
   agree : ∀ {resolved body}, b.factsApi.body b.facts resolved = .ok (.Ok body) →
     TracePaths.Readers b.source body.readers.source (b.api.SourceInst.authored b.reader)
 
-variable (live : List Coin) (tx : Tx)
+variable (live : List Coin) (tx : Tx) (opened : Coin → Lineage.Actor → Lineage.Env → Prop)
 
 /-- Remaining execution and source obligations for a spend. The slot is
 looked up by owner and local source index, and the opening and primitive
@@ -49,7 +49,7 @@ structure Use (input : Nat) (t : Invoked.Target b) (d : PathRun.Context b)
   row : r.entries.val[d.ordinal]? = some d.transport
   member : d.effects.world.input ∈ live
   spent : d.effects.world.input.outpoint = input
-  active : Lineage.Active h p seen d.effects.world.input t.actor.val d.env
+  active : opened d.effects.world.input t.actor.val d.env
   primitive : RouteCoin.Primitive d.codec h p seen t.actor.val d.effects.validation
   terminal : Terminal.Named b.source k.bodyFacts.readers.source d.group
     k.prefixFacts.current.outputs.val.length k.xs.val
@@ -59,13 +59,15 @@ structure Use (input : Nat) (t : Invoked.Target b) (d : PathRun.Context b)
 
 /-- Select the invoked target and the execution first. The theorem must
 find a matching source path before it can use the local laws. -/
-def Spends : Prop :=
+def SpendsWith : Prop :=
   ∀ input ∈ tx.spends,
     (tx.authorized input = [] ∧ ∃ coin ∈ live, coin.outpoint = input ∧
-      ∃ owner env, Lineage.Active h p seen coin owner env) ∨
+      ∃ owner env, opened coin owner env) ∨
     ∃ (t : Invoked.Target b) (d : PathRun.Context b), Invoked.Selected t ∧
       ∀ {entries resolved k}, Invoked.Origin t entries resolved k →
-        Use r h p seen live tx input t d resolved k
+        Use r h p seen live tx opened input t d resolved k
+
+abbrev Spends := SpendsWith r h p seen live tx (Lineage.Active h p seen)
 
 /-- A normal typed step under one fixed root. All three compiler checks
 precede the choice of transaction. Physical operands, input openings and
