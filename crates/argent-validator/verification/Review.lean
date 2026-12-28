@@ -1,4 +1,5 @@
 import EvaluationSpec
+import StoreSpec
 import RangeUseSpec
 import PreservationSpec
 import ProviderMapSpec
@@ -479,6 +480,10 @@ structure Guarantees : Prop where
   Argent. This needs related stores, common operation and call semantics
   and, for entries, the separate transaction-access obligations. -/
   termExecution : TermRun.Sound
+
+  /-- Equal right-hand sides give aligned assignments and declarations.
+  Block exit restores only the bindings whose lifetime has ended. -/
+  stores : Store.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/

@@ -84,8 +84,26 @@ relates source $s$ to target $u$ and returns scope $\sigma'$.
 A head comparison stops after step 1. The [entry traversal](Entries.md)
 checks the child blocks separately when it uses a control head.
 
-**Lean correspondence** · `preservation`.
-[Head and walk](../StatementsSpec.lean) · [Entry traversal](../BodySpec.lean)
+**Store transitions.** Let $M$ and $N$ be related frames. Given equal
+right-hand values $v$, a checked assignment or declaration resolves to
+one location $p$ in both resulting frames. For every location $q$,
+
+$$
+M'(q)=N'(q)=
+\begin{cases}
+v & q=p,\\
+M(q) & q\ne p.
+\end{cases}
+$$
+
+Here an absent location reads as absent. This uses fresh declaration IDs,
+the binding kind for the current mode and an empty helper prefix in entries.
+Exiting a block drops the added slots and restores exactly the entry names
+whose local bindings end there. Writes to outer bindings survive. The
+statement semantics must supply those names and the right-hand values.
+
+**Lean correspondence** · `preservation`, `stores`.
+[Store transitions](../StoreSpec.lean) · [Head and walk](../StatementsSpec.lean) · [Entry traversal](../BodySpec.lean)
 
 ## Types and ordinary expressions
 
