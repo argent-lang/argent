@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import SelectionSpec
 import GateIdentitySpec
 import EntryLineageSpec
 import EntryOutputsSpec
@@ -683,6 +684,9 @@ structure Guarantees : Prop where
 
   /-- Both validator passes select the same retained position and resolved declaration. -/
   gateIdentity : GateIdentity.Sound
+
+  /-- Both production checks agree on the retained target of every selected entry. -/
+  jointSelection : Selection.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
