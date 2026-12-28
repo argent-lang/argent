@@ -38,7 +38,7 @@ structure Start : Prop where
   ran : Run c.view c.call.runtime.entry (Plain c.view c.call.runtime)
     (.sequence c.body.val) c.initial (.next c.final)
 
-/-- Keep every local interpreter obligation except the index evidence
+/-- Keep every local interpreter obligation except the route evidence
 replaced by the chosen policy. Only the checked suffix can request it. -/
 def Body (p : AuthRun.Binding a.R a.V) : Prop :=
   ∀ {ys : Slice a.S} {ids}, ys.val = rest c →

@@ -36,10 +36,10 @@ abbrev count (a : Invocation) (tx : Lineage.Tx) :=
 
 /-- A local route provides only its declaration and a static name match.
 Foreign outputs are outside this partition and retain their own law. -/
-def names : AuthRun.Binding a.R a.V := fun external x l r loc =>
-  if external then AuthRun.positions c.call a.effects true x l r loc
-  else ∃ handle, p.cur.outputs.val[a.group x]? = some handle ∧
-    OutputEnv.Names a.effects.scratch (a.group x) handle loc
+def names : AuthRun.Binding a.R a.V := fun external x l r route items =>
+  if external then AuthRun.positions c.call a.effects true x l r route items
+  else (∃ handle, p.cur.outputs.val[a.group x]? = some handle ∧
+    OutputEnv.Names a.effects.scratch (a.group x) handle route.location) ∧ items
 
 /-- Both checks see exactly the retained body. The source index model
 uses declaration order and ledger lookups, independently of the target

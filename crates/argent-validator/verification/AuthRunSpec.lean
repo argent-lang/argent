@@ -103,16 +103,16 @@ def Service (x : Authored) (stmts : Slice S) (answer : E) (l post : State Usize 
     ServeRun.Source functionsApi values bindings namesApi readers names key call scripts eff.eval
       method stmts answer l received provided post
 
-/-- A policy for the output index needed at a route. The execution theorem
-uses the concrete positions below. A separate proof can discharge them
-from declaration names and the checked prelude. -/
+/-- A route policy takes the checked recipe and the per-item obligation.
+Execution requires both the index bindings and the item checks. Other
+policies may derive them from declarations and checked prelude values. -/
 abbrev Binding (R V : Type) :=
-  Bool → R → State Usize V → State Bytes V → check.transition.Location → Prop
+  Bool → R → State Usize V → State Bytes V → check.transition.Route → Prop → Prop
 
 def positions (external : Bool) (x : SourceRoute) (l : State Usize V)
-    (r : State Bytes V) (loc : check.transition.Location) : Prop :=
+    (r : State Bytes V) (route : check.transition.Route) (items : Prop) : Prop :=
   RouteDemand.Positions call.domain eff.world eff.scratch r.frame.globals
-    (eff.demand external x l).indices loc
+    (eff.demand external x l).indices route.location ∧ items
 
 /-- Interpret the prelude bindings and the physical data sent to a
 validation primitive at a reached route site. The source operand pair
@@ -138,9 +138,10 @@ def RoutesWith (binding : Binding SourceRoute V) (external : Bool) (routes : Sli
           (ValuesSpec.Access values.TermsInst.accessSyntaxInst readers.values) authored actual) →
     ∀ {l r s}, ys.val[a.val]? = some s → Related before.1 l r → call.runtime.valid s r →
       RouteCount.Length transitions readers.transitions call.runtime call.domain r eff.size ∧
-      RouteCover.Prepared transitions readers.transitions call.runtime call.domain eff.world
-        eff.scratch plan.facts r visible (eff.demand external x l) ys a.val result
-        (binding external x l r plan.facts.location)
+      RouteStore.Scratch eff.scratch plan.facts ∧
+      binding external x l r plan.facts
+        (RouteCover.Items transitions readers.transitions call.runtime call.domain eff.world
+          eff.scratch plan.facts r visible (eff.demand external x l) ys a.val result)
 
 abbrev Routes := RoutesWith functionsApi values transitions bindings codec namesApi sourceApi readers names key call eff
   (positions call eff)

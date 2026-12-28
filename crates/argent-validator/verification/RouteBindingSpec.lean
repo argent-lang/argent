@@ -8,16 +8,21 @@ namespace RouteBinding
 
 variable {a : Invocation} (c : Site a)
 
-/-- An index obligation may be replaced if it yields the required fact
-at every live route head. The checker, operands and control flow stay fixed. -/
+/-- A route policy may be replaced when it supplies the obligations for
+the same source node, recipe, store, matched span and demanded items. -/
 def Supplies (p q : AuthRun.Binding a.R a.V) : Prop :=
   ∀ {s r}, c.call.runtime.valid s r →
-    ∀ {external x l loc}, p external x l r loc → q external x l r loc
+    ∀ {external x l plan visible ys i result},
+      a.api.route c.readers.source x = .ok (some plan) →
+      let items := RouteCover.Items c.transitions c.readers.transitions c.call.runtime
+        c.call.domain a.effects.world a.effects.scratch plan.facts r visible
+        (a.effects.demand external x l) ys i result
+      p external x l r plan.facts items → q external x l r plan.facts items
 
 abbrev Walk := AuthRun.ReadyWith c.functions c.values c.transitions c.bindings
   c.codec c.namesApi a.api c.readers c.names c.key c.call c.scripts a.effects
 
-/-- Replacing the source of index evidence preserves the other obligations
+/-- Replacing the source of route evidence preserves the other obligations
 through the complete authored walk, including nested branches. -/
 def Sound : Prop :=
   ∀ {a : Invocation} {c : Site a} {p q : AuthRun.Binding a.R a.V},

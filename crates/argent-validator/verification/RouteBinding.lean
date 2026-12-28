@@ -54,8 +54,8 @@ theorem sound : Sound := by
       refine ⟨context, schedule, ?_⟩
       intro r k ids pos plan visible result index found source selector checkedRoute
         operands l rt s head aligned valid
-      obtain ⟨size, prepared⟩ :=
+      obtain ⟨size, writes, prepared⟩ :=
         atRoute index found source selector checkedRoute operands head aligned valid
-      exact ⟨size, prepared.privateWrites, supplies valid prepared.bound, @prepared.item⟩
+      exact ⟨size, writes, supplies valid source prepared⟩
 
 end RouteBinding

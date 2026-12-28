@@ -82,8 +82,8 @@ theorem item
 
 theorem sound : Sound := by
   intro A Ty S E K V T api a d m dom w ops size route ys i visible result st post scratch demand
-    ready sized executed
-  have kept := RouteStore.executed ready.privateWrites sized executed
+    ⟨writes, positions, items⟩ sized executed
+  have kept := RouteStore.executed writes sized executed
   refine ⟨kept, ?_⟩
   intro j index atIndex
   have lt := (List.getElem?_eq_some_iff.mp atIndex).choose
@@ -91,7 +91,7 @@ theorem sound : Sound := by
       Kept scratch (start dom st j route.location) first ∧
       Site api a route ys i result body offset array step ∧
       RouteBody.Delivered api a m dom w ops route body offset array visible step first last := by
-    have bound := ready.bound
+    have bound := positions
     cases loc : route.location <;> simp only [RouteExec.Executed, Positions, loc] at executed bound
     case Single =>
       refine ⟨st, post, ys, i, none, result, ?_, ?_, executed⟩
@@ -101,15 +101,15 @@ theorem sound : Sound := by
       obtain ⟨n, k, body, step, loop, full, last, _, count, _, trace⟩ := executed
       have eq : demand.indices.length = n :=
         Int.ofNat_inj.mp (dom.num_inj (Option.some.inj (bound.2.1.symm.trans count)))
-      obtain ⟨l, r, before, hit⟩ := RouteStore.item ready.privateWrites sized trace
+      obtain ⟨l, r, before, hit⟩ := RouteStore.item writes sized trace
         (List.mem_range.mpr (lt.trans_eq eq))
       refine ⟨l, r, body, 0, result.source, step, before, ?_, hit⟩
       simp only [Site, loc]
       exact ⟨trivial, trivial, full, k, last, loop⟩
   obtain ⟨first, last, _, _, _, _, prior, site, delivery⟩ := instanceAt
-  have current := RouteStore.delivered ready.privateWrites delivery
-  have slot := RouteDemand.position (st := st) (g := last.frame.globals) ready.bound atIndex
+  have current := RouteStore.delivered writes delivery
+  have slot := RouteDemand.position (st := st) (g := last.frame.globals) positions atIndex
     (fun label h => (current.globals label h).trans (prior.globals label h))
-  exact item slot (ready.item lt prior site) delivery
+  exact item slot (items lt prior site) delivery
 
 end RouteCover
