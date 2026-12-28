@@ -234,14 +234,41 @@ used by the next statement. This uses agreement between
 the syntax readers on write locations, nested statement lists and
 returns.
 
-For a successful [call and matching service](../ReplySpec.lean), let
-$x$ be the receiver and $a$ the arguments. Both sides must select the
-same input. A covenant group has one first input and a P2SH handle
-identifies one index. Under compatible schemas, if the caller reads $v$,
-the source lambda on $a$ in the server's captured state can produce $v$.
-We still need the entry proof to supply the prelude and service block
-executions from a single run. An arbitrary external script has no such
-guarantee merely because it occupies that input.
+Let the compared expression be a resolved call $q$ to $m$. If its
+retained expression evaluates to $v$, [the call proof](../LiveCallSpec.lean)
+recovers a receiver $r$, ordered arguments $a$, an absolute input $j$
+and a script $s$ such that
+
+$$
+\mathrm{Request}(q,m,r,a)\land\mathrm{Selected}_T(i,r,j)
+\land s=s_j\land\mathrm{Read}_m(s,a,v).
+$$
+
+[The term check](../DispatchSiteSpec.lean) supplies the operand
+comparisons. The result also holds for a consumed receiver. No server
+program is needed for this read.
+
+Now suppose [input $j$ matches](../CheckedSpendSpec.lean) an entry
+$P_0,\mathrm{serve}_m,P_1$ with a compatible schema. Write
+$P(\rho,\rho')$ for execution from $\rho$ to $\rho'$. Under the same
+value codec, [the reply proof](../MatchedReplySpec.lean) gives
+
+$$
+\exists \rho_1,\rho_2,\rho_f,\quad
+P_0(\rho_0,\rho_1)\land\mathrm{Serve}_m(\rho_1,a,v,\rho_2)
+\land P_1(\rho_2,\rho_f).
+$$
+
+The lambda captures $\rho_1$. The final globals agree with the matched
+Sil run. [This trace](../ServedTraceSpec.lean) comes from that input's
+entry replay. Both receiver modes determine one $j$, so both sides
+observe the same script in $T$.
+
+The caller proof starts at an evaluated root call. It assumes the local
+execution laws, the ordered input lists, the method table and the
+helper check on the caller's contract. Connecting these to every
+reached call in an accepted build remains open. A raw external script
+alone supplies no source execution guarantee.
 
 [Encoding](../WireEncodeSpec.lean) uses the field accesses and width
 guards in the retained program. An array's type alone does not establish

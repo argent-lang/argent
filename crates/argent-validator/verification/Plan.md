@@ -38,10 +38,10 @@ compiler invocation satisfies all of them.
   store outside private temporaries and supplies each prescribed coin
   check given the live index bindings and physical operand semantics.
 * **[Dispatch](spec/Dispatch.md).** The proofs cover receiver selection, frame
-  checks, decoding and answer placement. [Service execution](ServeRunSpec.lean) replays
-  the lambda and proves fallthrough to the answer check. The [reply proof](ReplySpec.lean)
-  identifies the server input and transfers the caller's arguments and
-  result to this source execution under a shared schema.
+  checks, decoding and answer placement. A [checked root call](LiveCallSpec.lean)
+  selects an input and reads its script. Any matching service on that
+  input [replays the lambda](ServedTraceSpec.lean) in the captured state
+  on the caller's arguments and produces the value the caller read.
 * **[Routing](spec/Routing.md).** The proofs cover actor separation, selectors,
   destination fields and provider recipes. [Route execution](RouteExecSpec.lean)
   reaches each output check, including every range iteration.
@@ -121,8 +121,9 @@ and execution laws on the actual compiled fixture remains open.
    now covers ordinary checked statements and blocks, including local
    updates, requirements, branches, loops and returns. [Nested calls](CallTreeSpec.lean)
    now replay on the unique checked helper under those local laws.
-   Derive the service payload at each live site and the caller's
-   dispatch frame observations from the same transaction.
+   The [service payload](ServiceBusSpec.lean) comes from the matched
+   input's SigScript. Derive the [caller premises](LiveCallSpec.lean)
+   at each reached expression from the enclosing run and this build.
 3. **Discharge the [typed step premises](BuildStepSpec.lean).** Show that
    the VM exposes the active script and reads its fields faithfully.
    Derive [physical operand agreement](RouteCoinSpec.lean) from the
@@ -148,9 +149,10 @@ and execution laws on the actual compiled fixture remains open.
   [`Batch.distribute`](../../../tests/fixtures/emit/entry_range_outputs/app.ag)
   for a range with singletons on both sides. Include the zero-length case
   where permitted.
-* **Dispatch.** Derive the observations in [`Reply.Sound`](ReplySpec.lean)
-  from caller and server executions in that transaction. The service
-  input, bus bytes and reached lambda must coincide.
+* **Dispatch.** Recover the live evaluation from the caller's checked
+  statement and store. Tie the reader catalog, helper check and covenant
+  input order to the same build and transaction. Cover nested calls and
+  distinguish skipped branches from executed ones.
 * **Physical state.** [Unwrapped current-frame state](InlineStateSpec.lean)
   now covers direct identifiers and scalar initializers. Supply the
   [storage shell and codec](InlineCoinSpec.lean) on an actual build.

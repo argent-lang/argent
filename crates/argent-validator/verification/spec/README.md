@@ -78,8 +78,8 @@ The handoff transaction itself has a matched execution for every tracked
 input. Approval of the new root stays external. [Review.lean](../Review.lean) lists the
 individual claims. [Soundness.lean](../Soundness.lean) proves their
 conjunction. [Remaining work](../Plan.md) includes deriving local operand
-facts, relating source setup to the prelude, linking dispatch across inputs and
-establishing the full artifact correspondence.
+facts, relating source setup to the prelude, locating [dispatch calls](Dispatch.md#agreement-and-limits)
+in the enclosing executions and establishing the full artifact correspondence.
 
 Read [entry execution](Entries.md), [expressions](Expressions.md),
 [dispatch](Dispatch.md) and [routing](Routing.md) for the behavioral rules.
