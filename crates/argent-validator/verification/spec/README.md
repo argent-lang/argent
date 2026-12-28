@@ -125,6 +125,12 @@ resolved name, parameter bindings, types and results. Let $\sigma_h$ bind
 its parameters. Its **whole** body must satisfy the [statement relation](Expressions.md)
 starting in $\sigma_h$, including nested blocks.
 
+**Execution.** [Lookup](../HelperLookupSpec.lean) combines the function
+and value checks on the same contract. A call to a resolved helper name
+must select its checked body. With distinct parameter IDs, [binding
+the arguments](../ParamRunSpec.lean) in each interpreter's own order
+gives related initial frames when both read the same globals.
+
 Conversely, each retained function must be an entry, an authored helper,
 a declared dispatch helper, a required range helper or a referenced digest
 helper. For every recognized digest call $c$,

@@ -48,6 +48,8 @@ import Lifetime
 import FrameRun
 import ControlRun
 import CheckedRun
+import HelperLookup
+import ParamRun
 import Evaluation
 import Store
 import RangeUse
@@ -297,6 +299,7 @@ run_cmd do
       `Arguments.operands, `Arguments.nominal, `DeclareRun.sound,
       `StatementInfo.transfer, `ActionRun.head,
       `LayoutRun.declarations, `Lifetime.sound,
+      `HelperLookup.sound, `ParamRun.start, `ParamRun.install,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
