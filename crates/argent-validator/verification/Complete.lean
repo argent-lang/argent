@@ -243,9 +243,16 @@ private theorem entrySound {id : Id} {index : Usize} {declaration : Decl} {contr
     case true => rfl
   rw [validTrue] at bodyOk accepted
   obtain ⟨emits, emitsRead, accepted⟩ := bindOk accepted
-  obtain ⟨passed, terminal, complete⟩ := bindOk accepted
+  obtain ⟨passed, terminal, accepted⟩ := bindOk accepted
   have pass : passed = true := by
     cases passed
+    case false => simp at accepted
+    case true => rfl
+  rw [pass] at accepted
+  obtain ⟨code, codeRead, accepted⟩ := bindOk accepted
+  obtain ⟨safe, checked, complete⟩ := bindOk accepted
+  have falls : safe = true := by
+    cases safe
     case false => simp at complete
     case true => rfl
   refine ⟨wanted, retained, position.val, target, resolved, nameRead, functionsRead,
@@ -254,7 +261,8 @@ private theorem entrySound {id : Id} {index : Usize} {declaration : Decl} {contr
   · simpa only [ownerSame, slotId] using idRead
   · exact Prefix.sound prelude foreignOutputs current observe spawn dispatch bounds spawnBounds
       _ _ _ _ _ _ _ _ _ _ prefixOk
-  · refine ⟨before, after, scopeRead, sameBody resolved body bodyRead target, Body.sound bodyOk, ?_⟩
+  · refine ⟨before, after, scopeRead, sameBody resolved body bodyRead target,
+      Body.sound bodyOk, ⟨code, codeRead, falls ▸ checked⟩, ?_⟩
     intro handles read
     cases Result.ok_injective (emitsRead.symm.trans read)
     exact pass ▸ terminal

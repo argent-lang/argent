@@ -54,6 +54,31 @@ fn typed_terminal_outputs_require_each_ordinal_in_each_nested_arm() {
         .unwrap();
 }
 
+#[test]
+fn retained_entry_rejects_a_return_inside_a_conditional_block() {
+    let source = r#"
+        actor Router {
+            entry advance(bool skip) emits none {
+                if (skip) {
+                    { require(true); }
+                }
+            }
+        }
+        app Test { actor Router; }
+    "#;
+    let validate = |source: String| {
+        SourceSet::discover_inline("return.ag".into(), source)?.with_resolved(|program| {
+            let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+            CompiledActors::from_model(&model).map(|_| ())
+        })
+    };
+
+    validate(source.to_owned()).unwrap();
+    // With no output bindings, the earlier checks allow this matching pair of bodies.
+    let error = validate(source.replacen("require(true);", "return;", 1)).unwrap_err().to_string();
+    assert!(error.contains("`Router::advance`: retained Sil entry body contains a return"), "{error}");
+}
+
 const MIXED: &str = r#"
     state Cell { int tally; }
     actor Store owns Cell {

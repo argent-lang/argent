@@ -1,4 +1,5 @@
 import EmbeddedInputSpec
+import NoWriteRunSpec
 import LedgerProjectionSpec
 import GuardPrimitivesSpec
 
@@ -26,7 +27,9 @@ abbrev projected (tx : vm.Transaction) := LedgerProjection.project (vm.ledger tx
 
 /-- Trust boundary of Sil compilation and execution. When the script fits
 the compiled frame, execution at this position runs the corresponding
-retained function. This law mentions only the target language. -/
+retained function. Syntax readers agree on control flow and writes.
+Both exit modes are allowed here. Only normal fallthrough reports a
+final store. The proof rules out a return using validator acceptance. -/
 def Faithful : Prop :=
   ∀ {id contract} {base : check.backend.Compiled} {funcs : Slice b.F} {pos : Nat}
     {fn} {body : Slice b.Stmt} {script : Lineage.Bytes} {tx input} {V D : Type}
@@ -41,8 +44,9 @@ def Faithful : Prop :=
     RootFrames.bytes (script.drop (Backend.stateEnd base.frame)) =
       base.frame.bytecode.val.drop (Backend.stateEnd base.frame) →
     vm.executes tx input script pos m initial final →
-    Run (vm.view id pos) m.entry (Plain (vm.view id pos) m)
-      (.sequence body.val) initial (.next final)
+    NoWriteRun.Readers b.api.SourceInst.SilInst b.reader (vm.view id pos) ∧
+      ∃ out, Run (vm.view id pos) m.entry (Plain (vm.view id pos) m)
+        (.sequence body.val) initial out ∧ (∀ st, out = .next st → st = final)
 
 variable (layouts : Actor → List PhysicalSpan.Field) (r : BuildStep.Table b)
     (h : Hashes) (p : Plan) (seen : Presented)
@@ -82,8 +86,8 @@ def SpendsWith (agreement : RouteStep.Invocation → Prop) (tx : vm.Transaction)
 
 abbrev Spends := SpendsWith x vm layouts r h p seen (RouteStep.Operands h p r.bindings)
 
-/-- This step uses the normal-exit part of the VM semantics. The
-artifact and compiler checks are fixed before selecting any spends. -/
+/-- The artifact and compiler checks are fixed before selecting any
+spends. Each matched entry's scan forces its successful run to fall through. -/
 def Sound : Prop :=
   ∀ {b : Build} {x : BackendRoot.Products b} {vm : VM b} {layouts : Actor → List PhysicalSpan.Field}
     {r : BuildStep.Table b} {h p seen},

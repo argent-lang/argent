@@ -229,7 +229,8 @@ $$
 
 The [reader](../../../../src/compiler/codegen/compile/validator/body.rs)
 must report the resolved ordinals faithfully. The check establishes
-coverage, not uniqueness. An early return is outside this implication.
+coverage, not uniqueness. The [entry check](#entry-fallthrough)
+rules out an early return before the route.
 
 The [slot scan](../ScanSlotsSpec.lean) recovers the source read at each
 collected index, counting from the end for trailing singletons.
@@ -469,6 +470,29 @@ global bindings on fallthrough. In an `if`, evaluation of the source
 condition selects the arm that actually ran. Untaken arms contribute
 no effects. A reached `become` executes every listed route in order.
 
+### Entry fallthrough
+
+Let $S$ be the whole retained entry body. The [complete check](../../src/check/complete.rs)
+requires every statement to pass the [fallthrough scan](../../src/ast.rs)
+with no protected name. The scan descends into blocks, both arms of
+a conditional and loop bodies. A `return` fails the scan. A call can
+return to its caller, so this restriction leaves helper bodies alone.
+
+For coherent statement readers, [`entryFallthrough`](../NoWriteRunSpec.lean)
+proves the following for any initial state $\sigma$ and successful
+Sil outcome $o$.
+
+$$
+\mathrm{Scan}(S)\land\mathrm{Run}(S,\sigma,o)
+\Longrightarrow
+\exists \sigma',\quad o=\mathrm{next}(\sigma').
+$$
+
+A failed requirement gives no successful run. A successful run must
+reach the end even when a loop executes several times. The
+[VM proof](../ScriptRun.lean) applies this to the body at the selected
+function position.
+
 [`retainedLineage`](../EntryRunSpec.lean) starts with the **whole**
 retained body and a normal exit. Its [proof](../EntryRun.lean) splits
 that execution at $b$. In entry mode, starting with empty local stacks
@@ -477,8 +501,6 @@ reduces the required store relation to agreement on named reads after
 $S[:b]$. Establishing those values still requires the input, argument
 and prelude semantics. Under that agreement and the local execution laws,
 the remaining run supplies the source trace used for [lineage](Routing.md#induction-boundary).
-An early return cannot witness a normal exit.
-
 A reached service uses the payload at its own input. Its
 [lambda](Dispatch.md) supplies both the answer and the store for
 subsequent statements. Each reached route supplies its [ordered output

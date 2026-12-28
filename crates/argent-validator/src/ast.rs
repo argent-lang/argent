@@ -237,7 +237,7 @@ fn reaches_next<A: Sil>(a: &A, s: &A::S, protected: Option<&[u8]>) -> bool {
     }
 }
 
-fn body_reaches_next<A: Sil>(a: &A, body: &[A::S], protected: Option<&[u8]>) -> bool {
+pub(crate) fn body_reaches_next<A: Sil>(a: &A, body: &[A::S], protected: Option<&[u8]>) -> bool {
     let mut i = 0;
     while i < body.len() {
         if !reaches_next(a, &body[i], protected) {

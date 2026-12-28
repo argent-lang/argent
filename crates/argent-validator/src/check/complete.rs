@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use crate::ast::Bounds;
+use crate::ast::{Bounds, body_reaches_next};
 
 use super::{
     Contracts, Error, access, bind, body, bus, codec, current, functions, leader, matching, observe, prefix, prelude, spawn,
@@ -180,6 +180,9 @@ where
     }
     if !body::terminal(&body.readers.source, a.emits(declaration), prelude.current.outputs.len(), source) {
         return Err(Error::Entry(id, index, "terminal become routes do not cover declared current outputs"));
+    }
+    if !body_reaches_next(a, a.body(target), None) {
+        return Err(Error::Entry(id, index, "retained Sil entry body contains a return"));
     }
     Ok(())
 }

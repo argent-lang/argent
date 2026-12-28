@@ -44,6 +44,15 @@ def Sound : Prop :=
     ∃ next, out = .next next ∧
       ∀ label, p = some label → next.frame.globals label = st.frame.globals label
 
+/-- A whole retained entry can initially have either kind of successful
+exit. The checked statements exclude an early return, including one in
+a branch or loop. Calls of helpers may still return to the caller. -/
+def EntrySound : Prop :=
+  ∀ {A S E Ty V T : Type} {api : ast.Sil A S E} {a : A} {d : View S E Ty}
+    {m : Model S E Ty V T} {xs : List S} {st out},
+    Readers api a d → (∀ s ∈ xs, ast.falls_through api a s = .ok true) →
+    Run d m.entry (Plain d m) (.sequence xs) st out → ∃ final, out = .next final
+
 /-- Every statement reached inside a checked sequence observes the same
 protected global, including in a selected arm or later loop iteration. -/
 def ReachedSound : Prop :=

@@ -118,8 +118,8 @@ and VM premises in Lean remains open.
    Derive [physical operand agreement](RouteCoinSpec.lean) from the
    executed arguments, including reused selectors, field encodings,
    generated fields and stable fixed aliases. [Terminal coverage](TerminalGateSpec.lean)
-   now follows from the checked entry. Establish that successful execution
-   reaches normal fallthrough.
+   and [entry fallthrough](NoWriteRunSpec.lean) follow from acceptance.
+   Use the latter to supply the alias scan's control-flow condition.
 4. **Join the build.** Quantify once over the app, selected contracts,
    backend results and artifact. Account for every reader and layout
    premise. Verify the selection and order of checks or identify the

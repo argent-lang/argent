@@ -140,6 +140,12 @@ theorem sound : Sound := by
   intro A S E Ty V T api a d m s p st out views ok run
   exact runSafe views run ok
 
+theorem entry : EntrySound := by
+  intro A S E Ty V T api a d m xs st out views checked run
+  have good : Good api a none (.sequence (V := V) xs) := checked
+  obtain ⟨final, eq, _⟩ := runSafe (m := { m with valid := fun _ _ => True }) views run good
+  exact ⟨final, eq⟩
+
 /-- A successful prefix that protects a service bus always falls
 through and leaves the bus available to the result check. -/
 theorem service {xs : List S} {bus : Bytes}

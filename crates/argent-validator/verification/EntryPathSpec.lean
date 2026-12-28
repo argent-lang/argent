@@ -46,6 +46,7 @@ structure Checked (id : b.Id) (entries : Slice b.Decl) (resolved : b.Resolved)
   current : check.current.check_outputs b.api.SourceInst.SilInst b.reader
     k.prefixFacts.current k.body k.start = .ok (some k.stop)
   boundary : k.stop.val ≤ k.cursor.val
+  fallthrough : ∀ s ∈ k.body.val, ast.falls_through b.api.SourceInst.SilInst b.reader s = .ok true
   terminal : ∀ handles, b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) →
     Terminal.Named b.source k.bodyFacts.readers.source k.group
       k.prefixFacts.current.outputs.val.length k.xs.val

@@ -1,4 +1,5 @@
 import ScriptRunSpec
+import NoWriteRun
 import EmbeddedInput
 import LedgerProjection
 import EmptyGuard
@@ -27,9 +28,13 @@ theorem interpret {b : Selection.Build} {x : BackendRoot.Products b} {vm : VM b}
     EmbeddedInput.sound readers accepted views checks event.selected (models _ known) event.presented
   refine ⟨actual, ?_⟩
   intro entries resolved k origin view
-  have run := faithful compile funcs atPos flag origin.checked.retained frame.length
-    frame.pre frame.post event.executed
-  rwa [view] at run
+  obtain ⟨syntaxRead, out, run, result⟩ :=
+    faithful compile funcs atPos flag origin.checked.retained frame.length
+      frame.pre frame.post event.executed
+  obtain ⟨st, normal⟩ := NoWriteRun.entry (m := d.call.runtime)
+    syntaxRead origin.checked.fallthrough run
+  rw [view, normal, result st normal] at run
+  exact run
 
 theorem sound : Sound := by
   intro b x vm layouts r h p seen readers accepted views checks faithful models

@@ -673,6 +673,10 @@ structure Guarantees : Prop where
   With no protected name the same checker ensures fallthrough alone. -/
   fallthrough : NoWriteRun.Sound
 
+  /-- A successful execution of a checked entry reaches the end of its
+  body, even if its control flow contains nested branches and loops. -/
+  entryFallthrough : NoWriteRun.EntrySound
+
   /-- Every reached statement in a protected suffix observes the original
   binding, including nested statements and subsequent loop iterations. -/
   nestedPreservation : NoWriteRun.ReachedSound

@@ -132,6 +132,8 @@ def Suffix (decl : Decl) (front : check.complete.Prelude)
     check.values.Scope.entry body.environment = .ok before ∧
     bodyReader body.readers.syntax target = prefixReader target ∧
     bodyCoverage body.readers model body.key authored target cursor before after ∧
+    (∃ code, prefixReader target = .ok code ∧
+      ast.body_reaches_next prelude.astProgramInst.SourceInst.SilInst readers.syntax code none = .ok true) ∧
     ∀ handles, prelude.astProgramInst.SourceInst.emits readers.syntax decl = .ok (.Outputs handles) →
       check.body.terminal source body.readers.source (.Outputs handles)
         front.current.outputs.len authored = .ok true

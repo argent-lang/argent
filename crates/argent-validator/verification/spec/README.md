@@ -310,8 +310,10 @@ slot to the selected actor's retained contract via the ABI key and
 the checked backend result. It assumes the base reader reports the actual
 compilation of that contract. [`scriptExecution`](../ScriptRunSpec.lean)
 requires that success on its frame at function position $k$ gives a
-normal Sil execution of that function. This is the Sil-to-opcode trust
-boundary. The function and body are looked up in the same retained AST.
+successful execution of the corresponding retained Sil body. This is
+the Sil-to-opcode trust boundary. The statement readers must agree
+on writes, nested bodies and returns. The [entry proof](Entries.md#entry-fallthrough)
+derives normal exit from the validator's scan of that same body.
 
 **Lean correspondence** · `backend`, `compiledFrames`, `embeddedInput`,
 `scriptExecution`. [Base and context receipts](../BackendSpec.lean)

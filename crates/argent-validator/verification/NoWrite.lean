@@ -76,7 +76,7 @@ private theorem multi {count : Usize}
     obtain ⟨next, added, accepted⟩ := bindOk accepted
     exact ⟨⟨written, read, clear⟩, next, afterIncrement added, accepted⟩
 
-private theorem bodySafe {body : Slice S}
+theorem bodySafe {body : Slice S}
     (h : ast.body_reaches_next api a body key = .ok true) : Body api a key body := by
   rw [ast.body_reaches_next.eq_def] at h
   intro t mem

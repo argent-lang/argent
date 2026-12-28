@@ -1,6 +1,7 @@
 import EntryPathSpec
 import Spawn
 import TerminalGate
+import NoWrite
 
 open Aeneas Aeneas.Std Validator
 
@@ -17,7 +18,8 @@ theorem sound : Sound := by
   cases Result.ok_injective (declared.symm.trans declarations)
   cases Option.some.inj (atDecl.symm.trans sourceAt)
   cases Option.some.inj (Result.ok_injective (xs.symm.trans again))
-  obtain ⟨before, after, scope, same, coverage, terminal⟩ := back
+  obtain ⟨before, after, scope, same, coverage, ⟨code, read, noReturn⟩, terminal⟩ := back
+  cases Result.ok_injective (read.symm.trans retained)
   have outputs := gate.outputs
   unfold check.outputs.check at outputs
   rw [readers.program, retained, bind_ok] at outputs
@@ -27,6 +29,6 @@ theorem sound : Sound := by
   exact ⟨⟨index, decl, authored, pre, bodyFacts, body, ends.afterExpansions,
     ends.afterOutputs, cursor, before, after⟩, atDecl, lookup, owner, xs,
     preludeRead, factsRead, retained, same.trans retained, outputs, current,
-    boundary, fun handles read => TerminalGate.sound (terminal handles read), scope, coverage⟩
+    boundary, NoWrite.bodySafe noReturn, fun handles read => TerminalGate.sound (terminal handles read), scope, coverage⟩
 
 end EntryPath

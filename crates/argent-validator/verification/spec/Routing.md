@@ -68,8 +68,9 @@ statement. The initializer check alone does not imply this property.
 For fixed successors and `bind_input`, the separate [alias scan](../AliasScanSpec.lean)
 protects the constant until initialization and the local everywhere else.
 For a local $l$ copied from constant $c$ at position $p$, let $G_0$ be
-the initial store. Given matching plans and entry statements without
-returns, [`fixedAtUse`](../FixedEnvSpec.lean) proves
+the initial store. Given matching plans and
+[entry fallthrough](Entries.md#entry-fallthrough) from the selected
+entry check, [`fixedAtUse`](../FixedEnvSpec.lean) proves
 
 $$
 G_0[c]=K(b_t) \Longrightarrow
@@ -396,9 +397,9 @@ of the entry stores, local operation semantics and physical operand
 facts. [Terminal coverage](../TerminalGateSpec.lean) follows from
 acceptance using the same resolved route ordinals as the replay.
 The [input laws](../InputClosureSpec.lean)
-include template and fixed-script operands. The proof uses normal Sil
-exit. Full authored replay of delegate, no-output and handoff bodies
-remains open.
+include template and fixed-script operands. [Entry fallthrough](Entries.md#entry-fallthrough)
+follows from the matched body's scan. Full authored replay of delegate,
+no-output and handoff bodies remains open.
 
 ## Checked local history
 
@@ -427,7 +428,8 @@ a new segment. The proof uses the following premises.
 * [The backend and artifact readers](../BackendRootSpec.lean) agree
   on the actor map, contract names and reported products. On a matching
   compiled frame the [VM event](../ScriptRunSpec.lean) at the selected
-  function position implies a normal retained Sil execution.
+  function position implies successful retained Sil execution. The
+  [scan](../NoWriteRunSpec.lean) excludes the return case.
 * Each spend opens its [actual script](../EmbeddedInputSpec.lean) at
   that slot. The [ledger](../LedgerProjectionSpec.lean) keeps absolute
   positions, including unrelated inputs and outputs. Its primitive reads
