@@ -90,6 +90,7 @@ import RouteCount
 import RouteLoop
 import RouteTicks
 import RouteExec
+import RouteChoice
 import Evaluation
 import Store
 import RangeUse
@@ -192,6 +193,7 @@ theorem Argent.verified : Argent.Guarantees where
   outputCall := RouteCall.sound
   delivered := RouteBody.sound
   routeExecution := RouteExec.sound
+  selectedTemplate := RouteChoice.sound
   fallthrough := NoWriteRun.sound
   installed := @StableLocal.sound
   serveExecution := ServeRun.sound
@@ -384,6 +386,7 @@ run_cmd do
       `SilHead.called, `RouteCall.sound,
       `RoutePart.authored, `RoutePart.layout, `RoutePart.selected, `RouteBody.sound,
       `RouteCount.sound, `RouteLoop.scheduled, `RouteTicks.sound, `RouteTicks.covers, `RouteExec.sound,
+      `RouteChoice.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

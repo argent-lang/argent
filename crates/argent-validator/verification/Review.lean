@@ -11,6 +11,7 @@ import RouteGuardSpec
 import RouteCallSpec
 import RouteBodySpec
 import RouteExecSpec
+import RouteChoiceSpec
 import NoWriteRunSpec
 import StableLocalSpec
 import WirePairSpec
@@ -564,6 +565,10 @@ structure Guarantees : Prop where
   /-- A matched route falls through only after every iteration has
   reached its output check. This includes a zero-length range. -/
   routeExecution : RouteExec.Sound
+
+  /-- A fresh selector binds the exact 32-byte slot of the live table
+  at the ordinal supplied by the source constant or binding. -/
+  selectedTemplate : RouteChoice.Sound
 
   /-- A successful protected statement falls through and preserves
   the specified symbol across all executed branches and loop iterations.

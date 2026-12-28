@@ -86,6 +86,10 @@ equality assumes an authentic table and the checked access pattern.
 **Lean correspondence** · `routeActor`, `routeProgram`, `routeOrder`,
 `routeSelection` cover [metadata and use checks](../RouteSpec.lean)
 and [slot bounds and offsets](../Routes.lean).
+[`selectedTemplate`](../RouteChoiceSpec.lean) recovers the original ordinal
+and the selected bytes from an executed fresh selector. It assumes
+distinct table and index names and the primitive arithmetic, comparison,
+slice and cast laws. Reuse still needs a live earlier selection.
 
 ## Source destinations
 
