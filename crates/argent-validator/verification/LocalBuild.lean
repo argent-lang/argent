@@ -16,7 +16,7 @@ variable {b : Build} {x : BackendRoot.Products b} {r : BuildStep.Table b}
 /-- The transport traversal and execution consult the same authored
 body. This supplies membership of each reached destination in the
 layout domain used to interpret the individual pushes. -/
-private theorem operands (laws : Assumptions x r vm layouts h p seen)
+theorem operands (laws : Assumptions x r vm layouts h p seen)
     (coverage : RouteOutput.Covers h p r.entries r.bindings) {tx}
     {t : Invoked.Target b} {d : PathRun.Context b} {entries resolved k}
     (origin : Invoked.Origin t entries resolved k)
