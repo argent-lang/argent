@@ -59,6 +59,7 @@ import SilHead
 import BindRun
 import BindSlice
 import WireValue
+import BindReplay
 import Evaluation
 import Store
 import RangeUse
@@ -152,6 +153,7 @@ theorem Argent.verified : Argent.Guarantees where
   authoredCalls := CallTree.sound
   entryValues := EntryValue.sound
   dispatchValues := WireValue.sound
+  bindingExecution := BindReplay.sound
   preservation := Preservation.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
@@ -318,6 +320,7 @@ run_cmd do
       `SpanRun.partition, `SpanRun.whole,
       `BindRun.step, `BindSlice.run,
       `WireValue.roundTrip, `WireValue.roundTripList, `WireValue.sound,
+      `BindReplay.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

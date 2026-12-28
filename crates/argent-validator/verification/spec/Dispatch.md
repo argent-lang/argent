@@ -110,7 +110,8 @@ $p$, expect `ScriptPubKeyP2SH(p)`. For a fixed actor, expect the script
 local initialized from its [checked constant](Routing.md#fixed-scripts).
 Compare $e$ and any dynamic $p$ in the incoming scope.
 
-**Lean correspondence** · `bindInput`, `bodyOperands`, `currentLocals`.
+**Lean correspondence** · `bindInput`, `bodyOperands`, `currentLocals`,
+[`bindingExecution`](../BindReplaySpec.lean).
 [Binding shape](../BindSpec.lean) and [operand checks](../OperandSpec.lean)
 identify the expected operand. The [prelude](../CurrentSpec.lean) checks
 the planned script local's initializer.

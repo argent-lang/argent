@@ -3,6 +3,7 @@ import CheckedRunSpec
 import CallTreeSpec
 import EntryValueSpec
 import WireValueSpec
+import BindReplaySpec
 import StoreSpec
 import RangeUseSpec
 import PreservationSpec
@@ -508,6 +509,11 @@ structure Guarantees : Prop where
   and the server's answer. Encoding on the sending side is essential.
   This includes nested records with fixed-width fields. -/
   dispatchValues : WireValue.Sound
+
+  /-- The four statements retained for bind_input select an input
+  distinct from the executing one, check the entire locking script and
+  install that same index in the source and Sil environments. -/
+  bindingExecution : BindReplay.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/
