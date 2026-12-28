@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import EntryBijection
 import Selection
 import GateIdentity
 import EntryLineage
@@ -248,6 +249,7 @@ theorem Argent.verified : Argent.Guarantees where
   checkedLineage := EntryLineage.sound
   gateIdentity := GateIdentity.sound
   jointSelection := Selection.sound
+  entryBijection := EntryBijection.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -467,6 +469,7 @@ run_cmd do
       `EntryLineage.sound,
       `GateIdentity.sound,
       `Selection.sound,
+      `EntryBijection.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
