@@ -89,7 +89,10 @@ and [slot bounds and offsets](../Routes.lean).
 [`selectedTemplate`](../RouteChoiceSpec.lean) recovers the original ordinal
 and the selected bytes from an executed fresh selector. It assumes
 distinct table and index names and the primitive arithmetic, comparison,
-slice and cast laws. Reuse still needs a live earlier selection.
+slice and cast laws. Given the same table bytes, faithful byte encoding
+and matching variant count, [`choiceDigest`](../ChoiceDigestSpec.lean)
+identifies the installed bytes with the digest required by the lineage
+operation. Reuse still needs a live earlier selection.
 
 ## Source destinations
 

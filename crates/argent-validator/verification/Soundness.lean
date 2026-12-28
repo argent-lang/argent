@@ -100,6 +100,7 @@ import Terminal
 import TracePaths
 import SlotPartition
 import RouteStep
+import ChoiceDigest
 import Evaluation
 import Store
 import RangeUse
@@ -216,6 +217,7 @@ theorem Argent.verified : Argent.Guarantees where
   providers := @Providers.Request.sound
   routeOutput := RouteOutput.sound
   routeCoin := RouteCoin.sound
+  choiceDigest := ChoiceDigest.sound
   replayedLineage := RouteStep.sound
   tracedRoutes := TracePaths.sound
   outputPartition := SlotPartition.sound
@@ -408,6 +410,7 @@ run_cmd do
       `AuthTrace.sound, `Terminal.sound, `AuthTrace.step,
       `TracePaths.sound, `SlotPartition.sound, `SlotPartition.fixedOfReader, `SlotPartition.mixedOfReader,
       `RouteStep.sound, `RouteStep.slot,
+      `ChoiceDigest.sound,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
