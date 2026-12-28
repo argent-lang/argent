@@ -241,6 +241,14 @@ $$
 K_1'=K(p_{\mathrm{Foo}}\Vert b(9)\Vert q_{\mathrm{Foo}}).
 $$
 
+[The spend proof](../CounterSpendSpec.lean) fixes the input coin, both
+outputs and all SigScripts before selecting an entry. For a valid
+execution of an accepted build with these fixture facts, it obtains
+the match at input zero, the unique authorized position $[1]$, the
+evaluated record and its bytes. This is conditional on the build and
+execution laws. The VM test supplies an example execution outside
+Lean. It does not discharge those laws.
+
 If the locks for 8 and 9 differ, placing the lock for 8 at position 1
 contradicts this result even if position 0 holds the lock for 9.
 The implication starts from a matched execution. Constructing all

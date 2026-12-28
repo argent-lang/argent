@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import CounterSpendSpec
 import ShellProgramSpec
 import ReaderCallSpec
 import ReaderBodySpec
@@ -1176,6 +1177,9 @@ structure Guarantees : Prop where
 
   /-- Each selected actor passes the shell check with its own retained contract. -/
   shellProgram : ShellProgram.Sound
+
+  /-- The displaced counter spend fixes the authorized output, evaluated record and encoded bytes. -/
+  counterSpend : CounterSpend.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
