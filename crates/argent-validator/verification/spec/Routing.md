@@ -312,10 +312,12 @@ authorized output contributes only its active opening.
 for checked bodies with normal exit under the local execution laws.
 
 **Open** · Establish these laws from one accepted build. In particular,
-connect the prelude to the declared indices, prove agreement of physical
-operands at each reached store, and establish the input openings. Authenticated reads without rechecking push encodings
-require the encoding invariant at genesis and every successor.
+apply the [output bindings](../OutputReadySpec.lean) at the matching
+route sites, prove agreement of physical operands at each reached store,
+and establish the input openings. Authenticated reads without rechecking
+push encodings require the encoding invariant at genesis and every successor.
 
-**Lean correspondence** · `replayedLineage` proves [the step](../RouteStep.lean).
-**Lean correspondence** · `lineage` proves [the induction](../Lineage.lean)
-under the [step and handoff premises](../LineageSpec.lean).
+**Lean correspondence** · `retainedLineage` supplies the [entry replay](../EntryRun.lean),
+`replayedLineage` proves [the step](../RouteStep.lean), and `lineage`
+proves [the induction](../Lineage.lean) under the
+[step and handoff premises](../LineageSpec.lean).

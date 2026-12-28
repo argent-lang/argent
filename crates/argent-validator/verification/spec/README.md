@@ -68,7 +68,9 @@ question of availability.
 [typed step](Routing.md#induction-boundary) must preserve it. An authorized
 handoff establishes it under a new root for the entire resulting live set.
 Induction then supplies the input premise at every reachable step.
-Deriving a typed step from the execution of a checked translation remains open.
+The [entry proof](../EntryRunSpec.lean) derives a typed step under
+explicit entry, layout and execution premises. Deriving these premises
+from a single accepted translation remains open.
 
 **What Lean proves today.** Each field of [Argent.Guarantees](../Review.lean)
 states a separate result. Typically, if a checker accepts two trees then

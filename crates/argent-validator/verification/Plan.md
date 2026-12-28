@@ -44,6 +44,30 @@ compiler invocation satisfies all of them.
   supplies those runs by splitting whole Sil executions at their checked
   cursors under explicit store and local semantics assumptions.
 
+## Review checkpoint
+
+Start with [`EntryRun.Sound`](EntryRunSpec.lean). For a fixed root, a
+normal execution of each retained entry with continuations supplies a
+source replay. [`RouteStep.slot`](RouteStep.lean) works backwards from
+each authorized ledger slot to a reached route and a checked operation
+on that coin. [`TypedStep.preserves`](Lineage.lean) then preserves the
+live set. Read the premises of [`EntryRun.Laws`](EntryRunSpec.lean)
+and [`RouteStep.Evidence`](RouteStepSpec.lean) before reading the proofs.
+
+Two results supply parts of these premises. Their use at the corresponding
+program points in the same build is still open.
+
+* [`liveOutputs`](OutputReadySpec.lean) recovers the partition and live
+  handle bindings from the output checks, guard execution and prelude run.
+  For example, in [`Batch.distribute`](../../../tests/fixtures/emit/entry_range_outputs/app.ag),
+  suppose the authorized outputs are at transaction indices 1, 3, 6 and 9.
+  The [retained code](../../../tests/fixtures/emit/entry_range_outputs/Batch.sil)
+  must bind `first` to 1, count two `next` items at 3 and 6, and bind
+  `last` to 9. This illustrates the general result under its premises.
+* [`fixedAtUse`](FixedEnvSpec.lean) carries an initial constant through its
+  script alias to nested uses. It requires agreement of the plans and
+  entry fallthrough. Connect the initial value to the checked artifact.
+
 ## Proof obligations in dependency order
 
 1. **Generated helpers · proved under local execution laws.** The
@@ -62,10 +86,12 @@ compiler invocation satisfies all of them.
    now replay on the unique checked helper under those local laws.
    Derive the service payload at each live site and the caller's
    dispatch frame observations from the same transaction.
-3. **Supply the [routing step](RouteStepSpec.lean).** Derive its input
-   openings, handle indices and physical operand agreement from the
-   accepted entry and actual run. Account for the frontend terminal
-   checks and Sil entry fallthrough. Keep genesis and handoffs explicit.
+3. **Supply the [routing step](RouteStepSpec.lean).** Establish active
+   input openings, instantiate the output results above and prove
+   [physical operand agreement](RouteCoinSpec.lean) at each use.
+   Include reused selectors, state encoding and decoding of routing
+   fields. Account for frontend terminal coverage and Sil entry
+   fallthrough. Keep genesis and handoffs explicit.
 4. **Join the build.** Quantify once over the app, selected contracts,
    backend results and artifact. Account for every reader and layout
    premise. Verify the selection and order of checks or identify the
@@ -75,9 +101,17 @@ compiler invocation satisfies all of them.
 
 ## How to spend the next verification effort
 
-* Start with one complete path through those obligations. A branch that
-  reads a field, calls a helper and constructs a successor exercises all
-  three boundaries. Record each missing premise before adding more cases.
+* **Integration.** Close one complete entry first. Use the checked
+  [prefix and suffix](CompleteSpec.lean) to supply the same function,
+  cursor, stores and transaction to [entry replay](EntryRunSpec.lean).
+  Start with one typed successor. Then exercise the range fixture above.
+* **Dispatch.** Derive the observations in [`Reply.Sound`](ReplySpec.lean)
+  from caller and server executions in that transaction. The service
+  input, bus bytes and reached lambda must coincide.
+* **Physical state.** Derive [`RouteCoin.Layout`](RouteCoinSpec.lean) from
+  the checked state layout and the values actually passed to validation.
+  Recover the width and decoded fields for the chosen actor, including
+  generated fields. A successful lock comparison alone cannot supply them.
 * Prove shared relations once. A new access rule should return its operand
   obligations to the existing traversal. Avoid duplicating the traversal
   or proving a second, test-only implementation.
