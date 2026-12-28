@@ -33,14 +33,18 @@ local notation "view" => Preservation.view functionsApi values namesApi readers.
 local notation "src" => EntryTree.machine functionsApi values bindings namesApi readers names key call scripts
 
 /-- Executing a lambda with the decoded values reaches its final
-expression and supplies the answer. Captures use the incoming store. -/
+expression and supplies the answer. At exit the argument names and
+prefix declarations go out of scope. Assignments to captured variables
+survive according to ordinary block scoping. -/
 def Source (method : Serve) (stmts : Slice S) (answer : E) (st : State Usize V)
-    (received : List V) (provided : V) : Prop :=
-  ∃ post,
+    (received : List V) (provided : V) (out : State Usize V) : Prop :=
+  ∃ post labels,
     Run view call.runtime.entry src (.sequence stmts.val)
       (install st ((method.binders.val.map alloc.vec.Vec.deref).zip received)) (.next post) ∧
     DispatchRun.Argument values.TermsInst readers.values call.domain (eval post)
-      answer (Operand.resultWidth method.method.result) provided
+      answer (Operand.resultWidth method.method.result) provided ∧
+    Lifetime.Block view stmts.val labels ∧
+    out = FrameRun.leave (method.binders.val.map alloc.vec.Vec.deref ++ labels) st post
 
 /-- The local obligations at the checked prefix and answer site. The
 source expression sees the frame after the prefix. Only the actual
@@ -94,6 +98,7 @@ def Sound : Prop :=
     r.frame.globals bus = some (call.domain.bytes data) →
     Run d call.runtime.entry (right d call.runtime) (.statement block) r exit →
     ∃ out received provided, exit = .next out ∧ WireServer.Observed c method.method data received provided ∧
-      Source functionsApi values bindings namesApi readers names key call scripts eval method stmts answer l received provided
+      ∃ result, Related after result out ∧
+      Source functionsApi values bindings namesApi readers names key call scripts eval method stmts answer l received provided result
 
 end ServeRun

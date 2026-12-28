@@ -192,7 +192,8 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     HelperLookup ParamRun CallForms HelperRun CallTree EntryValue SpanRun \
     BindRun SilHead BindSlice WireValue BindReplay EntryScope EntryLifetime AuthLifetime WireDecode WireEncode WireReader InputSelect \
     ReaderLookup DispatchLink \
-    EntryCases EntryChild EntryAction EntryTree NoWrite NoWriteStore NoWriteRun StableLocal SilBranch SilArm SilNode AuthBranch AuthRoutes AuthRun WireServer ServeRun \
+    EntryCases EntryChild EntryAction EntryTree NoWrite NoWriteStore NoWriteRun StableLocal SilBranch SilArm SilNode WireServer \
+    ServiceNames ServiceAnswer ServeRun AuthBranch AuthRoutes AuthRun \
     Frames FrameSpan ReaderFrames Routes RouteProgram Groups ReaderGroups Delegate \
     Outputs Exact Mixed Peers Rule5 ReaderRule5 Transition Delegation \
     Expressions Bus Fixed FixedProgram ReaderOutputs ReaderBus WirePair Reply ReaderExpression \

@@ -59,7 +59,7 @@ def Sound : Prop :=
         serve region stmts answer before inner) →
     Related before l r → r.frame.globals bus = some (call.domain.bytes data) →
     Run d call.runtime.entry (right d call.runtime) (.statement block) r exit →
-    (∃ out, exit = .next out) ∧
-    ServeRun.Source functionsApi values bindings namesApi readers names key call scripts eval serve stmts answer l args result
+    ∃ out post, exit = .next out ∧ Related after post out ∧
+    ServeRun.Source functionsApi values bindings namesApi readers names key call scripts eval serve stmts answer l args result post
 
 end Reply

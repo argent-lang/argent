@@ -536,8 +536,8 @@ structure Guarantees : Prop where
   entryStatements : EntryTree.Sound
 
   /-- Replay the exact suffix of an accepted entry. The proof composes
-  individual route and service effects in the chosen arms. Their local
-  meaning and the execution invariant remain explicit obligations. -/
+  service blocks and route lists in the chosen arms. Individual route
+  effects and the execution invariant remain explicit obligations. -/
   authoredBody : AuthRun.Sound
 
   /-- A successful protected statement falls through and preserves
@@ -571,7 +571,8 @@ structure Guarantees : Prop where
   dispatchCalls : DispatchLink.Sound
 
   /-- Under a shared typed schema, the reply from the selected input
-  is the source lambda's result on precisely the caller's arguments. -/
+  is the source lambda's result on precisely the caller's arguments.
+  The service restores its parameters and keeps writes to captures. -/
   reply : Reply.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated

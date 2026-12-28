@@ -261,8 +261,10 @@ global bindings on fallthrough. In an `if`, evaluation of the source
 condition selects the arm that actually ran. Untaken arms contribute
 no effects. A reached `become` executes every listed route in order.
 
-The theorem takes the meaning of a single matched route and a single
-service as local obligations, including their changes to the store.
+A reached service uses the payload at its own input. Its
+[lambda](Dispatch.md) supplies both the answer and the store for
+subsequent statements. The effect of a single matched route remains
+a local obligation.
 [Scope restoration](../AuthLifetimeSpec.lean) assumes that declarations
 inside route expansions introduce only private scratch names.
 

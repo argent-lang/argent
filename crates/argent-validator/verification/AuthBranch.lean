@@ -29,6 +29,7 @@ local notation "view" => Preservation.view functionsApi values namesApi readers.
 local notation "rhs" => right view call.runtime
 local notation "lhs" => EntryTree.machine functionsApi values bindings namesApi readers names key call scripts
 local notation "src" => Step sourceApi readers.source view lhs (call.runtime.ops.flag) eff
+  (Service functionsApi values bindings namesApi readers names key call scripts eff)
 local notation "testAt" => Branch functionsApi values transitions bindings codec namesApi sourceApi readers names key call eff
 local notation "nextAt" => Node functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff
 local notation "readyAt" => Ready functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff

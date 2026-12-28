@@ -191,7 +191,10 @@ share a wire layout without being the same typed value.
 over the captured store, replays the lambda statements and evaluates the
 source answer in the resulting scope. The
 [`fallthrough` proof](../NoWriteRunSpec.lean) excludes an early return
-and proves that the prefix preserves the bus. This uses agreement between
+and proves that the prefix preserves the bus. At block exit the [parameter and local names](../ServiceNames.lean)
+go out of scope. [The temporary answer](../ServiceAnswer.lean) cannot
+overwrite a capture. Updates to outer variables survive in the store
+used by the next statement. This uses agreement between
 the syntax readers on write locations, nested statement lists and
 returns.
 

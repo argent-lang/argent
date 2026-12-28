@@ -2,6 +2,7 @@ import AuthBranch
 import AuthRoutes
 import AuthLifetime
 import SilNode
+import ServeRun
 
 open Aeneas Aeneas.Std Validator ControlRun Statements
 open check.values (Scope)
@@ -29,6 +30,7 @@ local notation "view" => Preservation.view functionsApi values namesApi readers.
 local notation "rhs" => right view call.runtime
 local notation "lhs" => EntryTree.machine functionsApi values bindings namesApi readers names key call scripts
 local notation "src" => Step sourceApi readers.source view lhs (call.runtime.ops.flag) eff
+  (Service functionsApi values bindings namesApi readers names key call scripts eff)
 local notation "testAt" => Branch functionsApi values transitions bindings codec namesApi sourceApi readers names key call eff
 local notation "nextAt" => Node functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff
 local notation "readyAt" => Ready functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff
@@ -100,8 +102,20 @@ theorem statement {nested : Slice Authored → Slice S → BodyState → Prop}
   | Serve stmts answer =>
     obtain ⟨_, t, present, seen, width, _, coverage⟩ := check
     rw [SpanRun.one seen width] at run
-    obtain ⟨_, action, same⟩ := laws.serve read present seen coverage aligned (single run)
-    exact ⟨_, .service read action, same⟩
+    obtain ⟨method, bus, site, param, domain, codecLaws, ctx, payload⟩ :=
+      laws.serve read present seen coverage
+    have valid : call.runtime.valid t r := by
+      obtain ⟨_, _, _, _, found, parameter, _, matchBlock, _⟩ := coverage
+      cases Option.some.inj (Result.ok_injective (site.symm.trans found))
+      cases Option.some.inj (Result.ok_injective (param.symm.trans parameter))
+      obtain ⟨_, _, _, _, _, _, _, _, _, block, _⟩ :=
+        Wire.serveBlockSound codec readers.codec t method bus _ matchBlock
+      exact (SilBranch.block (codecLaws.block block) (single run)).1
+    obtain ⟨data, actual, initial⟩ := payload valid
+    obtain ⟨_, _, _, rfl, observed, _, frames, replay⟩ :=
+      ServeRun.sound functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff.eval eff.wire
+        domain site param coverage codecLaws ctx aligned initial (single run)
+    exact ⟨_, .service read ⟨method, data, _, _, actual, observed, replay⟩, .next frames⟩
   | Unchecked output =>
     obtain ⟨matchesOutput, rfl, rfl⟩ := check
     simp only [part, Nat.sub_self, List.take_zero] at run

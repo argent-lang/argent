@@ -1,6 +1,7 @@
 import AuthLifetimeSpec
 import EntryTreeSpec
 import EntryValueSpec
+import ServeRunSpec
 
 open Aeneas Aeneas.Std Validator ControlRun Statements
 open check.values (Scope)
@@ -17,7 +18,8 @@ Only private scratch names can end at a route's enclosing boundary. -/
 structure Effects (S E Authored SourceRoute V : Type) where
   eval : State Usize V → TermRun.Eval E V
   route : Bool → SourceRoute → State Usize V → State Usize V → Prop
-  serve : Authored → Slice S → E → State Usize V → State Usize V → Prop
+  wire : WireValue.Codec V
+  payload : Authored → check.codec.Serve → List U8 → Prop
   scratch : Bytes → Prop
 
 def advance {X V : Type} (action : X → State Usize V → State Usize V → Prop) :
@@ -31,29 +33,31 @@ statements or checker cursors as inputs. -/
 inductive Step {S E Authored SourceRoute Q Ty V : Type}
     (api : check.body.Source Q S E Authored SourceRoute) (q : Q)
     (d : View S E Ty) (sil : Machine S Usize V) (flag : Bool → V)
-    (eff : Effects S E Authored SourceRoute V) : SpanRun.Action Authored V where
+    (eff : Effects S E Authored SourceRoute V)
+    (serviceAt : Authored → Slice S → E → State Usize V → State Usize V → Prop) :
+    SpanRun.Action Authored V where
   | embed : api.authored q x = .ok (.Sil stmt) →
-      Run d true sil (.statement stmt) st result → Step api q d sil flag eff x st result
+      Run d true sil (.statement stmt) st result → Step api q d sil flag eff serviceAt x st result
   | block : api.authored q x = .ok (.Block body) →
       AuthLifetime.Block api q d eff.scratch body.val labels →
-      SpanRun.Sequence (Step api q d sil flag eff) body.val st result →
-      Step api q d sil flag eff x st (close labels st result)
+      SpanRun.Sequence (Step api q d sil flag eff serviceAt) body.val st result →
+      Step api q d sil flag eff serviceAt x st (close labels st result)
   | yes : api.authored q x = .ok (.If testExpr arm other) → eff.eval st testExpr (flag true) →
-      Step api q d sil flag eff arm st result → Step api q d sil flag eff x st result
+      Step api q d sil flag eff serviceAt arm st result → Step api q d sil flag eff serviceAt x st result
   | no : api.authored q x = .ok (.If testExpr arm (some other)) → eff.eval st testExpr (flag false) →
-      Step api q d sil flag eff other st result → Step api q d sil flag eff x st result
+      Step api q d sil flag eff serviceAt other st result → Step api q d sil flag eff serviceAt x st result
   | skip : api.authored q x = .ok (.If testExpr arm none) → eff.eval st testExpr (flag false) →
-      Step api q d sil flag eff x st (.next st)
+      Step api q d sil flag eff serviceAt x st (.next st)
   | become : api.authored q x = .ok (.Become routes) →
       SpanRun.Sequence (advance (eff.route false)) routes.val st (.next post) →
-      Step api q d sil flag eff x st (.next post)
+      Step api q d sil flag eff serviceAt x st (.next post)
   | foreign : api.authored q x = .ok (.ForeignBecome routes) →
       SpanRun.Sequence (advance (eff.route true)) routes.val st (.next post) →
-      Step api q d sil flag eff x st (.next post)
+      Step api q d sil flag eff serviceAt x st (.next post)
   | service : api.authored q x = .ok (.Serve stmts answer) →
-      eff.serve x stmts answer st post → Step api q d sil flag eff x st (.next post)
+      serviceAt x stmts answer st post → Step api q d sil flag eff serviceAt x st (.next post)
   | unchecked : api.authored q x = .ok (.Unchecked output) → api.unchecked q = .ok (some output) →
-      Step api q d sil flag eff x st (.next st)
+      Step api q d sil flag eff serviceAt x st (.next st)
 
 section
 variable {A R T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Route
@@ -73,10 +77,18 @@ variable {A R T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Ro
 local notation "view" => Preservation.view functionsApi values namesApi readers.syntax readers.values names key
 local notation "rhs" => right view call.runtime
 local notation "lhs" => EntryTree.machine functionsApi values bindings namesApi readers names key call scripts
-local notation "src" => Step sourceApi readers.source view lhs (call.runtime.ops.flag) eff
 local notation "checkedStep" => BodySpec.AuthoredStep functionsApi values transitions bindings codec namesApi sourceApi readers names key
 local notation "checkedRoute" => BodySpec.RouteStep functionsApi values transitions bindings codec namesApi sourceApi readers names key
 local notation "scoped" => BodySpec.ScopedAuthored functionsApi values transitions bindings codec namesApi sourceApi readers names key
+
+/-- A service uses the payload at its own input. The lambda executes
+over its captured state and its answer must match the encoded reply.
+A later source statement starts with the resulting store. -/
+def Service (x : Authored) (stmts : Slice S) (answer : E) (l post : State Usize V) : Prop :=
+  ∃ method data received provided, eff.payload x method data ∧
+    WireServer.Observed eff.wire method.method data received provided ∧
+    ServeRun.Source functionsApi values bindings namesApi readers names key call scripts eff.eval
+      method stmts answer l received provided post
 
 /-- Only one matched route span must be justified at a time. In
 particular, the caller need not assume that the generated selector
@@ -134,9 +146,18 @@ structure Node (nested : Slice Authored → Slice S → BodyState → Prop)
     ep = some f → ys.val[a.val]? = some t →
     BodySpec.ServeCoverage functionsApi values transitions bindings codec namesApi sourceApi readers names key
       f i x stmts answer t before.1 after.1 →
-    ∀ {l r exit}, Related before.1 l r →
-      Run view call.runtime.entry rhs (.statement t) r exit →
-      ∃ post, eff.serve x stmts answer l post ∧ Same after.1 (.next post) exit
+    ∃ method bus,
+      sourceApi.serve readers.source i x = .ok (some method) ∧
+      codec.codec_param readers.codec f 0#usize = .ok (some (bus, .Bytes)) ∧
+      eff.wire.domain = call.domain ∧
+      WireServer.Laws codec readers.codec view call.runtime eff.wire bus method.method.result ∧
+      (∀ {region inner}, check.codec.serve_block codec readers.codec t method bus = .ok (some region) →
+        BodySpec.SilCoverage functionsApi values transitions bindings codec namesApi sourceApi readers names key
+          stmts region.statements before.1 inner →
+        ServeRun.Context functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eff.eval
+          method region stmts answer before.1 inner) ∧
+      ∀ {r}, call.runtime.valid t r →
+        ∃ data, eff.payload x method data ∧ r.frame.globals bus = some (call.domain.bytes data)
 
 /-- The depth bounds source nesting only. No bound is placed on the
 size of a retained span or on the number of loop iterations. -/
@@ -152,8 +173,8 @@ def Ready : Nat → Slice Authored → Slice S → Option F → BodyState → Pr
 end
 
 /-- For the exact checked suffix, every successful run replays in the
-authored program. The single-route and serve effects are explicit local
-obligations. The surrounding statement order and control flow are derived. -/
+authored program. Service execution uses the payload at the live input.
+The effect of a single matched route remains an explicit obligation. -/
 def Sound : Prop :=
   ∀ {A R T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Route
     CodecContract CodecEntry CodecInput CodecOutput CodecAuth CodecRoute
@@ -180,6 +201,7 @@ def Sound : Prop :=
       let d := Preservation.view functionsApi values namesApi readers.syntax readers.values names key
       let sil := EntryTree.machine functionsApi values bindings namesApi readers names key call scripts
       let action := Step sourceApi readers.source d sil call.runtime.ops.flag eff
+        (Service functionsApi values bindings namesApi readers names key call scripts eff)
       ∀ {l r out}, Related before l r →
         Run d call.runtime.entry (Plain d call.runtime) (.sequence ys.val) r out →
         Live d call.runtime (.sequence ys.val) r out →

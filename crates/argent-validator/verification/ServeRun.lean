@@ -1,6 +1,8 @@
 import ServeRunSpec
 import EntryTree
 import WireServer
+import ServiceNames
+import ServiceAnswer
 
 open Aeneas Aeneas.Std Validator ControlRun
 open Statements (Bytes)
@@ -39,8 +41,24 @@ variable {A R T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Ro
 
 local notation "view" => Preservation.view functionsApi values namesApi readers.syntax readers.values names key
 
+/-- The generated answer symbol goes out of scope at block exit. Its
+temporary declaration has no effect on any captured variable. -/
+private theorem cleanup {V : Type} (saved post : State Bytes V) (labels : List Bytes)
+    (v : V) (kept : post.frame.globals ANSWER = saved.frame.globals ANSWER) :
+    FrameRun.leave (labels ++ [ANSWER]) saved (WireServer.put post ANSWER v) =
+      FrameRun.leave labels saved post := by
+  unfold FrameRun.leave
+  simp only [WireServer.put, Store.put]
+  congr 2
+  funext label
+  by_cases eq : label = ANSWER
+  · simp [eq, kept]
+  · simp [eq, Ne.symm eq]
+
 theorem compute {method : Serve} {region : ServeBody S E} {stmts : Slice S} {answer : E}
-    {before inner : Scope} {l r out block received provided}
+    {before inner : Scope} {l r out block received provided} {bus : Bytes} {c : WireValue.Codec V}
+    (laws : WireServer.Laws codec readers.codec view call.runtime c bus method.method.result)
+    (boundary : Wire.ServeBoundary codec readers.codec block method bus region)
     (context : Context functionsApi values transitions bindings codec namesApi sourceApi readers names key call scripts eval
       method region stmts answer before inner)
     (checked : BodySpec.SilCoverage functionsApi values transitions bindings codec namesApi sourceApi readers names key
@@ -50,15 +68,23 @@ theorem compute {method : Serve} {region : ServeBody S E} {stmts : Slice S} {ans
     (related : Related before l r)
     (executed : WireServer.Region codec readers.codec view call.runtime
       method region block r out received provided) :
-    Source functionsApi values bindings namesApi readers names key call scripts eval method stmts answer l received provided := by
-  obtain ⟨_, _, _, post, s, kind, _, _, rfl, prefixRun, _, localRead, typed, valid, value, _⟩ := executed
-  obtain ⟨_, ready⟩ := context.prefixLaws
+    ∃ result, Related (Statements.restore before inner) result out ∧
+      Source functionsApi values bindings namesApi readers names key call scripts eval method stmts answer l received provided result := by
+  obtain ⟨_, _, _, post, s, kind, read, ending, rfl, prefixRun, _, localRead, typed, valid, value, rfl⟩ := executed
+  obtain ⟨mid, names, rfl⟩ := ServiceNames.ending context.entry laws boundary read ending
+  have stable := ServiceAnswer.preserved laws boundary prefixRun
+  obtain ⟨depth, ready⟩ := context.prefixLaws
   obtain ⟨_, replay, same⟩ :=
     EntryTree.sequence context.entry context.views context.calls ready checked (installed _ related) prefixRun
   cases same with
   | next frames =>
-    exact ⟨_, replay, EntryValue.sound.answer compare (context.site frames valid localRead
-      typed) value⟩
+    have sourceNames : Lifetime.Block view stmts.val mid := by
+      cases depth with
+      | zero => cases ready
+      | succ => exact EntryLifetime.ending ready.1 context.views ready.2.1 checked names
+    rw [cleanup _ _ _ _ stable]
+    refine ⟨_, FrameRun.exit related frames (EntryScope.sil checked) _, _, mid, replay, ?_, sourceNames, rfl⟩
+    exact EntryValue.sound.answer compare (context.site frames valid localRead typed) value
 
 theorem sound : Sound := by
   intro A R T B C Q M F VF TypeId Ty Field Contract Entry Input Output Auth Route
@@ -67,7 +93,7 @@ theorem sound : Sound := by
     functionsApi values transitions bindings codec namesApi sourceApi readers names key
     call scripts eval c entry position node stmts answer before after block method bus data l r exit
     d domain methodAt parameter checked laws localLaws aligned initial run
-  obtain ⟨_, _, region, inner, found, param, _, accepted, covered, compare, _⟩ := checked
+  obtain ⟨_, _, region, inner, found, param, _, accepted, covered, compare, rfl⟩ := checked
   cases Option.some.inj (Result.ok_injective (methodAt.symm.trans found))
   cases Option.some.inj (Result.ok_injective (parameter.symm.trans param))
   have ctx := localLaws accepted covered
@@ -78,6 +104,6 @@ theorem sound : Sound := by
   have matched : check.values.dispatch.argument values.TermsInst namesApi readers.values names key
       inner answer region.answer (Operand.resultWidth method.method.result) = .ok true := by
     cases kind : method.method.result <;> simp only [kind, Operand.resultWidth] at compare ⊢ <;> exact compare
-  exact ⟨out, received, provided, done, observed, compute ctx covered matched aligned executed⟩
+  exact ⟨out, received, provided, done, observed, compute laws boundary ctx covered matched aligned executed⟩
 
 end ServeRun
