@@ -63,6 +63,8 @@ import BindReplay
 import EntryScope
 import EntryLifetime
 import WireDecode
+import EntryCases
+import EntryTree
 import Evaluation
 import Store
 import RangeUse
@@ -158,6 +160,7 @@ theorem Argent.verified : Argent.Guarantees where
   dispatchValues := WireValue.sound
   bindingExecution := BindReplay.sound
   entryScope := EntryScope.sound
+  entryStatements := EntryTree.sound
   preservation := Preservation.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
@@ -327,6 +330,7 @@ run_cmd do
       `BindReplay.sound,
       `EntryScope.sound, `EntryScope.silControl, `EntryLifetime.ending,
       `WireDecode.sound,
+      `EntryCases.step, `EntryTree.sound, `EntryTree.sequence,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

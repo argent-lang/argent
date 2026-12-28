@@ -246,7 +246,14 @@ same names on both sides even when the statement counts differ.
 proofs. If one span returns, both executions must return the same values
 there. Only normal exit supplies the related stores for the next step.
 The [composition proof](../SpanRun.lean) splits the retained execution at
-the checked cursors. It still requires a local proof for each kind of step.
+the checked cursors. For a
+[Sil statement list](../EntryTreeSpec.lean) the proof covers ordinary
+heads, markers, bindings and nested control. A loop reuses its checked
+body on every iteration. The lexical depth bound counts syntax nesting
+and places no bound on the number of iterations. This result applies
+to service prefixes as well. It assumes local execution laws, the live
+invariant and call preservation. The surrounding authored constructs
+such as `become` need separate execution proofs.
 
 An ordinary Sil step takes one statement and `bind_input` takes four.
 Typed `become` and foreign routes take the spans required by their
@@ -255,7 +262,7 @@ including both conditional arms. Check [operands](Expressions.md) in scope
 at each step, including inside routes and [service blocks](Dispatch.md).
 
 **Lean correspondence** · `bodyPartition`, `bodyOperands`, `preservation`,
-[`entryValues`](../EntryValueSpec.lean).
+[`entryValues`](../EntryValueSpec.lean), [`entryStatements`](../EntryTreeSpec.lean).
 [Steps](../BodySpec.lean) · [Scopes](../OperandSpec.lean) · [Walk](../PreservationSpec.lean)
 
 For the leading run of source `require` statements, keep the supported

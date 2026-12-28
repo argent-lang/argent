@@ -5,6 +5,7 @@ import EntryValueSpec
 import WireValueSpec
 import BindReplaySpec
 import EntryScopeSpec
+import EntryTreeSpec
 import StoreSpec
 import RangeUseSpec
 import PreservationSpec
@@ -520,6 +521,11 @@ structure Guarantees : Prop where
   all previously active declarations unchanged. Slots beyond that depth
   can be reused. This is a claim about the checker, before execution. -/
   entryScope : EntryScope.Sound
+
+  /-- Execute checked statement lists in an entry or a service prefix.
+  Generated binding guards, erased markers and all nested control
+  flow use the same source and target stores across the sequence. -/
+  entryStatements : EntryTree.Sound
 
   /-- A template provider must resolve to a caller field or an authenticated
   opening at the right family, width and offset. Check assembly in order. -/
