@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import StorageSpanSpec
 import PhysicalOperandsSpec
 import ScriptRunSpec
 import EmbeddedInputSpec
@@ -759,6 +760,9 @@ structure Guarantees : Prop where
 
   /-- Recover the output layout from individual pushes at each reached and checked destination. -/
   fieldOperands : PhysicalOperands.Sound
+
+  /-- For storage-only actors, aligned source field assignments carry no routing recipes. -/
+  storageReadbacks : StorageSpan.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
