@@ -42,6 +42,8 @@ fn exact_outputs() {
     verify_fixture(
         include_str!("../../../../../../tests/fixtures/emit/single_actor_self_consume/app.ag"),
         &[
+            // The first authorized output need not be transaction output zero.
+            ("merge", "OpAuthOutputIdx(this.activeInputIndex, 0)", "0"),
             ("merge", guard, ""),
             ("merge", guard, "require(OpAuthOutputCount(0) == 1);"),
             ("merge", guard, "require(OpCovOutputCount(gen__cov_id) == 1);"),
