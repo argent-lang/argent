@@ -356,6 +356,48 @@ the script must identify the same coin. The route's position in the
 transport inventory supplies the checked operation. An input with no
 authorized output contributes only its active opening.
 
+## One checked transaction
+
+Fix the accepted build and root $R$. Let $T_C$ be the ledger projection
+for covenant $C$, keeping absolute input and output positions, and let
+$L'=T_C.\mathrm{after}(L)$. Write $E[i]$ for the VM record at tracked
+input $i$. It fixes the actor and invoked function position, the redeem
+script, and the interpreter with its initial and final stores.
+
+[`checkedTransaction`](../CheckedTransactionSpec.lean) assumes a
+reachable $L$, a valid ledger and one such [execution](../CheckedSpendSpec.lean)
+per spent coin. Under the reader, primitive and local laws below it proves
+
+$$
+\begin{aligned}
+&\forall i\in I_C,\ \mathrm{Matched}(E[i],T_C,i),\\
+&\mathrm{Boundary}(T_C,E)\ \lor\\
+&\quad\bigl(\mathrm{TypedStep}_R(L,T_C)\land
+  \mathrm{Reachable}(R,L')\land I_R(L')\bigr).
+\end{aligned}
+$$
+
+* [Matched](../CheckedSpendSpec.lean) uses one source entry for the
+  [input rules](Entries.md#closure-for-all-consumed-inputs), output
+  guards and [exit](../ExitReplaySpec.lean). It identifies the spent
+  coin and opens it under $R$.
+* [Exit classification](../ExitKindSpec.lean) derives the case from that
+  declaration and its actual continuation count. A delegate or a leader
+  declaring no outputs has none. For an explicit typed list the proof
+  replays the authored suffix even if its range is empty. Every local
+  continuation satisfies a checked route for that input and environment.
+* A boundary witness identifies a matched dynamic entry and its single
+  authorized coin at an absolute output position. This does not imply
+  `Authority.ranDynamic`, approval of the migration, or initialization of
+  a new root. Other tracked inputs still satisfy their individual rules.
+
+The [typed execution laws](../TypedSiteSpec.lean) still assume agreement
+of the entry stores, local operation semantics, terminal coverage and
+physical operand facts. The [input laws](../InputClosureSpec.lean)
+include template and fixed-script operands. The proof uses normal Sil
+exit. Full authored replay of delegate, no-output and handoff bodies
+remains open.
+
 ## Checked local history
 
 Fix a build $B$, a local root $R$ and a corresponding artifact. Assume

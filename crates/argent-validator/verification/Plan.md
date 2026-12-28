@@ -53,9 +53,20 @@ compiler invocation satisfies all of them.
 
 ## Review checkpoint
 
-Start at [`LocalBuild.Sound`](LocalBuildSpec.lean). Read the five
-production checks in `Accepted`, the fixed premises in `Assumptions`,
-and the per-spend laws of [`ScriptRun.SpendsWith`](ScriptRunSpec.lean).
+Start with [`CheckedTransaction.Sound`](CheckedTransactionSpec.lean)
+and its [mathematical statement](spec/Routing.md#one-checked-transaction).
+One accepted build and one table of input executions give a matched entry
+for every tracked spend. The table includes delegates and entries with
+no continuations. A dynamic boundary identifies the handoff input and
+output. In its absence the proof preserves the current root.
+
+Read [`CheckedSpend.Execution`](CheckedSpendSpec.lean) for the assumptions
+that depend on an input. [`TypedSite.Laws`](TypedSiteSpec.lean) lists the
+remaining obligations on a typed exit. The count operations and initial
+target stack already come from the same record as the input checks.
+[`LocalBuild.Sound`](LocalBuildSpec.lean) gives the separate induction over
+a typed segment. It takes the per-spend laws of
+[`ScriptRun.SpendsWith`](ScriptRunSpec.lean).
 
 1. [The backend proof](BackendRootSpec.lean) connects each selected
    contract to the artifact's embedded frame. [The VM event](ScriptRunSpec.lean)

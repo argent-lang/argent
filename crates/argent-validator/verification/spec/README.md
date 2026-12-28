@@ -73,12 +73,13 @@ derives this induction from the two entry traversals, transport check,
 backend check, artifact frame scan and [remaining premises](Routing.md#checked-local-history).
 It covers one local root at a time.
 
-**What Lean proves today.** [Review.lean](../Review.lean) states the claims.
-[Soundness.lean](../Soundness.lean) proves their conjunction. Several now
-apply to the same accepted build. In particular the bijection below and
-the replay of a selected entry share the same retained contract.
-The [remaining work](../Plan.md) includes establishing the local execution
-laws, agreement of physical operands and the full artifact correspondence.
+**What Lean proves today.** [One checked transaction](Routing.md#one-checked-transaction)
+connects entry matching, input groups, output guards and local lineage
+under explicit execution laws. [Review.lean](../Review.lean) lists the
+individual claims. [Soundness.lean](../Soundness.lean) proves their
+conjunction. [Remaining work](../Plan.md) includes deriving local operand
+facts, replaying all entry bodies, linking dispatch across inputs and
+establishing the full artifact correspondence.
 
 Read [entry execution](Entries.md), [expressions](Expressions.md),
 [dispatch](Dispatch.md) and [routing](Routing.md) for the behavioral rules.
