@@ -291,6 +291,7 @@ check_module CheckedTransactionSpec
 check_module ExpansionCursorSpec
 check_module EntryFixedSpec
 check_module ConstantLookupSpec
+check_module ArtifactLockSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -328,7 +329,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerBounds MixedSlots PeerLoop PeerOffset ConsumeShape PeerCount \
     PeerDistance MixedPeers RangeGroup RangeSides \
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
-    ExitKind TypedSite ExitReplay CheckedSpend CheckedTransaction EntryFixed; do
+    ExitKind TypedSite ExitReplay CheckedSpend CheckedTransaction EntryFixed ArtifactLock; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

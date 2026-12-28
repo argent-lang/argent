@@ -86,8 +86,26 @@ or loop. [`entryFixed`](../EntryFixedSpec.lean) uses the selected
 contract's two scans over the same interval. Their end precedes the
 authored suffix by the [section bounds](Entries.md#checking-the-generated-entry).
 The [write check](../AliasGuardSpec.lean) also uses entry fallthrough
-because the alias scan alone permits a return. Connecting the initial
-constant to the checked artifact remains open.
+because the alias scan alone permits a return.
+
+For an in-app script, [`artifactLock`](../ArtifactLockSpec.lean) derives
+the lock value from the fixed-script, backend and frame checks. Let
+$C(u)$ be the generated script constant name for actor $u$ in $P$.
+Assume $t$ is local and $\forall u\in P,\ C(u)=c\iff u=t$.
+The fixed checker must have checked the unique declaration of $c$
+against $t$. Its state span has width zero, so $b_t=p_t\Vert q_t$.
+At every reached suffix statement,
+
+$$
+G_s[l]=K(p_t\Vert q_t).
+$$
+
+This uses agreement of the two artifact readers on bytecode and span
+length, versioned P2SH encoding, and Sil initialization and lookup of
+literal constants. Identifying the script use with the intended target
+and proving that the consuming operation reads that local remain
+separate obligations. Linked actors and dynamic hashes are outside
+this result.
 
 ## Selectors
 

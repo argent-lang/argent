@@ -119,9 +119,10 @@ and VM premises in Lean remains open.
    executed arguments, including reused selectors, field encodings,
    generated fields and stable fixed aliases. [Terminal coverage](TerminalGateSpec.lean)
    and [entry fallthrough](NoWriteRunSpec.lean) follow from acceptance.
-   [Fixed locals](EntryFixedSpec.lean) use both scans of the matched
-   entry. Agreement on the local and constant follows from their common
-   statement position. Connect the initial constant to the artifact.
+   For a uniquely named in-app target, [the fixed local](ArtifactLockSpec.lean)
+   holds its artifact lock at reached sites under the stated reader and
+   interpreter laws. Supply the target identity and connect the actual
+   consuming operand to that local.
 4. **Join the build.** Quantify once over the app, selected contracts,
    backend results and artifact. Account for every reader and layout
    premise. Verify the selection and order of checks or identify the

@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import ArtifactLock
 import ConstantLookup
 import EntryFixed
 import ExpansionCursor
@@ -389,6 +390,7 @@ theorem Argent.verified : Argent.Guarantees where
   expansionCursor := ExpansionCursor.sound
   entryFixed := EntryFixed.sound
   constantLookup := ConstantLookup.sound
+  artifactLock := ArtifactLock.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -687,6 +689,7 @@ run_cmd do
       `ExpansionCursor.sound,
       `EntryFixed.sound,
       `ConstantLookup.sound,
+      `ArtifactLock.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ArtifactLockSpec
 import ConstantLookupSpec
 import EntryFixedSpec
 import ExpansionCursorSpec
@@ -971,6 +972,9 @@ structure Guarantees : Prop where
 
   /-- A required constant is declared at exactly one ordinal in the retained contract. -/
   constantLookup : ConstantLookup.Sound
+
+  /-- An in-app script local holds the selected artifact’s versioned P2SH at every reached suffix use. -/
+  artifactLock : ArtifactLock.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
