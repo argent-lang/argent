@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PeerDistanceSpec
 import PeerCountSpec
 import ConsumeShapeSpec
 import PeerOffsetSpec
@@ -895,6 +896,9 @@ structure Guarantees : Prop where
 
   /-- A range count uses the active covenant and remains live after both bounds have passed. -/
   peerCount : PeerCount.Sound
+
+  /-- Suffix lookups subtract the checked distance from the count of the very same covenant. -/
+  peerDistance : PeerDistance.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

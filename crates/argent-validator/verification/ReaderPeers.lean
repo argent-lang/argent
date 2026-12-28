@@ -113,7 +113,7 @@ private theorem namedCov {A S E : Type} (sil : ast.Sil A S E) (a : A) (cov : E)
     · simp at h
     · simpa [byteEq compared] using read
 
-private theorem slotLiteral {A S E : Type} (sil : ast.Sil A S E) (a : A)
+theorem slotLiteral {A S E : Type*} (sil : ast.Sil A S E) (a : A)
     (literal : E) (active : Bool) (slot : outputs.Slot)
     (read : check.mixed.read_slot sil a literal active = .ok (some slot)) :
     active = slot.active ∧ ∃ n, sil.expr a literal = .ok (.Int n) ∧
@@ -184,21 +184,33 @@ private theorem lookupShape {A S E : Type} (sil : ast.Sil A S E) (a : A)
           rfl
       · simp at read
 
-private theorem singletonRead {A Decl Input Output Auth Route S E M Id Err Entry EntryModel : Type}
+/-- Recover the generated binding and actor guard in either scan direction.
+The lookup proof uses the very initializer read from that binding. -/
+theorem singletonReadWith {A Decl Input Output Auth Route S E M Id Err Entry EntryModel : Type}
     (api : ast.Source A Decl Input Output Auth Route S E)
     (modelApi : check.Model M Id Err Entry EntryModel)
     (reader : check.peers.PeerSlots A M Decl Input Output Auth Route S E Id Err Entry EntryModel)
     (j : Usize) (input : Input) (handle : Slice U8) (slot : outputs.Slot)
-    (active : slot.active = true)
+    {fromEnd : Bool} {shape : E → Prop}
     (atInput : reader.handles.val[j.val]? = some input)
     (one : api.input reader.syntax input = .ok (handle, .One))
     (read : (check.peers.PeerSlots.Insts.ValidatorCheckMixedReadSlot api modelApi).slot
-      reader j false = .ok (some slot)) :
+      reader j fromEnd = .ok (some slot))
+    (lookupShape : ∀ init,
+      check.mixed.lookup api.SilInst reader.syntax init fromEnd true = .ok (some slot) → shape init) :
     ∃ actor, check.identity.Identity.expected modelApi reader.model reader.entry j =
       .ok (some actor) ∧
-      SingletonRead api.SilInst reader.syntax reader.body reader.bound_at handle actor slot.ordinal.val := by
+      ∃ (index state : alloc.vec.Vec U8) (position : Usize) (init : E) (guard : S),
+        ast.generated handle indexSuffix = .ok index ∧
+        ast.generated handle stateSuffix = .ok state ∧
+        reader.bound_at.val < position.val ∧
+        Binding.Matches api.SilInst reader.syntax reader.body index.deref .Int position init ∧
+        reader.body.val[position.val + 1]? = some guard ∧
+        check.identity.Identity.matches api.SilInst actor reader.syntax guard
+          index.deref state.deref false = .ok true ∧
+        shape init := by
   change check.peers.PeerSlots.Insts.ValidatorCheckMixedReadSlot.slot api modelApi
-    reader j false = .ok (some slot) at read
+    reader j fromEnd = .ok (some slot) at read
   unfold check.peers.PeerSlots.Insts.ValidatorCheckMixedReadSlot.slot at read
   obtain ⟨decl, indexedInput, read⟩ := bindOk read
   obtain rfl := Option.some.inj ((indexed indexedInput).symm.trans atInput)
@@ -236,11 +248,27 @@ private theorem singletonRead {A Decl Input Output Auth Route S E M Id Err Entry
             have max := reader.body.property
             have afterVal := oneStep (by omega) added
             refine ⟨actor, actorRead, index, state, position, init, guard, ?_, ?_, ?_,
-              stable, ?_, matchedActor, lookupShape _ _ _ _ active read⟩
+              stable, ?_, matchedActor, lookupShape init read⟩
             · exact indexName
             · exact stateName
             · exact Nat.lt_of_not_ge later
             · simpa only [afterVal] using indexed indexedGuard
+
+private theorem singletonRead {A Decl Input Output Auth Route S E M Id Err Entry EntryModel : Type}
+    (api : ast.Source A Decl Input Output Auth Route S E)
+    (modelApi : check.Model M Id Err Entry EntryModel)
+    (reader : check.peers.PeerSlots A M Decl Input Output Auth Route S E Id Err Entry EntryModel)
+    (j : Usize) (input : Input) (handle : Slice U8) (slot : outputs.Slot)
+    (active : slot.active = true)
+    (atInput : reader.handles.val[j.val]? = some input)
+    (one : api.input reader.syntax input = .ok (handle, .One))
+    (read : (check.peers.PeerSlots.Insts.ValidatorCheckMixedReadSlot api modelApi).slot
+      reader j false = .ok (some slot)) :
+    ∃ actor, check.identity.Identity.expected modelApi reader.model reader.entry j =
+      .ok (some actor) ∧
+      SingletonRead api.SilInst reader.syntax reader.body reader.bound_at handle actor slot.ordinal.val := by
+  exact singletonReadWith api modelApi reader j input handle slot atInput one read
+    (fun init lookupRead => lookupShape api.SilInst reader.syntax init slot active lookupRead)
 
 private theorem activeRead {A S E : Type} (sil : ast.Sil A S E) (a : A) (e : E)
     (active : ast.active sil a e = .ok true) :
