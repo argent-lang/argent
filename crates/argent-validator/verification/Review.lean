@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import LedgerProjectionSpec
 import LocalBuildSpec
 import StorageSpanSpec
 import PhysicalOperandsSpec
@@ -767,6 +768,9 @@ structure Guarantees : Prop where
 
   /-- One selected build supplies entry matches and preserves local lineage under the stated VM and field laws. -/
   typedHistory : LocalBuild.Sound
+
+  /-- Recover every authorized output at its absolute position, including unrelated transaction outputs. -/
+  ledgerPositions : LedgerProjection.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

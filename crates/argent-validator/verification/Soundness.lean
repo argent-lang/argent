@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import LedgerProjection
 import LocalBuild
 import StorageSpan
 import PhysicalOperands
@@ -288,6 +289,7 @@ theorem Argent.verified : Argent.Guarantees where
   fieldOperands := PhysicalOperands.sound
   storageReadbacks := StorageSpan.sound
   typedHistory := LocalBuild.sound
+  ledgerPositions := LedgerProjection.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -528,6 +530,7 @@ run_cmd do
       `PhysicalOperands.sound,
       `StorageSpan.sound,
       `LocalBuild.sound,
+      `LedgerProjection.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
