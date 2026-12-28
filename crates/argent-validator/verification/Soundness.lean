@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import GroupShape
 import InputOrder
 import OutputRules
 import Displaced
@@ -306,6 +307,7 @@ theorem Argent.verified : Argent.Guarantees where
   displacedSuccessor := Displaced.sound
   entryPayments := OutputRules.sound
   inputOrder := InputOrder.sound
+  groupShape := GroupShape.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -555,6 +557,7 @@ run_cmd do
       `Displaced.sound,
       `OutputRules.sound,
       `InputOrder.sound,
+      `GroupShape.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

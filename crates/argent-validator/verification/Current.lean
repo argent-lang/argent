@@ -100,7 +100,7 @@ private theorem argsShape {T : Type*} {args : Slice T} {xs : List T}
 section
 variable {A S E : Type*} (sil : ast.Sil A S E) (a : A)
 
-private theorem unaryShape {e arg : E} {opcode : Slice U8} {op : String}
+theorem unaryShape {e arg : E} {opcode : Slice U8} {op : String}
     (ascii : opcode.val = bytes op) (h : ast.unary sil a e opcode = .ok (some arg)) :
     Call sil a e op [arg] := by
   unfold ast.unary at h
@@ -122,7 +122,7 @@ private theorem unaryShape {e arg : E} {opcode : Slice U8} {op : String}
       simpa [same] using sliceIndex indexed
     · simp [one] at h
 
-private theorem namedShape {e : E} {label : Slice U8}
+theorem namedShape {e : E} {label : Slice U8}
     (h : ast.named sil a e label = .ok true) : Ident sil a label e := by
   unfold ast.named at h
   obtain ⟨expr, read, h⟩ := bindOk h

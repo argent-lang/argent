@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import GroupShapeSpec
 import InputOrderSpec
 import OutputRulesSpec
 import DisplacedSpec
@@ -803,6 +804,9 @@ structure Guarantees : Prop where
 
   /-- Each tracked input has exactly one position within its covenant’s ordered input list. -/
   inputOrder : InputOrder.Sound
+
+  /-- The group scan reports only operand shapes present in the retained syntax. -/
+  groupShape : GroupShape.Sound.{0,0,0}
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
