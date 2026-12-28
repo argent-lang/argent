@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import UniqueWriteSpec
 import DirectSiteSpec
 import DirectDemandSpec
 import ArtifactLockSpec
@@ -983,6 +984,9 @@ structure Guarantees : Prop where
 
   /-- Derive every local direct item check from its live guard and the fixed artifact scan. -/
   directSite : DirectSite.Sound
+
+  /-- A single checked declaration allows a reached read to see only the initial or final binding. -/
+  uniqueWrite : UniqueWrite.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

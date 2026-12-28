@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import UniqueWrite
 import DirectSite
 import DirectDemand
 import ArtifactLock
@@ -395,6 +396,7 @@ theorem Argent.verified : Argent.Guarantees where
   artifactLock := ArtifactLock.sound
   directDemand := DirectDemand.sound
   directSite := DirectSite.sound
+  uniqueWrite := UniqueWrite.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -696,6 +698,7 @@ run_cmd do
       `ArtifactLock.sound,
       `DirectDemand.sound,
       `DirectSite.sound,
+      `UniqueWrite.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

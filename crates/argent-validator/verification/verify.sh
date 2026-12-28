@@ -294,6 +294,7 @@ check_module TypedSiteSpec
 check_module ExitReplaySpec
 check_module CheckedSpendSpec
 check_module CheckedTransactionSpec
+check_module UniqueWriteSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -332,7 +333,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerDistance MixedPeers RangeGroup RangeSides \
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock DirectDemand DirectSite \
-    ExitKind TypedSite ExitReplay CheckedSpend CheckedTransaction; do
+    ExitKind TypedSite ExitReplay CheckedSpend CheckedTransaction UniqueWrite; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
