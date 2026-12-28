@@ -326,6 +326,7 @@ check_module ReadServiceSpec
 check_module JointCallSpec
 check_module IdentityShellSpec
 check_module StorageCodecSpec
+check_module StatementCallSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -365,7 +366,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall IdentityShell StorageCodec; do
+    ExitKind TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall IdentityShell StorageCodec StatementCall; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

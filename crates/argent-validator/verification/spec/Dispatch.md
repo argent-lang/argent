@@ -338,6 +338,13 @@ a wrong branch or an incorrect proposed answer. In `later`, the caller
 increments a ticket from 6 to 7. Both tickets yield the same provider
 answer, yet the caller rejects a statement carrying 6.
 
+**Statement operands.** If the entire operand of an ordinary
+`require(q)` or initialized declaration is a call, its [observed
+answer](../StatementCallSpec.lean) $v$ has an additional constraint.
+A successful requirement gives $v=\mathrm{true}$ and preserves $\sigma_n$.
+A declaration of $x$ leaves $\sigma_n[x\mapsto v]$. The argument reads
+use $\rho_n$ in both cases. Handle bindings have their own lowering.
+
 The caller's helper check follows from [coverage of the build](#coverage-of-one-build).
 The proof assumes local execution laws, ordered input lists and agreement
 of the resolved method table with the reader schemas. Extending this
