@@ -243,7 +243,13 @@ the prelude bindings agree with input slot values.
 [declaration](../DigestDeclSpec.lean). Its [return expression](../PackedPayloadSpec.lean)
 selects the fields in storage order and applies each [declared encoding](../PackedFieldSpec.lean).
 
-**Open.** Relate this expression to $H$ for the record supplied by the caller. See the [proof plan](../Plan.md).
+**Execution.** Let $v$ be the value passed to that helper. A successful
+call must return $H$ computed on $v$ using the same source relation
+`StateBytes` as inline packing. This assumes the call is visible to the
+inventory, both readers agree on the call and layout, and ordinary Sil
+calls bind their argument and evaluate the return expression deterministically.
+Relating $v$ to the source operand remains a separate obligation.
 
-**Lean correspondence** · `digest`, `preservation`.
+**Lean correspondence** · `digest`, `digestCatalog`, `digestUse`, `preservation`.
+[Call and argument](../DigestUseSpec.lean) · [Layout agreement](../PackedExecutionSpec.lean) ·
 [Packing and premises](../DigestSpec.lean) · [Evaluation proofs](../Digest.lean)

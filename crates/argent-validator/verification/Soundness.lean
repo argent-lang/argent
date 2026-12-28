@@ -8,7 +8,7 @@ import Assign
 import Paths
 import Transport
 import Structs
-import DigestCatalog
+import DigestUse
 import Destinations
 import Body
 import Witness
@@ -116,6 +116,7 @@ theorem Argent.verified : Argent.Guarantees where
   fieldReads := FieldRead.sound
   stateReads := StateRead.sound
   digest := Digest.sound
+  digestUse := DigestUse.sound
   preservation := Preservation.sound
   helperValues := ValueGate.sound
   providers := @Providers.Request.sound
@@ -267,6 +268,7 @@ run_cmd do
       `Roles.busSound,
       `Roles.delegateSound,
       `Helpers.range_checked, `RangeUse.sound, `Helpers.invocation, `Helpers.range_function_sound, `Helpers.range_body_sound,
+      `DigestUse.sound, `PackedExecution.helper_executes,
       `DigestCatalog.checked, `DigestDecl.check_digests_sound, `PackedPayload.digestPayloadSound,
       `Leader.guarded, `Leader.unguarded, `Leader.guardedPolicy, `Leader.noExtraBinding,
       `Functions.programCoverage, `Functions.blockCoverage,

@@ -32,11 +32,15 @@ compiler invocation satisfies all of them.
   given a checked operation for every executed output and fresh roots for
   authorized migrations.
 
-## Remaining work in dependency order
+## Proof obligations in dependency order
 
-1. **Close generated digest proofs.** Derive the digest result from the
-   production [helper checker](../src/check/helpers.rs). Link each call to
-   its declaration. Range helper [execution](RangeUseSpec.lean) is proved.
+1. **Generated helpers · proved under local execution laws.** The
+   [range proof](RangeUseSpec.lean) connects the checked operand to the
+   unique guard. The [digest proof](DigestUseSpec.lean) resolves a visible
+   call and evaluates the checked body against the same source layout as
+   inline packing. Both use the [production checker](../src/check/helpers.rs).
+   The next step must supply the actual operands, count binding, call
+   location and reader agreement from the surrounding program.
 2. **Prove execution preserves values.** Relate source locals and state
    to their Sil bindings. Show that related operands evaluate alike on
    every successful path. Lift this to assignments, branches, loops,

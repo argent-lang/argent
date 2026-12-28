@@ -10,7 +10,7 @@ import AssignSpec
 import PathsSpec
 import TransportSpec
 import StructsSpec
-import DigestCatalogSpec
+import DigestUseSpec
 import DestinationsSpec
 import BodySpec
 import WitnessSpec
@@ -457,6 +457,10 @@ structure Guarantees : Prop where
   /-- A digest match identifies the ordered inline packing, the fields of
   a singleton input, or a call to the designated helper. -/
   digest : DigestSpec.Sound
+
+  /-- A successful generated helper call returns the digest of its actual
+  operand under the source layout. The two layout readers must agree. -/
+  digestUse : DigestUse.Sound
 
   /-- Successful expression, type and statement comparisons imply the
   concrete structural relations in the same lexical scope. -/
