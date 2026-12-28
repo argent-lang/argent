@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DelegateTargetSpec
 import DelegateRoleSpec
 import PeerIdentitySpec
 import LeaderLockSpec
@@ -847,6 +848,9 @@ structure Guarantees : Prop where
 
   /-- A selected delegate places its target in the app and gives that actor a nonempty reference list. -/
   delegateRole : DelegateRole.Sound
+
+  /-- The app and physical layouts select the applicable delegate authentication case. -/
+  delegateTarget : DelegateTarget.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
