@@ -32,7 +32,9 @@ compiler invocation satisfies all of them.
   identifies the server input and transfers the caller's arguments and
   result to this source execution under a shared schema.
 * **[Routing](spec/Routing.md).** The proofs cover actor separation, selectors,
-  destination fields and provider recipes. The live-set induction holds
+  destination fields and provider recipes. [Route execution](RouteExecSpec.lean)
+  reaches each actual output check, including every range iteration.
+  The live-set induction holds
   given a checked operation for every executed output and fresh roots for
   authorized migrations.
 

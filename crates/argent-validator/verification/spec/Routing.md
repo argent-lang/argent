@@ -148,6 +148,16 @@ to the final check. An absent stage leaves the store unchanged.
 A fresh selector executes both guards on its bound ordinal before
 reading the slot. No intermediate statement can return early.
 
+For a [checked route](../RouteExecSpec.lean), let $n$ be the live count
+and $m$ the loop maximum. A [successful range](../RouteTicksSpec.lean)
+requires $0 \le n \le m$. If an array or literal supplies the state,
+its [length](../RouteCountSpec.lean) equals $n$. Given the Sil
+[scheduling rule](../RouteLoopSpec.lean), each position $0 \le j \lt n$
+is bound in order and the complete body executes at that position.
+The empty range performs no writes. The execution result supplies the
+checks on individual coins. Proving coverage of all authorized coins
+also requires matching the prelude bindings to the source declarations.
+
 ## Transport of routing fields
 
 Enumerate typed current-covenant routes in source order, visiting the

@@ -10,6 +10,7 @@ import AuthRunSpec
 import RouteGuardSpec
 import RouteCallSpec
 import RouteBodySpec
+import RouteExecSpec
 import NoWriteRunSpec
 import StableLocalSpec
 import WirePairSpec
@@ -559,6 +560,10 @@ structure Guarantees : Prop where
   /-- Each reached singleton or range item executes its full sequence
   of declarations and guards before validating the output. -/
   delivered : RouteBody.Sound
+
+  /-- A matched route falls through only after every iteration has
+  reached its output check. This includes a zero-length range. -/
+  routeExecution : RouteExec.Sound
 
   /-- A successful protected statement falls through and preserves
   the specified symbol across all executed branches and loop iterations.
