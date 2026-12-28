@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import ShellHit
 import ConditionalRead
 import JointBranch
 import NestedCall
@@ -470,6 +471,7 @@ theorem Argent.verified : Argent.Guarantees where
   nestedCall := NestedCall.sound
   jointBranch := JointBranch.sound
   conditionalRead := ConditionalRead.sound
+  shellHit := ShellHit.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -814,6 +816,7 @@ run_cmd do
       `NestedCall.sound,
       `JointBranch.sound,
       `ConditionalRead.sound,
+      `ShellHit.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

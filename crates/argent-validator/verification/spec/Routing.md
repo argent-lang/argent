@@ -470,6 +470,12 @@ The shell check equates the ordered physical widths with $(w_j)_j$.
 Thus these very pushes pack the physical layout, including the empty
 case. The primitive rule remains a Sil assumption.
 
+[One checked shell](../ShellHitSpec.lean) suffices for every inline
+occurrence in a trace. Keep the source route and its reached store fixed.
+Replacing the physical storage premise by projection agreement and the
+source encoding law above preserves the operand obligation for that
+occurrence. Wrapped and foreign materializations keep their own premises.
+
 ## Induction boundary
 
 Project transaction $T$ onto $C$. Every spend must come from $L$ and

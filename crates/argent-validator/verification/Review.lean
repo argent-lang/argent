@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ShellHitSpec
 import ConditionalReadSpec
 import JointBranchSpec
 import NestedCallSpec
@@ -1133,6 +1134,9 @@ structure Guarantees : Prop where
 
   /-- A checked condition sends short-circuit and service results to the corresponding arm. -/
   conditionalRead : ConditionalRead.Sound
+
+  /-- One checked shell supplies physical storage evidence for all of its inline routes. -/
+  shellHit : ShellHit.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

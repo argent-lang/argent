@@ -45,23 +45,26 @@ noncomputable def context (k : EntryPath.Cut b) (d : PathRun.Context b) : PathRu
           else original
       | _, _ => original } }
 
-/-- For inline storage the reader supplies the source expression,
-aligned layout and codec. The generic operand law remains for other
-materialized routes only. -/
-def Remaining (layouts : PhysicalOperands.Layouts) (bindings : Nat → Assign.Bindings)
-    (a : RouteStep.Invocation) : Prop :=
+/-- Keep the hit, route and source evaluation fixed while refining the
+storage premise. The generic operand law applies to other materializations. -/
+def RemainingFor (layouts : PhysicalOperands.Layouts) (bindings : Nat → Assign.Bindings)
+    (a : RouteStep.Invocation) (storage : check.transition.Materialized → (a.V → Prop) → Prop) : Prop :=
   ∀ {post reached hits}, AuthTrace.Sequence a.api a.q a.view a.sil a.flag a.effects a.serve
       a.nodes a.st (.next post) reached hits →
     ∀ hit ∈ hits, ∀ route, a.project hit.1 = .ok (.Ok route) →
       direct (V := a.V) h p route = none →
       (∀ facts, InlineCoin.Uses route facts →
         ∃ plan term, a.api.route a.q hit.1 = .ok (some plan) ∧ plan.state = some term ∧
-          InlineCoin.Storage a.codec (layouts a.entry.caller.val) facts (a.effects.eval hit.2 term)) ∧
+          storage facts (a.effects.eval hit.2 term)) ∧
       ((¬ ∃ facts, InlineCoin.Uses route facts) →
         ∀ j : Nat, j < (a.effects.demand false hit.1 hit.2).indices.length →
           ∃ values, ∀ code, RouteOutput.project (bindings a.e) values route = some code →
             PhysicalOperands.Local layouts a.codec h a.entry.caller.val a.env
               ((a.effects.demand false hit.1 hit.2).expect j) code)
+
+abbrev Remaining (layouts : PhysicalOperands.Layouts) (bindings : Nat → Assign.Bindings)
+    (a : RouteStep.Invocation) : Prop :=
+  RemainingFor h p layouts bindings a (InlineCoin.Storage a.codec (layouts a.entry.caller.val))
 
 /-- Transport and execution use the same projected recipe at every
 reached source store. Guard execution is a separate obligation. -/
