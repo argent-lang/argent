@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import IdentityShellSpec
 import MatchedFocusSpec
 import EntryFocusSpec
 import SpanFocusSpec
@@ -1109,6 +1110,9 @@ structure Guarantees : Prop where
 
   /-- Locate each top-level statement under the matched input’s declared output mode. -/
   matchedFocus : MatchedFocus.Sound
+
+  /-- An accepted identity layout has no routing prefix and copies every storage field. -/
+  identityShell : IdentityShell.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

@@ -447,7 +447,14 @@ must agree with this plan. [`fieldOperands`](../PhysicalOperandsSpec.lean)
 uses checked transport to show each reached destination has such a model.
 The [storage-only case](../StorageSpanSpec.lean) needs no generated
 payloads if its assignments are copies, digests or zero templates.
-These results leave the actual codec and field operands to be justified.
+For an unwrapped current-frame route, [`identityShell`](../IdentityShellSpec.lean)
+derives that every assignment is a copy. The physical identity flag
+selects an empty generated prefix. Source identity rules out virtual and
+digest fields. The checked mapping then has an identity lowering at every
+position. The adapter must project the same layout flags and field list,
+look up each storage lowering in that mapping, and use the source name
+for an identity lowering. No constraint on virtual witnesses follows for
+a nonidentity layout.
 
 ## Induction boundary
 
