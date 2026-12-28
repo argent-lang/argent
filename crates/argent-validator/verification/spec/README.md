@@ -129,7 +129,11 @@ starting in $\sigma_h$, including nested blocks.
 and value checks on the same contract. A call to a resolved helper name
 must select its checked body. With distinct parameter IDs, [binding
 the arguments](../ParamRunSpec.lean) in each interpreter's own order
-gives related initial frames when both read the same globals.
+gives related initial frames when both read the same globals. Given
+the local laws and agreement of nested calls, the [body proof](../HelperRun.lean)
+preserves the result list, including an empty return. [Call forms](../CallFormsSpec.lean)
+keep positional arguments in order. A failed authored call cannot fall
+back to a primitive of the same name.
 
 Conversely, each retained function must be an entry, an authored helper,
 a declared dispatch helper, a required range helper or a referenced digest

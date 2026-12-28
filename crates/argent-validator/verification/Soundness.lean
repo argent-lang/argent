@@ -50,6 +50,8 @@ import ControlRun
 import CheckedRun
 import HelperLookup
 import ParamRun
+import CallForms
+import HelperRun
 import Evaluation
 import Store
 import RangeUse
@@ -300,6 +302,7 @@ run_cmd do
       `StatementInfo.transfer, `ActionRun.head,
       `LayoutRun.declarations, `Lifetime.sound,
       `HelperLookup.sound, `ParamRun.start, `ParamRun.install,
+      `CallForms.expr_call, `CallForms.stmt_call, `HelperRun.step,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,
