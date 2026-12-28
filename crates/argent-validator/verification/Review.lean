@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import RootFramesSpec
 import EntryFrameSpec
 import BuildStepSpec
 import InvokedSpec
@@ -719,6 +720,9 @@ structure Guarantees : Prop where
 
   /-- Entry preludes preserve empty stacks. Named values still have to agree. -/
   entryStack : EntryFrame.Sound
+
+  /-- A checked local artifact gives unambiguous actor identities and compatible decoding for the lineage. -/
+  localFrameIdentity : RootFrames.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
