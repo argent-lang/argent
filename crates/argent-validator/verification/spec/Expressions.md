@@ -112,6 +112,14 @@ and operand readers. [Installation](../DeclareRun.lean) consumes exactly
 one result per declared binder, preserving field labels and the frame
 relation after each introduction.
 
+**Statement head.** A successful [head action](../ActionRunSpec.lean)
+determines values to bind or write, return values, the branch to take,
+or the sequence of loop indices. A requirement succeeds only on true.
+[The proof](../ActionRun.lean) reconstructs [callee, structure, modifier
+and type information](../StatementInfoSpec.lean) from the two readers.
+It assumes common primitive operations on those resolved inputs, including
+function results and loop scheduling. It stops before the store update.
+
 **Lean correspondence** · `preservation`, `stores`.
 [Store transitions](../StoreSpec.lean) · [Head and walk](../StatementsSpec.lean) · [Entry traversal](../BodySpec.lean)
 
