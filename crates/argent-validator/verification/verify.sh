@@ -159,12 +159,12 @@ check_module EntryCasesSpec
 check_module EntryTreeSpec
 check_module WireEncodeSpec
 check_module WireReaderSpec
+check_module NoWriteSpec
+check_module NoWriteRunSpec
 check_module WireServerSpec
 check_module WirePairSpec
 check_module ServeRunSpec
 check_module InputSelectSpec
-check_module NoWriteSpec
-check_module NoWriteRunSpec
 check_module DispatchLinkSpec
 check_module ReplySpec
 check_module StableLocalSpec
