@@ -2,6 +2,7 @@ import PathRunSpec
 import SuffixScope
 import EntryFrame
 import SourceSlots
+import DeclaredOutputs
 
 open Aeneas Aeneas.Std Validator
 
@@ -19,9 +20,12 @@ theorem sound : Sound := by
       exact (EntryFrame.sound (d := view k) (m := d.call.runtime)
         checked.scope laws.entry laws.targetStack ran).2
         ⟨laws.sourceStack, laws.globals ran⟩
-  · exact ⟨laws.order, laws.source, laws.leader, checked.outputs, checked.current,
+  · obtain ⟨_, emitted, aligned⟩ := laws.declarations
+    obtain ⟨source, order⟩ := DeclaredOutputs.sound emitted aligned laws.leader
+      checked.outputs checked.current
+    exact ⟨order, source, laws.leader, checked.outputs, checked.current,
       checked.boundary, laws.readers, laws.guards, laws.values, laws.ledger,
       SourceSlots.canonical_source d.effects d.group (count d tx)
-        k.prefixFacts.current.outputs.val.length d.range⟩
+        k.prefixFacts.current.outputs.val.length (range k)⟩
 
 end PathRun

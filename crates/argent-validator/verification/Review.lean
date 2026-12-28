@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DeclaredOutputsSpec
 import RootFramesSpec
 import EntryFrameSpec
 import BuildStepSpec
@@ -723,6 +724,9 @@ structure Guarantees : Prop where
 
   /-- A checked local artifact gives unambiguous actor identities and compatible decoding for the lineage. -/
   localFrameIdentity : RootFrames.Sound
+
+  /-- Recover the count and the unique range position from the two checked output views. -/
+  outputDeclarations : DeclaredOutputs.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

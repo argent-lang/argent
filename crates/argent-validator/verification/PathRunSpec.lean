@@ -1,5 +1,6 @@
 import EntryPathSpec
 import EntryFrameSpec
+import DeclaredOutputsSpec
 import EntryLineageSpec
 
 open Aeneas Aeneas.Std Validator ControlRun Statements
@@ -21,7 +22,6 @@ structure Context (b : Build) where
   final : State Bytes V
   source : State Usize V
   effects : AuthRun.Effects b.Stmt b.Expr b.Auth b.Route V
-  range : Nat
   group : b.Route → Nat
   codec : RouteCoin.Codec V
   env : Lineage.Env
@@ -41,13 +41,15 @@ def call : CheckedRun.Invocation b.Stmt b.Expr b.TypeId d.V d.D :=
     runtime := SuffixScope.focus (view k) d.call.runtime (k.body.val.take k.cursor.val)
       (k.body.val.drop k.cursor.val) d.initial d.final }
 
+abbrev range := DeclaredOutputs.rangeIndex k.prefixFacts.current.outputs.val
+
 abbrev count := (tx.authorized d.effects.world.input.outpoint).length
 
 /-- Resolve output ordinals from the declaration and the ledger. The
 target partition is recovered later by EntryLineage.sound. -/
 def invocation : RouteStep.Invocation :=
   let eff := SourceSlots.canonical d.effects d.group (count d tx)
-    k.prefixFacts.current.outputs.val.length d.range
+    k.prefixFacts.current.outputs.val.length (range k)
   { S := b.Stmt, E := b.Expr, X := b.Auth, R := b.Route, Q := b.Q
     Ty := b.TypeId, V := d.V, Err := b.Err
     api := b.source, q := k.bodyFacts.readers.source, view := view k
@@ -121,7 +123,7 @@ def plan (resolved : b.Resolved) : EntryOutputs.Plan (invocation k d tx) where
   cur := k.prefixFacts.current
   start := k.start
   stop := k.stop
-  range := d.range
+  range := range k
 
 /-- Remaining obligations of the interpreter and the source model. These
 include what the ordinary prefix establishes for source variables and
@@ -135,9 +137,8 @@ structure Laws (resolved : b.Resolved) (target : b.F) : Prop where
   globals : ∀ {mid}, Run (view k) d.call.runtime.entry (Plain (view k) d.call.runtime)
       (.sequence (k.body.val.take k.cursor.val)) d.initial (.next mid) →
     ∀ label, d.source.frame.globals label = mid.frame.globals label
-  source : OutputReady.Source b.api.SourceInst b.bounds b.reader k.decl resolved
-    k.prefixFacts.current.outputs.val
-  order : Current.RangeLayout k.prefixFacts.current.outputs.val id d.range
+  declarations : ∃ handles, b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) ∧
+    DeclaredOutputs.Aligned b.api.SourceInst b.reader handles k.prefixFacts.current.outputs.val
   leader : b.api.SourceInst.kind b.reader k.decl = .ok .Leader
   readers : StableLocal.Readers b.api.SourceInst.SilInst b.reader (view k)
   guards : GuardTrace.Laws b.api.SourceInst.SilInst b.reader (view k)

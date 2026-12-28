@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import DeclaredOutputs
 import RootFrames
 import EntryFrame
 import BuildStep
@@ -266,6 +267,7 @@ theorem Argent.verified : Argent.Guarantees where
   buildLineage := BuildStep.sound
   entryStack := EntryFrame.sound
   localFrameIdentity := RootFrames.sound
+  outputDeclarations := DeclaredOutputs.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -495,6 +497,7 @@ run_cmd do
       `BuildStep.sound,
       `EntryFrame.sound,
       `RootFrames.sound,
+      `DeclaredOutputs.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

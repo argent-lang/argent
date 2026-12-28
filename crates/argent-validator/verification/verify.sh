@@ -225,6 +225,7 @@ check_module EntryBijectionSpec
 check_module SelectedEntriesSpec
 check_module EntryPathSpec
 check_module EntryFrameSpec
+check_module DeclaredOutputsSpec
 check_module PathRunSpec
 check_module CheckedPathsSpec
 check_module InvokedSpec
@@ -254,7 +255,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     RouteCoin AuthTrace Terminal TracePaths SlotPartition GroupOrder IndexMap RouteStep ChoiceDigest EntryRun \
     CurrentValue PreludeLet OutputEnv ScanSlots AliasGuard AliasScan FixedEnv OutputScans OutputReady \
     SuffixScope RouteBinding GuardTrace EntryWindow SourceSlots EntryOutputs EntryLineage GateIdentity Selection \
-    EntryBijection SelectedEntries EntryPath EntryFrame PathRun CheckedPaths Invoked BuildStep RootFrames; do
+    EntryBijection SelectedEntries EntryPath EntryFrame DeclaredOutputs PathRun CheckedPaths Invoked BuildStep RootFrames; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
