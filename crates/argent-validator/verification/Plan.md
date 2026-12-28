@@ -18,8 +18,10 @@ compiler invocation satisfies all of them.
   exact prologue/body boundary, signatures, schemas, helper coverage,
   witnesses, imports and agreement with supplied backend results.
 * **[Entries](spec/Entries.md).** The proofs cover group and delegate guards,
-  continuation ownership, counts, positions and body coverage. Execution
-  results apply to the modeled guards and supported leading requirements.
+  continuation ownership, counts, positions and body coverage.
+  [Rules 4 and 5](OutputRulesSpec.lean) now follow together from one
+  selected VM event under reader and primitive laws. Rules 2, 3 and 6
+  still need the same connection for group shape and position.
 * **[Authored code](spec/Expressions.md).** Statement, expression, field, state
   and digest proofs share [one relation](PreservationSpec.lean). Accepted
   helper bodies satisfy the recursive walk. Ordinary entry steps use it
@@ -68,9 +70,11 @@ and the per-spend laws of [`ScriptRun.SpendsWith`](ScriptRunSpec.lean).
 The [`Foo.bump` VM test](../../../src/builder/tests.rs) spends count 4
 with argument 5. Output 0 is unrelated and carries count 8. The authorized
 output at position 1 carries count 9. The VM accepts it and rejects the
-same transaction with the two locks swapped. This tests the production
-compiler and VM separately from the conditional theorem. A concrete
-Lean witness for all the premises together is still open.
+same transaction with the two locks swapped. The [Lean witness](DisplacedSpec.lean)
+constructs the ledger and proves slot selection even with arbitrarily
+many unrelated outputs. Its [swapped-lock test](Displaced.lean) checks
+only that selection. Instantiating the full compiled state transition
+and VM premises in Lean remains open.
 
 ## Proof obligations in dependency order
 

@@ -385,12 +385,15 @@ a new segment. The proof uses the following premises.
   compiled frame the [VM event](../ScriptRunSpec.lean) at the selected
   function position implies a normal retained Sil execution.
 * Each spend opens its [actual script](../EmbeddedInputSpec.lean) at
-  that slot. For a spend authorizing continuations, the selected position
-  must belong to a [leader with explicit outputs](../PathRunSpec.lean).
-  The active input, ledger, primitive operations and output checks refer
-  to this transaction. Named reads at entry, local interpreter laws,
-  terminal coverage and per-field operands remain obligations. Outputless
-  spends need no argument about the values of successors.
+  that slot. The [ledger](../LedgerProjectionSpec.lean) keeps absolute
+  positions, including unrelated inputs and outputs. Its primitive reads
+  must agree with this transaction.
+* A typed segment admits delegates, leaders without outputs and leaders
+  with explicit handles. For the first two, execution of the checked
+  guard yields zero authorized outputs. Thus a spend with any successors
+  must use [explicit handles](../PathRunSpec.lean). Named reads at entry,
+  interpreter laws, terminal coverage and per-field operands remain
+  obligations for those routes.
 
 The compiler adapter associates each global transport row with an
 `(actor, entry index)` pair. The [entry lookup](../InvokedSpec.lean)

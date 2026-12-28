@@ -61,7 +61,9 @@ run a coordinated entry. A delegate cannot run first and a solo entry
 cannot admit $d$.
 
 **Lean correspondence** · `readerDelegate`, `delegatePosition`,
-`leaderIntegrity`. [Delegate guards](../ReaderSpec.lean) · [Entry choices](../Semantics.lean)
+`leaderIntegrity`. [Delegate guards](../ReaderSpec.lean) · [Entry choices](../Semantics.lean).
+For the count, [`delegateCount`](../DelegateCountSpec.lean) derives
+$U_d=\varnothing$ from execution of the retained zero guard.
 
 ## Rule 3 · Input group closure
 
@@ -162,6 +164,22 @@ computes its indices independently from declaration order and the ledger.
 The [replay](../EntryOutputsSpec.lean) proves agreement at the reached
 local routes. Foreign outputs still require their own binding evidence.
 
+[`guardPrimitives`](../GuardPrimitivesSpec.lean) derives the guards
+from individual Sil operations. At each top-level declaration the
+[entry stack](../EntryFrame.lean) is empty, so the two comparisons
+read the count just installed. Integer equality here concerns the
+count and its literal. Other equalities can compare byte strings.
+[`leaderCountCases`](../EmptyGuardSpec.lean) gives the two cases
+without typed handles, including $N=1$ at an open handoff.
+
+For an output at absolute position $j$, count every preceding payment
+when computing $j$, even if it has no authorizer. [`ledgerPositions`](../LedgerProjectionSpec.lean)
+proves this lookup agrees with filtering by the active input's spent
+outpoint, assuming distinct spent outpoints. For example, with $b$
+unrelated payments before a single successor $u$ and any number after,
+[`displacedSuccessor`](../DisplacedSpec.lean) gives $U_i[0]=b$ and
+$T.\mathrm{outputs}[b]=u$.
+
 **Lean correspondence** · `scannedSingletons`, `scannedRange`, `scannedOutputs`,
 `slotReads`, `nestedPreservation`, `outputBindings`, `orderedGroups`, `absoluteIndices`, `tracedRoutes`, `outputPartition`, `authoredTrace`, [`namedOutputs`](../TerminalSpec.lean),
 `readerOutputs`, `outputCount`, `exactOutputGuard`,
@@ -194,7 +212,29 @@ guard fails. With no continuations the property holds vacuously.
 
 **Lean correspondence** · `ownership` uses the [projected guard](../Rule5.lean).
 `readerOwnership` uses the [retained Sil nodes](../ReaderRule5.lean).
-Both conclude that every other input owns zero continuations.
+[`executedOwnership`](../OwnershipTraceSpec.lean) obtains the comparison
+from the actual run. [`leaderAuthorizer`](../CoordinatedInputSpec.lean)
+maps the authorizing outpoints back to absolute input positions.
+
+### Joint execution of Rules 4 and 5
+
+Fix one checked build, one matching input script and one normal VM
+execution at position $i$. Under the [reader and VM laws](../OutputRulesSpec.lean),
+`entryPayments` recovers a source entry $e$ for the invoked function.
+On that same run it proves
+
+$$
+\begin{aligned}
+&\mathrm{CountAllowed}(e,|U_i|)\\
+&{}\land \bigl(\mathrm{Coordinated}(e)\Rightarrow
+  \forall o\in O_C,\ a(o)=i\bigr).
+\end{aligned}
+$$
+
+The count is zero for a delegate and follows Rule 4 for a leader.
+This includes a dynamic handoff's count. Rule 3 must still establish
+$i=\ell$ for the coordinated case. The [routing proof](Routing.md#checked-local-history)
+addresses the scripts and state of typed successors.
 
 ## Rule 6 · Zero-continuation position
 
