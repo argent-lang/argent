@@ -71,6 +71,8 @@ import WireServer
 import WirePair
 import ServeRun
 import InputSelect
+import NoWrite
+import NoWriteRun
 import Evaluation
 import Store
 import RangeUse
@@ -167,6 +169,7 @@ theorem Argent.verified : Argent.Guarantees where
   bindingExecution := BindReplay.sound
   entryScope := EntryScope.sound
   entryStatements := EntryTree.sound
+  fallthrough := NoWriteRun.sound
   serveExecution := ServeRun.sound
   serviceAgreement := WirePair.sound
   selectedScript := InputSelect.sound
@@ -344,6 +347,7 @@ run_cmd do
       `WireReader.sound,
       `WireServer.observe, `WirePair.sound, `ServeRun.sound,
       `InputSelect.sound,
+      `NoWrite.step, `NoWriteRun.sound, `NoWriteRun.service,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,
       `FrameRun.install, `FrameRun.write, `FrameRun.exit, `FrameRun.restore,

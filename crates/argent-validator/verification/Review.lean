@@ -6,6 +6,7 @@ import WireValueSpec
 import BindReplaySpec
 import EntryScopeSpec
 import EntryTreeSpec
+import NoWriteRunSpec
 import WirePairSpec
 import InputSelectSpec
 import ServeRunSpec
@@ -529,6 +530,11 @@ structure Guarantees : Prop where
   Generated binding guards, erased markers and all nested control
   flow use the same source and target stores across the sequence. -/
   entryStatements : EntryTree.Sound
+
+  /-- A successful protected statement falls through and preserves
+  the specified symbol across all executed branches and loop iterations.
+  With no protected name the same checker ensures fallthrough alone. -/
+  fallthrough : NoWriteRun.Sound
 
   /-- A normally completed service block decodes its arguments, runs
   the authored lambda in the captured frame and checks its answer.
