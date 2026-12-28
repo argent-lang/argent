@@ -266,6 +266,7 @@ check_module LeaderEntrySpec
 check_module DelegatePairSpec
 check_module PeerSiteSpec
 check_module SingletonGroupSpec
+check_module SingletonPairsSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -298,7 +299,8 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     LocalBuild OwnershipTrace CoordinatedInput Displaced OutputRules InputOrder \
     GroupShape GroupTrace GroupSource GroupRules DelegateSite LeaderOperand \
     ExpectedIdentity DelegateRules LeaderLock PeerIdentity \
-    DelegateRole DelegateTarget LeaderEntry DelegatePair PeerSite SingletonGroup; do
+    DelegateRole DelegateTarget LeaderEntry DelegatePair \
+    PeerSite SingletonGroup SingletonPairs; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

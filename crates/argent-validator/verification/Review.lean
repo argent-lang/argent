@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import SingletonPairsSpec
 import SingletonGroupSpec
 import PeerSiteSpec
 import DelegatePairSpec
@@ -867,6 +868,9 @@ structure Guarantees : Prop where
 
   /-- An ordinary entry with singleton consumes checks every post-leader input in declaration order. -/
   singletonGroup : SingletonGroup.Sound
+
+  /-- A coordinator with only singleton consumes and its peers agree on the executing actors in both directions. -/
+  singletonPairs : SingletonPairs.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

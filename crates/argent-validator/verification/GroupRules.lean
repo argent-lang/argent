@@ -11,7 +11,7 @@ open LedgerProjection (Transaction positions spentAt)
 
 namespace GroupRules
 
-private theorem noneOwned {tx : Transaction} {i leader coin}
+theorem noneOwned {tx : Transaction} {i leader coin}
     (member : spentAt tx i = some coin) (other : i ≠ leader)
     (all : CoordinatedInput.Owns tx leader) : positions i tx.outputs = [] := by
   have excluded : ∀ out ∈ tx.outputs, out.authorizer ≠ some i :=
