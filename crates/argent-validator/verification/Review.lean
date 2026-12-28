@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import DynamicExitSpec
 import BumpSpec
 import EntryLetSpec
 import InlineReturnSpec
@@ -1022,6 +1023,9 @@ structure Guarantees : Prop where
 
   /-- A matched input in the displaced example must lock count nine. -/
   bumpEntry : Bump.FromEntry
+
+  /-- A tracked input calls a dynamic entry exactly when the matched transaction has a handoff. -/
+  dynamicExit : DynamicExit.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
