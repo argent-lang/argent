@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import InputSiteSpec
 import FixedReadSpec
 import UniqueWriteSpec
 import DirectSiteSpec
@@ -991,6 +992,9 @@ structure Guarantees : Prop where
 
   /-- A fixed script read in the prelude also sees the artifact lock if the alias starts unbound. -/
   fixedRead : FixedRead.Sound
+
+  /-- Fixed consumes on either side of a group derive their scripts from the checked artifact. -/
+  inputSite : InputSite.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
