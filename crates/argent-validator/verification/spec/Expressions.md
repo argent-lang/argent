@@ -128,8 +128,10 @@ determines values to bind or write, return values, the branch to take,
 or the sequence of loop indices. A requirement succeeds only on true.
 [The proof](../ActionRun.lean) reconstructs [callee, structure, modifier
 and type information](../StatementInfoSpec.lean) from the two readers.
-It assumes common primitive operations on those resolved inputs, including
-function results and loop scheduling. It stops before the store update.
+Timing checks and loop scheduling use common primitives. For both
+expressions and statements each result supplied by the Sil operations
+must be admitted by the resolved source operations. These [two
+obligations](../CheckedRunSpec.lean) are separate from the local rules.
 
 **Control flow.** A [run](../ControlRunSpec.lean) ends in a live frame
 or returns a list of values. If the input frames agree, every successful

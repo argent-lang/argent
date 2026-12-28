@@ -35,6 +35,7 @@ Expression evaluation sees only its own syntax, stack and values. -/
 structure Model (S E Ty V T : Type) where
   entry : Bool
   ops : ActionRun.Ops V T
+  retained : ActionRun.Apply V T
   lt : Site → Ty → T
   rt : Ty → T
   src : Reader S Usize E V
@@ -44,7 +45,7 @@ structure Model (S E Ty V T : Type) where
 variable (m : Model S E Ty V T)
 
 abbrev left := source d m.ops m.lt m.src
-abbrev right := target d m.entry m.ops m.rt m.dst m.valid
+abbrev right := target d m.entry { m.ops with apply := m.retained } m.rt m.dst m.valid
 
 /-- Per-head lexical obligations. The checker establishes correspondence
 of names and slots. Resolution supplies fresh IDs and the binding mode. -/
@@ -58,6 +59,7 @@ structure Lexical (s : S) (l : Command S) (before : Scope) : Prop where
 /-- The head proof needs only the values of the checked operands at the
 current point, before any declarations or writes. -/
 structure Point (s t : S) (l : Command S) (before : Scope) : Prop where
+  calls : ActionRun.Refines m.ops.apply m.retained
   lexical : Lexical d m s l before
   types : ∀ {x site y}, d.type x site y → m.lt site x = m.rt y
   casts : ∀ {rt}, m.valid t rt → Arguments.Laws d (m.dst t rt) m.ops.cast

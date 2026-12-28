@@ -8,7 +8,7 @@ namespace ControlRun
 variable {S E Ty V T : Type} (d : View S E Ty) (m : Model S E Ty V T)
 
 /-- Retained execution with no validity test at the statement head. -/
-abbrev Plain := target d m.entry m.ops m.rt m.dst (fun _ _ => True)
+abbrev Plain := target d m.entry { m.ops with apply := m.retained } m.rt m.dst (fun _ _ => True)
 
 local notation "Exec" => Run d m.entry (Plain d m)
 

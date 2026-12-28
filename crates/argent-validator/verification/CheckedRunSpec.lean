@@ -33,7 +33,7 @@ structure AtPoint (s t : S) (scope : Scope) (st : State Usize V) (rt : State Byt
   target : BindingRun.Target terms b scope call.domain rt.frame (call.runtime.dst t rt)
   logic : LogicRun.Laws terms names b model key call.domain (call.runtime.src s st) (call.runtime.dst t rt)
   dispatch : DispatchRun.Laws terms names b model key call.domain (call.runtime.src s st) (call.runtime.dst t rt)
-  ordinary : OrdinaryRun.Laws terms names b model key scope (call.runtime.src s st) (call.runtime.dst t rt)
+  ordinary : OrdinaryRun.Rules terms names b model key scope (call.runtime.src s st) (call.runtime.dst t rt)
     call.runtime.lt call.runtime.rt call.sourceOps call.targetOps
   entry : ∀ env, scope.environment = some env → ∃ world, ∃ pre : SlotRun.Prelude V,
     call.world = some world ∧
@@ -48,7 +48,7 @@ local notation "reader" => Preservation.view syntaxApi api names a b model key
 
 /-- Obligations at locations of the accepted statement walk. No hypothesis
 requires a compared expression to have the same result on both sides. -/
-structure Laws (root : Visit S) (initial final : Scope) : Prop where
+structure Local (root : Visit S) (initial final : Scope) : Prop where
   mode : initial.environment.isSome = call.runtime.entry
   lexical : ∀ {s t before after l}, Inside reader root initial final (.statement s t) before after →
     (reader).command s = .ok l → Lexical reader call.runtime s l before
@@ -60,6 +60,16 @@ structure Laws (root : Visit S) (initial final : Scope) : Prop where
     Inside reader root initial final (.statement s t) before after →
     Related before st rt → call.runtime.valid t rt →
     AtPoint api.TermsInst names b model key call s t before st rt
+
+/-- Kept outside the pointwise laws so that a proof for callees
+can supply both expression and statement results to a caller. -/
+structure Calls : Prop where
+  expressions : OrdinaryRun.Refines call.sourceOps call.targetOps
+  statements : ActionRun.Refines call.runtime.ops.apply call.runtime.retained
+
+structure Laws (root : Visit S) (initial final : Scope) : Prop extends
+    Local names b model key call syntaxApi api a root initial final where
+  calls : Calls call
 
 /-- A successful Sil run uses its own interpreter. Live invariants are
 a separate obligation for each statement actually reached. Normal exits

@@ -32,6 +32,8 @@ inductive Primitive : KindOfStatement → Prop where
   | destructure : Primitive .Destructure
   | console : Primitive .Console
 
+abbrev Apply (V T : Type) := KindOfStatement → Info T → List V → List (DeclareRun.Arg V) → Prop
+
 structure Ops (V T : Type) where
   flag : Bool → V
   flag_inj : Function.Injective flag
@@ -40,9 +42,14 @@ structure Ops (V T : Type) where
   daa : V → Prop
   time : V → Prop
   schedule : V → V → V → List V → Prop
-  apply : KindOfStatement → Info T → List V → List (DeclareRun.Arg V) → Prop
+  apply : Apply V T
 
 variable {V T S E Ty : Type}
+
+/-- The retained call interpreter may reject more often. Every result
+it supplies must be allowed by the source implementation. -/
+def Refines (source target : Apply V T) : Prop :=
+  ∀ {k info args results}, target k info args results → source k info args results
 
 /-- The common meaning of a statement with evaluated operands and resolved
 names. The schedule of a loop is computed from all three operands. -/

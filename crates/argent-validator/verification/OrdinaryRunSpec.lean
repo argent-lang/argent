@@ -62,10 +62,9 @@ def Retained (repr : Ty → T) (e : E) (h : Head) (sym : Symbol T) : Prop :=
 function this requires the same result for the same evaluated arguments,
 an obligation to discharge using its body. Type representations are explicit
 so the rule cannot silently discard an array type. -/
-structure Laws (scope : check.values.Scope) (src dst : Eval E V) (leftType : Site → Ty → T) (rightType : Ty → T)
+structure Rules (scope : check.values.Scope) (src dst : Eval E V) (leftType : Site → Ty → T) (rightType : Ty → T)
     (leftOp rightOp : Action T V) : Prop where
   types : ∀ {site x y}, TypeFidelity terms names a model key site x y → leftType site x = rightType y
-  operations : ∀ k n i sym args v, rightOp k n i sym args v → leftOp k n i sym args v
   target : ∀ {e h v}, head terms a e = .ok h → dst e v →
     ∃ sym args, Retained terms a rightType e h sym ∧ Reads terms a dst e h.arity args ∧
       rightOp h.kind h.arity h.number sym args v
@@ -73,5 +72,13 @@ structure Laws (scope : check.values.Scope) (src dst : Eval E V) (leftType : Sit
     Fallback terms a scope e → OrdinarySite terms names a model key e site h →
     Authored terms names a model key leftType e site h sym → Reads terms a src e h.arity args →
     leftOp h.kind h.arity h.number sym args v → src e v
+
+def Refines (source target : Action T V) : Prop :=
+  ∀ k n i sym args v, target k n i sym args v → source k n i sym args v
+
+structure Laws (scope : check.values.Scope) (src dst : Eval E V) (leftType : Site → Ty → T) (rightType : Ty → T)
+    (leftOp rightOp : Action T V) : Prop extends
+    Rules terms names a model key scope src dst leftType rightType leftOp rightOp where
+  operations : Refines leftOp rightOp
 
 end OrdinaryRun

@@ -36,7 +36,7 @@ private theorem statement (lh : d.command s = .ok l) (rh : d.command t = .ok r)
       (.statement s) (.statement t) := by
   intro st rt out related run
   have replay : ∀ {eff}, (right d m).action t rt eff → (left d m).action s st eff :=
-    fun hit => ActionRun.head point.types (point.casts hit.1) (point.values related hit.1)
+    fun hit => ActionRun.head point.calls point.types (point.casts hit.1) (point.values related hit.1)
       lh rh head hit.2
   obtain ⟨arity, declarations⟩ := ControlShape.headBinders head
   cases run with

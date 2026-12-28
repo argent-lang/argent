@@ -11,17 +11,17 @@ namespace ControlRun
 /-- Each tick installs a fresh loop binder. Normal completion closes its
 scope before continuing with the remaining ticks. A return skips them. -/
 theorem loopSim {S E Ty V T : Type} {d : View S E Ty} {entry : Bool}
-    {ops : Ops V T} {lt : Site → Ty → T} {rt : Ty → T}
+    {ops retained : Ops V T} {lt : Site → Ty → T} {rt : Ty → T}
     {src : Reader S Usize E V} {dst : Reader S Bytes E V}
     {valid : S → FrameRun.State Bytes V → Prop}
     {s t : S} {ls rs : List S} {before middle : Scope}
     (wf : DeclareRun.Frontend d s entry 0 1 before)
     (mode : Lifetime.BinderMode d entry s 1)
     (checked : Declarations d s t 0 1 before middle)
-    (body : Sim d entry (source d ops lt src) (target d entry ops rt dst valid)
+    (body : Sim d entry (source d ops lt src) (target d entry retained rt dst valid)
       middle middle (.block ls) (.block rs))
     (ticks : List V) :
-    Sim d entry (source d ops lt src) (target d entry ops rt dst valid)
+    Sim d entry (source d ops lt src) (target d entry retained rt dst valid)
       before before (.loop s ls ticks) (.loop t rs ticks) := by
   induction ticks with
   | nil =>
