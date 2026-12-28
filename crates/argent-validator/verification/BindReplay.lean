@@ -14,14 +14,14 @@ theorem sound : Sound := by
     functionsApi values transitions bindings codec namesApi sourceApi readers names key
     call scripts target node before after cursor next checked laws d l r out related exec
   have shape := checked
-  obtain ⟨matched, _, _, _, _, accepted, rfl, _⟩ := shape
-  obtain ⟨result, rfl, run⟩ := BindSlice.run laws.syntaxViews call.flags laws.entry accepted exec
-  have sem := laws.primitive run
+  obtain ⟨matched, _, _, _, _, accepted, rfl, first, _⟩ := shape
+  obtain ⟨live, result, rfl, run⟩ := BindSlice.run laws.syntaxViews call.flags laws.entry accepted exec
+  have sem := laws.primitive first (live first) run
   obtain ⟨st, i, source, aligned⟩ :=
     BindRun.step (src := call.runtime.src) laws.frontend sem
-      ⟨fun read pos term => EntryValue.sound.term term (laws.point related read pos (.inl rfl)),
+      ⟨fun read pos term => EntryValue.sound.term term (laws.point related read pos (live pos) (.inl rfl)),
         fun read pos hash term => EntryValue.sound.term term
-          (laws.point related read pos (.inr ⟨_, hash⟩))⟩ checked related run
+          (laws.point related read pos (live pos) (.inr ⟨_, hash⟩))⟩ checked related run
   exact ⟨_, ⟨st, i, rfl, source⟩, .next aligned⟩
 
 end BindReplay

@@ -112,6 +112,11 @@ theorem declared (entry : m.entry = true) (read : d.command s = .ok (.Let true))
     have frames : next.frame = Store.put rt.frame v (.symbol binder.name) := (noWrites tail).trans written
     exact ⟨_, value, by cases next; cases rt; simp only at eq frames; cases eq; cases frames; rfl⟩
 
+theorem live (run : Exec (.statement s) rt out) : m.valid s rt := by
+  cases run with
+  | bind _ hit _ | write hit _ | finish hit | child _ hit _ _
+  | «repeat» _ hit _ => exact hit.1
+
 /-- If an instruction always falls through, its observed effects and the
 actual execution of the suffix can be recovered from a successful run. -/
 theorem first {ss : List S} (P : State Bytes V → Prop)

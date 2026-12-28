@@ -31,18 +31,19 @@ def bind : SpanRun.Action S V :=
     BindRun.Source bindings readers.bindings view call.domain scripts call.runtime.src node st result i
 
 /-- Local obligations on the precise operands and the two stores around
-this binding. The term comparison and the successful guards come from
+this binding. Both start with the live invariant at the retained let.
+The term comparison and the successful guards come from
 the checker and the execution respectively. -/
 structure Context (node : S) (target : Slice S) (before : Scope) (cursor : Usize) : Prop where
   entry : call.runtime.entry = true
   frontend : DeclareRun.Frontend view node true 0 1 before
   syntaxViews : BindSlice.Readers bindings.astSilInst readers.bindings view
-  primitive : ∀ {r out next},
+  primitive : ∀ {r out next t}, target.val[cursor.val]? = some t → call.runtime.valid t r →
     BindRun.Target bindings readers.bindings call.domain call.runtime.dst target cursor next r out →
     BindRun.Laws bindings readers.bindings view call.domain scripts call.runtime.dst node target cursor r out
   point : ∀ {checked t l r x}, Related before l r →
     check.bind.check bindings readers.bindings node target cursor = .ok (some checked) →
-    target.val[cursor.val]? = some t →
+    target.val[cursor.val]? = some t → call.runtime.valid t r →
     (x = checked.index.1 ∨ ∃ y, checked.hash = some (x, y)) →
     EntryValue.Point values.TermsInst namesApi readers.values names key before call.domain
       (call.runtime.src node l) (call.runtime.dst t r) x

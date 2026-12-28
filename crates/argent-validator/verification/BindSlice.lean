@@ -44,6 +44,7 @@ theorem run {domain : TermRun.Domain V} {source : S} {checked}
     (entry : m.entry = true)
     (check : check.bind.check api a source target i = .ok (some checked))
     (exec : Exec (.sequence (SpanRun.part target.val i checked.next)) rt out) :
+    (∀ {s}, target.val[i.val]? = some s → m.valid s rt) ∧
     ∃ r, out = .next r ∧ BindRun.Target api a domain m.dst target i checked.next rt r := by
   obtain ⟨size, label, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, guards, _⟩ :=
     ReaderBind.accepted a api source target i checked check
@@ -54,6 +55,11 @@ theorem run {domain : TermRun.Domain V} {source : S} {checked}
       tailAt atU, tailAt atV, tailAt atW]
     rfl
   rw [code] at exec
+  constructor
+  · intro node pos
+    cases Option.some.inj (atS.symm.trans pos)
+    cases exec with
+    | step hit _ | early hit => exact SilHead.live hit
   obtain ⟨read, arg, binder, binding, nameEq⟩ := views.declaration stmt
   obtain ⟨r, ⟨value, eval, rfl⟩, rest⟩ := SilHead.first
     (fun r => ∃ value, m.dst s rt checked.index.2 value ∧
