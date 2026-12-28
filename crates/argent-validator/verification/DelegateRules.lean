@@ -36,7 +36,7 @@ theorem sound : Sound := by
   have zero := DelegateCount.sound kind checked origin.checked.retained
     (GuardPrimitives.exactCase (GuardPrimitives.readers ops.readers ops.require) ops.guards) run
   exact ⟨zero, size, peer, coin, target, ⟨idx, state, actorName, fields, identity, s, before, after⟩,
-    atZero, diff, member, source, named, count, shape, context,
-    reached, stepped, empty, indexRead, viewed, used⟩
+    atZero, diff, member, ⟨source, named, count, shape,
+    reached, stepped, empty, indexRead, viewed, used⟩, context⟩
 
 end DelegateRules

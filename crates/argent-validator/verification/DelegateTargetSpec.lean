@@ -22,7 +22,7 @@ state type uses the indicated physical fields, and the live tag is read
 from the specified role. Neither self case needs a supplied value. -/
 def Live (h : Hashes) (p : Plan) (layouts : Actor → List PhysicalSpan.Field)
     (t : Invoked.Target b) (d : PathRun.Context b) (world : LeaderOperand.World b.Stmt d.V)
-    (width : b.Stmt → Nat) (a : DelegateRules.Site b d) (target : Actor) : Prop :=
+    (width : b.Stmt → Nat) (a : InputHandle.Site b d) (target : Actor) : Prop :=
   match a.identity with
   | .Fixed key =>
     ∀ {raw bytes}, a.before.frame.globals key.deref = some raw → world.byteArray raw = some bytes →
