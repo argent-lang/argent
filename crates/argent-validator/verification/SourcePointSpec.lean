@@ -1,3 +1,4 @@
+import ReaderCallSpec
 import SourceCallsSpec
 import LogicalReadsSpec
 
@@ -30,15 +31,29 @@ structure Laws (dst : Eval b.Expr V) (scope : check.values.Scope) (root : b.Expr
     (contract : b.Contract) (helpers : Slice check.codec.Helper) : Prop where
   bindings : BindingRun.Laws terms b.names reader b.model key scope wire.domain src dst
   primitive : LogicRun.Primitives terms b.names reader b.model key wire.domain src dst
-  ordinary : ∃ (T : Type) (leftType : check.values.Site → b.TypeId → T) (rightType : b.TypeId → T)
-      (leftOp rightOp : OrdinaryRun.Action T V),
-    OrdinaryRun.Laws terms b.names reader b.model key scope src dst leftType rightType leftOp rightOp
   access : ∃ P, Usage.Closed terms reader scope P ∧ P root ∧
     ∀ env, scope.environment = some env → AccessRun.Laws terms reader env wire.domain src dst P
   checked : check.codec.check b.codec k.bodyFacts.readers.codec contract helpers = .ok true
   catalog : DispatchLink.Catalog helpers b.names b.model key world
-  target : DispatchLink.Target b.codec k.bodyFacts.readers.codec contract terms b.names reader
-    b.model key world dst
+  literal : ∀ {e width bytes value}, Values.FixedBytes terms reader e width bytes →
+    dst e value → value = wire.domain.bytes bytes
+  params : ReaderCall.ParameterNames b.codec k.bodyFacts.readers.codec
+  /-- Ordinary calls and generated readers share one invocation rule.
+  The expression is evaluated in the caller's actual frame, and every
+  named function is selected from this contract. -/
+  ordinary : ∃ (T : Type) (m : ControlRun.Model b.Stmt b.Expr b.TypeId V T)
+      (view : Statements.View b.Stmt b.Expr b.TypeId) (stmt : b.Stmt)
+      (caller : FrameRun.State Statements.Bytes V) (globals : Statements.Bytes → Option V)
+      (named : Statements.Bytes → Prop) (op prim : OrdinaryRun.Action T V),
+    dst = m.dst stmt caller ∧
+    OrdinaryRun.Laws terms b.names reader b.model key scope src dst m.lt m.rt op
+      (CallForms.expr named prim
+        (RetainedCall.Invocation b.codec.astProgramInst k.bodyFacts.readers.codec
+          view m globals contract)) ∧
+    (∀ {label : Statements.Bytes}, label.val.take check.codec.READER_PREFIX.val.length =
+      check.codec.READER_PREFIX.val → named label) ∧
+    ReaderBody.Readers b.codec k.bodyFacts.readers.codec view ∧
+    ReaderCall.Interprets b.codec k.bodyFacts.readers.codec world view m globals
 
 /-- The term's result is permitted by the source evaluator for this
 transaction. Each resolved call reached along a logical path, including

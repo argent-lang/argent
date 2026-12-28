@@ -154,8 +154,10 @@ and execution laws on the actual compiled fixture remains open.
 * **Dispatch.** [A call as a top-level condition](BranchCallSpec.lean)
   uses the current store after any number of preceding statements.
   [Ordinary statements](StatementCallSpec.lean) and [logical paths](LogicalReadsSpec.lean)
-  cover root calls and nested Boolean operands. Derive the caller laws
-  from execution of the selected helper in the same contract and transaction.
+  cover root calls and nested Boolean operands. [One operand](SourcePointSpec.lean)
+  now uses the [actual retained invocation](ReaderCallSpec.lean) and
+  [source call rules](SourceCallsSpec.lean). Instantiate these laws at
+  every reached point of the same entry run.
   Preserve the path through branches and loops. Connect resolved methods
   to the reader inventory and tie covenant input order to the transaction.
 * **Physical state.** [Unwrapped current-frame state](InlineStateSpec.lean)

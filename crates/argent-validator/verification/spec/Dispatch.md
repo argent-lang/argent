@@ -335,9 +335,12 @@ arguments. The request evaluates operands recursively. The other
 expression rules cannot assign a value to a dispatch or logical root.
 [Term preservation](../SourcePointSpec.lean) instantiates $D$ at one
 program point. A successful retained evaluation yields $D(q,v)$ using
-the checked reader inventory, its execution laws, and the local rules
-for names, builtins, ordinary operations and field accesses. The service
-relation and the source rules for calls and short circuits are derived.
+the checked reader inventory and the local rules for names, builtins,
+ordinary operations and field accesses. The same ordinary invocation
+rule supplies the selected reader, its parameters and its returned
+value. Primitive operations on the resulting trace remain external.
+The service relation and the source rules for calls and short circuits
+are derived.
 Extending this interpretation to every entry store remains open.
 
 **Top-level conditions.** Suppose statement $n$ of a tracked entry is
