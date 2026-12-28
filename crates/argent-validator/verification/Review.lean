@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ConsumeShapeSpec
 import PeerOffsetSpec
 import PeerLoopSpec
 import MixedSlotsSpec
@@ -887,6 +888,9 @@ structure Guarantees : Prop where
 
   /-- Each loop index adds the checked offset to the generated position on this covenant. -/
   peerOffset : PeerOffset.Sound
+
+  /-- Every coordinated source entry consumes singletons or a single declared range among them. -/
+  consumeShape : ConsumeShape.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
