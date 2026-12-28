@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ExpectedIdentitySpec
 import LeaderOperandSpec
 import DelegateSiteSpec
 import GroupRulesSpec
@@ -827,6 +828,9 @@ structure Guarantees : Prop where
 
   /-- Every leader script comparison or state read takes the index held at the executed guard. -/
   leaderOperand : LeaderOperand.Sound
+
+  /-- The input guard classification follows the exact resolved consume target. -/
+  expectedIdentity : ExpectedIdentity.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
