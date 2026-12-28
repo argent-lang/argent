@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PhysicalSpanSpec
 import RootReplaySpec
 import InputOpeningSpec
 import DeclaredOutputsSpec
@@ -735,6 +736,9 @@ structure Guarantees : Prop where
 
   /-- Replay every typed transaction in a segment from one checked local root and its actual input scripts. -/
   localHistory : RootReplay.Sound
+
+  /-- Ordered state pushes and local field values determine total span width and decoded routing fields. -/
+  physicalLayout : PhysicalSpan.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
