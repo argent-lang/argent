@@ -27,8 +27,36 @@ def Handoff : Prop :=
       positions i tx.outputs = [q] ∧ d.effects.world.outputs[q]? = some coin ∧
       (project tx).authorized d.effects.world.input.outpoint = [coin]
 
-/-- Typed entries replay the authored suffix even if a range is empty.
-The empty and dynamic alternatives concern ownership and counts only. -/
+/-- The declaration decides which source semantics applies. Even a
+zero-length typed range uses the typed rule. No case tests the
+observed number of continuations to decide whether to replay. -/
+def listed : Option (Slice b.Output) :=
+  match (b.api.SourceInst.kind b.reader k.decl).match with
+  | .ok .Leader =>
+    match (b.api.SourceInst.emits b.reader k.decl).match with
+    | .ok (.Outputs handles) => some handles
+    | _ => none
+  | _ => none
+
+def source : RouteStep.Invocation :=
+  match listed k with
+  | some _ => PathRun.invocation k (DirectDemand.context h p d) (project tx)
+  | none => PathRun.actions k d d.effects
+
+/-- All entry modes have the same setup. Only a typed list invokes
+the local transport obligations. Foreign constraints, service calls
+and embedded statements still have their ordinary operational laws. -/
+structure Laws (z : ArtifactLock.Objects) (r : BuildStep.Table b)
+    (layouts : PhysicalOperands.Layouts) (resolved : b.Resolved) : Prop where
+  setup : PathRun.Setup k d
+  plain : listed k = none →
+    EntryWindow.Body (PathRun.window k d d.effects t.fn)
+      (AuthRun.positions (PathRun.call k d) d.effects)
+  typed : ∀ {handles}, listed k = some handles →
+    TypedSite.Laws z r layouts h p seen (project tx) t d resolved k handles
+
+/-- The exit class links counts to the matching declaration.
+Replay of the authored suffix is common to all classes. -/
 def Outcome : Prop :=
   Handoff tx i d k ∨
   (Routed h p seen tx t d ∧
@@ -36,8 +64,7 @@ def Outcome : Prop :=
        (b.api.SourceInst.kind b.reader k.decl = .ok .Leader ∧
         b.api.SourceInst.emits b.reader k.decl = .ok .None)) ∧ positions i tx.outputs = []) ∨
      (b.api.SourceInst.kind b.reader k.decl = .ok .Leader ∧
-       ∃ handles, b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) ∧
-         RouteStep.Ran (PathRun.invocation k (DirectDemand.context h p d) (project tx)))))
+       ∃ handles, b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles))))
 
 def Sound : Prop :=
   ∀ {b : Build} {x : BackendRoot.Products b} {r : BuildStep.Table b}
@@ -48,10 +75,9 @@ def Sound : Prop :=
     GroupRules.Spend x vm layouts h seen tx i t d script covenant →
     Invoked.Origin t entries resolved k → PathRun.Runs k d →
     OutputRules.Permits k resolved (vm.ledger tx) i →
-    (∀ {handles}, b.api.SourceInst.kind b.reader k.decl = .ok .Leader →
-      b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) →
-      TypedSite.Laws z r layouts h p seen (ScriptRun.projected vm tx) t d resolved k handles) →
+    Laws h p seen (vm.ledger tx) t d k z r layouts resolved →
     Lineage.Active h p seen d.effects.world.input t.actor.val d.env ∧
+      RouteStep.Ran (source h p (vm.ledger tx) d k) ∧
       Outcome h p seen (vm.ledger tx) i t d k
 
 end ExitReplay

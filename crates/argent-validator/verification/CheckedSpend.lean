@@ -20,9 +20,9 @@ theorem sound : Sound := by
   have actual := event.reads.active
   rw [event.active] at actual
   have same := Option.some.inj (actual.symm.trans spent)
-  obtain ⟨active, outcome⟩ := ExitReplay.sound accepted laws.toAssumptions fixed laws.fixed
+  obtain ⟨active, replay, outcome⟩ := ExitReplay.sound accepted laws.toAssumptions fixed laws.fixed
     initialized ledger
-    exec.valid.spend origin run group.1 (exec.typed origin)
-  exact ⟨e, entries, resolved, k, selected, same, origin, run, same ▸ active, group, outcome⟩
+    exec.valid.spend origin run group.1 (exec.body origin)
+  exact ⟨e, entries, resolved, k, selected, same, origin, run, same ▸ active, group, replay, outcome⟩
 
 end CheckedSpend

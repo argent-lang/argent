@@ -56,8 +56,8 @@ compiler invocation satisfies all of them.
 Start with [`CheckedTransaction.Sound`](CheckedTransactionSpec.lean)
 and its [mathematical statement](spec/Routing.md#one-checked-transaction).
 One accepted build and one table of input executions give a matched entry
-for every tracked spend. The table includes delegates and entries with
-no continuations. A dynamic boundary identifies the handoff input and
+for every tracked spend. Each one [replays its authored statements](ExitReplaySpec.lean),
+including delegates and dynamic exits. A dynamic boundary identifies the handoff input and
 output. In its absence the proof preserves the current root.
 
 Read [`CheckedSpend.Execution`](CheckedSpendSpec.lean) for the assumptions

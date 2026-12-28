@@ -78,7 +78,7 @@ connects entry matching, input groups, output guards and local lineage
 under explicit execution laws. [Review.lean](../Review.lean) lists the
 individual claims. [Soundness.lean](../Soundness.lean) proves their
 conjunction. [Remaining work](../Plan.md) includes deriving local operand
-facts, replaying all entry bodies, linking dispatch across inputs and
+facts, relating source setup to the prelude, linking dispatch across inputs and
 establishing the full artifact correspondence.
 
 Read [entry execution](Entries.md), [expressions](Expressions.md),

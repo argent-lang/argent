@@ -10,7 +10,7 @@ namespace TypedSite
 
 variable {b : Build}
 
-/-- Remaining local obligations for a typed source entry. The entry
+/-- Additional obligations for a typed output list. The entry
 reader, initial target stack, count primitives and absolute input index
 already belong to the VM record used to check group membership. -/
 structure Laws (z : ArtifactLock.Objects) (r : BuildStep.Table b) (layouts : PhysicalOperands.Layouts) (h : Hashes)
@@ -19,12 +19,6 @@ structure Laws (z : ArtifactLock.Objects) (r : BuildStep.Table b) (layouts : Phy
   idAt : r.ids[d.ordinal]? = some (t.owner, k.index)
   row : r.entries.val[d.ordinal]? = some d.transport
   aligned : DeclaredOutputs.Aligned b.api.SourceInst b.reader handles k.prefixFacts.current.outputs.val
-  calls : CheckedRun.Calls d.call
-  sourceStack : EntryFrame.Empty d.source
-  globals : ∀ {mid}, Run (PathRun.view k) d.call.runtime.entry
-    (Plain (PathRun.view k) d.call.runtime)
-    (.sequence (k.body.val.take k.cursor.val)) d.initial (.next mid) →
-    ∀ label, d.source.frame.globals label = mid.frame.globals label
   lookup : CurrentValue.Lookup b.api.SourceInst.SilInst b.reader
     (EntryWindow.prefixModel (PathRun.site k d tx t.fn)) d.call.domain d.effects.world
   constants : DirectSite.Runtime t k d tx
@@ -47,7 +41,7 @@ def Sound : Prop :=
     Lineage.Active h p seen d.effects.world.input t.actor.val d.env →
     b.api.SourceInst.kind b.reader k.decl = .ok .Leader →
     b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) →
-    Laws z r layouts h p seen (ScriptRun.projected vm tx) t d resolved k handles →
+    PathRun.Setup k d → Laws z r layouts h p seen (ScriptRun.projected vm tx) t d resolved k handles →
     let projected := ScriptRun.projected vm tx
     let source := DirectDemand.context h p d
     EntryLineage.Spend h p seen r.entries r.bindings live projected d.effects.world.input.outpoint

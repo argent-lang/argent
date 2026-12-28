@@ -8,7 +8,7 @@ namespace TypedSite
 
 theorem sound : Sound := by
   intro b x r vm z layouts h p seen live tx i t d script covenant entries resolved k handles
-    checked laws fixed readers ledger spend origin run active leader emitted localSite projected source
+    checked laws fixed readers ledger spend origin run active leader emitted setup localSite projected source
   have event := spend.event
   have ops := spend.ops
   rw [spend.view origin] at ops
@@ -20,7 +20,7 @@ theorem sound : Sound := by
     DirectSite.sound laws.selection checked.selection laws.backend checked.products
       readers fixed event.selected origin ops.readers ops.entry localSite.constants localSite.body
   have path : PathRun.Laws k source projected resolved t.fn := by
-    refine ⟨⟨localSite.calls, localSite.sourceStack, localSite.globals⟩, ops.entry, spend.empty,
+    refine ⟨⟨setup.calls, setup.sourceStack, setup.globals⟩, ops.entry, spend.empty,
       ⟨handles, emitted, localSite.aligned⟩, leader, ops.readers, ops.require, ?_,
       localSite.lookup, body⟩
     -- Focusing the suffix changes only the validity annotation. These

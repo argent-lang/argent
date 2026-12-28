@@ -1,6 +1,8 @@
 import ExitReplaySpec
 import ExitKind
 import TypedSite
+import EntryWindow
+import PathRun
 
 open Aeneas Aeneas.Std Validator
 open LedgerProjection (positions project)
@@ -26,25 +28,38 @@ theorem sound : Sound := by
     have none := List.length_eq_zero_iff.mp (size.trans (by rw [noOutputs]; rfl))
     intro j output present
     simp [none] at present
+  have plain : listed k = none → RouteStep.Ran (source h p (vm.ledger tx) d k) := by
+    intro mode
+    rw [source, mode]
+    have start := PathRun.start (eff := d.effects) origin.checked spend.ops.entry
+      spend.empty localSite.setup run
+    exact EntryWindow.sound start (localSite.plain mode) (by
+      intro s st live external x l plan visible ys i result read items bound
+      exact bound)
   cases ExitKind.sound permits with
-  | delegate kind zero => exact .inr ⟨empty zero, .inl ⟨.inl kind, zero⟩⟩
-  | none kind absent zero => exact .inr ⟨empty zero, .inl ⟨.inr ⟨kind, absent⟩, zero⟩⟩
+  | delegate kind zero =>
+    exact ⟨plain (by simp [listed, kind]), .inr ⟨empty zero, .inl ⟨.inl kind, zero⟩⟩⟩
+  | none kind absent zero =>
+    exact ⟨plain (by simp [listed, kind, absent]), .inr ⟨empty zero, .inl ⟨.inr ⟨kind, absent⟩, zero⟩⟩⟩
   | handoff kind declared position =>
     obtain ⟨coin, single⟩ := List.length_eq_one_iff.mp (size.trans (by rw [position]; rfl))
     obtain ⟨q, lookup, found⟩ := indices (k := 0) (coin := coin) (by rw [single]; rfl)
     have eq := (event.reads.lookup 0).symm.trans lookup
     rw [event.active, position] at eq
     cases Option.some.inj eq
-    exact .inl ⟨kind, _, _, coin, declared, position, found, single⟩
-  | typed kind emitted =>
+    exact ⟨plain (by simp [listed, kind, declared]),
+      .inl ⟨kind, _, _, coin, declared, position, found, single⟩⟩
+  | @typed handles kind emitted =>
+    have mode : listed k = some handles := by simp [listed, kind, emitted]
+    have typed := localSite.typed mode
     have site := TypedSite.sound checked laws fixed readers ledger spend origin run active kind emitted
-      (localSite kind emitted)
+      localSite.setup typed
     obtain ⟨replay, groups, evidence⟩ := EntryLineage.replay site
-    refine .inr ⟨?_, .inr ⟨kind, _, emitted, replay⟩⟩
+    refine ⟨by rw [source, mode]; exact replay, .inr ⟨?_, .inr ⟨kind, _, emitted⟩⟩⟩
     have coverage := RouteOutput.sound r.app r.entries h p r.familyId r.bindings
       laws.transport.layout laws.transport.providers checked.transport
     obtain ⟨_, _, _, _, _, actor, _⟩ := event.selected
-    have caller := laws.transport.actor (localSite kind emitted).idAt (localSite kind emitted).row actor
+    have caller := laws.transport.actor typed.idAt typed.row actor
     intro j output present
     have routed := RouteStep.slot coverage evidence replay present
     change ∃ code : Lineage.Output, code.Checked h p d.transport.caller.val ∧

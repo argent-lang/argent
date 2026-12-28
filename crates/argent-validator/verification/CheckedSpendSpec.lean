@@ -30,17 +30,16 @@ structure Execution (tx : vm.Transaction) (i : Nat) (e : Input b) : Prop where
   consumes : ∀ {entries resolved k xs}, Invoked.Origin e.t entries resolved k →
     b.api.SourceInst.inputs b.reader k.decl = .ok xs →
     ReaderRule5.Coordinated b.api.SourceInst b.reader k.decl → InputClosure.Laws h p layouts i e k xs
-  typed : ∀ {entries resolved k handles}, Invoked.Origin e.t entries resolved k →
-    b.api.SourceInst.kind b.reader k.decl = .ok .Leader →
-    b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) →
-    TypedSite.Laws z r layouts h p seen (ScriptRun.projected vm tx) e.t e.d resolved k handles
+  body : ∀ {entries resolved k}, Invoked.Origin e.t entries resolved k →
+    ExitReplay.Laws h p seen (vm.ledger tx) e.t e.d k z r layouts resolved
 
 def Events (tx : vm.Transaction) (runs : Nat → Option (Input b)) : Prop :=
   ∀ {i coin}, spentAt (vm.ledger tx) i = some coin →
     ∃ e, runs i = some e ∧ Execution x r z vm layouts h p seen tx i e
 
 /-- The source entry that satisfies the group rules also determines
-the exit. The decoded input coin and its actor belong to this root. -/
+the exit and replays its authored statements. The decoded input coin
+and its actor belong to this root. -/
 structure Matched (tx : Transaction) (runs : Nat → Option (Input b)) (i : Nat) (coin : Coin)
     (e : Input b) (entries : Slice b.Decl) (resolved : b.Resolved) (k : EntryPath.Cut b) : Prop where
   selected : runs i = some e
@@ -49,6 +48,7 @@ structure Matched (tx : Transaction) (runs : Nat → Option (Input b)) (i : Nat)
   run : PathRun.Runs k e.d
   active : Lineage.Active h p seen coin e.t.actor.val e.d.env
   group : InputClosure.Permits tx runs i e entries resolved k
+  replay : RouteStep.Ran (ExitReplay.source h p tx e.d k)
   exit : ExitReplay.Outcome h p seen tx i e.t e.d k
 
 def All (tx : Transaction) (runs : Nat → Option (Input b)) : Prop :=

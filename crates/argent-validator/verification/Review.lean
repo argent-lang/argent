@@ -954,7 +954,7 @@ structure Guarantees : Prop where
   /-- A typed continuation uses the matched input and its own guard operations to replay the same entry. -/
   typedSite : TypedSite.Sound
 
-  /-- The same source entry classifies the actual handoff coin or justifies every local successor. -/
+  /-- Every exit replays the authored body, including a delegate or dynamic handoff. -/
   exitReplay : ExitReplay.Sound
 
   /-- One matched source entry supplies the input, ownership and exit conclusions for each spent coin. -/

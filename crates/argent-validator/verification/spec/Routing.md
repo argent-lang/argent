@@ -446,9 +446,9 @@ $$
   coin and opens it under $R$.
 * [Exit classification](../ExitKindSpec.lean) derives the case from that
   declaration and its actual continuation count. A delegate or a leader
-  declaring no outputs has none. For an explicit typed list the proof
-  replays the authored suffix even if its range is empty. Every local
-  continuation satisfies a checked route for that input and environment.
+  declaring no outputs has none. [Source replay](Entries.md#replay-at-every-exit)
+  covers every exit. Every local typed continuation satisfies a checked
+  route for that input and environment.
 * A boundary witness identifies a matched dynamic entry and its single
   authorized coin at an absolute output position. This does not imply
   `Authority.ranDynamic`, approval of the migration, or initialization of
@@ -461,8 +461,9 @@ use the source demand above. [Terminal coverage](../TerminalGateSpec.lean) follo
 acceptance using the same resolved route ordinals as the replay.
 The [input laws](../InputClosureSpec.lean)
 include template and fixed-script operands. [Entry fallthrough](Entries.md#entry-fallthrough)
-follows from the matched body's scan. Full authored replay of delegate,
-no-output and handoff bodies remains open.
+follows from the matched body's scan. All four exits still need the
+[local laws](../ExitReplaySpec.lean) for embedded statements, services
+and foreign effects.
 
 ## Checked local history
 

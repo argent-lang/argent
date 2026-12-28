@@ -481,6 +481,31 @@ global bindings on fallthrough. In an `if`, evaluation of the source
 condition selects the arm that actually ran. Untaken arms contribute
 no effects. A reached `become` executes every listed route in order.
 
+### Replay at every exit
+
+Let $X_e$ be the authored statements of the matched entry. Let $D_e$
+be its source effects. For a leader declaring a typed list, use the
+[declared indices](../SourceSlotsSpec.lean) and
+[direct demands](Routing.md#direct-routes-in-a-typed-entry). For a
+delegate, a leader with no local continuations or a dynamic handoff,
+retain the original effects. A typed range with zero actual outputs
+still uses the typed rule.
+
+Given [entry setup](../PathRunSpec.lean) and the
+[local operation laws](../ExitReplaySpec.lean), every matched normal
+execution has a source execution
+
+$$
+\exists \sigma',\quad (X_e,\sigma)\Downarrow_{D_e}\mathrm{next}(\sigma').
+$$
+
+Here $\sigma$ has an empty local stack and the named values left by
+the checked prefix. [`exitReplay`](../ExitReplaySpec.lean) applies the
+same suffix partition in all four cases. For example, an entry can
+require a signature and then authorize a dynamic output. A valid
+count alone would say nothing about that signature. Replay includes
+the authored `require` even though `unsafe become` emits no statement.
+
 ### Entry fallthrough
 
 Let $S$ be the whole retained entry body. The [complete check](../../src/check/complete.rs)
