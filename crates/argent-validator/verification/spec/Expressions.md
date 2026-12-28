@@ -247,6 +247,12 @@ uses extensionality at the same nominal type. For a cache it needs the
 [prelude invariant](../StateRunSpec.lean) at the selected slot.
 [Active fields and lengths](../LocalRun.lean) use the same prelude.
 
+For constructors, [the proof](../CtorRun.lean) carries operand values
+through the position or field map. With distinct declaration labels the
+named map is a permutation of all supplied positions. This uses a common
+[construction operation](../CtorRunSpec.lean) at the resolved nominal
+type, form and dimensions.
+
 **Lean correspondence** · `stateReads`, `preservation`.
 [State and constructors](../StateReadSpec.lean) · [Proof](../StateRead.lean)
 
