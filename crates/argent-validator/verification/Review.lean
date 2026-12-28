@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ExitReplaySpec
 import TypedSiteSpec
 import ExitKindSpec
 import InputClosureSpec
@@ -939,6 +940,9 @@ structure Guarantees : Prop where
 
   /-- A typed continuation uses the matched input and its own guard operations to replay the same entry. -/
   typedSite : TypedSite.Sound
+
+  /-- The same source entry classifies the actual handoff coin or justifies every local successor. -/
+  exitReplay : ExitReplay.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
