@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import LeaderOperandSpec
 import DelegateSiteSpec
 import GroupRulesSpec
 import GroupSourceSpec
@@ -823,6 +824,9 @@ structure Guarantees : Prop where
 
   /-- A delegate checks a different input at covenant slot zero using its actual bound index. -/
   delegateSite : DelegateSite.Sound
+
+  /-- Every leader script comparison or state read takes the index held at the executed guard. -/
+  leaderOperand : LeaderOperand.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
