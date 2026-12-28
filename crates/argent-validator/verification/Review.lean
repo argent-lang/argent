@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import CheckedSpendSpec
 import ExitReplaySpec
 import TypedSiteSpec
 import ExitKindSpec
@@ -943,6 +944,9 @@ structure Guarantees : Prop where
 
   /-- The same source entry classifies the actual handoff coin or justifies every local successor. -/
   exitReplay : ExitReplay.Sound
+
+  /-- One matched source entry supplies the input, ownership and exit conclusions for each spent coin. -/
+  checkedSpend : CheckedSpend.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

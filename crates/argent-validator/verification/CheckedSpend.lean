@@ -1,0 +1,27 @@
+import CheckedSpendSpec
+import ExitReplay
+import InputClosure
+
+open Aeneas Aeneas.Std Validator
+
+namespace CheckedSpend
+
+theorem sound : Sound := by
+  intro b x r vm layouts h p seen live tx runs accepted laws initialized ledger events i coin spent
+  obtain ⟨e, entries, resolved, k, selected, origin, run, group⟩ :=
+    InputClosure.sound laws.selection accepted.selection laws.names laws.localNames laws.ids
+      laws.backend accepted.products laws.sil laws.counts laws.spans laws.binding initialized
+      ledger (runs := runs) (fun hit => by
+        obtain ⟨input, pos, exec⟩ := events hit
+        exact ⟨input, pos, exec.valid, exec.consumes⟩) spent
+  obtain ⟨_, atInput, exec⟩ := events spent
+  cases Option.some.inj (selected.symm.trans atInput)
+  have event := exec.valid.spend.event
+  have actual := event.reads.active
+  rw [event.active] at actual
+  have same := Option.some.inj (actual.symm.trans spent)
+  obtain ⟨active, outcome⟩ := ExitReplay.sound accepted laws.toAssumptions initialized ledger
+    exec.valid.spend origin run group.1 (exec.typed origin)
+  exact ⟨e, entries, resolved, k, selected, same, origin, run, same ▸ active, group, outcome⟩
+
+end CheckedSpend
