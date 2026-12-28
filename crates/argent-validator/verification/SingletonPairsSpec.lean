@@ -28,6 +28,21 @@ def Live (h : Lineage.Hashes) (p : Lineage.Plan) (layouts : Lineage.Actor → Li
     b.dispatch.ModelInst.actor b.model slot = .ok (some (target, label)) →
     slot.val ∈ p.actors → DelegateTarget.Live h p layouts e.t e.d e.world e.width a slot.val
 
+/-- The actor at covenant position q is the resolved target of handle j.
+Its actual entry has no continuations. If that actor declares delegates,
+the entry is one of them and points back to the same coordinator. -/
+def Peer (tx : Transaction) (runs : Nat → Option (Input b)) (i : Nat)
+    (e : Input b) (k : EntryPath.Cut b) (j : Usize) (q : Nat) : Prop :=
+  ∃ peer other entries resolved cut,
+    (InputOrder.indices tx.inputs)[q]? = some peer ∧ peer ≠ i ∧ runs peer = some other ∧
+    b.dispatch.ModelInst.consume_target b.model e.t.owner k.index j = .ok (some other.t.owner) ∧
+    Invoked.Origin other.t entries resolved cut ∧ PathRun.Runs cut other.d ∧
+    (positions peer tx.outputs).length = 0 ∧
+    ((∃ decl ∈ entries.val, b.api.SourceInst.kind b.reader decl = .ok .Delegate) →
+      b.api.SourceInst.kind b.reader cut.decl = .ok .Delegate ∧
+      b.dispatch.ModelInst.consume_target b.model other.t.owner cut.index 0#usize =
+        .ok (some e.t.owner))
+
 /-- The entire group is accounted for. Every declared handle names
 the actor actually executed at its slot. If that actor has delegates,
 this entry is one of them and names this coordinator in return. -/
@@ -36,15 +51,7 @@ def Closed (tx : Transaction) (runs : Nat → Option (Input b)) (i : Nat)
   let group := InputOrder.indices tx.inputs
   group[0]? = some i ∧ group.length = xs.val.length + 1 ∧ CoordinatedInput.Owns tx i ∧
     ∀ {j : Usize} {input}, xs.val[j.val]? = some input →
-      ∃ peer other entries resolved cut,
-        group[j.val + 1]? = some peer ∧ peer ≠ i ∧ runs peer = some other ∧
-        b.dispatch.ModelInst.consume_target b.model e.t.owner k.index j = .ok (some other.t.owner) ∧
-        Invoked.Origin other.t entries resolved cut ∧ PathRun.Runs cut other.d ∧
-        (positions peer tx.outputs).length = 0 ∧
-        ((∃ decl ∈ entries.val, b.api.SourceInst.kind b.reader decl = .ok .Delegate) →
-          b.api.SourceInst.kind b.reader cut.decl = .ok .Delegate ∧
-          b.dispatch.ModelInst.consume_target b.model other.t.owner cut.index 0#usize =
-            .ok (some e.t.owner))
+      Peer tx runs i e k j (j.val + 1)
 
 def Sound : Prop :=
   ∀ {b : Build} {x : BackendRoot.Products b} {vm : ScriptRun.VM b}
@@ -60,6 +67,8 @@ def Sound : Prop :=
     ∀ {i coin}, spentAt (vm.ledger tx) i = some coin →
       ∃ e entries resolved k, runs i = some e ∧ Invoked.Origin e.t entries resolved k ∧
         PathRun.Runs k e.d ∧ OutputRules.Permits k resolved (vm.ledger tx) i ∧
+        GroupRules.Ordinary e.t entries resolved k (vm.ledger tx) i ∧
+        GroupRules.Follower entries k (vm.ledger tx) i ∧
         ∀ {xs}, SingletonGroup.Fixed k xs → Live h p layouts i e k xs →
           Closed (vm.ledger tx) runs i e k xs
 
