@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import LeaderEntrySpec
 import DelegateTargetSpec
 import DelegateRoleSpec
 import PeerIdentitySpec
@@ -851,6 +852,9 @@ structure Guarantees : Prop where
 
   /-- The app and physical layouts select the applicable delegate authentication case. -/
   delegateTarget : DelegateTarget.Sound
+
+  /-- The first input of a multi-input group on an actor with delegates must coordinate. -/
+  leaderEntry : LeaderEntry.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
