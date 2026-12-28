@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import CounterTermSpec
 import SourcePointSpec
 import SourceCallsSpec
 import ArmCallSpec
@@ -1160,6 +1161,9 @@ structure Guarantees : Prop where
 
   /-- Successful retained evaluation agrees with the transaction-dependent source call rules. -/
   sourcePoint : SourcePoint.Sound
+
+  /-- The counter value follows from the resolved record and its two operand reads. -/
+  counterTerm : CounterTerm.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

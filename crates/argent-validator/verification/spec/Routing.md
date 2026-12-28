@@ -223,7 +223,12 @@ statements before the route. [`entryLet`](../EntryLetSpec.lean) preserves
 the store through the marker and installs the initializer under
 `next_state`. Its lookup at the route must return this value.
 
-Assume the source record adds the two named integers. For $0\le n<128$,
+[The initializer proof](../CounterTermSpec.lean) follows the resolved
+record type, its single named child and both operands of the addition.
+The left read is the active field and the right read is the entry
+binding. Given their links to the incoming globals, the record schema
+and the primitive evaluation rules, the only permitted field value is
+their sum. For $0\le n<128$,
 assume the counter codec emits $b(n)=[8,n,0,0,0,0,0,0,0]$. The leading
 byte pushes the next eight bytes. For the [matched input](../BumpSpec.lean)
 with this body and initial bindings `count` $=4$ and `amount` $=5$,
