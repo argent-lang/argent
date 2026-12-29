@@ -42,6 +42,10 @@ theorem sound : Sound := by
     ends.afterOutputs, cursor, before, after⟩, atDecl, lookup, owner, xs,
     preludeRead, factsRead, retained, same.trans retained, outputs, current,
     boundary, ⟨contract, _, _, compiled, locals, sections.localAliases, ordered⟩,
+    (by
+      intro other found
+      cases Result.ok_injective (compiled.symm.trans found)
+      exact sections.incoming),
     NoWrite.bodySafe noReturn, fun handles read => TerminalGate.sound (terminal handles read),
     scope, coverage⟩
 

@@ -1,4 +1,5 @@
 import Validator
+import IncomingSpec
 
 /-!
 # Entry prefix boundaries
@@ -100,6 +101,7 @@ structure Sections (a : A) (c : C) (o : O) (s : S) (model : M) (entry : Resolved
     .ok (some ends.afterOutputs)
   spawnOk : check.spawn.match_at spawn spawnBounds s source entry body ends.afterOutputs =
     .ok (some authoredStart)
+  incoming : Incoming.Checked prelude.astProgramInst a contract target body authoredStart
 
 /-- A resolved source, retained body and chain of section checks leading to
 the returned position. The dispatch policy fixes the first boundary. -/

@@ -34,7 +34,9 @@ theorem sound : Sound := by
   have site := exec.body origin bus
   have readers := spend.ops.readers.noWrite
   rw [spend.view origin] at readers
-  have kept := PrefixGlobals.kept (d := d) readers run site.setup
+  obtain ⟨_, _, _, _, _, _, selectedContract, _⟩ := event.selected
+  have kept := PrefixGlobals.kept (d := d) (origin.checked.incoming selectedContract)
+    readers run site.setup
   obtain ⟨active, storage, replay, outcome⟩ := ExitReplay.sound accepted laws.toAssumptions fixed laws.fixed
     initialized ledger recorded origin run group.1 site
   exact ⟨e, entries, resolved, k, selected, same, origin, run, kept, same ▸ active, storage, group, replay, outcome⟩

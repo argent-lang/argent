@@ -70,6 +70,10 @@ Read [`CheckedSpend.Execution`](CheckedSpendSpec.lean) for the assumptions
 that depend on an input. [`TypedSite.Laws`](TypedSiteSpec.lean) lists the
 remaining obligations on a typed exit. The count operations and initial
 target stack already come from the same record as the input checks.
+The [prefix scan](IncomingSpec.lean) and [its execution](PrefixGlobalsSpec.lean)
+preserve the initial value of every retained parameter and contract field.
+The VM's installation of these values and the remaining generated bindings
+still need to be connected to the source entry.
 [`LocalBuild.Sound`](LocalBuildSpec.lean) gives the separate induction over
 a typed segment. It takes the per-spend laws of
 [`ScriptRun.SpendsWith`](ScriptRunSpec.lean).

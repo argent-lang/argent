@@ -83,6 +83,9 @@ where
     let Some(at) = spawn::match_at(s, source, entry, body, at) else {
         return Err(Error::Entry(owner, index, "mismatched spawn prelude"));
     };
+    if !prelude::incoming(a, contract, target, body, at) {
+        return Err(Error::Entry(owner, index, "entry prelude overwrites an incoming binding"));
+    }
     Ok(at)
 }
 

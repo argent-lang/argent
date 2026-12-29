@@ -1,4 +1,5 @@
 import PrefixSpec
+import Incoming
 import ReaderProof
 
 open Aeneas Aeneas.Std Validator ReaderProof
@@ -192,6 +193,8 @@ theorem sound (a : A) (c : C) (o : O) (s : S) (model : M) (entry : Resolved)
     obtain ⟨_ | afterExpansions, expanded, accepted⟩ := bindOk accepted <;> simp at accepted
     obtain ⟨_ | afterOutputs, outputsOk, accepted⟩ := bindOk accepted <;> simp at accepted
     obtain ⟨_ | afterSpawn, spawned, accepted⟩ := bindOk accepted <;> simp at accepted
+    obtain ⟨passed, kept, accepted⟩ := bindOk accepted
+    cases passed <;> try solve | simp at accepted
     have same : afterSpawn = authoredStart := by simpa using accepted
     subst afterSpawn
     obtain ⟨dispatchBody, hasBus, dispatchBodyRead, busRead, dispatchPositions, leaderChecked⟩ :=
@@ -209,7 +212,7 @@ theorem sound (a : A) (c : C) (o : O) (s : S) (model : M) (entry : Resolved)
         fieldsRead, delegateRead, policyOk⟩,
       bodyRead, appRead, busRead, dispatchPositions, leaderChecked,
       ⟨dispatchOk, templatesOk, localsOk, aliasesOk, inputsOk, preserved, observed, expanded,
-        outputsOk, spawned⟩⟩
+        outputsOk, spawned, Incoming.sound kept⟩⟩
   · simp [same] at accepted
 
 end

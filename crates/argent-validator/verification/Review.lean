@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import IncomingSpec
 import EntryArgumentsSpec
 import PrefixGlobalsSpec
 import StorageOpeningSpec
@@ -1211,6 +1212,9 @@ structure Guarantees : Prop where
 
   /-- Visible arguments reach their source names after the optional dispatch slot. -/
   entryArguments : EntryArguments.Sound
+
+  /-- The checked prefix protects every parameter and field up to the authored body. -/
+  incomingBindings : Incoming.Sound.{0,0,0,0,0,0,0,0,0,0}
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

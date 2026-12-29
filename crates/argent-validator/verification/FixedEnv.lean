@@ -74,21 +74,24 @@ private theorem unchanged {label : Bytes} {stop : Usize} (i : Usize)
 termination_by stop.val - i.val
 decreasing_by omega
 
+theorem preservesBefore {label : Bytes} {pos : Usize}
+    (before : check.prelude.unchanged sil a body pos label = .ok true) :
+    ∀ s ∈ body.val.take pos.val, ast.preserves sil a s label = .ok true := by
+  intro s hit
+  obtain ⟨k, found⟩ := List.mem_iff_getElem?.mp hit
+  have inside := (List.getElem?_eq_some_iff.mp found).1
+  rw [List.length_take] at inside
+  rw [List.getElem?_take_of_lt (by omega)] at found
+  exact unchanged 0#usize before (by simp) (by omega) found
+
 private theorem constantKept {d : View S E Ty} {m : Model S E Ty V T} {label : Bytes}
     {pos : Usize} {initial incoming : State Bytes V}
     (readers : NoWriteRun.Readers sil a d)
     (before : check.prelude.unchanged sil a body pos label = .ok true)
     (ran : Run d m.entry (right d m) (.sequence (body.val.take pos.val)) initial (.next incoming)) :
     incoming.frame.globals label = initial.frame.globals label := by
-  have stable : ∀ s ∈ body.val.take pos.val, ast.preserves sil a s label = .ok true := by
-    intro s hit
-    obtain ⟨k, found⟩ := List.mem_iff_getElem?.mp hit
-    have inside := (List.getElem?_eq_some_iff.mp found).1
-    rw [List.length_take] at inside
-    rw [List.getElem?_take_of_lt (by omega)] at found
-    exact unchanged 0#usize before (by simp) (by omega) found
   rw [← List.append_nil (body.val.take pos.val)] at ran
-  obtain ⟨_, _, same, empty⟩ := StableLocal.splitPrefix readers stable ran
+  obtain ⟨_, _, same, empty⟩ := StableLocal.splitPrefix readers (preservesBefore before) ran
   cases empty
   exact same
 

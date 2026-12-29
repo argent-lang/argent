@@ -532,13 +532,22 @@ $$
 
 Here $G$ is the named store. The input $\sigma$ has an empty local stack
 and the named values left by the checked prefix.
-[Prefix preservation](../PrefixGlobalsSpec.lean) splits the proof by name.
-For each incoming binding, require initial agreement and a successful
-write scan of the prefix. Then every successful prefix preserves its value.
-For all other names, the generated bindings after that prefix must still
-be supplied, including any absent bindings. For a [matched input](../CheckedSpendSpec.lean),
-the proof uses the actual prefix run. A protected name therefore has
-the same value at source entry as at the start of the retained script.
+Let $N$ be the union of the retained contract's field names and the
+entry's parameter names, including hidden parameters. The
+[prefix check](../../src/check/prefix.rs) [scans](../IncomingSpec.lean)
+$S[:b]$ for writes to each name in $N$, including writes in nested
+statements. For a [matched input](../CheckedSpendSpec.lean) with
+initial Sil store $\tau_0$, [prefix preservation](../PrefixGlobalsSpec.lean)
+gives
+
+$$
+\forall l\in N,\quad G_\sigma(l)=G_{\tau_0}(l).
+$$
+
+For example, a temporary introduced to hold an output index cannot
+shadow an argument. This proves preservation of the incoming values.
+Their initial installation and the generated bindings outside $N$
+still require agreement with the source interpretation.
 
 The [same replay](../EntryWindowSpec.lean)
 witnesses fallthrough and agreement on all final named bindings.

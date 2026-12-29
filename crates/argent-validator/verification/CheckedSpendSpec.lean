@@ -51,7 +51,7 @@ structure Matched (tx : Transaction) (runs : Nat → Option (Input b)) (i : Nat)
   input : e.d.effects.world.input = coin
   origin : Invoked.Origin e.t entries resolved k
   run : PathRun.Runs k e.d
-  incoming : PrefixGlobals.Kept k e.d
+  incoming : PrefixGlobals.Kept e.d e.t.contract e.t.fn
   active : Lineage.Active h p seen coin e.t.actor.val e.d.env
   /-- A field is read from this very script. When specializing to the
   build, use the layout reported for the selected actor by the shell. -/

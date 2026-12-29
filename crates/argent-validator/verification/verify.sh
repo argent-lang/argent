@@ -83,6 +83,7 @@ check_module BindSpec
 check_module SchemaSpec
 check_module WireSpec
 check_module EvidenceSpec
+check_module IncomingSpec
 check_module PrefixSpec
 check_module CurrentSpec
 check_module HelperSpec
@@ -352,7 +353,7 @@ check_module EntryArgumentsSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
-    Observed Constants Transitions Current Prefix Evidence Wire Schema ReaderBind Operand \
+    Observed Constants Transitions Current Incoming Prefix Evidence Wire Schema ReaderBind Operand \
     Spawn Shell Interactions Signature Functions Helpers RangeUse Leader Gate Binding Matching Coverage Roles \
     DigestDecl PackedField PackedPayload DigestCatalog PackedExecution DigestUse \
     BindingRun Store Arguments DeclareRun StatementInfo ActionRun LayoutRun Lifetime FrameRun \

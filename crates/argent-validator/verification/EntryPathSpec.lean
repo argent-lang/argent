@@ -54,6 +54,8 @@ structure Checked (id : b.Id) (entries : Slice b.Decl) (resolved : b.Resolved)
       k.body first = .ok (some last) ∧
     check.prelude.templates.local_aliases b.prelude b.reader contract target
       first k.prefixFacts.templates = .ok (some last) ∧ last.val ≤ k.cursor.val
+  incoming : ∀ {contract}, b.contracts.contract b.compiled id = .ok (.Ok contract) →
+    Incoming.Checked b.api b.reader contract target k.body k.cursor
   fallthrough : ∀ s ∈ k.body.val, ast.falls_through b.api.SourceInst.SilInst b.reader s = .ok true
   terminal : ∀ handles, b.api.SourceInst.emits b.reader k.decl = .ok (.Outputs handles) →
     Terminal.Named b.source k.bodyFacts.readers.source k.group

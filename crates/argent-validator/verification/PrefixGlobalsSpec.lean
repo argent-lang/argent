@@ -38,25 +38,25 @@ abbrev Runs (mid : State Bytes d.V) : Prop :=
 
 /-- For a protected entry binding, the source reads the original
 parameter or field, even though it starts after the retained prefix. -/
-def Kept : Prop :=
-  ∀ label, (∀ s ∈ k.body.val.take k.cursor.val,
-    ast.preserves b.api.SourceInst.SilInst b.reader s label = .ok true) →
+def Kept (contract : b.Contract) (fn : b.F) : Prop :=
+  ∀ label, Incoming.Declared b.api b.reader contract fn label →
     d.source.frame.globals label = d.initial.frame.globals label
 
 /-- Incoming bindings are independently supplied and must match the initial
 target store. Only the complementary names need agreement with the
 generated table after the prefix. -/
-structure Bindings (incoming generated : Bytes → Option d.V) : Prop where
+structure Bindings (contract : b.Contract) (fn : b.F) (incoming generated : Bytes → Option d.V) : Prop where
   initial : ∀ {label value}, incoming label = some value → d.initial.frame.globals label = some value
-  preserved : ∀ {label value}, incoming label = some value →
-    ∀ s ∈ k.body.val.take k.cursor.val, ast.preserves b.api.SourceInst.SilInst b.reader s label = .ok true
+  declared : ∀ {label value}, incoming label = some value →
+    Incoming.Declared b.api b.reader contract fn label
   establishes : ∀ {mid}, Runs k d mid → ∀ {label}, incoming label = none →
     generated label = mid.frame.globals label
 
 def Sound : Prop :=
-  ∀ {b : Build} {k : Cut b} {d : PathRun.Context b} {incoming generated : Bytes → Option d.V},
+  ∀ {b : Build} {k : Cut b} {d : PathRun.Context b} {contract fn} {incoming generated : Bytes → Option d.V},
+    Incoming.Checked b.api b.reader contract fn k.body k.cursor →
     NoWriteRun.Readers b.api.SourceInst.SilInst b.reader (PathRun.view k) →
-    CheckedRun.Calls d.call → Bindings k d incoming generated →
+    CheckedRun.Calls d.call → Bindings k d contract fn incoming generated →
     PathRun.Setup k (withSource d incoming generated)
 
 end PrefixGlobals

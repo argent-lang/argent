@@ -32,6 +32,76 @@ fn exercise(source: &str, actor: &str, reason: &str, edits: &[(&str, &str)]) {
 }
 
 #[test]
+fn generated_prefix_preserves_incoming_arguments_and_fields() {
+    use argent_validator::check::prelude::incoming;
+
+    for (statement, preserves) in [
+        ("int scratch = count + amount;", true),
+        ("count = 1;", false),
+        ("amount = 1;", false),
+        ("if (true) { count = 1; }", false),
+        ("if (true) { amount = 1; }", false),
+        ("gen__state = 1;", false),
+        ("gen__argument = 1;", false),
+    ] {
+        let source = format!(
+            r#"
+            contract Probe(int initial) {{
+                int count = initial;
+                int gen__state = initial;
+                entry run(int amount, int gen__argument) {{
+                    require(amount >= 0);
+                    {statement}
+                }}
+            }}
+            "#,
+        );
+        let contract = parse_contract_ast(&source).unwrap();
+        let target = &contract.functions[0];
+        let reader = Reader::default();
+        assert!(incoming(&reader, &contract, target, &target.body, 1), "suffix: {statement}");
+        assert_eq!(incoming(&reader, &contract, target, &target.body, 2), preserves, "prefix: {statement}");
+        assert!(!incoming(&reader, &contract, target, &target.body, target.body.len() + 1), "past end");
+    }
+}
+
+#[test]
+fn entry_prefix_rejects_a_parameter_shadowed_by_an_output_local() {
+    use super::super::prefix::{AppFacts, entry_end};
+    use silverscript_lang::ast::{ExprKind, Statement};
+
+    let source = include_str!("../../../../../../tests/fixtures/runtime/displaced_counter/app.ag");
+    let sources = SourceSet::discover_inline("counter.ag".into(), source.to_owned()).unwrap();
+    sources
+        .with_resolved(|program| {
+            let model = AppCompilationContext::from_resolved(&program, None, &Default::default(), &default_route_planner)?;
+            let (_, entry) = model.entries_in_app_order().find(|(_, entry)| entry.source().name == "bump").unwrap();
+            let compiled = CompiledActors::from_model(&model)?;
+            let contract = compiled.contract(entry.id.actor)?;
+            let target = contract.functions.iter().find(|function| function.entrypoint && function.name == "bump").unwrap();
+            let app = AppFacts::new(&model)?;
+            let facts = app.actor(&model, entry.id.actor, contract)?;
+            let end = entry_end(&model, entry, target, contract, &facts)?;
+            let index_name = target.body[..end]
+                .iter()
+                .find_map(|statement| match statement {
+                    Statement::VariableDefinition { name, expr: Some(expr), .. }
+                        if matches!(&expr.kind, ExprKind::Call { name, .. } if name == "OpAuthOutputIdx") => Some(name.clone()),
+                    _ => None,
+                })
+                .expect("authorized output index declaration");
+
+            // Change only the retained parameter. All prefix statements stay intact.
+            let mut collision = target.clone();
+            collision.params[0].name = index_name;
+            let error = entry_end(&model, entry, &collision, contract, &facts).unwrap_err();
+            assert_eq!(error.message, "translation validation failed for `Foo::bump`: entry prelude overwrites an incoming binding");
+            Ok(())
+        })
+        .unwrap();
+}
+
+#[test]
 fn prelude_expansion_authenticates_and_unpacks_the_source_state() {
     exercise(
         EXPANSION,

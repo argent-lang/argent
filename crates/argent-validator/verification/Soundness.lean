@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import Incoming
 import EntryArguments
 import PrefixGlobals
 import StorageOpening
@@ -508,6 +509,7 @@ theorem Argent.verified : Argent.Guarantees where
   storedBytes := StorageOpening.committed
   prefixGlobals := PrefixGlobals.sound
   entryArguments := EntryArguments.sound
+  incomingBindings := Incoming.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -639,6 +641,8 @@ run_cmd do
       `Validator.check.body.terminal, `Validator.check.body.named,
       `Validator.check.body.ends, `Validator.check.body.has_route,
       `Validator.check.constants.check,
+      `Validator.check.prelude.incoming, `Validator.check.prelude.incoming_params,
+      `Validator.check.prelude.incoming_fields,
       `Validator.check.prefix.check,
       `Validator.check.evidence.check,
       `Validator.check.backend.check,
@@ -871,6 +875,7 @@ run_cmd do
       `StorageOpening.sound, `StorageOpening.committed,
       `PrefixGlobals.sound,
       `EntryArguments.sound,
+      `Incoming.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

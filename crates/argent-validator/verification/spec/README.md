@@ -258,8 +258,10 @@ $$
 
 For an [authored argument](../EntryArgumentsSpec.lean) at position $j$,
 the retained slot is $|D|+j$. Let $v$ be the VM's argument vector and
-$x$ its visible part. Given positional installation and preservation of
-the declared names through the prelude, the source reads
+$x$ its visible part. The [checked prefix](Entries.md#replay-at-every-exit)
+preserves every declared parameter. Given positional installation and
+agreement of the signature and entry readers on those parameters, the
+source reads
 
 $$
 G_{\mathrm{entry}}[X_j.\mathrm{name}]=v_{|D|+j}=x_j.

@@ -223,6 +223,36 @@ fn constant<A: Program>(a: &A, contract: &A::Contract, name: &[u8], width: Optio
     seen == width.is_some()
 }
 
+/// Keep the retained entry's argument and state bindings intact before the
+/// first authored statement, including compiler-generated incoming names.
+pub fn incoming<A: Program>(a: &A, contract: &A::Contract, func: &A::Func, body: &[A::S], end: usize) -> bool {
+    end <= body.len() && incoming_params(a, func, body, end) && incoming_fields(a, contract, body, end)
+}
+
+fn incoming_params<A: Program>(a: &A, func: &A::Func, body: &[A::S], end: usize) -> bool {
+    let mut i = 0;
+    while i < a.params_len(func) {
+        let Some((name, _)) = a.param(func, i) else { return false };
+        if !unchanged(a, body, end, name) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn incoming_fields<A: Program>(a: &A, contract: &A::Contract, body: &[A::S], end: usize) -> bool {
+    let mut i = 0;
+    while i < a.fields_len(contract) {
+        let Some(name) = a.field(contract, i) else { return false };
+        if !unchanged(a, body, end, name) {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
 fn unchanged<A: Sil>(a: &A, body: &[A::S], end: usize, name: &[u8]) -> bool {
     let mut i = 0;
     while i < end {
