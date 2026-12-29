@@ -536,7 +536,9 @@ and the named values left by the checked prefix.
 For each incoming binding, require initial agreement and a successful
 write scan of the prefix. Then every successful prefix preserves its value.
 For all other names, the generated bindings after that prefix must still
-be supplied, including any absent bindings.
+be supplied, including any absent bindings. For a [matched input](../CheckedSpendSpec.lean),
+the proof uses the actual prefix run. A protected name therefore has
+the same value at source entry as at the start of the retained script.
 
 The [same replay](../EntryWindowSpec.lean)
 witnesses fallthrough and agreement on all final named bindings.

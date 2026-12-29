@@ -3,6 +3,7 @@ import ExitReplay
 import InputClosure
 import InputSite
 import ServiceBus
+import PrefixGlobals
 
 open Aeneas Aeneas.Std Validator
 
@@ -30,8 +31,12 @@ theorem sound : Sound := by
   have recorded : GroupRules.Spend x vm layouts h seen tx i e.t d e.script e.covenant :=
     ⟨⟨event.selected, event.active, event.reads, event.presented, event.executed⟩,
       spend.empty, spend.view, spend.ops, spend.inputs, spend.members⟩
+  have site := exec.body origin bus
+  have readers := spend.ops.readers.noWrite
+  rw [spend.view origin] at readers
+  have kept := PrefixGlobals.kept (d := d) readers run site.setup
   obtain ⟨active, storage, replay, outcome⟩ := ExitReplay.sound accepted laws.toAssumptions fixed laws.fixed
-    initialized ledger recorded origin run group.1 (exec.body origin bus)
-  exact ⟨e, entries, resolved, k, selected, same, origin, run, same ▸ active, storage, group, replay, outcome⟩
+    initialized ledger recorded origin run group.1 site
+  exact ⟨e, entries, resolved, k, selected, same, origin, run, kept, same ▸ active, storage, group, replay, outcome⟩
 
 end CheckedSpend

@@ -36,6 +36,13 @@ abbrev Runs (mid : State Bytes d.V) : Prop :=
   Run (PathRun.view k) d.call.runtime.entry (Plain (PathRun.view k) d.call.runtime)
     (.sequence (k.body.val.take k.cursor.val)) d.initial (.next mid)
 
+/-- For a protected entry binding, the source reads the original
+parameter or field, even though it starts after the retained prefix. -/
+def Kept : Prop :=
+  ∀ label, (∀ s ∈ k.body.val.take k.cursor.val,
+    ast.preserves b.api.SourceInst.SilInst b.reader s label = .ok true) →
+    d.source.frame.globals label = d.initial.frame.globals label
+
 /-- Incoming bindings are independently supplied and must match the initial
 target store. Only the complementary names need agreement with the
 generated table after the prefix. -/

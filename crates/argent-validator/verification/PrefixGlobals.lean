@@ -1,5 +1,6 @@
 import PrefixGlobalsSpec
 import NoWriteRun
+import SpanRun
 
 open Aeneas Aeneas.Std Validator ControlRun
 
@@ -18,6 +19,16 @@ theorem sequence : SequenceSound := by
         (p := some label) readers (checked s (List.mem_cons_self ..)) head
       cases next
       exact (ih (fun t mem => checked t (List.mem_cons_of_mem _ mem)) tail).trans (kept label rfl)
+
+theorem kept {b : Selection.Build} {k : EntryPath.Cut b} {d : PathRun.Context b}
+    (readers : NoWriteRun.Readers b.api.SourceInst.SilInst b.reader (PathRun.view k))
+    (run : PathRun.Runs k d) (setup : PathRun.Setup k d) : Kept k d := by
+  unfold PathRun.Runs at run
+  rw [← List.take_append_drop k.cursor.val k.body.val] at run
+  rcases SpanRun.split run with ⟨mid, pre, _⟩ | ⟨_, impossible, _⟩
+  · intro label checked
+    exact (setup.globals pre label).trans (sequence readers checked pre)
+  · cases impossible
 
 theorem sound : Sound := by
   intro b k d incoming generated readers calls bindings
