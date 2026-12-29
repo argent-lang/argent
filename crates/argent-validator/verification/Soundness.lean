@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import EntryArguments
 import PrefixGlobals
 import StorageOpening
 import EntryReaders
@@ -505,6 +506,7 @@ theorem Argent.verified : Argent.Guarantees where
   entryReaders := EntryReaders.sound
   storageOpening := StorageOpening.sound
   prefixGlobals := PrefixGlobals.sound
+  entryArguments := EntryArguments.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -867,6 +869,7 @@ run_cmd do
       `EntryReaders.sound,
       `StorageOpening.sound,
       `PrefixGlobals.sound,
+      `EntryArguments.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

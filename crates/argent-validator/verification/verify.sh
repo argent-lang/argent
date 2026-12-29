@@ -348,6 +348,7 @@ check_module CounterTermSpec
 check_module SourcePointSpec
 check_module CounterSpendSpec
 check_module ReaderNamesSpec
+check_module EntryArgumentsSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
     Assign Paths Transport Structs Inventory Destinations BodyRange Body Witness Backend Lineage Links BodyRoute \
@@ -387,7 +388,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind ShellProgram IdentityShell StorageCodec ShellHit TypedSite InlineTrace StorageOpening ExitReplay BusGuards BusInput ServiceBus PrefixGlobals CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads SourceCalls ReaderBody RetainedCall ReaderStore ReaderNames ReaderInput ReaderCall EntryReaders ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall StatementCall JointBranch ArmFocus ArmCall CounterTerm SourcePoint CounterSpend; do
+    ExitKind ShellProgram IdentityShell StorageCodec ShellHit TypedSite InlineTrace StorageOpening ExitReplay BusGuards BusInput ServiceBus PrefixGlobals CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads SourceCalls ReaderBody RetainedCall ReaderStore ReaderNames ReaderInput ReaderCall EntryReaders ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall StatementCall JointBranch ArmFocus ArmCall CounterTerm SourcePoint CounterSpend EntryArguments; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryArgumentsSpec
 import PrefixGlobalsSpec
 import StorageOpeningSpec
 import EntryReadersSpec
@@ -1204,6 +1205,9 @@ structure Guarantees : Prop where
 
   /-- Build the source frame from preserved incoming names and the other prelude bindings. -/
   prefixGlobals : PrefixGlobals.Sound
+
+  /-- Visible arguments reach their source names after the optional dispatch slot. -/
+  entryArguments : EntryArguments.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

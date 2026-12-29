@@ -256,6 +256,15 @@ $$
 =D\Vert X\Vert W.
 $$
 
+For an [authored argument](../EntryArgumentsSpec.lean) at position $j$,
+the retained slot is $|D|+j$. Let $v$ be the VM's argument vector and
+$x$ its visible part. Given positional installation and preservation of
+the declared names through the prelude, the source reads
+
+$$
+G_{\mathrm{entry}}[X_j.\mathrm{name}]=v_{|D|+j}=x_j.
+$$
+
 The artifact's separate witness list must equal $W$. The retained entry
 has no return slots or attributes. Dispatch metadata must match the
 resolved signature according to the supplied reader.
@@ -274,7 +283,7 @@ foreign template sites must supply both prefix and suffix, as bytes or
 lengths according to use. Two slots can share a recipe. An orphan recipe
 or a missing reference fails the check.
 
-**Lean correspondence** · `signatures`, `witnesses`.
+**Lean correspondence** · `signatures`, `entryArguments`, `witnesses`.
 [Slot order](../SignatureSpec.lean) · [Recipe bindings](../WitnessSpec.lean)
 
 ## 6. App metadata and imports
