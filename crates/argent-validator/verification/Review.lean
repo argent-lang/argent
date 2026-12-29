@@ -1203,6 +1203,9 @@ structure Guarantees : Prop where
   /-- Read the payload of each storage row from the spent script at its physical offset. -/
   storageOpening : StorageOpening.Sound
 
+  /-- Stored input bytes agree with the state committed by the spent coin. -/
+  storedBytes : StorageOpening.Committed
+
   /-- Build the source frame from preserved incoming names and the other prelude bindings. -/
   prefixGlobals : PrefixGlobals.Sound
 

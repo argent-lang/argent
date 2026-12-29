@@ -52,7 +52,7 @@ theorem sound : Sound := by
       · simp [fields, routingFields, atField, routing, splitAt parsed atField]
       · simp [fields, routingFields, atField, routing]
 
-private theorem offsetFits {layout : List Field} {i : Nat} {field : Field}
+theorem offsetFits {layout : List Field} {i : Nat} {field : Field}
     (atField : layout[i]? = some field) :
     offset layout i field + field.packed_len.val ≤ width layout := by
   induction layout generalizing i with

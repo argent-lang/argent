@@ -505,6 +505,7 @@ theorem Argent.verified : Argent.Guarantees where
   readerInput := ReaderInput.sound
   entryReaders := EntryReaders.sound
   storageOpening := StorageOpening.sound
+  storedBytes := StorageOpening.committed
   prefixGlobals := PrefixGlobals.sound
   entryArguments := EntryArguments.sound
   liveOutputs := OutputReady.installed
@@ -867,7 +868,7 @@ run_cmd do
       `ReaderNames.sound,
       `ReaderInput.sound,
       `EntryReaders.sound,
-      `StorageOpening.sound,
+      `StorageOpening.sound, `StorageOpening.committed,
       `PrefixGlobals.sound,
       `EntryArguments.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,

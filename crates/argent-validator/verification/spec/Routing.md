@@ -231,7 +231,9 @@ The [storage opening](../StorageOpeningSpec.lean) recovers the stored bytes
 of the spent script under the input lineage invariant. For a single
 eight-byte field the payload starts at $|p_{\mathrm{Foo}}|+1$. The
 routing map has no entry for this field. Its value is still present in
-the script. This reasoning does not require another on-chain header check.
+the script. If the spent lock commits to a specified packing, binding of
+the lock fixes the presented script. Its storage slices equal the packed
+fields in order. This requires no additional on-chain header check.
 
 [The initializer proof](../CounterTermSpec.lean) follows the resolved
 record type, its single named child and both operands of the addition.

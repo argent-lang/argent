@@ -1,22 +1,12 @@
 import StorageOpeningSpec
 import InputOpening
 import PhysicalRead
+import PhysicalSpan
 
 open Lineage (Binding CoinOK Compatible)
-open PhysicalSpan (Field fieldWidth width)
+open PhysicalSpan (Field)
 
 namespace StorageOpening
-
-private theorem fits {layout : List Field} {i : Nat} {field : Field}
-    (row : layout[i]? = some field) :
-    PhysicalRead.offset layout i field + field.packed_len.val ≤ width layout := by
-  obtain ⟨inside, same⟩ := List.getElem?_eq_some_iff.mp row
-  have tail : layout.drop i = field :: layout.drop (i + 1) := by
-    rw [List.drop_eq_getElem_cons inside, same]
-  unfold PhysicalRead.offset
-  conv_rhs => rw [← List.take_append_drop i layout, tail]
-  simp only [width, List.map_append, List.map_cons, List.sum_append, List.sum_cons, fieldWidth]
-  omega
 
 theorem sound : Sound := by
   intro h p seen coin actor layout env script binding compatible valid read model
@@ -33,7 +23,7 @@ theorem sound : Sound := by
     intro i field id row stored
     have bound : PhysicalRead.offset layout i field + field.packed_len.val ≤ p.width actor := by
       rw [model.width]
-      exact fits row
+      exact PhysicalRead.offsetFits row
     have slice :
         ((InputOpening.payload p actor script).drop (PhysicalRead.offset layout i field)).take
           field.packed_len.val = bytesAt p actor layout script i field := by
@@ -47,24 +37,18 @@ theorem sound : Sound := by
     refine ⟨chunk, size, bound, ?_⟩
     simp [← routing, PhysicalSpan.routingFields, PhysicalSpan.generated, row, stored]
 
-/-- In the singleton counter layout, the first payload occupies the eight
-bytes following the single-byte push header. -/
-theorem singletonCounter {h p seen coin actor env script} {field : Field} {id}
-    (binding : Binding h p seen) (compatible : Compatible p) (valid : CoinOK h p coin)
-    (read : InputOpening.Read h p seen coin actor env script)
-    (model : PhysicalSpan.Models p actor [field]) (stored : field.id = .Storage id)
-    (integer : field.packed_len.val = 8) :
-    let bytes := (script.drop ((p.frame actor).pre.length + 1)).take 8
-    p.decode actor (InputOpening.payload p actor script) = some env.fields ∧
-    ∃ chunks, PhysicalSpan.split [field] (InputOpening.payload p actor script) = some chunks ∧
-      chunks[0]? = some bytes ∧ bytes.length = 8 ∧ env.fields 0 = none := by
-  obtain ⟨⟨decoded, chunks, split, _, fields⟩, _, _⟩ := sound binding compatible valid read model
-  obtain ⟨chunk, size, _, hidden⟩ := fields (i := 0) rfl stored
-  have slice : bytesAt p actor [field] script 0 field =
-      (script.drop ((p.frame actor).pre.length + 1)).take 8 := by
-    simp [bytesAt, PhysicalRead.offset, width, integer, PhysicalSpan.pushHeader]
-  rw [slice] at chunk size
-  rw [integer] at size
-  exact ⟨decoded, chunks, split, chunk, size, hidden⟩
+theorem committed : Committed := by
+  intro h p seen actor layout env script state chunks binding member observed model opened packed lock
+    i field id payload row stored value
+  have size := (PhysicalSpan.packedWidth packed).trans model.width.symm
+  have original := binding.opensLock actor member state script size observed lock
+  have bytes : InputOpening.payload p actor script = state := by
+    rw [original, InputOpening.payload, Lineage.Frame.redeem, List.append_assoc,
+      List.drop_left, ← size, List.take_left]
+  obtain ⟨_, _, parsed, _, fields⟩ := opened
+  rw [bytes] at parsed
+  have same := Option.some.inj (parsed.symm.trans (PhysicalSpan.splitPacked packed))
+  subst chunks
+  exact Option.some.inj ((fields row stored).1.symm.trans value)
 
 end StorageOpening

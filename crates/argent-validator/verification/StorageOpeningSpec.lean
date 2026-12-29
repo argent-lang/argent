@@ -32,4 +32,16 @@ def Sound : Prop :=
     Opened p actor layout env script ∧ Lineage.Active h p seen coin actor env ∧
     Lineage.ContextOK h p actor env.fields
 
+/-- If the spent coin commits to a specified packed state, the script
+presented to the VM has exactly those bytes at every storage row. -/
+def Committed : Prop :=
+  ∀ {h p seen actor layout env script state chunks},
+    Lineage.Binding h p seen → actor ∈ p.actors → seen.redeem script →
+    PhysicalSpan.Models p actor layout → Opened p actor layout env script →
+    PhysicalSpan.Packed layout chunks state →
+    h.lock script = h.lock ((p.frame actor).redeem state) →
+    ∀ {i : Nat} {field : Field} {id payload}, layout[i]? = some field →
+      field.id = .Storage id → chunks[i]? = some payload →
+      bytesAt p actor layout script i field = payload
+
 end StorageOpening
