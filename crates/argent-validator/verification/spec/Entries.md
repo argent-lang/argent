@@ -531,7 +531,14 @@ $$
 $$
 
 Here $G$ is the named store. The input $\sigma$ has an empty local stack
-and the named values left by the checked prefix. The [same replay](../EntryWindowSpec.lean)
+and the named values left by the checked prefix.
+[Prefix preservation](../PrefixGlobalsSpec.lean) splits the proof by name.
+For each incoming binding, require initial agreement and a successful
+write scan of the prefix. Then every successful prefix preserves its value.
+For all other names, the generated bindings after that prefix must still
+be supplied, including any absent bindings.
+
+The [same replay](../EntryWindowSpec.lean)
 witnesses fallthrough and agreement on all final named bindings.
 [`exitReplay`](../ExitReplaySpec.lean) applies the
 same suffix partition in all four cases. For example, an entry can

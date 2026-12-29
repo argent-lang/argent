@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import PrefixGlobalsSpec
 import StorageOpeningSpec
 import EntryReadersSpec
 import ReaderInputSpec
@@ -1200,6 +1201,9 @@ structure Guarantees : Prop where
 
   /-- Read the payload of each storage row from the spent script at its physical offset. -/
   storageOpening : StorageOpening.Sound
+
+  /-- Build the source frame from preserved incoming names and the other prelude bindings. -/
+  prefixGlobals : PrefixGlobals.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
