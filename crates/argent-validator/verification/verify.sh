@@ -297,6 +297,7 @@ check_module StorageCodecSpec
 check_module ShellHitSpec
 check_module TypedSiteSpec
 check_module InlineTraceSpec
+check_module StorageOpeningSpec
 check_module ExitReplaySpec
 check_module UniqueWriteSpec
 check_module FixedReadSpec
@@ -346,7 +347,6 @@ check_module CounterTermSpec
 check_module SourcePointSpec
 check_module CounterSpendSpec
 check_module ReaderNamesSpec
-check_module StorageOpeningSpec
 check_module PrefixGlobalsSpec
 check_module Review
 for module in ReaderProof Providers Access Digest FieldRead Statements StateRead Values Preservation ValueGate \
@@ -387,7 +387,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind ShellProgram IdentityShell StorageCodec ShellHit TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads SourceCalls ReaderBody RetainedCall ReaderStore ReaderNames ReaderInput ReaderCall EntryReaders ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall StatementCall JointBranch ArmFocus ArmCall CounterTerm SourcePoint CounterSpend StorageOpening PrefixGlobals; do
+    ExitKind ShellProgram IdentityShell StorageCodec ShellHit TypedSite InlineTrace StorageOpening ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads SourceCalls ReaderBody RetainedCall ReaderStore ReaderNames ReaderInput ReaderCall EntryReaders ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall StatementCall JointBranch ArmFocus ArmCall CounterTerm SourcePoint CounterSpend PrefixGlobals; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

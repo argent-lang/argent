@@ -1,4 +1,5 @@
 import ExitKindSpec
+import StorageOpeningSpec
 import TypedSiteSpec
 import InlineTraceSpec
 
@@ -81,6 +82,8 @@ def Sound : Prop :=
     OutputRules.Permits k resolved (vm.ledger tx) i →
     Laws h p seen (vm.ledger tx) t d k z r layouts resolved →
     Lineage.Active h p seen d.effects.world.input t.actor.val d.env ∧
+      (∀ layout, PhysicalSpan.Models p t.actor.val layout →
+        StorageOpening.Opened p t.actor.val layout d.env script) ∧
       Replay h p (vm.ledger tx) d k t.actor.val ∧
       Outcome h p seen (vm.ledger tx) i t d k
 

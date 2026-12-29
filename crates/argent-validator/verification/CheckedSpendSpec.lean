@@ -51,6 +51,10 @@ structure Matched (tx : Transaction) (runs : Nat → Option (Input b)) (i : Nat)
   origin : Invoked.Origin e.t entries resolved k
   run : PathRun.Runs k e.d
   active : Lineage.Active h p seen coin e.t.actor.val e.d.env
+  /-- A field is read from this very script. When specializing to the
+  build, use the layout reported for the selected actor by the shell. -/
+  storage : ∀ layout, PhysicalSpan.Models p e.t.actor.val layout →
+    StorageOpening.Opened p e.t.actor.val layout e.d.env e.script
   group : InputClosure.Permits tx runs i e entries resolved k
   replay : ExitReplay.Replay h p tx (ServiceBus.context k tx i e.d) k e.t.actor.val
   exit : ExitReplay.Outcome h p seen tx i e.t e.d k

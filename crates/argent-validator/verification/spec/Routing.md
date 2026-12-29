@@ -592,6 +592,9 @@ $$
   declaration and its actual continuation count. A delegate or a leader
   declaring no outputs has none. [Source replay](Entries.md#replay-at-every-exit)
   covers every exit and agrees with the final named store in $E[i]$.
+  For the physical layout of that actor, each ordinary storage row is
+  the exact payload slice of the script executed by $E[i]$. Only
+  generated fields enter the routing map.
   Every local typed continuation satisfies a checked
   route for that input and environment.
 * A boundary witness identifies a matched dynamic entry and its single

@@ -1,6 +1,7 @@
 import ExitReplaySpec
 import InlineTrace
 import ExitKind
+import StorageOpening
 import TypedSite
 import EntryWindow
 import PathRun
@@ -19,9 +20,11 @@ theorem sound : Sound := by
   have compat := (RootFrames.sound artifact.count artifact.lookup artifact.localRoot artifact.frames).2
   have opening := (ScriptRun.interpret laws.selection checked.selection laws.backend
     checked.products laws.sil laws.spans event).1
-  have active := (InputOpening.sound laws.binding compat
-    (initialized _ (ledger.member event.reads.active)) opening).2.1
-  refine ⟨active, ?_⟩
+  have valid := initialized _ (ledger.member event.reads.active)
+  have complete (layout : List PhysicalSpan.Field) (model : PhysicalSpan.Models p t.actor.val layout) :=
+    StorageOpening.sound laws.binding compat valid opening model
+  have active := (complete _ (laws.spans _ opening.known)).2.1
+  refine ⟨active, fun layout model => (complete layout model).1, ?_⟩
   obtain ⟨size, indices⟩ := (LedgerProjection.sound ledger).2 event.reads
   rw [event.active] at size
   have empty : positions i (vm.ledger tx).outputs = [] → Routed h p seen (vm.ledger tx) t d := by
