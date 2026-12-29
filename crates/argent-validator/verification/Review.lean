@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ReaderStoreSpec
 import CounterSpendSpec
 import ShellProgramSpec
 import ReaderCallSpec
@@ -1180,6 +1181,9 @@ structure Guarantees : Prop where
 
   /-- The displaced counter spend fixes the authorized output, evaluated record and encoded bytes. -/
   counterSpend : CounterSpend.Sound
+
+  /-- Generated reader locals retain their installed values in the final frame. -/
+  readerStore : ReaderStore.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

@@ -1,6 +1,6 @@
 import ReaderCallSpec
 import RetainedCall
-import ReaderBody
+import ReaderStore
 
 open Aeneas Aeneas.Std Validator TermRun ControlRun
 open FrameRun (State)
@@ -24,11 +24,15 @@ theorem inputSelect {fn helper body initial receiver sent result}
       (receiver :: sent) [result] body initial) :
     InputSelect.Run api a world.codec fn helper.method world.active world.scripts receiver sent result := by
   obtain ⟨points, trace⟩ := ReaderBody.sound readers checked exec.bodyRead exec.returned
-  obtain ⟨lookup, project, raw, packed, script, stable, tests, prim⟩ := semantics checked exec trace
-  let wire := ReaderBody.machine runtime points lookup project raw packed
+  obtain ⟨count, readCount, numArgs, keys, atPosition, frame⟩ := exec.parameters
+  have aligned : initial.keys.length = initial.frame.slots.length := by
+    rw [frame]
+    exact keys.trans numArgs.symm
+  obtain ⟨_, final, last, stable, _⟩ := ReaderStore.sound readers checked exec.bodyRead aligned trace
+  obtain ⟨project, raw, packed, script, tests, prim⟩ := semantics checked exec trace last
+  let wire := ReaderBody.machine runtime points (ReaderStore.lookup final) project raw packed
   have control : ReaderBody.Control api a body wire result :=
     ReaderBody.control readers trace stable
-  obtain ⟨count, readCount, numArgs, _, atPosition, frame⟩ := exec.parameters
   have readParam {i label ty} (read : api.codec_param a fn i = .ok (some (label, ty))) :
       wire.lookup label = (receiver :: sent)[i.val]? := by
     obtain ⟨inside, _, fromProgram⟩ := names readCount read

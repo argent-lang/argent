@@ -415,8 +415,9 @@ gives a trace in position order. Each preceding statement is a successful
 guard or an initialized local. The last statement evaluates the returned
 value. Each guard evaluates to true in the frame entering that statement.
 The interpreter supplies the rules for inequality, byte equality and length
-in that frame. Interpreting these events through a single lookup still
-requires agreement with the installed locals.
+in that frame. The [store lemma](../ReaderStoreSpec.lean) follows the
+writes to the last frame. Its lookup returns the installed value of
+each generated local, since no later write replaces it.
 
 [Call inversion](../ReaderCallSpec.lean) starts at the operand in the
 retained caller. The ordinary invocation rule picks a function position,

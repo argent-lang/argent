@@ -1,5 +1,5 @@
 import RetainedCallSpec
-import ReaderBodySpec
+import ReaderStoreSpec
 
 open Aeneas Aeneas.Std Validator TermRun ControlRun
 open FrameRun (State)
@@ -82,16 +82,16 @@ structure Comparisons (points : List (ReaderBody.Point S V)) (packed : E → Lis
 invocation. The wire machine inherits its evaluation and passed statements
 from that trace. -/
 def Interprets : Prop :=
-  ∀ {fn helper body initial receiver sent returned points},
+  ∀ {fn helper body initial receiver sent returned points last final},
     Wire.ReaderBoundary api a fn helper →
     RetainedCall.Execution api.astProgramInst a view runtime globals fn
       (receiver :: sent) [returned] body initial →
     ReaderBody.Trace view runtime body.val initial points returned →
-    ∃ lookup project raw packed script,
-      ReaderBody.InstalledLookup api a points lookup ∧
+    points.getLast? = some (last, final) →
+    ∃ project raw packed script,
       Comparisons api a runtime points packed ∧
       Primitives api a world helper.method initial sent
-        (ReaderBody.machine runtime points lookup project raw packed) script
+        (ReaderBody.machine runtime points (ReaderStore.lookup final) project raw packed) script
 
 /-- A reached retained call supplies the dispatch target law at that
 frame. Reader observations are interpreted on the exact callee trace. -/

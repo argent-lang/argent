@@ -339,6 +339,7 @@ check_module SourceCallsSpec
 check_module CounterTermSpec
 check_module ReaderBodySpec
 check_module RetainedCallSpec
+check_module ReaderStoreSpec
 check_module ReaderCallSpec
 check_module SourcePointSpec
 check_module CounterSpendSpec
@@ -381,7 +382,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind ShellProgram IdentityShell StorageCodec ShellHit TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall StatementCall JointBranch ArmFocus ArmCall SourceCalls CounterTerm ReaderBody RetainedCall ReaderCall SourcePoint CounterSpend; do
+    ExitKind ShellProgram IdentityShell StorageCodec ShellHit TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall StatementCall JointBranch ArmFocus ArmCall SourceCalls CounterTerm ReaderBody RetainedCall ReaderStore ReaderCall SourcePoint CounterSpend; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"
