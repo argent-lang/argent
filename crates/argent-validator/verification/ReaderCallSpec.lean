@@ -18,15 +18,13 @@ def ParameterNames : Prop :=
     i.val < count.val ∧ ∃ kind, api.astProgramInst.param a fn i = .ok (some (label, kind))
 
 variable (world : DispatchLink.World V) (method : check.codec.Method)
-    (initial : State Bytes V) (sent : List V) (wire : WireEncode.Machine S E V)
+    (sent : List V) (wire : WireEncode.Machine S E V)
     (script : List U8)
 
 /-- Interpret the primitive operations in the reader trace. Parameter
 placement, statement execution and return observations come separately
 from the call and its trace. -/
 structure Primitives : Prop where
-  parameters : ∀ {i : Usize} {label}, initial.keys[i.val]? = some label →
-    wire.lookup label = initial.frame.slots[i.val]?
   typed : ∀ (i : Nat) schema v, method.params.val[i]? = some schema → sent[i]? = some v →
     WireEncode.Typed world.codec wire schema v
   frame : ∀ {e stop v}, Wire.FrameRead (Wire.sil api) a e stop → wire.eval e v →
@@ -90,7 +88,7 @@ def Interprets : Prop :=
     points.getLast? = some (last, final) →
     ∃ project raw packed script,
       Comparisons api a runtime points packed ∧
-      Primitives api a world helper.method initial sent
+      Primitives api a world helper.method sent
         (ReaderBody.machine runtime points (ReaderStore.lookup final) project raw packed) script
 
 /-- A reached retained call supplies the dispatch target law at that

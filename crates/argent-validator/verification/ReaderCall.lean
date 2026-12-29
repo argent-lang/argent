@@ -1,6 +1,7 @@
 import ReaderCallSpec
 import RetainedCall
 import ReaderStore
+import ReaderNames
 
 open Aeneas Aeneas.Std Validator TermRun ControlRun
 open FrameRun (State)
@@ -28,17 +29,20 @@ theorem inputSelect {fn helper body initial receiver sent result}
   have aligned : initial.keys.length = initial.frame.slots.length := by
     rw [frame]
     exact keys.trans numArgs.symm
-  obtain ⟨_, final, last, stable, _⟩ := ReaderStore.sound readers checked exec.bodyRead aligned trace
+  obtain ⟨_, final, last, stable, preserved⟩ := ReaderStore.sound readers checked exec.bodyRead aligned trace
   obtain ⟨project, raw, packed, script, tests, prim⟩ := semantics checked exec trace last
   let wire := ReaderBody.machine runtime points (ReaderStore.lookup final) project raw packed
   have control : ReaderBody.Control api a body wire result :=
     ReaderBody.control readers trace stable
+  have safe := ReaderNames.sound names checked.1 exec.parameters
   have readParam {i label ty} (read : api.codec_param a fn i = .ok (some (label, ty))) :
       wire.lookup label = (receiver :: sent)[i.val]? := by
     obtain ⟨inside, _, fromProgram⟩ := names readCount read
     obtain ⟨_, _, fromFrame, installed⟩ := atPosition i inside
     cases Option.some.inj (Result.ok_injective (fromFrame.symm.trans fromProgram))
-    simpa only [frame] using prim.parameters installed
+    change ReaderStore.lookup final label = _
+    simpa only [frame] using ReaderStore.parameter readers checked exec.bodyRead preserved
+      safe.nodup safe.frame safe.answer safe.input (i := i) installed
   refine ⟨body, wire, script, exec.bodyRead, {
     arity := ?_
     param := ?_

@@ -424,8 +424,12 @@ retained caller. The ordinary invocation rule picks a function position,
 installs the evaluated receiver and arguments, and runs that function's
 body to a return. The inventory identifies this same function as a
 checked reader. The caller's result is the value returned by that run.
-Given the selected script, the local execution
-rules and stable generated names, a successful call implies the prefix
+The [parameter lemma](../ReaderNamesSpec.lean) proves distinctness from
+the checker's indexed names. Only a P2SH reader uses the input index
+as its first parameter. The final frame therefore still contains each
+original argument in its own slot. Given agreement of the typed and
+runtime parameter readers and the primitive execution rules, a
+successful call implies the prefix
 equality, the encoding of its arguments and decoding of its return value.
 
 [Decoding](../WireDecodeSpec.lean) connects a successfully evaluated

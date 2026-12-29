@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import ReaderNamesSpec
 import ReaderStoreSpec
 import CounterSpendSpec
 import ShellProgramSpec
@@ -1184,6 +1185,9 @@ structure Guarantees : Prop where
 
   /-- Generated reader locals retain their installed values in the final frame. -/
   readerStore : ReaderStore.Sound
+
+  /-- Checked reader names are distinct and exclude overwritten locals. -/
+  readerNames : ReaderNames.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/
