@@ -427,10 +427,15 @@ checked reader. The caller's result is the value returned by that run.
 The [parameter lemma](../ReaderNamesSpec.lean) proves distinctness from
 the checker's indexed names. Only a P2SH reader uses the input index
 as its first parameter. The final frame therefore still contains each
-original argument in its own slot. Given agreement of the typed and
-runtime parameter readers and the primitive execution rules, a
-successful call implies the prefix
-equality, the encoding of its arguments and decoding of its return value.
+original argument in its own slot.
+
+The [frame read](../ReaderInputSpec.lean) in the executed initializer
+fixes the input index and the bytes read from that input's SigScript.
+Every read of this frame uses the same index. This uses the VM rule
+for a successful substring operation on the actual transaction.
+Given agreement of the typed and runtime parameter readers and the
+primitive execution rules, a successful call implies the prefix equality,
+the encoding of its arguments and decoding of its return value.
 
 [Decoding](../WireDecodeSpec.lean) connects a successfully evaluated
 decoder to its exact byte slice. For the service parameters this also

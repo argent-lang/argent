@@ -2,6 +2,7 @@ import ReaderCallSpec
 import RetainedCall
 import ReaderStore
 import ReaderNames
+import ReaderInput
 
 open Aeneas Aeneas.Std Validator TermRun ControlRun
 open FrameRun (State)
@@ -30,8 +31,12 @@ theorem inputSelect {fn helper body initial receiver sent result}
     rw [frame]
     exact keys.trans numArgs.symm
   obtain ⟨_, final, last, stable, preserved⟩ := ReaderStore.sound readers checked exec.bodyRead aligned trace
-  obtain ⟨project, raw, packed, script, tests, prim⟩ := semantics checked exec trace last
+  obtain ⟨project, raw, packed, substring, tests, prim⟩ := semantics checked exec trace last
   let wire := ReaderBody.machine runtime points (ReaderStore.lookup final) project raw packed
+  have input : ReaderInput.InputLookup api a wire := fun read ev => prim.encode.ident read ev
+  obtain ⟨script, obs⟩ := ReaderInput.sound (world := world) (lookup := ReaderStore.lookup final)
+    (project := project) (raw := raw) (packed := packed) readers checked exec.bodyRead trace
+    input prim.integer substring
   have control : ReaderBody.Control api a body wire result :=
     ReaderBody.control readers trace stable
   have safe := ReaderNames.sound names checked.1 exec.parameters
@@ -50,7 +55,7 @@ theorem inputSelect {fn helper body initial receiver sent result}
     executed := control.executed
     localValue := control.localValue
     finish := control.finish
-    frame := prim.frame
+    frame := obs.frame
     equal := by
       rintro s l r ⟨test, lhs, rhs, read, eq, left, right⟩ ok
       obtain ⟨_, _, atPoint, value⟩ := ReaderBody.guard readers trace read ok
@@ -70,7 +75,7 @@ theorem inputSelect {fn helper body initial receiver sent result}
       intro s test left right read ne ok
       exact ReaderBody.requireNe readers trace
         (fun atPoint value => tests.different atPoint ne value) read ok
-    frameInput := prim.frameInput }⟩
+    frameInput := obs.frameInput }⟩
   · intro n found
     cases Result.ok_injective (readCount.symm.trans found)
     exact numArgs.symm

@@ -1,5 +1,6 @@
 import RetainedCallSpec
 import ReaderStoreSpec
+import ReaderInputSpec
 
 open Aeneas Aeneas.Std Validator TermRun ControlRun
 open FrameRun (State)
@@ -19,7 +20,6 @@ def ParameterNames : Prop :=
 
 variable (world : DispatchLink.World V) (method : check.codec.Method)
     (sent : List V) (wire : WireEncode.Machine S E V)
-    (script : List U8)
 
 /-- Interpret the primitive operations in the reader trace. Parameter
 placement, statement execution and return observations come separately
@@ -27,8 +27,6 @@ from the call and its trace. -/
 structure Primitives : Prop where
   typed : ∀ (i : Nat) schema v, method.params.val[i]? = some schema → sent[i]? = some v →
     WireEncode.Typed world.codec wire schema v
-  frame : ∀ {e stop v}, Wire.FrameRead (Wire.sil api) a e stop → wire.eval e v →
-    v = world.codec.domain.bytes (script.take stop.val)
   slice : ∀ {e first last bytes}, Wire.ByteSlice (Wire.sil api) a e check.codec.FRAME first last →
     wire.packed e bytes → wire.eval e (world.codec.domain.bytes bytes)
   bytes : Function.Injective world.codec.domain.bytes
@@ -48,9 +46,6 @@ structure Primitives : Prop where
       wire.eval id peer ∧ wire.eval slot (world.codec.domain.num position) ∧
       world.codec.domain.inputs peer = some inputs ∧ inputs[position.toNat]? = some j ∧
       v = world.codec.domain.num (j : Int)
-  frameInput : ∀ {e stop op args input lo hi v}, Wire.FrameRead (Wire.sil api) a e stop →
-    (Wire.sil api).expr a e = .ok (.Call op args) → args.val = [input, lo, hi] → wire.eval e v →
-    ∃ j : Nat, wire.eval input (world.codec.domain.num (j : Int)) ∧ world.scripts[j]? = some script
 
 variable (view : Statements.View S E Ty) (runtime : ControlRun.Model S E Ty V T)
     (globals : Bytes → Option V)
@@ -86,10 +81,11 @@ def Interprets : Prop :=
       (receiver :: sent) [returned] body initial →
     ReaderBody.Trace view runtime body.val initial points returned →
     points.getLast? = some (last, final) →
-    ∃ project raw packed script,
+    ∃ project raw packed,
+      ReaderInput.Substring api a world runtime points ∧
       Comparisons api a runtime points packed ∧
       Primitives api a world helper.method sent
-        (ReaderBody.machine runtime points (ReaderStore.lookup final) project raw packed) script
+        (ReaderBody.machine runtime points (ReaderStore.lookup final) project raw packed)
 
 /-- A reached retained call supplies the dispatch target law at that
 frame. Reader observations are interpreted on the exact callee trace. -/
