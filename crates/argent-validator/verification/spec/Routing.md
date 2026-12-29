@@ -227,6 +227,12 @@ statements before the route. [`entryLet`](../EntryLetSpec.lean) preserves
 the store through the marker and installs the initializer under
 `next_state`. Its lookup at the route must return this value.
 
+The [storage opening](../StorageOpeningSpec.lean) recovers the stored bytes
+of the spent script under the input lineage invariant. For a single
+eight-byte field the payload starts at $|p_{\mathrm{Foo}}|+1$. The
+routing map has no entry for this field. Its value is still present in
+the script. This reasoning does not require another on-chain header check.
+
 [The initializer proof](../CounterTermSpec.lean) follows the resolved
 record type, its single named child and both operands of the addition.
 The left read is the active field and the right read is the entry
