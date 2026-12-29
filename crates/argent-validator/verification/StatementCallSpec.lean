@@ -58,25 +58,6 @@ variable {b : Build} (t : BranchCall.Table b) (tx : Transaction) (i : Nat)
     (n : Nat) (stmt : b.Stmt)
 
 local notation "site" => MatchedFocus.site h p tx i e k
-local notation "world" => BranchCall.world t tx i e
-
-/-- Interpret the codec and call primitives at this statement. The source
-reader evaluates arguments in the incoming frame of that very statement. -/
-structure Laws : Prop where
-  reader : k.bodyFacts.readers.codec = t.reader
-  domain : e.d.effects.wire.domain = e.d.call.domain
-  catalog : ∀ {helpers}, t.schemas.reader_schemas b.model e.t.owner = .ok (some helpers) →
-    DispatchLink.Catalog (alloc.vec.Vec.deref helpers) b.names b.model k.bodyFacts.key world
-  source : ∀ {lo l mid}, EntryFocus.Trace site n lo l mid →
-    DispatchRun.Source b.values.TermsInst b.names k.bodyFacts.readers.values b.model
-      k.bodyFacts.key e.d.effects.wire.domain (e.d.call.runtime.src stmt l)
-      (DispatchLink.service world)
-  target : ∀ {lo l mid s scope}, EntryFocus.Trace site n lo l mid →
-    (EntryWindow.rest site)[lo.val]? = some s → Related scope l mid →
-    (PathRun.call k e.d).runtime.valid s mid →
-    DispatchLink.Target b.codec k.bodyFacts.readers.codec e.t.contract
-      b.values.TermsInst b.names k.bodyFacts.readers.values b.model k.bodyFacts.key
-      world (e.d.call.runtime.dst s mid)
 
 /-- The evaluated result explains the selected input's actual wire reply.
 A matching source service, when present, explains that same result. -/
@@ -106,7 +87,7 @@ def Sound : Prop :=
         (PathRun.view k).operand stmt 0#usize = .ok (some operand) →
         DispatchSite.Root b.values.TermsInst b.names k.bodyFacts.readers.values b.model
           k.bodyFacts.key operand method →
-        Laws t (vm.ledger tx) i e k h p n stmt →
+        EntryReaders.Laws t (vm.ledger tx) i e k →
         Called t (vm.ledger tx) i e k h p n stmt kind operand method
 
 end StatementCall

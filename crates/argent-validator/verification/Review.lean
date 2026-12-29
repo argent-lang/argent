@@ -28,6 +28,7 @@ import RouteOutputSpec
 import RouteCoinSpec
 import OutputScansSpec
 import OutputReadySpec
+import EntryReadersSpec
 import ReaderInputSpec
 import ReaderNamesSpec
 import ReaderStoreSpec
@@ -1192,6 +1193,9 @@ structure Guarantees : Prop where
 
   /-- The executed frame initializer fixes the selected SigScript. -/
   readerInput : ReaderInput.Sound
+
+  /-- All visited reader calls use one selected contract and transaction. -/
+  entryReaders : EntryReaders.Sound
 
   /-- The same checked groups used for lineage supply live output indices
   at every reached site of the retained body. -/

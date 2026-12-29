@@ -58,7 +58,7 @@ def Sound : Prop :=
         b.source.authored k.bodyFacts.readers.source node = .ok (.If test yes no) →
         DispatchSite.Root b.values.TermsInst b.names k.bodyFacts.readers.values b.model
           k.bodyFacts.key test method →
-        BranchCall.Laws t (vm.ledger tx) i e k h p n →
+        EntryReaders.Laws t (vm.ledger tx) i e k →
         Replayed t (vm.ledger tx) i e k h p n test method
 
 end JointBranch

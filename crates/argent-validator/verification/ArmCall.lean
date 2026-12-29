@@ -2,7 +2,7 @@ import ArmCallSpec
 import ArmFocus
 import StatementCall
 import CheckedSpend
-import CodecProgram
+import EntryReaders
 import LiveCall
 import ServiceBus
 import SilHead
@@ -23,8 +23,6 @@ theorem sound : Sound := by
   have bus : ServiceBus.Ready k (vm.ledger tx) i e :=
     ServiceBus.sound laws.selection spend matched.origin matched.run (exec.service matched.origin)
   have setup := (exec.body matched.origin bus).setup
-  obtain ⟨_, _, _, app, bound, actor, lookup, _⟩ := spend.event.selected
-  obtain ⟨⟨helpers, inventory, codec, _⟩, _⟩ := CodecProgram.selected checked app bound actor lookup
   intro n parent test yes no pos branch
   obtain ⟨taken⟩ := ArmFocus.matched accepted fixed laws ledger exec matched pos branch
   refine ⟨taken, ?_⟩
@@ -35,12 +33,8 @@ theorem sound : Sound := by
   obtain ⟨s, y, post, value, index, read, compared, point, ran, eval, effect⟩ :=
     StatementCall.evaluateStep spend.ops.entry setup.calls.expressions loc.visit.checked
       loc.visit.localLaws loc.visit.aligned loc.visit.targetSuffix authored command plain arg
-  rw [← localLaws.reader] at codec
-  have ctx : LiveCall.Context k (vm.ledger tx) e.d.effects.wire i (t.schema e.t.owner)
-      (e.d.call.runtime.src stmt loc.visit.source) (e.d.call.runtime.dst s loc.visit.target)
-      e.t.contract (alloc.vec.Vec.deref helpers) :=
-    ⟨codec, localLaws.catalog inventory, localLaws.source loc,
-      localLaws.target loc index (SilHead.live ran)⟩
+  obtain ⟨_, context⟩ := EntryReaders.sound checked spend.event.selected localLaws
+  have ctx := context (SilHead.live ran) (some stmt) loc.visit.source
   refine ⟨loc, s, y, post, value, index, read, ran, eval, effect,
     LiveCall.sound ctx compared root ?_ eval⟩
   rw [localLaws.domain]

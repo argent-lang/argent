@@ -43,7 +43,7 @@ def AtConditionSound : Prop :=
     CheckedSpend.Matched h p seen (vm.ledger tx) runs i coin e entries resolved k →
     k.xs.val[n]? = some node →
     b.source.authored k.bodyFacts.readers.source node = .ok (.If test yes no) →
-    BranchCall.Laws t (vm.ledger tx) i e k h p n →
+    EntryReaders.Laws t (vm.ledger tx) i e k →
     AtCondition t (vm.ledger tx) i e k h p n test
 
 /-- One condition execution fixes the cursor, stores, result and arm
@@ -72,7 +72,7 @@ def PathSound : Prop :=
     CheckedSpend.Matched h p seen (vm.ledger tx) runs i coin e entries resolved k →
     k.xs.val[n]? = some node →
     b.source.authored k.bodyFacts.readers.source node = .ok (.If test yes no) →
-    BranchCall.Laws t (vm.ledger tx) i e k h p n →
+    EntryReaders.Laws t (vm.ledger tx) i e k →
     Paths t (vm.ledger tx) i e k h p n test
 
 /-- The logical result selects the retained statement arm. Only a reached
@@ -109,7 +109,7 @@ def Sound : Prop :=
         LogicRun.Binary b.values.TermsInst k.bodyFacts.readers.values test op left right →
         DispatchSite.Root b.values.TermsInst b.names k.bodyFacts.readers.values b.model
           k.bodyFacts.key right method →
-        BranchCall.Laws t (vm.ledger tx) i e k h p n →
+        EntryReaders.Laws t (vm.ledger tx) i e k →
         Taken t (vm.ledger tx) i e k h p n test left right op method
 
 end ConditionalRead

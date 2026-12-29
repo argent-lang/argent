@@ -31,29 +31,10 @@ variable {b : Build} (t : BranchCall.Table b) (tx : Transaction) (i : Nat)
     (e : Input b) (k : EntryPath.Cut b) (h : Lineage.Hashes) (p : Lineage.Plan)
 
 local notation "site" => MatchedFocus.site h p tx i e k
-local notation "world" => BranchCall.world t tx i e
 
 variable {n : Nat} {test : b.Expr} {yes : b.Auth} {no : Option b.Auth}
     (taken : ArmFocus.Taken (MatchedFocus.site h p tx i e k) n test yes no)
     (xs : Slice b.Auth) (m : Nat) (node : b.Auth) (stmt : b.Stmt)
-
-/-- Interpret the call primitives on the same transaction at an actual
-arm visit. Execution of the child and the values it produces are derived. -/
-structure Laws : Prop where
-  reader : k.bodyFacts.readers.codec = t.reader
-  domain : e.d.effects.wire.domain = e.d.call.domain
-  catalog : ∀ {helpers}, t.schemas.reader_schemas b.model e.t.owner = .ok (some helpers) →
-    DispatchLink.Catalog (alloc.vec.Vec.deref helpers) b.names b.model k.bodyFacts.key world
-  source : ∀ (loc : Location taken xs m node),
-    DispatchRun.Source b.values.TermsInst b.names k.bodyFacts.readers.values b.model
-      k.bodyFacts.key e.d.effects.wire.domain (e.d.call.runtime.src stmt loc.visit.source)
-      (DispatchLink.service world)
-  target : ∀ (loc : Location taken xs m node) {s},
-    loc.ys.val[loc.visit.lo.val]? = some s →
-    (PathRun.call k e.d).runtime.valid s loc.visit.target →
-    DispatchLink.Target b.codec k.bodyFacts.readers.codec e.t.contract
-      b.values.TermsInst b.names k.bodyFacts.readers.values b.model k.bodyFacts.key world
-      (e.d.call.runtime.dst s loc.visit.target)
 
 /-- One reached arm statement consumes the reply of the resolved method.
 The retained result is true for a requirement and is installed by an
@@ -95,7 +76,7 @@ def Sound : Prop :=
             (PathRun.view k).operand stmt 0#usize = .ok (some operand) →
             DispatchSite.Root b.values.TermsInst b.names k.bodyFacts.readers.values b.model
               k.bodyFacts.key operand method →
-            Laws t (vm.ledger tx) i e k h p taken xs m node stmt →
+            EntryReaders.Laws t (vm.ledger tx) i e k →
             Called t (vm.ledger tx) i e k h p taken xs m node stmt kind operand method
 
 end ArmCall

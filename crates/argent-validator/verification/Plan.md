@@ -155,11 +155,12 @@ and execution laws on the actual compiled fixture remains open.
   uses the current store after any number of preceding statements.
   [Ordinary statements](StatementCallSpec.lean) and [logical paths](LogicalReadsSpec.lean)
   cover root calls and nested Boolean operands. [One operand](SourcePointSpec.lean)
-  now uses the [actual retained invocation](ReaderCallSpec.lean) and
-  [source call rules](SourceCallsSpec.lean). Instantiate these laws at
-  every reached point of the same entry run.
-  Preserve the path through branches and loops. Connect resolved methods
-  to the reader inventory and tie covenant input order to the transaction.
+  uses the [actual retained invocation](ReaderCallSpec.lean) and
+  [source call rules](SourceCallsSpec.lean). [Entry readers](EntryReadersSpec.lean)
+  derive the call rules for these cases from the selected contract, the
+  codec pass and common interpreter laws. Extend caller coverage through
+  arbitrary expressions, branches, loops and helpers. Connect resolved
+  methods to the inventory and covenant input order to the transaction.
 * **Physical state.** [Unwrapped current-frame state](InlineStateSpec.lean)
   covers direct identifiers and scalar initializers. The [actor pass](ShellProgramSpec.lean)
   and [reached storage proof](ShellHitSpec.lean) give the layout for that

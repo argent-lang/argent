@@ -1,6 +1,6 @@
 import ConditionalReadSpec
 import MatchedFocus
-import CodecProgram
+import EntryReaders
 import CheckedSpend
 import NestedCall
 import LogicalReads
@@ -12,15 +12,12 @@ namespace ConditionalRead
 theorem atCondition : AtConditionSound := by
   intro b x r t vm z layouts h p seen live tx runs i coin entries resolved e k n node test yes no
     accepted fixed checked laws ledger exec matched read branch localLaws
-  obtain ⟨_, _, _, app, bound, actor, lookup, _⟩ := exec.inputs.valid.spend.event.selected
-  obtain ⟨⟨helpers, inventory, codec, _⟩, _⟩ := CodecProgram.selected checked app bound actor lookup
-  rw [← localLaws.reader] at codec
+  obtain ⟨helpers, context⟩ := EntryReaders.sound checked exec.inputs.valid.spend.event.selected localLaws
   have reached := MatchedFocus.sound accepted fixed laws ledger exec matched read
-  obtain ⟨lo, scope, l, mid, s, y, flag, trace, index, aligned, valid, operand, term, point, run, arm⟩ :=
+  obtain ⟨lo, scope, l, mid, s, y, flag, trace, index, _, valid, operand, term, point, run, arm⟩ :=
     EntryFocus.sound.condition reached branch
-  refine ⟨lo, l, mid, s, y, scope, flag, alloc.vec.Vec.deref helpers, trace, index, operand, arm,
-    term, ?_, ⟨codec, localLaws.catalog inventory, localLaws.source trace,
-      localLaws.target trace index aligned valid⟩, ?_⟩
+  refine ⟨lo, l, mid, s, y, scope, flag, helpers, trace, index, operand, arm,
+    term, ?_, context valid none l, ?_⟩
   · rw [localLaws.domain, ← MatchedFocus.sameEval (h := h) (p := p) (tx := vm.ledger tx)
       (i := i) (k := k)]
     exact point

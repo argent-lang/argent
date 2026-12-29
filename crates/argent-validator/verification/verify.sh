@@ -322,6 +322,13 @@ check_module CodecProgramSpec
 check_module SpanFocusSpec
 check_module EntryFocusSpec
 check_module MatchedFocusSpec
+check_module SourceCallsSpec
+check_module ReaderBodySpec
+check_module RetainedCallSpec
+check_module ReaderStoreSpec
+check_module ReaderInputSpec
+check_module ReaderCallSpec
+check_module EntryReadersSpec
 check_module BranchCallSpec
 check_module EmptyBusSpec
 check_module DispatchViewsSpec
@@ -335,13 +342,7 @@ check_module LogicalReadsSpec
 check_module ConditionalReadSpec
 check_module ArmFocusSpec
 check_module ArmCallSpec
-check_module SourceCallsSpec
 check_module CounterTermSpec
-check_module ReaderBodySpec
-check_module RetainedCallSpec
-check_module ReaderStoreSpec
-check_module ReaderInputSpec
-check_module ReaderCallSpec
 check_module SourcePointSpec
 check_module CounterSpendSpec
 check_module ReaderNamesSpec
@@ -384,7 +385,7 @@ for module in ReaderProof Providers Access Digest FieldRead Statements StateRead
     PeerVisit PeerSchedule PeerPartition RangeItems InputClosure \
     EntryFixed ArtifactLock InlineState InlineCoin DirectDemand DirectSite \
     UniqueWrite FixedRead InputSite \
-    ExitKind ShellProgram IdentityShell StorageCodec ShellHit TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall StatementCall JointBranch ArmFocus ArmCall SourceCalls CounterTerm ReaderBody RetainedCall ReaderStore ReaderNames ReaderInput ReaderCall SourcePoint CounterSpend; do
+    ExitKind ShellProgram IdentityShell StorageCodec ShellHit TypedSite InlineTrace ExitReplay BusGuards BusInput ServiceBus CheckedSpend CheckedTransaction InlineReturn EntryLet Bump DynamicExit CheckedHistory ServedTrace MatchedReply DispatchSite LiveCall FirstNode FirstCondition MatchedCondition CodecProgram SpanFocus EntryFocus MatchedFocus NestedCall LogicalReads SourceCalls ReaderBody RetainedCall ReaderStore ReaderNames ReaderInput ReaderCall EntryReaders ConditionalRead BranchCall EmptyBus DispatchViews FrameSelector ReadService JointCall StatementCall JointBranch ArmFocus ArmCall CounterTerm SourcePoint CounterSpend; do
     check_module "$module"
 done
 "$lean" -DwarningAsError=true "$crate/verification/Soundness.lean"

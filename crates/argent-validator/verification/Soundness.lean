@@ -111,6 +111,7 @@ import AliasScan
 import FixedEnv
 import OutputScans
 import OutputReady
+import EntryReaders
 import ReaderInput
 import ReaderNames
 import ReaderStore
@@ -499,6 +500,7 @@ theorem Argent.verified : Argent.Guarantees where
   readerStore := ReaderStore.sound
   readerNames := ReaderNames.sound
   readerInput := ReaderInput.sound
+  entryReaders := EntryReaders.sound
   liveOutputs := OutputReady.installed
   scannedOutputs := OutputReady.sound
   aliasPreserved := AliasGuard.sound
@@ -858,6 +860,7 @@ run_cmd do
       `ReaderStore.sound,
       `ReaderNames.sound,
       `ReaderInput.sound,
+      `EntryReaders.sound,
       `OutputScans.fixed, `OutputReady.sound, `OutputScans.mixed, `OutputReady.installed,
       `CheckedRun.sound, `ControlRun.annotate,
       `ControlRun.walk, `ControlRun.headSim, `ControlRun.loopSim,

@@ -6,7 +6,7 @@ import FirstNode
 import SilHead
 import EntryValue
 import LiveCall
-import CodecProgram
+import EntryReaders
 import CheckedSpend
 import ServiceBus
 
@@ -189,17 +189,11 @@ theorem sound : Sound := by
     ServiceBus.sound laws.selection spend matched.origin matched.run
     (exec.service matched.origin)
   have setup := (exec.body matched.origin bus).setup
-  obtain ⟨_, _, _, app, bound, actor, lookup, _⟩ := spend.event.selected
-  obtain ⟨⟨helpers, inventory, codec, _⟩, _⟩ := CodecProgram.selected checked app bound actor lookup
-  rw [← localLaws.reader] at codec
   have reached := MatchedFocus.sound accepted fixed laws ledger exec matched read
   obtain ⟨hit, compared, point⟩ :=
     evaluate reached spend.ops.entry setup.calls.expressions authored command plain arg
-  have ctx : LiveCall.Context k (vm.ledger tx) e.d.effects.wire i (t.schema e.t.owner)
-      (e.d.call.runtime.src stmt hit.source) (e.d.call.runtime.dst hit.target hit.mid)
-      e.t.contract (alloc.vec.Vec.deref helpers) :=
-    ⟨codec, localLaws.catalog inventory, localLaws.source hit.trace,
-      localLaws.target hit.trace hit.index hit.related (SilHead.live hit.ran)⟩
+  obtain ⟨_, context⟩ := EntryReaders.sound checked spend.event.selected localLaws
+  have ctx := context (SilHead.live hit.ran) (some stmt) hit.source
   refine ⟨hit, LiveCall.sound ctx compared root ?_ hit.evaluated⟩
   rw [localLaws.domain]
   exact point

@@ -341,7 +341,14 @@ rule supplies the selected reader, its parameters and its returned
 value. Primitive operations on the resulting trace remain external.
 The service relation and the source rules for calls and short circuits
 are derived.
-Extending this interpretation to every entry store remains open.
+
+[Entry readers](../EntryReadersSpec.lean) fix the inventory, actor, codec
+and transaction once per input. Assume that the source interpreter uses
+$D$ at every store and that Sil executes ordinary named calls in the
+selected contract. For each visited statement, the proof derives the
+reader invocation and service rules from these interpreter laws and
+the checked inventory. The cases below use this result. Connecting every
+possible caller position to such a visit remains open.
 
 **Top-level conditions.** Suppose statement $n$ of a tracked entry is
 `if (q)` and $q$ is a resolved method call. Let $c_n$ be its retained
