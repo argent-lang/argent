@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "b0c57608a9d531f31d880edb45492d4bb8d04c214e92c13908e255bfb283ee93",
+  "id": "4f5d38d7d3e7c173a23fd213abc60a674c12c4783f077a3903bd11f7b837a1eb",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -283,7 +283,7 @@
   },
   "sil_abi": {
     "schema_version": 1,
-    "compiler_version": "0.1.3",
+    "compiler_version": "0.2.0",
     "structs": {
       "MinterProxyState": {
         "fields": [

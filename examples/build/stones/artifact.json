@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "id": "ee38c19c12f6437bee0112a6a08f118e9d465bfae5a8868305d0f044702b0cd0",
+  "id": "dbfe0aaa1bd6f8ee59c6fcc19ed71994ddcee3668f800f9540d8a63276072c26",
   "generator": {
     "name": "argentc",
     "version": "0.1.0"
@@ -1101,7 +1101,7 @@
   },
   "sil_abi": {
     "schema_version": 1,
-    "compiler_version": "0.1.3",
+    "compiler_version": "0.2.0",
     "structs": {
       "GameState": {
         "fields": [

@@ -501,13 +501,19 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             return Some(target);
         }
         match name {
-            "blake2b" | "blake2bWithKey" | "blake3" | "blake3WithKey" | "sha256" | "OpSha256" | "templateHash" | "digest"
-            | "OpInputCovenantId" | "OpOutputCovenantId" | "OpOutpointTxId" => Some(Self::builtin_bytes(ArrayDim::Fixed(32))),
+            "blake2b" | "blake2bWithKey" | "blake2s" | "blake3" | "blake3WithKey" | "sha256" | "OpSha256" | "templateHash"
+            | "digest" | "OpSigHash" | "OpInputCovenantId" | "OpOutputCovenantId" | "OpOutpointTxId" => {
+                Some(Self::builtin_bytes(ArrayDim::Fixed(32)))
+            }
             "OpTxInputSpkSubstr"
             | "OpTxOutputSpkSubstr"
             | "OpTxPayloadSubstr"
             | "OpTxInputScriptSigSubstr"
             | "OpTxSubnetId"
+            | "OpMerkleFold"
+            | "OpFieldAdd"
+            | "OpFieldSub"
+            | "OpFieldMul"
             | "OpNum2Bin" => Some(Self::builtin_bytes(ArrayDim::Dynamic)),
             "OpBin2Num"
             | "signed"
@@ -525,9 +531,14 @@ impl<'a, 'src> SourceValueResolver<'a, 'src> {
             | "OpTxInputSpkLen"
             | "OpTxOutputSpkLen"
             | "OpTxPayloadLen" => Some(Self::builtin("int")),
-            "checkSig" | "checkSigEcdsa" | "checkMsgSig" | "checkMsgSigEcdsa" | "co_spent" | "OpTxInputIsCoinbase" => {
-                Some(Self::builtin("bool"))
-            }
+            "checkSig"
+            | "checkSigEcdsa"
+            | "checkMsgSig"
+            | "checkMsgSigEcdsa"
+            | "OpSphincs"
+            | "OpWotsC"
+            | "co_spent"
+            | "OpTxInputIsCoinbase" => Some(Self::builtin("bool")),
             _ => None,
         }
     }
@@ -725,7 +736,7 @@ mod tests {
         let resolver = SourceValueResolver::new(&program, &types, types.names["probe"], &constants);
         let span = Span::new("", 0, 0).expect("valid empty span");
 
-        for name in ["checkSig", "checkSigEcdsa", "checkMsgSig", "checkMsgSigEcdsa"] {
+        for name in ["checkSig", "checkSigEcdsa", "checkMsgSig", "checkMsgSigEcdsa", "OpSphincs", "OpWotsC"] {
             let result = resolver.call_result(name, span, &[]);
             assert_eq!(result.as_ref().map(|ty| resolver.display(ty)).as_deref(), Some("bool"), "{name}");
         }

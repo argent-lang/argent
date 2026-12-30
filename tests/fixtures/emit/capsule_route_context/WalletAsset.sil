@@ -1,4 +1,4 @@
-pragma silverscript ^0.1.0;
+pragma silverscript ^0.2.0;
 
 contract WalletAsset(byte[32] gen__init_reserve_asset_template, byte[32] gen__init_wallet_asset_template, int init_owner_kind, byte[32] init_owner_id, byte[32] init_policy, int init_balance) {
     struct ReserveAssetState {

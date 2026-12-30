@@ -1,4 +1,4 @@
-pragma silverscript ^0.1.0;
+pragma silverscript ^0.2.0;
 
 contract Batch(byte[32] gen__init_account_template, int init_marker) {
     struct BatchState {

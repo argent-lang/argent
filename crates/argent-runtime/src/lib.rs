@@ -2134,7 +2134,7 @@ fn measure_input_script_units_with_covenants(
         &input,
         input_idx,
         utxo,
-        EngineCtx::new(sig_cache).with_reused(reused_values).with_covenants_ctx(cov_ctx),
+        EngineCtx::new(sig_cache).with_reused(reused_values).with_covenants_ctx(cov_ctx).with_pq_opcodes(true),
         covenant_engine_flags(),
         ScriptUnits(u64::MAX),
     );

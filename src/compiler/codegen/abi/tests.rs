@@ -156,7 +156,7 @@ fn sil_abi_merge_rejects_conflicting_structs_and_duplicate_contracts() {
 
     let compile = |contract: &str, field_type: &str| {
         let source = format!(
-            r#"pragma silverscript ^0.1.0;
+            r#"pragma silverscript ^0.2.0;
 contract {contract}() {{
     struct Shared {{
         {field_type} value;
@@ -200,7 +200,7 @@ fn sil_abi_merge_requires_shared_source_for_equal_structs() {
 
     let compile = |contract: &str| {
         let source = format!(
-            "pragma silverscript ^0.1.0; contract {contract}() {{ struct Shared {{ int value; }} entry hold() {{ require(true); }} }}"
+            "pragma silverscript ^0.2.0; contract {contract}() {{ struct Shared {{ int value; }} entry hold() {{ require(true); }} }}"
         );
         let compiled = compile_contract(&source, &[], CompileOptions::default()).expect("test Sil compiles");
         sil_abi_artifact_from_compiled(&compiled, &[]).expect("test Sil ABI builds")

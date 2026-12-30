@@ -1,4 +1,4 @@
-pragma silverscript ^0.1.0;
+pragma silverscript ^0.2.0;
 
 contract Local(byte[32] gen__init_foreign_template, byte[32] gen__init_target_template, byte[32] init_foreign_id, int init_steps) {
     struct ForeignState {

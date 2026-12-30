@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn base_and_context_compilation_match_the_emitted_contract() {
-        let source = "pragma silverscript ^0.1.0; contract Counter(int init_count) { int count = init_count; entry check() { require(count >= 0); } }";
+        let source = "pragma silverscript ^0.2.0; contract Counter(int init_count) { int count = init_count; entry check() { require(count >= 0); } }";
         let actor = DeclId::new(ModuleId::new(0), SymbolKind::Actor, 0);
         let contract = parse_contract_ast(source).expect("contract parses");
         let names = BTreeMap::from([(actor, "Counter".to_string())]);
@@ -180,7 +180,7 @@ mod tests {
         let contract = ContractAst {
             pragma: Some(PragmaDirectiveAst {
                 name: "silverscript".to_string(),
-                value: "^0.1.0".to_string(),
+                value: "^0.2.0".to_string(),
                 span,
                 name_span: span,
                 value_span: span,

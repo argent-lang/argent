@@ -1,4 +1,4 @@
-pragma silverscript ^0.1.0;
+pragma silverscript ^0.2.0;
 
 contract Launcher(byte[32] gen__init_item_template, byte[32] gen__init_marker_template, byte[32] init_latest_batch) {
     struct LauncherState {

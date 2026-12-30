@@ -117,7 +117,7 @@ impl<'m, 'src> ContractLowerer<'m, 'src> {
         let mut contract = sil::ContractAst {
             pragma: Some(sil::PragmaDirectiveAst {
                 name: "silverscript".to_string(),
-                value: "^0.1.0".to_string(),
+                value: "^0.2.0".to_string(),
                 span,
                 name_span: span,
                 value_span: span,

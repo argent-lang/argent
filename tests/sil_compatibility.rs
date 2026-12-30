@@ -73,7 +73,7 @@ fn sources(case: &Case<'_>, context: Context) -> (String, String) {
     };
     let sil = format!(
         r#"
-        pragma silverscript ^0.1.0;
+        pragma silverscript ^0.2.0;
         contract Probe(int init_n) {{
             struct Pair {{ int left; int right; }}
             int constant COUNT = 2;
@@ -92,8 +92,12 @@ fn sources(case: &Case<'_>, context: Context) -> (String, String) {
 }
 
 fn check_case(case: Case<'_>) {
-    for context in CONTEXTS {
-        let (source, reference) = sources(&case, context);
+    check_contexts(&case, &CONTEXTS);
+}
+
+fn check_contexts(case: &Case<'_>, contexts: &[Context]) {
+    for &context in contexts {
+        let (source, reference) = sources(case, context);
         let constructor_args = [Expr::int(0)];
         let compiled = compile_contract(&reference, &constructor_args, CompileOptions::default())
             .unwrap_or_else(|error| panic!("upstream {} / {context:?}: {error}\n{reference}", case.name));
@@ -278,6 +282,30 @@ case!(
 );
 case!(scalar_byte_signedness, "byte b = byte(255);", "unsigned(b) + signed(b) + value", &[(0, 128), (5, 133)]);
 case!(method_spelling_is_not_a_reserved_variable, "int co_spent = value + 1;", "co_spent", &[(0, 1), (5, 6)]);
+
+#[test]
+fn tn14_field_arithmetic_and_hashes() {
+    let case = Case {
+        name: "tn14",
+        statements: r#"
+            OpFieldDefine(byte[]{0x11}, byte[]{});
+            byte[] x = OpFieldAdd(byte[](value as byte[1]), byte[]{0x07});
+            byte[] y = OpFieldMul(x, byte[]{0x03});
+            byte[] digest = byte[](OpSigHash(0x01));
+            require(OpMerkleFold(byte[]{}, digest, byte[]{}, 0, 1, 1) == byte[](blake2s(digest)));
+        "#,
+        result: "OpBin2Num(OpFieldSub(y, byte[]{0x01}))",
+        sil_statements: None,
+        sil_result: None,
+        samples: &[(12, 5), (0, 3)],
+    };
+    check_contexts(&case, &[Context::Entry]);
+    for context in [Context::GlobalHelper, Context::ActorHelper] {
+        let (source, _) = sources(&case, context);
+        let error = compile_source("field-helper.ag", source).expect_err("Sil must reject field definitions inside helpers");
+        assert!(error.to_string().contains("OpFieldDefine() must be a top-level statement"), "{error}");
+    }
+}
 
 #[test]
 fn contextual_braced_state_constructor_matches_explicit_sil_constructor() {

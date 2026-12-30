@@ -10153,11 +10153,16 @@ fn sil_signature_builtins_pass_through() {
                     datasig message_signature,
                     byte[32] digest,
                     pubkey schnorr_key,
+                    byte[] wots,
+                    byte[] sphincs,
+                    byte[] pq_key,
                 ) emits none {
                     require(checkSig(tx_signature, schnorr_key));
                     require(checkSigEcdsa(tx_signature, ecdsa_key));
                     require(checkMsgSig(message_signature, digest, schnorr_key));
                     require(checkMsgSigEcdsa(message_signature, digest, ecdsa_key));
+                    require(OpWotsC(wots, OpSigHash(0x01), pq_key, 0));
+                    require(OpSphincs(sphincs, digest, pq_key, 0));
                     require(OpBin2Num(byte[](0x01)) == 1);
                 }
             }
@@ -10169,7 +10174,9 @@ fn sil_signature_builtins_pass_through() {
     );
     let sil = actor_sil.get("Auth").expect("Auth Sil exists");
 
-    for call in ["checkSig(", "checkSigEcdsa(", "checkMsgSig(", "checkMsgSigEcdsa(", "OpBin2Num("] {
+    for call in
+        ["checkSig(", "checkSigEcdsa(", "checkMsgSig(", "checkMsgSigEcdsa(", "OpBin2Num(", "OpWotsC(", "OpSigHash(", "OpSphincs("]
+    {
         assert!(sil.contains(call), "missing `{call}` in generated Sil:\n{sil}");
     }
 }

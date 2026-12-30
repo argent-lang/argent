@@ -229,6 +229,7 @@ impl DeclarationBinder<'_, '_> {
                 | "sha256"
                 | "blake2b"
                 | "blake2bWithKey"
+                | "blake2s"
                 | "blake3"
                 | "blake3WithKey"
                 | "templateHash"
@@ -279,6 +280,14 @@ impl DeclarationBinder<'_, '_> {
                 | "OpNum2Bin"
                 | "OpBin2Num"
                 | "OpChainblockSeqCommit"
+                | "OpSigHash"
+                | "OpSphincs"
+                | "OpWotsC"
+                | "OpMerkleFold"
+                | "OpFieldDefine"
+                | "OpFieldAdd"
+                | "OpFieldSub"
+                | "OpFieldMul"
         ) || name.starts_with("__as_cast_")
             || (name.contains('[')
                 && sil::parse_type_ref(name)
