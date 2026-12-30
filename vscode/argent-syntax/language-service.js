@@ -113,6 +113,12 @@ const BUILTINS = Object.freeze([
       'silverscript builtin: Hash `data` with the supplied Blake2b key and return 32 bytes. The key may contain at most 64 bytes.',
   },
   {
+    name: 'blake2s',
+    signature: 'blake2s(data: byte[]) -> byte[32]',
+    params: ['data'],
+    documentation: 'Hash `data` with BLAKE2s and return 32 bytes.',
+  },
+  {
     name: 'blake3',
     signature: 'blake3(data: byte[]) -> byte[32]',
     params: ['data'],
@@ -212,6 +218,59 @@ const BUILTINS = Object.freeze([
     name: 'OpChainblockSeqCommit',
     signature: 'OpChainblockSeqCommit(blockHash)',
     params: ['blockHash'],
+  },
+  {
+    name: 'OpSigHash',
+    signature: 'OpSigHash(flag: byte) -> byte[32]',
+    params: ['flag'],
+    documentation: 'Compute the signature digest for the current input. Pass a single flag byte, e.g. `0x01` for `SIGHASH_ALL`.',
+  },
+  {
+    name: 'OpSphincs',
+    signature: 'OpSphincs(signature: byte[], digest: byte[32], publicKey: byte[], tag: int) -> bool',
+    params: ['signature', 'digest', 'publicKey', 'tag'],
+    documentation: 'Verify a SPHINCS+ signature over `digest`. Tags 0 through 11 select the parameter set.',
+  },
+  {
+    name: 'OpWotsC',
+    signature: 'OpWotsC(signature: byte[], digest: byte[32], publicKey: byte[], tag: int) -> bool',
+    params: ['signature', 'digest', 'publicKey', 'tag'],
+    documentation: 'Verify a WOTS+C signature over `digest`. TN14 supports tag 0 with a 1,728-byte signature and a 32-byte public key.',
+  },
+  {
+    name: 'OpMerkleFold',
+    signature: 'OpMerkleFold(prefix: byte[], x: byte[], data: byte[], index: int, steps: int, tag: int) -> byte[]',
+    params: ['prefix', 'x', 'data', 'index', 'steps', 'tag'],
+    documentation:
+      'Fold `x` with concatenated siblings in `data`, or pass empty `data` for a hash chain. ' +
+      'Tags 0–3 select BLAKE2b, BLAKE2s, BLAKE3 and SHA-256 respectively. ' +
+      'For a nonempty `prefix`, reserve the last 8 bytes for Merkle path addresses or 4 bytes for chain indices.',
+  },
+  {
+    name: 'OpFieldDefine',
+    signature: 'OpFieldDefine(p: byte[], levels: byte[])',
+    params: ['p', 'levels'],
+    documentation:
+      'Set the active field before arithmetic. Use `byte[]{}` for `levels` to compute modulo `p`. ' +
+      'Call only as a top-level statement in an entry or delegate. Helpers use the active field.',
+  },
+  {
+    name: 'OpFieldAdd',
+    signature: 'OpFieldAdd(a: byte[], b: byte[]) -> byte[]',
+    params: ['a', 'b'],
+    documentation: 'Add `a` and `b` in the field set by `OpFieldDefine`.',
+  },
+  {
+    name: 'OpFieldSub',
+    signature: 'OpFieldSub(a: byte[], b: byte[]) -> byte[]',
+    params: ['a', 'b'],
+    documentation: 'Subtract `b` from `a` in the field set by `OpFieldDefine`.',
+  },
+  {
+    name: 'OpFieldMul',
+    signature: 'OpFieldMul(a: byte[], b: byte[]) -> byte[]',
+    params: ['a', 'b'],
+    documentation: 'Multiply `a` and `b` in the field set by `OpFieldDefine`.',
   },
 ]);
 

@@ -227,6 +227,35 @@ test('offers the Silverscript hash builtins exposed to Argent bodies', () => {
   assert.equal(names.has('unique'), false, 'legacy unique helper must not be offered');
 });
 
+test('offers TN14 call snippets, typed hovers and function highlighting', () => {
+  const grammar = JSON.parse(fs.readFileSync(path.join(__dirname, 'syntaxes/argent.tmLanguage.json'), 'utf8'));
+  const functions = grammar.repository['argent-builtins'].patterns
+    .filter((pattern) => pattern.name === 'support.function.argent')
+    .map((pattern) => new RegExp(pattern.match));
+  const verify = 'signature: byte[], digest: byte[32], publicKey: byte[], tag: int';
+  const operands = 'a: byte[], b: byte[]';
+  for (const [name, args, result] of [
+    ['blake2s', 'data: byte[]', 'byte[32]'],
+    ['OpSigHash', 'flag: byte', 'byte[32]'],
+    ['OpSphincs', verify, 'bool'],
+    ['OpWotsC', verify, 'bool'],
+    ['OpMerkleFold', 'prefix: byte[], x: byte[], data: byte[], index: int, steps: int, tag: int', 'byte[]'],
+    ['OpFieldDefine', 'p: byte[], levels: byte[]', ''],
+    ['OpFieldAdd', operands, 'byte[]'],
+    ['OpFieldSub', operands, 'byte[]'],
+    ['OpFieldMul', operands, 'byte[]'],
+  ]) {
+    const builtin = builtinCall(tokenize(`${name}(`), 0);
+    assert.ok(builtin, name);
+    assert.deepEqual(builtin.params, args.split(', ').map((arg) => arg.split(':')[0]), name);
+    assert.equal(builtin.signature, `${name}(${args})${result ? ' -> ' + result : ''}`);
+    assert.ok(builtin.documentation, name);
+    assert.ok(functions.some((pattern) => pattern.test(`${name}(`)), name);
+  }
+  const define = BUILTINS.find((builtin) => builtin.name === 'OpFieldDefine');
+  assert.match(define.documentation, /top-level statement in an entry or delegate/);
+});
+
 test('offers the unrestricted output-value declaration', () => {
   const unrestricted = BUILTINS.find((builtin) => builtin.name === 'unrestricted');
   assert.ok(unrestricted);
